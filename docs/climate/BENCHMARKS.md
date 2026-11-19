@@ -571,6 +571,188 @@ on one thread):
 - It needs the first `unsafe` block in the workspace (a call into
   `libpthread` through the `libc` crate). Not worth it for 1%.
 
+### The yardstick for a change to the model (15.11, 2026-11-19)
+
+A trade of accuracy for speed changes the model's answers. The question for
+each trade is whether its change is larger than the difference between two
+runs of the unchanged model that differ only by chance. The yardstick
+measures that difference, so that a trade is set against it.
+
+The members are default Earth runs (`fms-climate run`, nine years from rest,
+ETOPO heightmap) that differ only in CO₂: member n has 420 + n × 0.0001 ppm
+(member 0 is the model as it is). The change in forcing is about a millionth
+of a watt per square metre, enough to send the weather down another path.
+Every diagnostic is of the run's last year. There are ten members at 2,562
+cells (`y2562-0` to `y2562-9`) and eight at 10,242 cells (`y10242-0` to
+`y10242-7`), all under `output/m2.15/yardstick/`, each command in `RUNS.txt`
+there. One control, `control-co2x2`, is 2,562 cells with CO₂ doubled
+(`--co2 840`), a change that should stand out. The runs were made on
+2026-11-19, 15:42 to 21:58 IST: 19 runs, one at a time, about six hours in
+all, on the machine and build of the close-out. The machine was in ordinary
+use and warm, so no timing here is a benchmark. The climate outputs do not
+depend on the machine's state (results are bit-identical on any number of
+threads). The runs take 356 MB and are kept until 15.17.
+
+```sh
+scripts/yardstick.sh member <cells> <n>
+scripts/yardstick.sh trial <cells> <label> [n] [-- options...]
+scripts/yardstick.sh compare <label>... [-- options...]
+python3 scripts/compare_runs.py TRIAL_DIR... --against MEMBER_DIR...
+```
+
+`member` runs member n. `trial` runs the default run with other options, as
+member n (default 0). `compare` compares runs with the members on their grid
+(a member under comparison is left out of the members). `compare_runs.py`
+does the comparison, with the Python standard library only: `--all` prints
+every quantity, `--top N` sets the lines per list, `--self-test` checks it on
+synthetic runs.
+
+#### How a run is compared
+
+- 42 scalars: the rows of `circulation.csv` that are not counts, global
+  annual means from `monthly_zonal.csv`, ice cover by hemisphere with its
+  monthly maximum and minimum, and the ocean heat transport's maximum,
+  minimum and value at the equator. z = (trial − members' mean) / (members'
+  standard deviation × √(1/trials + 1/members)). A scalar stands out when
+  |z| > 3 and the trial is outside the members' range.
+- 91 patterns: every column of `zonal_mean.csv`, `annual_cells.csv`,
+  `monthly_zonal.csv`, `ocean_heat_transport.csv` and `overturning.csv`. The
+  trial's RMS distance from the members' mean is set against the members' own
+  (each member's RMS distance from the mean of the others). A pattern stands
+  out when the ratio is above 2 and the distance is above the largest
+  member's.
+- 11 counts and months: numbers of cells, jets and westerly belts, the months
+  of the rain belt's extremes, latitudes that snap to a grid band. They are
+  listed beside the members' values and starred when the trial takes a value
+  no member has. No z.
+- The report ends with how many scalars and patterns stand out, beside the
+  same count for each member against the other members (this needs at least
+  four members). Twenty headline scalars and five headline patterns are
+  always printed.
+
+#### 2,562 cells: ten members
+
+Each run took 397 to 401 s (345 to 348 steps/s) with the machine in ordinary
+use. A member against the other nine: 0 to 2 of 42 scalars stand out (mean
+0.5), 0 to 2 of 91 patterns (mean 0.3), no count or month with a value no
+other member has. With five members the same check gave 2 to 10 scalars (mean
+5.8): five are too few. A standard deviation from four runs is itself
+uncertain by about 40%.
+
+Members' mean ± standard deviation, and range, of the run's last year. The
+10,242-cell columns are for the eight members there (below).
+
+| Quantity | 2,562: mean ± s.d. | 2,562: range | 10,242: mean ± s.d. | 10,242: range |
+| --- | --- | --- | --- | --- |
+| Global surface temperature (K) | 288.05 ± 0.077 | 287.93 to 288.17 | 287.75 ± 0.10 | 287.63 to 287.96 |
+| Global precipitation (mm/day) | 3.438 ± 0.008 | 3.426 to 3.449 | 3.370 ± 0.008 | 3.358 to 3.384 |
+| Outgoing longwave (W/m²) | 228.17 ± 0.22 | 227.75 to 228.58 | 226.76 ± 0.27 | 226.42 to 227.32 |
+| Absorbed shortwave (W/m²) | 228.41 ± 0.21 | 228.05 to 228.70 | 227.20 ± 0.25 | 226.97 to 227.70 |
+| Cloud cover | 0.6214 ± 0.0016 | 0.6192 to 0.6238 | 0.6346 ± 0.0012 | 0.6330 to 0.6368 |
+| Sea-ice cover, north | 0.0414 ± 0.0009 | 0.0403 to 0.0430 | 0.0451 ± 0.0012 | 0.0434 to 0.0468 |
+| Sea-ice cover, south | 0.0051 ± 0.0005 | 0.0044 to 0.0059 | 0.0072 ± 0.0008 | 0.0058 to 0.0083 |
+| Hadley cell strength, north (10¹⁰ kg/s) | 4.60 ± 0.35 | 4.08 to 5.29 | 6.91 ± 0.46 | 6.24 to 7.41 |
+| Hadley cell strength, south (10¹⁰ kg/s) | −5.38 ± 0.47 | −6.02 to −4.65 | −5.36 ± 0.34 | −5.67 to −4.77 |
+| Hadley cell edge, north (°) | 26.2 ± 0.5 | 25.4 to 27.1 | 26.3 ± 0.4 | 25.7 to 26.8 |
+| Hadley cell edge, south (°) | −24.4 ± 0.4 | −25.1 to −23.5 | −24.2 ± 0.3 | −24.6 to −23.7 |
+| Jet speed, north (m/s) | 25.9 ± 0.6 | 25.3 to 26.9 | 27.6 ± 0.7 | 26.6 to 28.5 |
+| Jet speed, south (m/s) | 29.3 ± 0.7 | 27.9 to 29.8 | 32.3 ± 1.0 | 31.1 to 33.7 |
+| Jet latitude, north (°) | 55.5 ± 12.6 | 31.2 to 63.2 | 54.6 ± 13.6 | 32.2 to 63.3 |
+| Jet latitude, south (°) | −34.7 ± 0.7 | −35.9 to −34.0 | −37.1 ± 0.7 | −37.9 to −35.8 |
+| Equator-to-pole contrast (K) | 44.2 ± 0.2 | 43.9 to 44.5 | 45.1 ± 0.3 | 44.7 to 45.6 |
+| Rain belt's annual swing (°) | 7.5 ± 0.6 | 6.4 to 8.4 | 6.8 ± 0.5 | 5.8 to 7.3 |
+| Ocean heat transport, northward maximum (PW) | 0.630 ± 0.029 | 0.585 to 0.668 | 0.624 ± 0.035 | 0.584 to 0.678 |
+
+Things the members disagree on by chance, so a trade is not judged on them:
+
+- The northern jet's latitude has two values: near 31° in some members and
+  near 62° in the others (the run reports the stronger of a subtropical and a
+  polar jet, which are close in strength). Five members have one northern jet,
+  five have two.
+- The northern Hadley cell's latitude is 16.9° in six members and 11.25° in
+  four (it snaps to a band).
+- The month of the rain belt's northern extreme is May in seven and June in
+  three; of the southern, November in six and December in four.
+- Hadley cell strength varies by 8% (one standard deviation) between members.
+
+Pattern noise (a member's RMS distance from the mean of the others):
+zonal-mean surface temperature 0.22 K, per-cell surface temperature 0.62 K,
+per-cell precipitation 0.54 mm/day, per-cell cloud cover 0.034, zonal-mean
+upper wind 0.72 m/s, zonal-mean lower wind 0.19 m/s.
+
+#### The control: CO₂ doubled, 2,562 cells
+
+21 of 42 scalars and 65 of 91 patterns stand out; the northern hemisphere has
+2 circulation cells where every member has 4.
+
+- Global surface temperature +2.91 K (z = 36), ocean mixed layer +2.14 K,
+  precipitation +0.118 mm/day (+3.4%, z = 15), cloud cover +0.040 (z = 24).
+- Sea-ice cover: north 0.0414 to 0.0233, south 0.0051 to 0.0013; ice-free in
+  both hemispheres in the month of least ice.
+- Equator-to-pole contrast −3.7 K (z = −16); southern jet +5.7 m/s (z = 8).
+- Not standing out, rightly: outgoing longwave (+0.17 W/m², z = 0.7) and
+  absorbed shortwave (+0.03, z = 0.1), since the run is near balance again
+  after nine years; the ocean heat transport's maximum (z = 0.0); the rain
+  belt's mean latitude and swing.
+- Largest pattern ratios: zonal-mean water vapour 27 times the members'
+  noise, clear-sky surface longwave 24, ocean mixed-layer temperature 22;
+  zonal-mean surface temperature 15 (largest change +11.8 K at 87° N);
+  per-cell surface temperature 5.5.
+- Per-cell precipitation (ratio 1.19) and per-cell cloud cover (1.94) do not
+  stand out: at single cells one year's weather noise is as large as the
+  change.
+
+#### 10,242 cells: eight members
+
+Each run took 2,200 to 2,288 s (125 to 130 steps/s, about 1.45 model days a
+second) with the machine in ordinary use and warm after hours of runs. This
+is a guide to the speed there, not a benchmark (the one earlier figure at
+this grid was 114 steps/s on 2026-11-17, before the large-grid loops of
+15.8).
+
+A member against the other seven: 0 to 6 of 42 scalars stand out (mean 1.1;
+the eight counts are 6, 0, 0, 0, 0, 0, 2, 1), 0 to 2 of 91 patterns (mean
+0.2).
+
+- The 6 are one event: member 0 is 0.23 K warmer than the other seven
+  (z = 3.3), and global surface, air, mixed-layer and deep-ocean temperature,
+  outgoing longwave and absorbed shortwave move together. Count such a group
+  once.
+- With four members the same check gave 11, 2, 3 and 0 scalars: four are too
+  few. (The first three members after member 0 agreed on absorbed shortwave
+  to 0.02 W/m² by chance, against 0.25 for all eight.)
+
+The means, standard deviations and ranges of all eight are in the table
+above. The spread is about the same size as at 2,562 cells. By chance here
+too: one northern jet in five members and two in three (its latitude near 32°
+or near 62°); one, two or three northern westerly belts; the rain belt's
+northern extreme in May in seven members and April in one, its southern in
+November in seven and December in one. The Hadley cell's latitude and the
+number of cells are the same in all eight (14.1°; 3 south, 4 north).
+
+Pattern noise: zonal-mean surface temperature 0.23 K, per-cell surface
+temperature 0.62 K, per-cell precipitation 0.51 mm/day, per-cell cloud cover
+0.030, zonal-mean upper wind 0.83 m/s, zonal-mean lower wind 0.25 m/s.
+
+#### How a trade is judged
+
+- Run the trade as a trial at 2,562 cells (about seven minutes) and compare.
+- If the counts of scalars and patterns standing out are within the members'
+  own (0 to 2 scalars and 0 to 2 patterns at 2,562 cells; at 10,242 cells 0
+  to 2 scalars, or one group that moves together, and 0 to 2 patterns), the
+  trade is not distinguishable from chance in a one-year diagnostic: it is
+  accepted on accuracy.
+- If more stand out, the size of each change is set against the model's error
+  against observations (M2.16 measures that) and the size of known responses
+  (the control): a change of a few standard deviations in a quantity whose
+  standard deviation is 0.08 K is still small. The lead decides trade by
+  trade, and records the changes.
+- Where one trial is borderline, a second trial as another member
+  (`trial <cells> <label> 1`) is compared together with the first: the tool
+  takes the mean of the trials, whose chance spread is smaller.
+- 15.15 (the physics' own step) changes nothing at 2,562 cells and is judged
+  at 10,242.
+
 ## Earlier benchmarks
 
 Superseded by the performance pass; kept for comparison. Same machine (Apple

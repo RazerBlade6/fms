@@ -5,7 +5,7 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.15.11**, on the branch `performance` (see step 15).
+**Next: M2.15.12**, on the branch `performance` (see step 15).
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -134,9 +134,11 @@ a visual check.
     pool with a higher quality-of-service class than the others, so the
     step's serial stretches stay on a fast core (O-54). Measured at 1% of a
     step and not adopted
-  - [ ] 15.11. The yardstick: how much runs of the unchanged model differ
-    (nine-year Earth runs at 2,562 cells that differ only by a negligible
-    change, one run at 10,242 cells), and a comparison of any run against them
+  - [x] 15.11. The yardstick: nine-year Earth runs of the unchanged model that
+    differ only by a negligible change in CO₂, ten at 2,562 cells and eight at
+    10,242; `scripts/yardstick.sh` runs a trial and compares it with them. A
+    member against the others has 0 to 2 of 42 scalars standing out at 2,562
+    cells; a run with CO₂ doubled has 21
   - [ ] 15.12. A time step sized for a design wind of about 100 m/s instead
     of 120
   - [ ] 15.13. The gyres solved every five days instead of daily
