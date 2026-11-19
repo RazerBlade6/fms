@@ -128,20 +128,23 @@ a visual check.
   - [x] 15.9. Close-out: final timings on a cold machine (346 steps/s at 2,562
     cells, 71 at 20,252); the target at 20,252 cells set at half of speed 1 and met
 
-  Accuracy for speed, on the branch `performance`: each trade is judged
-  against the model of 15.9, and the branch is merged or dropped at 15.16.
-  - [ ] 15.10. The yardstick: how much runs of the unchanged model differ
+  On the branch `performance`: accuracy for speed. Each trade is judged
+  against the model of 15.9, and the branch is merged or dropped at 15.17.
+  - [ ] 15.10. Thread priority on macOS: the time loop on a thread of the
+    pool with a higher quality-of-service class than the others, so the
+    step's serial stretches stay on a fast core (O-54). Results unchanged
+  - [ ] 15.11. The yardstick: how much runs of the unchanged model differ
     (nine-year Earth runs at 2,562 cells that differ only by a negligible
     change, one run at 10,242 cells), and a comparison of any run against them
-  - [ ] 15.11. A time step sized for a design wind of about 100 m/s instead
+  - [ ] 15.12. A time step sized for a design wind of about 100 m/s instead
     of 120
-  - [ ] 15.12. The gyres solved every five days instead of daily
-  - [ ] 15.13. The Helmholtz solver's tolerance 1e-6 instead of 1e-8 (O-13)
-  - [ ] 15.14. The column physics on its own step of about half an hour,
+  - [ ] 15.13. The gyres solved every five days instead of daily
+  - [ ] 15.14. The Helmholtz solver's tolerance 1e-6 instead of 1e-8 (O-13)
+  - [ ] 15.15. The column physics on its own step of about half an hour,
     whatever the grid's step
-  - [ ] 15.15. Saturation, Planck emission and powers from tables; coarser
+  - [ ] 15.16. Saturation, Planck emission and powers from tables; coarser
     steps for the convective parcel
-  - [ ] 15.16. Close-out: the trades kept, together, against the model of
+  - [ ] 15.17. Close-out: the trades kept, together, against the model of
     15.9 at 2,562 and 10,242 cells; final timings there and at 20,252 cells;
     the branch merged or dropped
 - [ ] 16. **Earth benchmark, part 1**, against `reference/earth` plus ERA5
