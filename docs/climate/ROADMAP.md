@@ -5,7 +5,7 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.16.**
+**Next: M2.15.10**, on the branch `performance` (see step 15).
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -107,7 +107,7 @@ a visual check.
   - [x] 14.7. Fast rotation: narrower Hadley cell, a second belt of westerlies,
     larger contrast (O-53)
   - [x] 14.8. Close-out
-- [x] 15. **Performance pass**: speed 2 (one model week a second, 294 steps/s)
+- [ ] 15. **Performance pass**: speed 2 (one model week a second, 294 steps/s)
   for the full climate run (`fms-climate run`) at 2,562 cells. The default
   20,252 cells is timed at the start and at the end, and gets a target at the
   close-out if one is in reach (O-8, O-12, O-13, O-29, O-54).
@@ -127,6 +127,23 @@ a visual check.
     single-threaded loops on the pool at large grids
   - [x] 15.9. Close-out: final timings on a cold machine (346 steps/s at 2,562
     cells, 71 at 20,252); the target at 20,252 cells set at half of speed 1 and met
+
+  Accuracy for speed, on the branch `performance`: each trade is judged
+  against the model of 15.9, and the branch is merged or dropped at 15.16.
+  - [ ] 15.10. The yardstick: how much runs of the unchanged model differ
+    (nine-year Earth runs at 2,562 cells that differ only by a negligible
+    change, one run at 10,242 cells), and a comparison of any run against them
+  - [ ] 15.11. A time step sized for a design wind of about 100 m/s instead
+    of 120
+  - [ ] 15.12. The gyres solved every five days instead of daily
+  - [ ] 15.13. The Helmholtz solver's tolerance 1e-6 instead of 1e-8 (O-13)
+  - [ ] 15.14. The column physics on its own step of about half an hour,
+    whatever the grid's step
+  - [ ] 15.15. Saturation, Planck emission and powers from tables; coarser
+    steps for the convective parcel
+  - [ ] 15.16. Close-out: the trades kept, together, against the model of
+    15.9 at 2,562 and 10,242 cells; final timings there and at 20,252 cells;
+    the branch merged or dropped
 - [ ] 16. **Earth benchmark, part 1**, against `reference/earth` plus ERA5
   winds and temperatures aloft, with a tuning pass: cloud brightness and
   albedo (O-42), trade winds and jets, the tropical rain belt and its
