@@ -138,11 +138,12 @@ parallel regions (72% of the CPU time on 15 threads at 2,562 cells, 35% at 20,25
 The step has fewer regions, a small grid takes 10 threads, and on a large grid the
 idle threads spin instead of sleeping (context switches at 20,252 cells: 323 million
 a year to 25 million). Left: with every core spinning, a step's serial stretches run
-10 to 25% slower, on whichever core took the step; threads can't be pinned to the
-fast cores without `unsafe` code or a new dependency.
+10 to 25% slower, on whichever core took the step; macOS can't pin a thread to a core. A
+higher quality-of-service class for the thread that runs the loop brings those
+stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not adopted.
 
 ### O-55: The default grid runs at 0.57 of speed 1
-*Parked.* 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, pinning the step's serial stretches to the fast cores (needs `unsafe` or a dependency), and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do.
+*Parked.* 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
 
 ## Dynamics
 

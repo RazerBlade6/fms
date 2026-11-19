@@ -5,7 +5,7 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.15.10**, on the branch `performance` (see step 15).
+**Next: M2.15.11**, on the branch `performance` (see step 15).
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -130,9 +130,10 @@ a visual check.
 
   On the branch `performance`: accuracy for speed. Each trade is judged
   against the model of 15.9, and the branch is merged or dropped at 15.17.
-  - [ ] 15.10. Thread priority on macOS: the time loop on a thread of the
+  - [x] 15.10. Thread priority on macOS: the time loop on a thread of the
     pool with a higher quality-of-service class than the others, so the
-    step's serial stretches stay on a fast core (O-54). Results unchanged
+    step's serial stretches stay on a fast core (O-54). Measured at 1% of a
+    step and not adopted
   - [ ] 15.11. The yardstick: how much runs of the unchanged model differ
     (nine-year Earth runs at 2,562 cells that differ only by a negligible
     change, one run at 10,242 cells), and a comparison of any run against them

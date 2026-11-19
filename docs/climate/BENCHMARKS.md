@@ -529,6 +529,48 @@ Runs kept in `output/m2.15`: `base-2562-1`, `base-20252-cold`,
 `final-20252-sleep`, `final-20252-t1`, `final-20252-3000`, `restart/`,
 `RUNS.txt` and `results.tsv`.
 
+### Thread priority on macOS (15.10, 2026-11-19): measured, not adopted
+
+Apple Silicon has no call that pins a thread to a core. A thread can only
+declare a quality-of-service class, which the scheduler weighs when it
+places threads on the 5 Super and the 10 Performance cores. The experiment:
+the main thread, which runs the time loop, becomes the pool's first worker
+(so a step's serial stretches always run on it) and takes a higher class than
+the other workers. Conditions as at the close-out, the same afternoon;
+results identical to the close-out's.
+
+2,562 cells, one model year, 10 threads that sleep when idle; steps a second
+in two alternated rounds:
+
+| Layout | Round 1 | Round 2 |
+| --- | --- | --- |
+| As shipped: the loop on the main thread, outside the pool | 348 | 336 |
+| The main thread as the pool's first worker | 340 | 338 |
+| The same, main thread user-interactive, workers user-initiated | 342 | 347 |
+| The same, main thread user-interactive, workers utility | 206 | 203 |
+| The same, main thread user-initiated, workers utility | 251 | 219 |
+
+20,252 cells, the first 10,000 steps from rest, 15 threads with 14 spinning;
+ms a step, and the ocean transport's share of it (a serial stretch: 1.11 ms
+on one thread):
+
+| Layout | Round 1 | Round 2 | Ocean transport |
+| --- | --- | --- | --- |
+| As shipped | 13.03 | 12.79 | 1.16, 1.16 |
+| The main thread as the pool's first worker | 13.17 | 14.60 | 1.16, 1.39 |
+| The same, main thread user-interactive, workers user-initiated | 12.57 | 12.90 | 1.11, 1.14 |
+
+- The classes do steer the scheduler here: with the higher class the serial
+  stretches run at one-thread speed, and workers of the utility class make
+  the run 30 to 40% slower.
+- The gain is 1.4% of a step at 20,252 cells, less than the 2% between
+  repeats, and nothing at 2,562 cells. The shipped layout was losing less
+  to this than the 10 to 25% on single phases had suggested.
+- Without a class, moving the main thread into the pool is worse: in one run
+  of two it sat on a slow core throughout (14.60 ms).
+- It needs the first `unsafe` block in the workspace (a call into
+  `libpthread` through the `libc` crate). Not worth it for 1%.
+
 ## Earlier benchmarks
 
 Superseded by the performance pass; kept for comparison. Same machine (Apple
