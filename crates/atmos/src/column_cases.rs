@@ -14,7 +14,9 @@
 //! a case's bottom layer holds a whole cloud-topped boundary layer, so only
 //! bulk quantities can be compared.
 
-use crate::column_physics::{BoundaryColumn, PhysicsParams, boundary_layer_top, theta_tendency};
+use crate::column_physics::{
+    BoundaryColumn, PhysicsParams, boundary_layer_top, boundary_top_factor, theta_tendency,
+};
 use crate::layered::Gas;
 use crate::levels::{Levels, MAX_LAYERS};
 use crate::moisture::{LATENT_HEAT, MoistColumn, Setting, moist_physics, stratiform_cover};
@@ -136,6 +138,14 @@ pub fn run_case(case: &ColumnCase, params: &PhysicsParams) -> CaseResult {
     let mut exner = [0.0; MAX_LAYERS];
     levels.layer_exner_into(gas, ps, &mut exner[..n]);
     let exner_top = gas.exner(top * ps);
+    let top_factor = boundary_top_factor(
+        gas,
+        g,
+        params.radiation.lapse_rate,
+        sl,
+        top,
+        levels.mean_sigma(gas)[above],
+    );
 
     let masses: Vec<f64> = ds.iter().map(|d| d * ps / g).collect();
     let layer_pressure = levels.mean_pressures(gas, ps)[bottom];
@@ -166,7 +176,7 @@ pub fn run_case(case: &ColumnCase, params: &PhysicsParams) -> CaseResult {
             &BoundaryColumn {
                 gas,
                 gravity: g,
-                lapse_rate: params.radiation.lapse_rate,
+                top_factor,
                 top,
                 depth,
                 ps,

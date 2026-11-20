@@ -1006,13 +1006,13 @@ impl TiledSurface {
 
 /// What the top of one column's boundary layer depends on.
 pub(crate) struct BoundaryColumn {
-    /// Gas, gravity (m s⁻²), and the lapse rate (K m⁻¹) along which the layer
-    /// above reaches the top.
+    /// Gas and gravity (m s⁻²).
     pub gas: Gas,
     /// See `gas`.
     pub gravity: f64,
-    /// See `gas`.
-    pub lapse_rate: f64,
+    /// The profile of the layer above from its mean level down to the top,
+    /// as a factor on its mean temperature ([`boundary_top_factor`]).
+    pub top_factor: f64,
     /// σ of the layer's top, and its depth (m).
     pub top: f64,
     /// See `top`.
@@ -1060,6 +1060,23 @@ pub(crate) struct BoundaryTop {
     pub density: f64,
 }
 
+/// `(σ_top / σ̄)^β`, `β = R Γ f / g` with `Γ` the `lapse_rate` (K m⁻¹) and
+/// `f` the surface layer's `top_lapse_factor`: the profile of the layer
+/// above the boundary layer, whose mean level is `σ̄` ([`Levels::mean_sigma`]),
+/// from there down to the boundary layer's top at `σ_top`, as a factor on
+/// its mean temperature. The same in every column.
+pub(crate) fn boundary_top_factor(
+    gas: Gas,
+    gravity: f64,
+    lapse_rate: f64,
+    sl: &SurfaceLayerParams,
+    top: f64,
+    mean_sigma: f64,
+) -> f64 {
+    let beta = gas.gas_constant * sl.top_lapse_factor * lapse_rate / gravity;
+    fms_math::pow(top / mean_sigma, beta)
+}
+
 /// Entrainment and shallow cumulus at the top of the boundary layer, as a
 /// function of one column.
 pub(crate) fn boundary_layer_top(c: &BoundaryColumn, sl: &SurfaceLayerParams) -> BoundaryTop {
@@ -1080,9 +1097,7 @@ pub(crate) fn boundary_layer_top(c: &BoundaryColumn, sl: &SurfaceLayerParams) ->
     // Entrainment of the layer above, by the jump in virtual θ at the
     // boundary layer's top: the layer above extrapolated down to it along
     // the profile's lapse rate.
-    let p_above = REFERENCE_PRESSURE * fms_math::pow(c.exner_above, 1.0 / gas.kappa());
-    let beta = rd * sl.top_lapse_factor * c.lapse_rate / g;
-    let t_top = c.theta_above * c.exner_above * fms_math::pow(top * ps / p_above, beta);
+    let t_top = c.theta_above * c.exner_above * c.top_factor;
     let virtual_factor = |q: f64| 1.0 + 0.608 * q.max(0.0);
     let (below_factor, above_factor) = (
         virtual_factor(c.layer_humidity),
@@ -1849,6 +1864,18 @@ impl<'a> ColumnPhysics<'a> {
         let ds = self.levels.dsigma();
         let top = self.levels.interfaces()[bottom];
         let log_top = fms_math::ln(top);
+        // The bottom layer's mean level is σ̄ p_s ([`Levels::mean_sigma`]):
+        // ln(p_s / p̄) the same in every column.
+        let mean_sigma = self.levels.mean_sigma(gas);
+        let log_mean = -fms_math::ln(mean_sigma[bottom]);
+        let top_factor = boundary_top_factor(
+            gas,
+            g,
+            self.params.radiation.lapse_rate,
+            &self.params.surface_layer,
+            top,
+            mean_sigma[above],
+        );
         let mut surface = std::mem::take(&mut self.surface);
         let mut land_temperature = std::mem::take(&mut self.land_temperature);
         let this = &*self;
@@ -1876,8 +1903,7 @@ impl<'a> ColumnPhysics<'a> {
                 // Heights of the layer's mean level and top (hypsometric).
                 let t = theta * exner[bottom];
                 let scale = rd * t / g;
-                let p_mean = REFERENCE_PRESSURE * fms_math::pow(exner[bottom], 1.0 / gas.kappa());
-                let height = scale * fms_math::ln(ps / p_mean);
+                let height = scale * log_mean;
                 let depth = -scale * log_top;
                 let density = ps / (rd * air);
                 let wind = (e * e + nn * nn).sqrt();
@@ -1998,7 +2024,7 @@ impl<'a> ColumnPhysics<'a> {
                     &BoundaryColumn {
                         gas,
                         gravity: g,
-                        lapse_rate: this.params.radiation.lapse_rate,
+                        top_factor,
                         top,
                         depth,
                         ps,

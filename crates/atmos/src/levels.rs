@@ -30,6 +30,29 @@ pub struct Levels {
     dsigma: Vec<f64>,
     profile: ProfileCache,
     nodes: NodeCache,
+    shape: ShapeCache,
+}
+
+/// What a column's Exner functions are made of besides its surface
+/// pressure, for one `κ`: `Π(σ p_s) = σ^κ Π(p_s)`, so each interface's
+/// `σ^κ` (one per interface, the surface's 1), and each layer's mean
+/// level `σ̄ₖ`, where `Π(σ̄ₖ p_s)` is the layer's mean.
+#[derive(Clone, Copy, Debug)]
+struct ExnerShape {
+    kappa: f64,
+    interfaces: [f64; MAX_LAYERS + 1],
+    mean_sigma: [f64; MAX_LAYERS],
+}
+
+/// The memoized [`ExnerShape`] of the first `κ` asked for. Not part of the
+/// levels' identity.
+#[derive(Clone, Debug, Default)]
+struct ShapeCache(OnceLock<ExnerShape>);
+
+impl PartialEq for ShapeCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// Memoized constants of the in-layer temperature profile
@@ -77,7 +100,56 @@ impl Levels {
             dsigma,
             profile: ProfileCache::default(),
             nodes: NodeCache::default(),
+            shape: ShapeCache::default(),
         }
+    }
+
+    /// `f` of the [`ExnerShape`] for `κ`: memoized for the first `κ` asked
+    /// for, computed afresh for any other.
+    fn with_shape<R>(&self, kappa: f64, f: impl FnOnce(&ExnerShape) -> R) -> R {
+        let shape = self.shape.0.get_or_init(|| self.new_shape(kappa));
+        if shape.kappa == kappa {
+            f(shape)
+        } else {
+            f(&self.new_shape(kappa))
+        }
+    }
+
+    fn new_shape(&self, kappa: f64) -> ExnerShape {
+        let n = self.count();
+        let mut interfaces = [0.0; MAX_LAYERS + 1];
+        for (power, &s) in interfaces.iter_mut().zip(&self.interfaces) {
+            *power = if s == 1.0 {
+                1.0
+            } else {
+                fms_math::pow(s, kappa)
+            };
+        }
+        // Each layer's mean Exner function at p_s = p₀, where Π(σ̄) = σ̄^κ.
+        let mut mean_sigma = [0.0; MAX_LAYERS];
+        let mut top = 0.0;
+        for k in 0..n {
+            let bottom = self.interfaces[k + 1] * interfaces[k + 1];
+            let mean = if k == 0 {
+                interfaces[1] / (1.0 + kappa)
+            } else {
+                (bottom - top) / ((1.0 + kappa) * self.dsigma[k])
+            };
+            mean_sigma[k] = fms_math::pow(mean, 1.0 / kappa);
+            top = bottom;
+        }
+        ExnerShape {
+            kappa,
+            interfaces,
+            mean_sigma,
+        }
+    }
+
+    /// Each layer's mean level `σ̄ₖ` (the first [`count`](Self::count)
+    /// values): the fraction of the surface pressure whose Exner function
+    /// is the layer's mean, the same in every column.
+    pub fn mean_sigma(&self, gas: Gas) -> [f64; MAX_LAYERS] {
+        self.with_shape(gas.kappa(), |shape| shape.mean_sigma)
     }
 
     /// Two layers split at `sigma`.
@@ -152,12 +224,15 @@ impl Levels {
     /// As [`layer_exner_into`](Self::layer_exner_into), with the Exner
     /// function `Π = (p/p₀)^κ` at each layer's bottom interface into
     /// `bottom` (one per layer; the last is the surface's, `Π(p_s)`): the
-    /// values the layer means are made from, so equal to `gas.exner(σ p_s)`
-    /// at each interface.
+    /// values the layer means are made from, so `gas.exner(σ p_s)` at each
+    /// interface (to rounding: as `σ^κ gas.exner(p_s)`; the surface's
+    /// exactly).
     pub fn exner_into(&self, gas: Gas, ps: f64, layer: &mut [f64], bottom: &mut [f64]) {
         self.exner_columns(gas, ps, layer, Some(bottom));
     }
 
+    /// One `pow` per column: `Π(σ p_s) = σ^κ Π(p_s)`, with the `σ^κ`
+    /// memoized.
     fn exner_columns(
         &self,
         gas: Gas,
@@ -167,24 +242,26 @@ impl Levels {
     ) {
         let kappa = gas.kappa();
         let n = self.count();
-        // p Π at the top of the current layer (0 at the model top).
-        let mut top = 0.0;
-        for k in 0..n {
-            let s = self.interfaces[k + 1];
-            let p = s * ps;
-            let exner = gas.exner(p);
-            if let Some(at) = interfaces.as_deref_mut() {
-                at[k] = exner;
+        let surface = gas.exner(ps);
+        self.with_shape(kappa, |shape| {
+            // p Π at the top of the current layer (0 at the model top).
+            let mut top = 0.0;
+            for k in 0..n {
+                let p = self.interfaces[k + 1] * ps;
+                let exner = shape.interfaces[k + 1] * surface;
+                if let Some(at) = interfaces.as_deref_mut() {
+                    at[k] = exner;
+                }
+                let bottom = p * exner;
+                out[k] = if k == 0 {
+                    // p_{½} = 0: P₀ = Π_{3/2} / (1 + κ).
+                    exner / (1.0 + kappa)
+                } else {
+                    (bottom - top) / ((1.0 + kappa) * self.dsigma[k] * ps)
+                };
+                top = bottom;
             }
-            let bottom = p * exner;
-            out[k] = if k == 0 {
-                // p_{½} = 0: P₀ = Π_{3/2} / (1 + κ).
-                exner / (1.0 + kappa)
-            } else {
-                (bottom - top) / ((1.0 + kappa) * self.dsigma[k] * ps)
-            };
-            top = bottom;
-        }
+        });
     }
 
     /// Layer Exner functions `Pₖ` for surface pressure `ps`.
