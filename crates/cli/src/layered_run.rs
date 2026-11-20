@@ -65,7 +65,7 @@ pub struct DynamicsArgs {
     #[arg(long)]
     pub inviscid: bool,
     /// Relative residual at which the Helmholtz solver stops.
-    #[arg(long, default_value_t = LayeredSemiImplicitOptions::default().tolerance)]
+    #[arg(long, default_value_t = 1e-6)]
     pub solver_tolerance: f64,
 }
 

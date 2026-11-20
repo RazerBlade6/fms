@@ -46,6 +46,10 @@ use crate::{ImageArgs, WorldArgs, build_world};
 /// Design wind for the step: radiatively driven jets and storms reach
 /// ~100 m s⁻¹ (stronger than Held–Suarez's).
 const MAX_WIND: f64 = 120.0;
+/// Model days between two solves of the gyres. They answer a 30-day running
+/// mean of the wind: solved every five days, a run's climate differs from a
+/// daily solve's by no more than two runs differ by chance (M2.15.13).
+const GYRE_INTERVAL_DAYS: f64 = 5.0;
 
 #[derive(Args)]
 pub struct ClimateArgs {
@@ -120,7 +124,7 @@ pub struct ClimateArgs {
     ocean_gyre_friction: f64,
     /// Model days between two solves of the gyres. Ignored with
     /// `--no-ocean-gyres`.
-    #[arg(long, default_value_t = GyreParams::default().interval / 86_400.0)]
+    #[arg(long, default_value_t = GYRE_INTERVAL_DAYS)]
     ocean_gyre_interval: f64,
     /// Hours between the ocean's transports (currents, eddies, diffusion,
     /// convective adjustment), rounded to whole steps; 0 for every step.
@@ -1634,15 +1638,23 @@ mod tests {
     #[test]
     fn the_gyre_options_set_the_gyres() {
         let ocean = |options: &[&str]| parse(options).ocean().gyres;
-        assert_eq!(ocean(&[]), Some(GyreParams::default()));
+        let every_five_days = GyreParams {
+            interval: GYRE_INTERVAL_DAYS * 86_400.0,
+            ..GyreParams::default()
+        };
+        assert_eq!(ocean(&[]), Some(every_five_days));
         assert_eq!(ocean(&["--no-ocean-gyres"]), None);
         assert_eq!(
             ocean(&["--ocean-gyre-depth", "500", "--ocean-gyre-friction", "1e-6"]),
             Some(GyreParams {
                 depth: 500.0,
                 friction: 1e-6,
-                ..GyreParams::default()
+                ..every_five_days
             })
+        );
+        assert_eq!(
+            ocean(&["--ocean-gyre-interval", "1"]),
+            Some(GyreParams::default())
         );
     }
 
