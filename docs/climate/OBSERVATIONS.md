@@ -188,21 +188,32 @@ The run was repeated with every step of the last nine days traced around the cel
 
   The growth the trace shows (1.19 a step at a jump of 78 K) matches (1.16).
 
-So the longer step did not create the instability; it makes it grow about half again
-as fast per step. **The default step has the same threshold** and has survived either
-because inversions this strong do not last long enough in it or by a margin of about a
-factor of two in growth over an episode like this one (×21 at 993 s against ×39 at
-1,200 s by the time the swing reached 2 K). Whether the unchanged model reaches jumps
-above 63 K, and for how long, is not measured.
+That arithmetic says the default step should grow too (about two thirds as fast), and
+**the unchanged model shows it does not.** A nine-year run of the unchanged model at
+10,242 cells with the jump recorded every step (`output/m2.15/jump-probe-120/`)
+reaches the same inversions: a largest jump of 78.6 K, over 70 K in seven of the nine
+years, 143 cells over 63 K at some time (north-east Siberia, the Greenland Sea, the
+Chukchi Sea, Hudson Bay) for 4,579 steps in all, the longest unbroken spell 32 h, and
+the layers above near neutral or top-heavy in most of the strongest cases, as in the
+failed run. Through all of it the sawtooth in the bottom layer never passes 0.25 K
+(median 0.008 K), where the arithmetic would give growth of up to ×470 over an
+episode. So there is a real limit on the step between 993 s and 1,200 s for these
+columns, which the one-column arithmetic gets wrong: it explains the form of the
+failure and its rate at 1,200 s, not where the limit lies. The default step's margin
+below that limit is under 21% and otherwise unknown; the limit depends on the step
+through c²Δt²/Δx², which the design wind holds the same on every grid.
 
 What would remove it: a reference state with a stronger jump at the lowest interface
 (the threshold is about twice the reference's), or a floor on the exchange between the
 surface layer and the layer above so the inversion cannot grow to 77 K (a temperature
-inversion of 50 K is itself far beyond observed ones, 10–25 K). A second, smaller
+inversion of 50 K is itself far beyond observed ones, 10–25 K; in the unchanged model
+the bottom layer falls to 211 K in potential temperature over the Greenland Sea in late
+November, a matter for the validation, M2.16). A second, smaller
 effect seen in the same columns: the 500–850 hPa layer became warmer in potential
 temperature than the layer above it by up to 6 K, which nothing in the physics removes
-(convection starts from a surface parcel) and which the step also amplifies (1.03 to
-1.11 a step for 2 to 8 K with an ordinary bottom layer). The default stays 120 m/s.
+(convection starts from a surface parcel). The unchanged model has such pairs of layers
+somewhere in 99% of its steps (up to 98 at once, the largest 21 K) without harm, though
+the same arithmetic gives growth for them too (1.03 to 1.11 a step for 2 to 8 K). The default stays 120 m/s.
 
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.

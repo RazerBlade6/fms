@@ -818,8 +818,10 @@ borderline and at 10,242 cells the longer step is not stable. Repeated on
 2026-11-21 with a trace of every step around the cell
 (`output/m2.15/w100-blowup/`): the cause is the semi-implicit split's
 stability condition, tripped by a jump of 77 K in potential temperature
-between the two lowest layers; the longer step makes the same instability grow
-about half again as fast (O-56).
+between the two lowest layers. The unchanged model reaches the same jumps
+(78.6 K at most in nine years, `output/m2.15/jump-probe-120/`) with no such
+growth, so the limit on the step for these columns lies between 993 s and
+1,200 s (O-56).
 
 #### 15.13: the gyres solved every five days (`--ocean-gyre-interval 5`)
 
