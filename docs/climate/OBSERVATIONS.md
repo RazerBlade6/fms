@@ -152,19 +152,57 @@ stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not ado
 *Parked.* 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
 
 ### O-56: A time step sized for 100 m/s blows up at 10,242 cells
-*Parked (M2.15.12).* `fms-climate run --max-wind 100` lengthens the step: 2,469 s against 2,057 s at 2,562 cells, 1,200 s against 993 s at
-10,242. At 2,562 cells it ran 12% faster and was borderline on accuracy
+*Parked (M2.15.12; diagnosed 2026-11-21).* `fms-climate run --max-wind 100` lengthens
+the step: 2,469 s against 2,057 s at 2,562 cells, 1,200 s against 993 s at 10,242. At
+2,562 cells it ran 12% faster and was borderline on accuracy
 ([BENCHMARKS.md](BENCHMARKS.md)). At 10,242 cells the run blew up on day 2138.57
-(year 6): layer 3's potential temperature went to −78.6 K at cell 1589 (56.81° N,
-91.93° W). The last healthy state had a largest wind of 111.3 m/s in the lower layer
-near that cell, and the run's own wind limit at that step was 166.7 m/s (`--max-wind`
-/ 0.6), so the wind's Courant number was not the cause. The margin in the 120 m/s step
-is needed for something else; candidates are the coupling of the physics and the
-dynamics over a longer step, and a gravity-wave mode that the semi-implicit scheme does
-not hold with the hyperdiffusion as scaled. Not diagnosed. To settle it: rerun with
-output near day 2138 and look at the column at cell 1589. The default stays 120 m/s.
+(year 6, early November): the bottom layer's potential temperature went to −78.6 K at
+cell 1589 (56.81° N, 91.93° W, the south-west shore of Hudson Bay). The wind was not
+the cause (largest 111.3 m/s against a limit of 166.7).
 
-## Dynamics
+The run was repeated with every step of the last nine days traced around the cell
+(`output/m2.15/w100-blowup/`). What it shows:
+
+- Over the last day the bottom layer over snow-covered sea ice and land cooled to
+  217–222 K while the layer above it (500–850 hPa) warmed to 299 K as warm air moved in
+  from the south-west: a jump of 77 K in potential temperature between the two lowest
+  layers, about 50 K in temperature. Two days earlier the jump was 40–50 K.
+- From the step the jump passed about 65 K, the bottom layer's potential temperature
+  and the surface pressure of four neighbouring cells swung in a sawtooth, opposite in
+  sign from one step to the next and from one cell to its neighbour, growing by about
+  1.2 a step until the state failed 45 steps (15 h) later.
+- This is the semi-implicit split's own stability condition (Simmons, Hoskins &
+  Burridge 1978; see `layered_si`'s module documentation): the reference state must be
+  at least about half as stably stratified as the column. The reference is isothermal
+  at 300 K, a jump of 29.7 K between the two lowest layers. The step's arithmetic for
+  one column and the grid's shortest wave, with the time filter and the hyperdiffusion,
+  is neutral up to a jump of about 63 K and grows beyond it:
+
+  | Jump | 993 s step | 1,200 s step |
+  | --- | --- | --- |
+  | 62 K | decays | decays |
+  | 66 K | 1.024 a step (e-folding 11.6 h) | 1.048 (7.1 h) |
+  | 70 K | 1.057 (4.9 h) | 1.089 (3.9 h) |
+  | 76 K | 1.100 (2.9 h) | 1.142 (2.5 h) |
+  | 80 K | 1.126 (2.3 h) | 1.175 (2.1 h) |
+
+  The growth the trace shows (1.19 a step at a jump of 78 K) matches (1.16).
+
+So the longer step did not create the instability; it makes it grow about half again
+as fast per step. **The default step has the same threshold** and has survived either
+because inversions this strong do not last long enough in it or by a margin of about a
+factor of two in growth over an episode like this one (×21 at 993 s against ×39 at
+1,200 s by the time the swing reached 2 K). Whether the unchanged model reaches jumps
+above 63 K, and for how long, is not measured.
+
+What would remove it: a reference state with a stronger jump at the lowest interface
+(the threshold is about twice the reference's), or a floor on the exchange between the
+surface layer and the layer above so the inversion cannot grow to 77 K (a temperature
+inversion of 50 K is itself far beyond observed ones, 10–25 K). A second, smaller
+effect seen in the same columns: the 500–850 hPa layer became warmer in potential
+temperature than the layer above it by up to 6 K, which nothing in the physics removes
+(convection starts from a surface parcel) and which the step also amplifies (1.03 to
+1.11 a step for 2 to 8 K with an ordinary bottom layer). The default stays 120 m/s.
 
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.

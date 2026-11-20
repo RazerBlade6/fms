@@ -814,9 +814,12 @@ against the run's own wind limit of 166.7 m/s at that step (`--max-wind` /
 0.6), so the wind's Courant number was not the cause.
 
 Rejected, and the default stays 120 m/s. The result at 2,562 cells is
-borderline and at 10,242 cells the longer step is not stable; the margin in the
-120 m/s step is needed for something other than the advecting wind's Courant
-number. Not investigated further (O-56).
+borderline and at 10,242 cells the longer step is not stable. Repeated on
+2026-11-21 with a trace of every step around the cell
+(`output/m2.15/w100-blowup/`): the cause is the semi-implicit split's
+stability condition, tripped by a jump of 77 K in potential temperature
+between the two lowest layers; the longer step makes the same instability grow
+about half again as fast (O-56).
 
 #### 15.13: the gyres solved every five days (`--ocean-gyre-interval 5`)
 
