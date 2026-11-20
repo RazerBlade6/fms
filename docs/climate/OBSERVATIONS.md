@@ -208,12 +208,18 @@ What would remove it: a reference state with a stronger jump at the lowest inter
 surface layer and the layer above so the inversion cannot grow to 77 K (a temperature
 inversion of 50 K is itself far beyond observed ones, 10–25 K; in the unchanged model
 the bottom layer falls to 211 K in potential temperature over the Greenland Sea in late
-November, a matter for the validation, M2.16). A second, smaller
+November: O-58). A second, smaller
 effect seen in the same columns: the 500–850 hPa layer became warmer in potential
 temperature than the layer above it by up to 6 K, which nothing in the physics removes
 (convection starts from a surface parcel). The unchanged model has such pairs of layers
 somewhere in 99% of its steps (up to 98 at once, the largest 21 K) without harm, though
-the same arithmetic gives growth for them too (1.03 to 1.11 a step for 2 to 8 K). The default stays 120 m/s.
+the same arithmetic gives growth for them too (1.03 to 1.11 a step for 2 to 8 K).
+
+*Decided 2026-11-21:* no change to the dynamics. The reference state stays isothermal
+at 300 K and the default design wind stays 120 m/s, at which the model is stable
+through the strongest inversions it makes; the longer step of M2.15.12 stays rejected.
+The inversions themselves are O-58. Revisit the reference state only if a longer step
+is wanted again or a run at the default step shows this sawtooth.
 
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.
@@ -383,6 +389,25 @@ the "13 K" was the point comparison.
 mm/day): low-level westerlies are only 1–3 m/s, so rain follows storms and stationary
 waves. The scheme responds correctly to the wind it's given. At 10k cells on Earth the
 contrast has the right sign in the Pacific Northwest and Himalaya, none in Patagonia.
+
+### O-58: The bottom layer is far too cold under polar inversions
+*Scheduled: M2.16 (the tuning pass).* Where warm air moves over snow or sea ice in early
+winter, the bottom layer (σ 0.85 to 1) cools away from the layer above it instead of
+being held by it. In nine years of the unchanged model at 10,242 cells
+(`output/m2.15/jump-probe-120/`), the potential temperature of the 500–850 hPa layer
+exceeds the bottom layer's by more than 63 K in 143 cells at some time, mostly from
+October to December (north-east Siberia, the Greenland Sea, the Chukchi Sea, Hudson
+Bay), and by 78.6 K at most: about 50 K in temperature between roughly 925 and 680 hPa,
+where observed polar inversions are 10 to 25 K. The coldest bottom layer recorded is
+205 K in potential temperature (about −71 °C as the layer's mean) at 72° N 4° W over
+the Greenland Sea in late November. The sensible heat flux and the surface are not the
+cause in the traced case (the surface was warmer than the air and heating it by 30 to
+70 W/m²). What cools the layer was not traced; the likely gap is that nothing
+exchanges heat between it and the air above under strong stability. To look at in the tuning pass: winter surface-air temperatures over the
+Arctic and its coasts against the reference, and a floor on the exchange between the
+bottom layer and the layer above (or another limit on its cooling). It changes the
+climate, so the yardstick's members would be rerun. These columns are also the ones
+that broke the longer step of M2.15.12 (O-56), so a fix here widens that margin.
 
 ### O-36: Too much sea ice is expected until M2 step 12
 *Resolved at M2.12.8.* Only diffusion moves heat until then. Tests must not require Earth's

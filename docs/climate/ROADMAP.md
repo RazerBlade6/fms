@@ -164,7 +164,8 @@ step 15).
 - [ ] 16. **Earth benchmark, part 1**, against `reference/earth` plus ERA5
   winds and temperatures aloft, with a tuning pass: cloud brightness and
   albedo (O-42), trade winds and jets, the tropical rain belt and its
-  migration, subtropical highs, monsoons, deserts.
+  migration, subtropical highs, monsoons, deserts, and the bottom layer's
+  cold under polar inversions (O-58).
 
 ## M3 — Hydrology, climate and vegetation
 - [ ] 0. `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)), a heightmap importer, and
