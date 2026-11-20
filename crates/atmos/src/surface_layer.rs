@@ -28,6 +28,8 @@
 //! 2001); they reach the inversion at neutral buoyancy, so they carry no
 //! heat across it.
 
+use crate::radiation::SaturationTable;
+#[cfg(test)]
 use crate::radiation::saturation_humidity;
 
 /// Von Kármán's constant.
@@ -253,7 +255,7 @@ pub(crate) fn exchange_over(
     // Virtual potential temperatures of the air and of saturated air at the
     // surface.
     let theta_s = air.surface_temperature / air.surface_exner;
-    let q_s = saturation_humidity(air.surface_temperature, air.ps);
+    let q_s = SaturationTable::get().humidity(air.surface_temperature, air.ps);
     let tv_air = air.theta * (1.0 + VIRTUAL * air.humidity);
     let tv_surface = theta_s * (1.0 + VIRTUAL * q_s);
     let RoughnessLogs {

@@ -736,6 +736,78 @@ pub fn saturation_humidity(t: f64, p: f64) -> f64 {
     specific_humidity(saturation_pressure(t), p)
 }
 
+/// Intervals of [`SaturationTable`], their width (K) and where they start:
+/// 148.15 to 353.15 K, with 0 °C on a boundary, where the formula changes.
+const TABLE_INTERVALS: usize = 1640;
+const TABLE_STEP: f64 = 0.125;
+/// Intervals below 0 °C.
+const TABLE_ICE: usize = 1000;
+const TABLE_START: f64 = 273.15 - TABLE_ICE as f64 * TABLE_STEP;
+/// `1 / TABLE_STEP`; the step is a power of two, so multiplying by this is
+/// dividing by the step, exactly.
+const TABLE_SCALE: f64 = 1.0 / TABLE_STEP;
+const _: () = assert!(TABLE_STEP * TABLE_SCALE == 1.0 && TABLE_STEP == 0.125);
+
+/// [`saturation_pressure`] tabulated for the physics' every column and
+/// step (the convective parcels' lift, the moist physics, the surface
+/// fluxes, the radiation's water): per interval, the values and (scaled)
+/// slopes at its ends, for cubic Hermite interpolation. Agrees with the
+/// formula to a few parts in 10⁹ (at the cold end; closer when warmer).
+/// Diagnostics, set-up and tests keep the formula.
+pub(crate) struct SaturationTable(Vec<[f64; 4]>);
+
+impl SaturationTable {
+    pub(crate) fn get() -> &'static Self {
+        static TABLE: std::sync::OnceLock<SaturationTable> = std::sync::OnceLock::new();
+        TABLE.get_or_init(|| {
+            // The Magnus forms of `saturation_pressure` and their slopes,
+            // each interval with the branch it lies in.
+            let end = |i: usize, ice: bool| -> (f64, f64) {
+                let c = TABLE_START + TABLE_STEP * i as f64 - 273.15;
+                let (e0, a, b) = if ice {
+                    (611.21, 22.587, 273.86)
+                } else {
+                    (610.94, 17.625, 243.04)
+                };
+                let e = e0 * fms_math::exp(a * c / (c + b));
+                (e, TABLE_STEP * e * a * b / ((c + b) * (c + b)))
+            };
+            Self(
+                (0..TABLE_INTERVALS)
+                    .map(|i| {
+                        let ice = i < TABLE_ICE;
+                        let ((f0, d0), (f1, d1)) = (end(i, ice), end(i + 1, ice));
+                        [f0, f1, d0, d1]
+                    })
+                    .collect(),
+            )
+        })
+    }
+
+    /// Saturation vapour pressure (Pa) at `t` (K); the formula itself
+    /// outside the table.
+    pub(crate) fn pressure(&self, t: f64) -> f64 {
+        let x = (t - TABLE_START) * TABLE_SCALE;
+        if !(x >= 0.0 && x < TABLE_INTERVALS as f64) {
+            return saturation_pressure(t);
+        }
+        let i = x as usize;
+        let u = x - i as f64;
+        let [f0, f1, d0, d1] = self.0[i];
+        let (u2, u3) = (u * u, u * u * u);
+        f0 * (2.0 * u3 - 3.0 * u2 + 1.0)
+            + d0 * (u3 - 2.0 * u2 + u)
+            + f1 * (3.0 * u2 - 2.0 * u3)
+            + d1 * (u3 - u2)
+    }
+
+    /// Saturation specific humidity (kg kg⁻¹) at `t` (K) and pressure `p`
+    /// (Pa): [`saturation_humidity`] from the table.
+    pub(crate) fn humidity(&self, t: f64, p: f64) -> f64 {
+        specific_humidity(self.pressure(t), p)
+    }
+}
+
 /// Each layer's saturation, for the moist physics.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayerSaturation {
@@ -778,12 +850,13 @@ pub fn layer_saturation_into(
 
 fn saturation_into(profile: &Profile, out: &mut [LayerSaturation]) {
     let ps = profile.ps;
+    let table = SaturationTable::get();
     let layers = (0..profile.levels.count()).map(|k| {
         let (a, b) = profile.levels.bounds(k);
         let (mut mean, mut shaped) = (0.0, 0.0);
         for (g, (x, w)) in GAUSS.into_iter().enumerate() {
             let s = 0.5 * (a + b) + 0.5 * (b - a) * x;
-            let q = saturation_humidity(profile.at_node(k, g), s * ps);
+            let q = table.humidity(profile.at_node(k, g), s * ps);
             mean += 0.5 * w * q;
             shaped += 0.5 * w * humidity_shape(s) * q;
         }
@@ -830,7 +903,7 @@ pub fn interface_humidity_ratios_into(
         *ratios = std::array::from_fn(|side| {
             let k = j + side;
             let at = humidity_shape(sigma)
-                * saturation_humidity(profile.at_interface(j, side), sigma * ps);
+                * SaturationTable::get().humidity(profile.at_interface(j, side), sigma * ps);
             if sat[k].shaped > 0.0 {
                 at / sat[k].shaped
             } else {
@@ -1274,7 +1347,7 @@ fn sky_setup(
                     } else {
                         profile.at(s)
                     };
-                    humidity_shape(s) * saturation_humidity(t, s * column.ps)
+                    humidity_shape(s) * SaturationTable::get().humidity(t, s * column.ps)
                 }
             };
             sky.shaped[slab.layer] += mass * q;
@@ -1605,6 +1678,20 @@ fn sky_fluxes(n: usize, column: &Column, shared: &Shared, sky: &Sky, out: &mut F
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_saturation_table_matches_the_formula() {
+        let table = SaturationTable::get();
+        let mut worst = 0.0f64;
+        for i in 0..=250_000 {
+            let t = 140.0 + 220.0 * f64::from(i) / 250_000.0;
+            let exact = saturation_pressure(t);
+            worst = worst.max(((table.pressure(t) - exact) / exact).abs());
+        }
+        eprintln!("saturation table: largest relative error {worst:e}");
+        assert!(worst < 1e-8, "{worst:e}");
+        assert_eq!(table.pressure(273.15), saturation_pressure(273.15));
+    }
 
     const THETA: [f64; 2] = [330.0, 290.0];
     const DECK: [Cloud; 2] = [

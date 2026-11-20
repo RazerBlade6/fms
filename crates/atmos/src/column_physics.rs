@@ -131,7 +131,7 @@ use crate::moisture::{
 };
 use crate::radiation::{
     Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
-    STEFAN_BOLTZMANN, VISIBLE, column_fluxes, saturation_humidity, saturation_pressure,
+    STEFAN_BOLTZMANN, SaturationTable, VISIBLE, column_fluxes, saturation_pressure,
     sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
@@ -1765,7 +1765,7 @@ impl<'a> ColumnPhysics<'a> {
                     }
                     // The well-mixed boundary layer reaches the surface.
                     let air = state.theta_ps[n - 1][i] / ps * bottom[n - 1];
-                    surface[lane] = (ps, air, saturation_humidity(air, ps));
+                    surface[lane] = (ps, air, SaturationTable::get().humidity(air, ps));
                 }
                 let columns: [ColumnView; LANES] = std::array::from_fn(|lane| {
                     let i = chunk * LANES + lane.min(lanes - 1);
