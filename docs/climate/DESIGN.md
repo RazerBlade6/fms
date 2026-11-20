@@ -75,7 +75,8 @@ cells; normal wind at edges, per layer.
 Gravity-wave terms, linearized about an isothermal 300 K reference (or warmer if
 the start is), are treated implicitly. They split by vertical mode into one
 Helmholtz problem per layer, solved by Jacobi-preconditioned conjugate gradient
-to 1e-8, the operator applied from a per-cell stencil (a diagonal and one coupling
+to a relative residual of 1e-6 in the CLI's runs (`--solver-tolerance`; the library's
+default is 1e-8), the operator applied from a per-cell stencil (a diagonal and one coupling
 per edge, shared by its two cells, so the matrix is exactly symmetric). The step comes from a design maximum wind (120 m/s in the climate run)
 at Courant 0.6, rounded to divide the planet's solar day, with at least 24 steps a day. Forcing and diffusion are lagged a step.
 
@@ -99,10 +100,28 @@ are identical to the last bit on any number of threads. A step allocates nothing
 
 ## Column physics (`column_physics`)
 
-Surface fluxes and tiles update every step. Radiation runs every whole number of steps, the most within 3 h and an eighth of the solar day, with
-sunlight averaged over the coming interval and the latest moist physics' clouds.
+The physics runs on its own step: every m dynamics steps, m = round(`physics_interval` /
+dt) (1800 s by default; `--physics-interval`), at least 1 and at most the radiation's
+number of steps. Radiation runs every whole number of steps, the most within 3 h and an
+eighth of the solar day, rounded down to a multiple of m so that it always falls on a
+physics step; it uses sunlight averaged over the coming interval and the latest moist
+physics' clouds. On a physics step the moist physics (convection, condensation, clouds)
+and the surface fluxes run, the land and ice skin temperatures being solved over
+m steps. In between, their rates are held: the moist rates are stored per unit area
+(the surface pressure of the physics step times the rate), so energy and water budgets
+close whatever the surface pressure does meanwhile. The dynamics, the humidity transport,
+the drag on the winds, the ocean and the budgets run every step. With m = 1 (2,562
+cells, where dt is 2057 s) nothing is held; m is 2 at 10,242 cells and 3 at 20,252.
 The atmosphere and tiles share the same stored fluxes and precipitation, so
 energy and water budgets close by construction, up to the time-stepping residual.
+
+**Exner functions** are Π(σ p_s) = σ^κ Π(p_s): one `pow` a column, with σ^κ memoized
+per κ in `Levels`. The surface layer's mean height and the boundary layer top's profile
+factor use the layers' fixed mean levels, with no `pow` or `ln` a column. On held steps
+the Exner functions are those of the physics step scaled by (p_s / p_s at the physics
+step)^κ. **Saturation vapour pressure** in the physics comes from a Hermite table
+(`SaturationTable`, in `radiation`), within 3e-9 of the formula; diagnostics and set-up
+use the formula.
 
 `SingleColumn` is a fixed-humidity radiative–convective column for checking the
 radiation against Earth's global mean. `column_cases` runs BOMEX and DYCOMS in
@@ -111,7 +130,9 @@ milliseconds.
 ## Radiation (`radiation`)
 
 **Longwave.** Two-stream through the layers over a black surface, in grey
-intervals:
+intervals (each band's Planck fraction from a Hermite table in x = c₂ν/T, 0 to 32 in
+steps of 1/16 and the formula beyond, within 2e-9 of it; x rather than T because the
+CO₂ band's edges move with each column's band width):
 - CO₂: an opaque band at 667 cm⁻¹ whose width grows with the log of the
   pressure-broadened amount (band-wing model, `l` = 30 cm⁻¹).
 - Window, 800–1200 cm⁻¹: self-broadened water continuum.
@@ -260,7 +281,7 @@ currents are on eastern coasts. The flow across an edge is the difference of Ψ
 between its two vertices, so it is exactly non-divergent and zero at coasts. The
 matrix and its ILU(0) factors are built once; each solve is BiCGSTAB, warm-started.
 In the climate run the solver sees a 30-day running mean of the wind stress and
-re-solves once a day. The flow is spread at one velocity over 700 m, so the mixed
+re-solves every five days (`--ocean-gyre-interval`; the library's default is one day). The flow is spread at one velocity over 700 m, so the mixed
 and deep layers carry 50/700 and 150/700 of it in the same direction. It is
 advected upstream together with Ekman and eddies, each layer upstream of its own net
 flux. The gyre adds no vertical exchange: Ekman's flux returns in the deep layer and
@@ -369,8 +390,8 @@ beside the target and renames it.
   `dynamics.` (both leapfrog time levels, the Helmholtz solver's first-guess
   potentials, the energy and water budgets, the solver totals, the time step,
   the step count), then its forcing's state. The column physics saves under
-  `physics.` (its clock and counters, the radiation and ocean-transport
-  intervals, budget totals, land temperatures, soil water, snow, the last
+  `physics.` (its clock and counters, the radiation, physics and ocean-transport
+  intervals, the surface pressure the moist physics last ran at, budget totals, land temperatures, soil water, snow, the last
   radiation call, surface fluxes and moist physics, and the ocean at the start
   of a year being measured for a jump), the ocean under `ocean.` (which
   components it has, both layers' temperatures, the wind stress and its running
@@ -388,7 +409,8 @@ beside the target and renames it.
   list means an exact continuation. A changed time step loads both time levels
   as they are and re-bases the step count to the nearest count of the new step
   that keeps the model time. Changed radiation or ocean-transport intervals
-  load the counters as they are. A changed ocean-jump schedule drops a year's
+  load the counters as they are. A file from before the physics' own step loads with the
+  physics due at once. A changed ocean-jump schedule drops a year's
   measurement the new schedule does not want; a jump it wants is measured from
   the restart if that is at the year's start, and skipped otherwise. Ekman
   transport, eddy transport, the gyres or sea ice switched on start fresh

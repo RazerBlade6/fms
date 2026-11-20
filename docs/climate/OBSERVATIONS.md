@@ -123,6 +123,12 @@ in the external mode, which runs on one thread and sets the solves' wall time. A
 extrapolated first guess raised it. Left: multigrid or Chebyshev preconditioning (a
 large change for a tenth of a step), a looser tolerance (changes results). Size the
 step from a design maximum wind: flows accelerate, and Williamson 5 blew up otherwise.
+*2026-11-20 (M2.15.14):* a tolerance of 1e-6 was tried and is now the default of
+`fms-climate run`, `baroclinic` and `held-suarez` (`--solver-tolerance`; the library's
+stays 1e-8). Solves take 7.0 iterations instead of 10.5 at 2,562 cells, the Helmholtz
+phase 28.9 s instead of 40.8 s of a nine-year run (3.1%), and two yardstick trials
+stand out on 2 of 42 scalars and 0 of 91 patterns together, within the members' own
+([BENCHMARKS.md](BENCHMARKS.md)).
 
 ### O-29: The layered core is ~12% slower than the two-layer one
 *Resolved at M2.15.4:* nothing is allocated in a step. Allocation was 1.5% of the CPU
@@ -144,6 +150,19 @@ stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not ado
 
 ### O-55: The default grid runs at 0.57 of speed 1
 *Parked.* 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
+
+### O-56: A time step sized for 100 m/s blows up at 10,242 cells
+*Parked (M2.15.12).* `fms-climate run --max-wind 100` lengthens the step: 2,469 s against 2,057 s at 2,562 cells, 1,200 s against 993 s at
+10,242. At 2,562 cells it ran 12% faster and was borderline on accuracy
+([BENCHMARKS.md](BENCHMARKS.md)). At 10,242 cells the run blew up on day 2138.57
+(year 6): layer 3's potential temperature went to −78.6 K at cell 1589 (56.81° N,
+91.93° W). The last healthy state had a largest wind of 111.3 m/s in the lower layer
+near that cell, and the run's own wind limit at that step was 166.7 m/s (`--max-wind`
+/ 0.6), so the wind's Courant number was not the cause. The margin in the 120 m/s step
+is needed for something else; candidates are the coupling of the physics and the
+dynamics over a longer step, and a gravity-wave mode that the semi-implicit scheme does
+not hold with the hyperdiffusion as scaled. Not diagnosed. To settle it: rerun with
+output near day 2138 and look at the column at cell 1589. The default stays 120 m/s.
 
 ## Dynamics
 
@@ -234,6 +253,31 @@ none) because Betts–Miller has no inhibition; this may be part of O-22. DYCOMS
 because extrapolating the layer above leaves 0.36 K of the real 8.5 K jump. BOMEX
 cover with deep convection off is 0.80 (large-eddy 0.13). Candidates at M2.16: an
 inhibition trigger, and an inversion diagnosed from the column.
+
+### O-57: The parcel lift has a first-order error at the lifting condensation level
+*Parked (found at M2.15.16).* The convective parcel is lifted in steps of 0.05 in ln p.
+The step that crosses saturation is taken dry and leaves the parcel supersaturated; the
+next step clips q to q* without releasing that vapour's latent heat. The error is about
+L/c_p × dq*/dT times the dry overshoot, about 4 times the overshoot near 300 K, so it
+shrinks with the step but only to first order. Largest temperature error of a parcel
+from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa, against a reference of step
+0.0005, by starting relative humidity:
+
+| RH | step 0.1 | 0.05 (the model's) | 0.005 | 0.001 |
+| --- | --- | --- | --- | --- |
+| 0.3 | 1.61 K | 1.05 K | 0.19 K | 0.039 K |
+| 0.6 | 4.99 K | 3.21 K | 0.35 K | 0.075 K |
+| 0.9 | 4.22 K | 4.11 K | 0.28 K | 0.093 K |
+| 1.0 | 0.103 K | 0.055 K | 0.040 K | 0.039 K |
+
+Saturated parcels are accurate apart from a floor of about 0.04 K, probably the switch
+between ice and water at 0 °C. The worst cases are warm (310 K) parcels lifted to 200
+hPa. The fix is to find the saturation point inside the crossing step, or to release the
+clipped vapour's heat. It changes the convection's reference profiles and so the
+climate; its effect is not measured. Left for the validation step (M2.16) or after.
+It is also why a coarser step (0.1) was not adopted at M2.15.16: it fails the rule of
+0.05 K by a wide margin (largest difference of a lifted parcel 4.64 K against a step
+of 0.005, 8.32 K against the model's step).
 
 ## Climate and terrain
 

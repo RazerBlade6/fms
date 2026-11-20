@@ -5,7 +5,8 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.15.12**, on the branch `performance` (see step 15).
+**Next: M2.15.17**, the close-out on a cool machine, on the branch `performance` (see
+step 15).
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -139,14 +140,24 @@ a visual check.
     10,242; `scripts/yardstick.sh` runs a trial and compares it with them. A
     member against the others has 0 to 2 of 42 scalars standing out at 2,562
     cells; a run with CO₂ doubled has 21
-  - [ ] 15.12. A time step sized for a design wind of about 100 m/s instead
-    of 120
-  - [ ] 15.13. The gyres solved every five days instead of daily
-  - [ ] 15.14. The Helmholtz solver's tolerance 1e-6 instead of 1e-8 (O-13)
-  - [ ] 15.15. The column physics on its own step of about half an hour,
-    whatever the grid's step
-  - [ ] 15.16. Saturation, Planck emission and powers from tables; coarser
-    steps for the convective parcel
+  - [x] 15.12. A time step sized for a design wind of about 100 m/s instead
+    of 120. Measured and not adopted: 12% faster at 2,562 cells with 2 scalars
+    and 3 patterns standing out, and the run blew up at 10,242 cells (O-56)
+  - [x] 15.13. The gyres solved every five days instead of daily. Adopted as
+    the run's default (`--ocean-gyre-interval`): 2.4% of a run, within the
+    members' own differences
+  - [x] 15.14. The Helmholtz solver's tolerance 1e-6 instead of 1e-8 (O-13).
+    Adopted as the default of the CLI's runs (`--solver-tolerance`): 3.1% of a
+    run, within the members' own differences
+  - [x] 15.15. The column physics on its own step of about half an hour,
+    whatever the grid's step. Adopted (`--physics-interval`): 12% of a step
+    at 10,242 cells, nothing at 2,562; with 15.13 and 15.14, 0 of 42 scalars
+    and 1 of 91 patterns stand out at 10,242 cells
+  - [x] 15.16. Saturation, Planck emission and powers from tables: kept,
+    about 14% of a one-thread step at 2,562 cells, 0 of 42 scalars and 0 of 91
+    patterns stand out. Coarser steps for the convective parcel: not adopted
+    (4.6 K against the rule of 0.05 K), and the parcel lift's error at the
+    lifting condensation level parked (O-57)
   - [ ] 15.17. Close-out: the trades kept, together, against the model of
     15.9 at 2,562 and 10,242 cells; final timings there and at 20,252 cells;
     the branch merged or dropped

@@ -182,6 +182,7 @@ and polar surface pressure falls to ~840 hPa to balance them.
 | `--diffusion-order N` | 4 | Hyperdiffusion order: 4 (∇⁴), 6 or 8 |
 | `--e-folding H` | auto | Damping time of the shortest resolved wave (hours). Default: the strongest the step allows with a 2× margin (about 5 h at 20k cells). See [OBSERVATIONS.md](OBSERVATIONS.md) O-17 |
 | `--inviscid` | off | No hyperdiffusion: fronts and vortices collapse to the grid scale |
+| `--solver-tolerance T` | 1e-6 | Relative residual at which the Helmholtz solver stops (the library's default is 1e-8). Also applies to `fms-climate held-suarez` and `fms-climate run`. See [OBSERVATIONS.md](OBSERVATIONS.md) O-13 |
 
 Outputs in `output/baroclinic/`:
 - `dyn.surface_pressure.gif`, with lower-layer wind arrows;
@@ -275,8 +276,8 @@ leaves a small upward drift in the energy budget. Outputs in
 - `diagnostics.csv`, the GIF of surface pressure over the last days, and maps
   of the final state, as for `fms-climate baroclinic`, including the blow-up dump.
 
-The `--max-wind`, `--diffusion-order`, `--e-folding`, `--inviscid` and
-`--levels` options also apply to `fms-climate baroclinic` (two layers only; its
+The `--max-wind`, `--diffusion-order`, `--e-folding`, `--inviscid`,
+`--solver-tolerance` and `--levels` options also apply to `fms-climate baroclinic` (two layers only; its
 design wind defaults to 120 m/s) and `fms-climate run`.
 
 ### Climate
@@ -322,6 +323,7 @@ first line of `summary.txt` records the schedule.
 | `--no-ocean-gyres` | off | Turn off the wind-driven gyres: the Stommel streamfunction round each basin, with the island rule, carried in both layers |
 | `--ocean-gyre-depth H` | 700 | Depth the gyre flow is spread over, m; the mixed and deep layers carry their share of it |
 | `--ocean-gyre-friction R` | 2e-6 | Friction of the gyre balance, s⁻¹; ignored with `--no-ocean-gyres` |
+| `--ocean-gyre-interval DAYS` | 5 | Model days between two solves of the gyres; 1 solves them daily. Ignored with `--no-ocean-gyres` |
 | `--ocean-interval H` | radiation's interval | Hours between the ocean's transports, rounded to whole steps; 0 for every step. The surface heat exchange and sea ice still run every step |
 | `--physics-interval MINUTES` | 30 | Minutes between two evaluations of the column physics (convection, condensation, clouds and the surface fluxes), rounded to whole steps and held in between; 0 for every step. Every radiation step is one, and radiation's steps are rounded down to a multiple of it. Their tendencies, the drag on the winds, the surface's heat and the budgets still apply every step |
 | `--no-ocean-eddies` | off | Turn off Gent–McWilliams eddy transport: the flow in the mixed layer down the slope of the isotherms, returned by the deep layer |
@@ -335,6 +337,7 @@ first line of `summary.txt` records the schedule.
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days |
 | `--max-wind U` | 120 | Design maximum wind for the time step (m/s) |
 | `--diffusion-order N`, `--e-folding H`, `--inviscid` | 4, auto, off | Hyperdiffusion |
+| `--solver-tolerance T` | 1e-6 | Relative residual at which the Helmholtz solver stops |
 | `--threads N` | by the grid | Threads. Default: every core from 8,192 cells; below, one for every 256 cells (10 at 2,562); `RAYON_NUM_THREADS` if set |
 | `--idle spin\|sleep` | by the grid | What threads without work do between a step's parallel regions. `spin` keeps all but one looking for work, which is faster on large grids and holds every thread's core busy for the whole run. Default: `spin` from 8,192 cells with every core in use, otherwise `sleep` |
 | `--stop-after N` | none | Stop after N steps and write only the timing report: for timing a grid whose year is long |

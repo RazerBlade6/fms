@@ -753,6 +753,200 @@ temperature 0.62 K, per-cell precipitation 0.51 mm/day, per-cell cloud cover
 - 15.15 (the physics' own step) changes nothing at 2,562 cells and is judged
   at 10,242.
 
+### The trades (15.12 to 15.16, 2026-11-20)
+
+Each trade of accuracy for speed on the branch `performance`, judged against
+the yardstick above. All trials are nine-year default Earth runs made by
+`scripts/yardstick.sh trial` and compared with `scripts/yardstick.sh compare`
+against the 15.11 members. Folders are under `output/m2.15/yardstick/`, the
+commands in `RUNS.txt` there.
+
+Conditions: 2026-11-20, evening, the machine of the close-out. It was shared
+and warm all evening: runs back to back for hours, other work on it, and
+during 15.15 and 15.16 an implementer building, testing and profiling in a
+second worktree at the same time. **The timings here are indicative only.**
+The accuracy comparisons do not depend on timing. Proper timings wait for the
+15.17 close-out, on a cool machine. The unchanged model, for reference: about
+400 s at 2,562 cells (345 steps/s, 10.5 conjugate-gradient iterations a
+solve) and 2,200 to 2,290 s at 10,242 cells (125 to 130 steps/s, 9.7
+iterations). A member against the others: 2,562 cells 0 to 2 of 42 scalars
+and 0 to 2 of 91 patterns; 10,242 cells 0 to 2 scalars (6 for one warm
+member, one group moving together) and 0 to 2 patterns.
+
+| Step | Trade | Grid judged | Scalars / patterns standing out | Saving (indicative) | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| 15.12 | Step for 100 m/s | 2,562; 10,242 | 2 / 3 (two trials); blew up at 10,242 | 12% at 2,562 | Rejected |
+| 15.13 | Gyres every 5 days | 2,562 | 2 / 0 (two trials) | 2.4% | Default |
+| 15.14 | Solver tolerance 1e-6 | 2,562 | 2 / 0 (two trials) | 3.1% | Default |
+| 15.15 | Physics every half hour | 10,242 (with 15.13, 15.14) | 0 / 1 | 12% at 10,242, 0 at 2,562 | Default |
+| 15.16 | Exner, saturation and Planck tables | 2,562 | 0 / 0 (two trials) | 14% of a one-thread step at 2,562 | Kept (the code itself, not an option) |
+| 15.16 | Parcel step 0.1 | column test | fails the 0.05 K rule (4.6 K) | none | Rejected |
+
+The combined effect is not measured; that is 15.17. Together the kept trades
+are about 12% of a nine-year run at 2,562 cells on four threads (353 s
+against about 400 s).
+
+#### 15.12: a time step for a design wind of 100 m/s (`--max-wind 100`)
+
+The step comes from the design wind at Courant 0.6 (the default is 120 m/s).
+
+2,562 cells:
+- 100 m/s: the step is 2,469 s (35 a day) against 2,057 s (42). Two trials
+  (`w100-2562`, `w100-2562-b`) took 352.0 s and 352.1 s against about 400 s:
+  12% less (327 steps/s). Each solve takes 12.6 iterations against 10.5, the
+  longer step making it harder; the hyperdiffusion coefficient is 1.46e16
+  against 1.75e16.
+- The first trial alone: 0 scalars, 3 patterns. The two together: 2 scalars
+  (precipitation +0.0244 mm/day = +0.7%, z = 4.1; the latitude of the southern
+  westerlies +3.9°) and 3 patterns (the zonal mean of upper relative humidity;
+  upper temperature, RMS 0.28 K with 1.1 K at 87° N; the surface residual of
+  the overturning). One of the two trials has 2 cells in the northern
+  hemisphere's overturning where every member has 3. Just beyond the members'
+  own on patterns (3 against 0 to 2).
+- 90 m/s (`w90-2562`): 327.6 s, 0 scalars, 10 patterns (changes of 2 to 4
+  W/m² in the zonal-mean shortwave and cloud fields). Clearly beyond.
+
+10,242 cells, 100 m/s (`w100-10242`): the step is 1,200 s (72 a day) against
+993 s (87). The run blew up on day 2138.57 (year 6): layer 3's potential
+temperature went to −78.6 K at cell 1589 (56.81° N, 91.93° W). The last healthy
+state had a largest wind of 111.3 m/s, in the lower layer near that cell,
+against the run's own wind limit of 166.7 m/s at that step (`--max-wind` /
+0.6), so the wind's Courant number was not the cause.
+
+Rejected, and the default stays 120 m/s. The result at 2,562 cells is
+borderline and at 10,242 cells the longer step is not stable; the margin in the
+120 m/s step is needed for something other than the advecting wind's Courant
+number. Not investigated further (O-56).
+
+#### 15.13: the gyres solved every five days (`--ocean-gyre-interval 5`)
+
+Trials `gyre5-2562` and `gyre5-2562-b`, run with `--ocean-gyre-interval 5`:
+1 scalar and 0 patterns, and 1 and 0, alone; together 2 scalars (the latitude
+of the northern westerlies, a noisy quantity; the northern edge of the trades
++1.7°) and 0 patterns. Within the members' own.
+
+The ocean transport phase went from 18.5 s to 9.2 s of a run of about 386 s,
+about 2.4% of it (the second trial took 387.0 s; the first, 474.1 s, shared the
+machine and is not a timing).
+
+Adopted as the default of `fms-climate run` (`--ocean-gyre-interval 1` solves
+daily again). The library's `GyreParams::default()` stays at one day.
+
+#### 15.14: the Helmholtz solver stops at 1e-6 (`--solver-tolerance`)
+
+Trials `tol6-2562` and `tol6-2562-b`, run with `--solver-tolerance 1e-6`:
+2 scalars and 0 patterns, and 0 and 0, alone; together 2 scalars (cloud cover
+−0.004, z = −3.3; the speed of the northern westerlies +0.6 m/s) and 0
+patterns. Within the members' own.
+
+Iterations a solve fell from 10.5 to 7.0 and the Helmholtz phase from 40.8 s
+to 28.9 s of a run of about 386 s, about 3.1%. The runs took 386.7 s and
+386.2 s against about 400 s.
+
+Adopted as the default of the CLI's runs, which take the dynamics options
+(`run`, `baroclinic`, `held-suarez`). The library's
+`LayeredSemiImplicitOptions::default()` stays at 1e-8 (O-13).
+
+#### 15.15: the column physics on its own step (`--physics-interval`)
+
+The moist physics and the surface fluxes run every m steps, m = round(1800 s /
+step), at least 1 and at most the radiation's number of steps; the radiation's
+steps are rounded down to a multiple of m. m is 1 at 2,562 cells (step 2,057 s:
+nothing changes, bit for bit), 2 at 10,242 (993 s) and 3 at 20,252 (697 s). In
+between their rates are held, stored per unit area so the budgets close
+exactly. Tests: energy and water close with m = 2 (energy residual −0.122 W/m²
+against −0.081 at m = 1, limit 0.15; water 1.6e-14); a restart from a held
+step is bit for bit.
+
+Judged at 10,242 cells, where m = 2. The trial `trades-10242` is the run's new
+defaults, that is 15.13, 15.14 and 15.15 together (commit `8bfb836`): 0 of 42
+scalars and 1 of 91 patterns (land snow, ratio 2.04 against the threshold of
+2, the largest difference at 63.61° N, 42.46° W, in southern Greenland), and
+no count or month with a value no member has. Within the members' own (0 to 2
+patterns), so all three hold at 10,242 cells too and needed no separate
+trials. Solves take 6.0 iterations (9.7 before).
+
+Timing: short runs at 10,242 cells, 4 threads, 3000 steps, busy machine: 14.37
+to 12.68 ms a step (12%); the moist physics 3.80 to 1.98 ms, the surface
+fluxes 1.85 to 0.97 ms. The nine-year trial's wall time (4,014 s, 71 steps/s)
+is not a timing: the 15.16 implementer was building, testing and profiling on
+the same machine throughout. No effect at 2,562 cells (m = 1).
+
+Adopted as the default (30 minutes; 0 for every step).
+
+#### 15.16: tables and powers
+
+Commits `ecf53e2`, `aa2d409` and `8df8636`. Profile and timings: one thread,
+2,562 cells, 4,000 steps, ms a step, on the busy machine. Before, the profile
+showed libm `exp` at 9.4% of the loop (layer saturation 3.0%, longwave
+transmission 2.0, the surface exchange's saturation 1.0, radiation set-up 0.9,
+parcel lift 0.7, Planck tail 0.7, interface humidity 0.5) and libm `pow` at
+9.1% (Exner functions 5.9, boundary layer top 1.6, radiation set-up 0.8,
+surface-flux mean pressure 0.6).
+
+1. Exner functions with one `pow` a column (`ecf53e2`): Π(σ p_s) = σ^κ Π(p_s)
+   with σ^κ memoized per κ; the surface layer's mean height and the boundary
+   layer top's profile factor from the layers' fixed mean levels, with no
+   `pow` or `ln` a column. A rounding-level change. The loop 15.56 to 14.50
+   and 15.49 to 13.99 ms; surface fluxes 2.43 to 1.82; moisture 3.19 to 3.03;
+   dynamics 1.58 to 1.43.
+2. Saturation vapour pressure from the Hermite table (`aa2d409`) for the layer
+   saturation, the interface humidity ratios of the humidity transport, the
+   radiation's water, the surface exchange and the moist physics' surface air;
+   diagnostics, set-up and tests keep the formula. Largest relative error
+   against the formula 2.8e-9 (asserted below 1e-8). The loop 14.24 to 13.83
+   and 14.27 to 13.95 ms.
+3. Planck emission from a table (`8df8636`): the Planck tail tabulated in x =
+   c₂ν/T (0 to 32 in steps of 1/16, Hermite; the formula beyond 32), not in T,
+   because the CO₂ band's edges move with each column's band width. Each band's
+   fraction is within 1.8e-9 of the formula's for 150 to 350 K and CO₂ widths 0
+   to 400 cm⁻¹ (asserted below 1e-8). Radiation 2.80 to 2.32 ms a step; the
+   loop 13.93 to 13.34 and 13.92 to 13.42 ms.
+
+Together, base and final run back to back twice: 15.566 and 15.284 to 13.303
+and 13.314 ms a step at one thread, about 14%. The golden hash of
+`crates/atmos/tests/climate.rs` went from 0x3977b48fad366a89 to
+0x86869ffc515b37af (through 0x238102b9836e4a86 and 0x31898a3e064ce161).
+
+Yardstick, 2,562 cells, trials `tables-2562` and `tables-2562-b` at `8df8636`
+(so they also carry the 15.13 and 15.14 defaults; 15.15 does nothing at this
+grid): alone 1 scalar and 0 patterns, and 0 and 0; together 0 of 42 scalars
+and 0 of 91 patterns, and no count or month with a value no member has. The
+runs took 353.0 s and 352.9 s (391 steps/s, 7.0 iterations a solve) against
+about 400 s (345 steps/s) for the unchanged model and about 386 s with 15.13
+and 15.14 alone. Within the members' own: the three table changes are kept.
+All the kept trades together are about 12% of a nine-year run at 2,562 cells
+on four threads (indicative).
+
+Coarser steps for the convective parcel (0.1 instead of 0.05 in ln p):
+rejected, nothing committed. The rule was a largest temperature difference of
+a lifted parcel of at most 0.05 K; the measurement was 4.64 K against a fine
+reference (step 0.005) and 8.32 K against step 0.05. It also found a
+first-order error in the parcel lift at the lifting condensation level, parked
+as O-57. Largest error of parcels from 1000 hPa, 250 to 310 K, lifted to 900
+to 200 hPa, against a reference of step 0.0005, by starting relative humidity:
+
+| Relative humidity | Step 0.1 | 0.05 (the model's) | 0.005 | 0.001 |
+| --- | --- | --- | --- | --- |
+| 0.3 | 1.61 K | 1.05 K | 0.19 K | 0.039 K |
+| 0.6 | 4.99 K | 3.21 K | 0.35 K | 0.075 K |
+| 0.9 | 4.22 K | 4.11 K | 0.28 K | 0.093 K |
+| 1.0 | 0.103 K | 0.055 K | 0.040 K | 0.039 K |
+
+Left on the table (measured in the profile after these; shares of a
+one-thread step at 2,562 cells), not done:
+- exp(−τ) in the longwave, 2.2%: the four k-terms of a water interval share τ
+  with scales 10, 1, 0.1 and 0.01, so one `exp` and integer powers would do
+  (relative error about 1e-13).
+- The one `pow` a column left in the Exner functions, 1.2%: the dynamics,
+  moist physics, surface fluxes and radiation each compute it every step;
+  it could be shared (bit-identical).
+- `pow` in the radiation's set-up, 1.1%: the cloud sheets sit at fixed σ, so
+  the factors are constants (bit-identical).
+- `exp` and `ln` in the parcel lift's set-up, 1.1%: the spans are the same in
+  every column.
+- The saturation table's own look-up is now 3.5% of the loop.
+
 ## Earlier benchmarks
 
 Superseded by the performance pass; kept for comparison. Same machine (Apple
