@@ -1318,6 +1318,10 @@ pub struct ColumnPhysics<'a> {
     /// tendencies of the two lowest layers (per edge).
     exner: Vec<f64>,
     interface_exner: Vec<f64>,
+    /// The Exner functions of the last physics step, at `moist_ps`: a step
+    /// that holds it scales these to its own surface pressure.
+    held_exner: Vec<f64>,
+    held_interface_exner: Vec<f64>,
     du_low: Vec<f64>,
     du_up: Vec<f64>,
     heating: KineticHeating,
@@ -1441,6 +1445,8 @@ impl<'a> ColumnPhysics<'a> {
             stratosphere: vec![stratosphere(&Fluxes::default()); n],
             exner: vec![0.0; n * model.levels().count()],
             interface_exner: vec![0.0; n * model.levels().count()],
+            held_exner: vec![0.0; n * model.levels().count()],
+            held_interface_exner: vec![0.0; n * model.levels().count()],
             du_low: vec![0.0; model.operators().mesh().edges().len()],
             du_up: vec![0.0; model.operators().mesh().edges().len()],
             heating: model.kinetic_heating(),
@@ -1777,18 +1783,29 @@ impl<'a> ColumnPhysics<'a> {
             });
         self.moist = moist;
         self.moist_ps.copy_from_slice(&state.ps);
+        self.held_exner.copy_from_slice(&exner);
+        self.held_interface_exner.copy_from_slice(&interface_exner);
         self.exner = exner;
         self.interface_exner = interface_exner;
     }
 
-    /// Each column's Exner functions alone, as
-    /// [`update_moisture`](Self::update_moisture) leaves them: for a step
-    /// that holds the moist physics.
+    /// Each column's Exner functions on a step that holds the moist
+    /// physics: those of the physics step, at `moist_ps`, scaled to these
+    /// surface pressures. Every one of a column's values is proportional to
+    /// `p_s^κ` ([`Levels::exner_into`]), so one factor per column does, and
+    /// scaling the held values afresh each step never compounds it.
     fn update_exner(&mut self, state: &LayeredState) {
         let n = self.levels.count();
-        let (levels, gas, ps) = (&self.levels, self.gas, &state.ps);
+        let kappa = self.gas.kappa();
+        let (ps, held_ps) = (&state.ps, &self.moist_ps);
+        let (held, held_bottom) = (&self.held_exner, &self.held_interface_exner);
         let column = |i: usize, (exner, bottom): (&mut [f64], &mut [f64])| {
-            levels.exner_into(gas, ps[i], exner, bottom);
+            let factor = fms_math::pow(ps[i] / held_ps[i], kappa);
+            let base = i * n;
+            for k in 0..n {
+                exner[k] = held[base + k] * factor;
+                bottom[k] = held_bottom[base + k] * factor;
+            }
         };
         let (exner, bottom) = (&mut self.exner, &mut self.interface_exner);
         if splits(ps.len()) {
@@ -1802,6 +1819,21 @@ impl<'a> ColumnPhysics<'a> {
             for (i, pair) in exner.chunks_mut(n).zip(bottom.chunks_mut(n)).enumerate() {
                 column(i, pair);
             }
+        }
+    }
+
+    /// The held Exner functions from `moist_ps`, as the physics step left
+    /// them (for a loaded restart).
+    fn rebuild_held_exner(&mut self) {
+        let n = self.levels.count();
+        let (levels, gas) = (&self.levels, self.gas);
+        for (i, (exner, bottom)) in self
+            .held_exner
+            .chunks_mut(n)
+            .zip(self.held_interface_exner.chunks_mut(n))
+            .enumerate()
+        {
+            levels.exner_into(gas, self.moist_ps[i], exner, bottom);
         }
     }
 
@@ -2470,6 +2502,9 @@ impl Forcing for ColumnPhysics<'_> {
             heating: _,
             exner: _,
             interface_exner: _,
+            // Rebuilt from `moist_ps` on loading.
+            held_exner: _,
+            held_interface_exner: _,
             du_low: _,
             du_up: _,
             budget_terms: _,
@@ -2668,6 +2703,7 @@ impl Forcing for ColumnPhysics<'_> {
         if let Some(ps) = moist_ps {
             self.moist_ps.copy_from_slice(ps);
         }
+        self.rebuild_held_exner();
         self.years_ended = years_ended;
         self.jumps_done = jumps_done;
         [
