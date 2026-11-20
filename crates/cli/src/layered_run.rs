@@ -64,6 +64,9 @@ pub struct DynamicsArgs {
     /// Run without hyperdiffusion (inviscid; collapses to the grid scale).
     #[arg(long)]
     pub inviscid: bool,
+    /// Relative residual at which the Helmholtz solver stops.
+    #[arg(long, default_value_t = LayeredSemiImplicitOptions::default().tolerance)]
+    pub solver_tolerance: f64,
 }
 
 /// A flat layered model on the world's climate grid, with its step: a whole
@@ -651,13 +654,18 @@ fn write_dump(
     )
 }
 
-/// The default semi-implicit options.
+/// The default semi-implicit options, with the solver tolerance of `args`.
 pub fn stepper<'w>(
     model: LayeredModel<'w>,
     state: LayeredState,
     dt: f64,
+    args: &DynamicsArgs,
 ) -> LayeredSemiImplicit<'w> {
-    LayeredSemiImplicit::new(model, state, dt, LayeredSemiImplicitOptions::default(), 0.5)
+    let options = LayeredSemiImplicitOptions {
+        tolerance: args.solver_tolerance,
+        ..LayeredSemiImplicitOptions::default()
+    };
+    LayeredSemiImplicit::new(model, state, dt, options, 0.5)
 }
 
 #[cfg(test)]

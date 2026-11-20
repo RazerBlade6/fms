@@ -118,6 +118,10 @@ pub struct ClimateArgs {
     /// Ignored with `--no-ocean-gyres`.
     #[arg(long, default_value_t = GyreParams::default().friction)]
     ocean_gyre_friction: f64,
+    /// Model days between two solves of the gyres. Ignored with
+    /// `--no-ocean-gyres`.
+    #[arg(long, default_value_t = GyreParams::default().interval / 86_400.0)]
+    ocean_gyre_interval: f64,
     /// Hours between the ocean's transports (currents, eddies, diffusion,
     /// convective adjustment), rounded to whole steps; 0 for every step.
     /// The sea's surface heat and ice are always stepped every step.
@@ -274,6 +278,7 @@ impl ClimateArgs {
             gyres: (!self.no_ocean_gyres).then(|| GyreParams {
                 depth: self.ocean_gyre_depth,
                 friction: self.ocean_gyre_friction,
+                interval: self.ocean_gyre_interval * 86_400.0,
                 ..GyreParams::default()
             }),
             deep_start_limit: self.ocean_deep_start_limit,
@@ -837,7 +842,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
 
     let dt = setup.dt;
     let per_year = (world.planet.year_seconds() / dt).round() as u64;
-    let mut si = stepper(model, state, dt);
+    let mut si = stepper(model, state, dt, &args.dynamics);
     // Steps, days, years and months count on from a restart's.
     let mut description = description;
     let start_step = match &args.restart {

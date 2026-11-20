@@ -86,7 +86,7 @@ pub fn run(args: BaroclinicArgs) -> Result<(), String> {
     let description = describe(&model, &state, setup.dt, args.days, "");
     eprintln!("baroclinic: {description}");
     let total = (args.days * setup.steps_per_day as f64).round() as u64;
-    let mut si = stepper(model, state, setup.dt);
+    let mut si = stepper(model, state, setup.dt, &args.dynamics);
     let out = Output {
         command: "baroclinic",
         dir: args.image.out_dir.join("baroclinic"),

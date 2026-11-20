@@ -114,7 +114,7 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
         spinners: 0,
         stop_after: None,
     };
-    let mut si = stepper(model, state, setup.dt);
+    let mut si = stepper(model, state, setup.dt, &args.dynamics);
     let mut spun_up = None;
     let log = integrate(&world, &fields, &mut si, &plan, &out, &description, |si| {
         if si.steps() > spinup {
