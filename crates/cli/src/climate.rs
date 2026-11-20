@@ -128,6 +128,13 @@ pub struct ClimateArgs {
     /// Default: the radiation's interval.
     #[arg(long)]
     ocean_interval: Option<f64>,
+    /// Minutes between two evaluations of the column physics (convection,
+    /// condensation, clouds and the surface fluxes), rounded to whole steps
+    /// and held in between; 0 for every step. Every radiation step is one,
+    /// so it runs at least as often as radiation, whose steps are rounded
+    /// down to a multiple of it.
+    #[arg(long, value_name = "MINUTES", default_value_t = 30.0)]
+    physics_interval: f64,
     /// Without currents (`--no-ocean-ekman`, `--no-ocean-eddies` and
     /// `--no-ocean-gyres`), the deep layer starts at the mixed layer's
     /// temperature but no warmer than this (K); `inf` for no limit. Ignored
@@ -422,6 +429,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     if args.imprint_spinup.is_nan() || args.imprint_spinup < 0.0 {
         return Err("--imprint-spinup must be 0 or more".into());
     }
+    if args.physics_interval.is_nan() || args.physics_interval < 0.0 {
+        return Err("--physics-interval must be 0 or more".into());
+    }
     let saving = args.save_restart.is_some();
     if args.restart.is_some() {
         // Checked against the spin-up once the restart says where it is.
@@ -447,6 +457,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let fields = Fields::register(&mut world)?;
     let planet_params = *world.planet.params();
     let params = PhysicsParams {
+        physics_interval: args.physics_interval * 60.0,
         ocean,
         land: LandParams {
             ice_sheet_years: if args.no_ice_sheet {
@@ -666,7 +677,8 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         &CLIMATE_LEVELS,
         geopotential,
     )?;
-    // Radiation every whole number of steps, within 3 h and an eighth of the day.
+    // Radiation every whole number of steps, within 3 h and an eighth of the
+    // day, and a multiple of the physics' steps.
     let mut params = params.with_step(setup.dt, setup.day);
     if let Some(hours) = args.ocean_interval {
         if hours.is_nan() || hours < 0.0 {
@@ -803,24 +815,29 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let (upper, lower) = crate::layered_run::upper_lower(&model);
         GridImprint::with_fields(&model, upper, lower, block, bands, &IMPRINT_FIELDS)
     });
+    let physics_steps = params.physics_steps(setup.dt);
     let surface = if fixed {
         format!(
-            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h); radiation and moisture over sea \
-             temperatures prescribed as the Aqua-Planet Experiment's CONTROL profile (no ocean currents, sea ice or \
-             ocean spin-up), CO₂ {} ppm",
+            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h); radiation \
+             and moisture over sea temperatures prescribed as the Aqua-Planet Experiment's CONTROL profile (no ocean \
+             currents, sea ice or ocean spin-up), CO₂ {} ppm",
             setup.steps_per_day,
             setup.day / 3600.0,
-            fms_atmos::radiation_steps(setup.dt, setup.day),
+            (params.radiation_interval / setup.dt).round(),
             params.radiation_interval / 3600.0,
+            physics_steps,
+            f64::from(physics_steps) * setup.dt / 3600.0,
             params.co2,
         )
     } else {
         format!(
-            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), ocean transport every {} ({:.2} h); radiation and moisture over a {} m mixed layer on a {} m deep ocean {}, and a {} m soil store, CO₂ {} ppm; {}",
+            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h), ocean transport every {} ({:.2} h); radiation and moisture over a {} m mixed layer on a {} m deep ocean {}, and a {} m soil store, CO₂ {} ppm; {}",
             setup.steps_per_day,
             setup.day / 3600.0,
-            fms_atmos::radiation_steps(setup.dt, setup.day),
+            (params.radiation_interval / setup.dt).round(),
             params.radiation_interval / 3600.0,
+            physics_steps,
+            f64::from(physics_steps) * setup.dt / 3600.0,
             (params.transport_interval / setup.dt).round(),
             params.transport_interval / 3600.0,
             params.ocean.mixed_depth,

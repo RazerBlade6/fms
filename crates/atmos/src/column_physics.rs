@@ -18,7 +18,8 @@
 //!   the fusion of the snow that falls on it and melts. The radiation sees one surface per
 //!   cell, with the tiles' mean albedo and mean σT⁴, and splits its fluxes
 //!   between them so nothing is lost.
-//! - **Skin and soil**: each step the skin temperature is solved so that
+//! - **Skin and soil**: each physics step the skin temperature is solved,
+//!   for that step's length, so that
 //!   what the skin absorbs balances emission, the turbulent fluxes and
 //!   conduction into the soil, implicitly with the soil's own update
 //!   (`solve_skin`). The soil then takes exactly the net flux the
@@ -61,9 +62,14 @@
 //!
 //! Radiation runs every [`PhysicsParams::radiation_interval`] with sunlight
 //! averaged over the coming interval and the clouds of the latest moist
-//! physics; surface fluxes and the surface tiles update every step
-//! ([`Forcing::advance`]). The atmosphere and the tiles use the same stored
-//! fluxes and the same precipitation, so the planet's energy and water
+//! physics. The moist physics and the surface fluxes run together every
+//! [`PhysicsParams::physics_interval`], on every radiation step and the
+//! steps that divide its cycle, and are held in between; the surface
+//! tiles, the budgets, and the tendencies the stored radiation, fluxes and
+//! moist physics imply update every step ([`Forcing::advance`]), the drag
+//! acting on the current winds. The atmosphere and the tiles use the same
+//! stored fluxes and the same precipitation, and the moist physics' heat
+//! and water are held per unit area, so the planet's energy and water
 //! budgets close exactly: what the atmosphere and surface gain is what was
 //! absorbed from the Sun minus what was emitted to space (friction's lost
 //! kinetic energy comes back as heat), and the atmosphere's water changes
@@ -78,11 +84,11 @@
 //! from them. With `n` cells and `L` layers:
 //!
 //! - `physics.land_fraction` (`n`): checked on loading, not loaded;
-//! - `physics.intervals` (2): the radiation's and the ocean transport's
-//!   intervals (s), compared on loading;
-//! - `physics.clock` (6): model time (s), when the year ends (s), steps
-//!   since radiation and since the ocean's transport, years ended and jumps
-//!   done;
+//! - `physics.intervals` (3): the radiation's, the ocean transport's and
+//!   the column physics' intervals (s), compared on loading;
+//! - `physics.clock` (7): model time (s), when the year ends (s), steps
+//!   since radiation and since the ocean's transport, years ended, jumps
+//!   done, and steps since the physics step being held;
 //! - `physics.budget` (10): heat taken up by a prescribed surface, the last
 //!   dissipation rate and the dissipated energy, sunlight absorbed,
 //!   longwave emitted, water evaporated, precipitated, run off and
@@ -94,11 +100,16 @@
 //!   between the tiles (`physics.tile_radiation`: 6), the surface fluxes
 //!   (`physics.surface`: 37) and the moist physics (`physics.moist`:
 //!   `7 + 5L`), each record's fields in declaration order;
+//! - `physics.moist_ps` (`n`): the surface pressure the moist physics ran
+//!   at (Pa);
 //! - while a year is measured for an ocean jump,
 //!   `physics.year_start.{mixed,deep}` (`n` each), the ocean at its start.
 //!
 //! Loaded into physics built with other intervals, another spin-up
-//! schedule or another ocean, the state is adapted and loading says how.
+//! schedule or another ocean, the state is adapted and loading says how. A
+//! file from before the physics had an interval of its own (two intervals,
+//! six clock values, no `physics.moist_ps`) loads with the moist physics due
+//! on the next step.
 
 use fms_grid::Operators;
 use fms_grid::mesh::CellId;
@@ -350,6 +361,14 @@ pub struct PhysicsParams {
     /// it is shorter than one. The sea's surface heat and its ice are
     /// stepped every step whatever this is.
     pub transport_interval: f64,
+    /// Time between two evaluations of the column physics (s): the moist
+    /// physics and the surface fluxes, held in between. They run every whole
+    /// number of steps nearest to this, and every step if it is shorter than
+    /// one; a radiation step is always one of them. The tendencies they
+    /// imply, the drag on the current winds, the surface's heat and the
+    /// budgets are still applied every step. See
+    /// [`with_step`](PhysicsParams::with_step).
+    pub physics_interval: f64,
 }
 
 /// How close (s) model time must come to the end of a year for it to end:
@@ -374,16 +393,41 @@ pub fn radiation_steps(dt: f64, solar_day: f64) -> u32 {
     ((longest / dt * (1.0 + 1e-12)).floor() as u32).max(1)
 }
 
+/// The whole number of steps of `dt` seconds nearest to `interval` seconds,
+/// and at least one: how often something with that interval runs.
+fn steps_in(interval: f64, dt: f64) -> u32 {
+    (interval / dt).round().max(1.0) as u32
+}
+
 impl PhysicsParams {
-    /// These parameters with the radiation interval set for steps of `dt`
-    /// seconds on a planet whose solar day is `solar_day` seconds: a whole
-    /// number of steps ([`radiation_steps`]), so sunlight is averaged over
-    /// exactly the time until the next call. The ocean's transports take
-    /// the same interval.
+    /// These parameters with the intervals set for steps of `dt` seconds on
+    /// a planet whose solar day is `solar_day` seconds. The column physics
+    /// runs every whole number of steps nearest to its interval, `m`, but no
+    /// less often than radiation; radiation every whole number of steps
+    /// ([`radiation_steps`]), so sunlight is averaged over exactly the time
+    /// until the next call, rounded down to a multiple of `m` so that every
+    /// radiation step is a physics step. The ocean's transports take the
+    /// radiation's interval. The physics' interval is kept as `m` steps, or
+    /// as 0 (every step) for one: the stepper's start takes its first step
+    /// in substeps, each of which runs the physics as every step did before
+    /// the physics had a step of its own.
     pub fn with_step(mut self, dt: f64, solar_day: f64) -> Self {
-        self.radiation_interval = f64::from(radiation_steps(dt, solar_day)) * dt;
+        let radiation = radiation_steps(dt, solar_day);
+        let physics = steps_in(self.physics_interval, dt).min(radiation);
+        self.radiation_interval = f64::from(radiation / physics * physics) * dt;
         self.transport_interval = self.radiation_interval;
+        self.physics_interval = if physics > 1 {
+            f64::from(physics) * dt
+        } else {
+            0.0
+        };
         self
+    }
+
+    /// The steps of `dt` seconds from one evaluation of the column physics
+    /// to the next ([`physics_interval`](Self::physics_interval)).
+    pub fn physics_steps(&self, dt: f64) -> u32 {
+        steps_in(self.physics_interval, dt)
     }
 }
 
@@ -486,6 +530,7 @@ impl Default for PhysicsParams {
             convection_time: 2.0 * 3600.0,
             radiation_interval: 3.0 * 3600.0,
             transport_interval: 0.0,
+            physics_interval: 1800.0,
         }
     }
 }
@@ -1212,6 +1257,16 @@ pub struct ColumnPhysics<'a> {
     since_radiation: u32,
     /// Steps since the ocean's last transport.
     since_transport: u32,
+    /// Steps since the step whose physics the held moist physics and surface
+    /// fluxes are: 0 on a physics step, when the next tendency evaluation
+    /// runs the moist physics.
+    since_physics: u32,
+    /// Built and not yet stepped: the first step's surface fluxes are
+    /// computed whatever the physics interval, as the builders
+    /// ([`with_relief`](Self::with_relief),
+    /// [`with_prescribed_surface`](Self::with_prescribed_surface)) change
+    /// what they depend on after the first were.
+    unstepped: bool,
     /// Land fraction of each cell.
     land_fraction: Vec<f64>,
     /// Sub-grid spread of each cell's surface height (m).
@@ -1246,10 +1301,15 @@ pub struct ColumnPhysics<'a> {
     radiation: Vec<Fluxes>,
     clear: Vec<Fluxes>,
     tile_radiation: Vec<TileRadiation>,
-    /// Surface fluxes, from the last step.
+    /// Surface fluxes, from the last physics step.
     surface: Vec<SurfaceFlux>,
-    /// The moist physics of the last tendency evaluation.
+    /// The moist physics of the last physics step.
     moist: Vec<MoistTendency>,
+    /// The surface pressure each column's moist physics ran at (Pa): its
+    /// tendencies of `Θ` and `Q` are held as these times its rates, the
+    /// heat and water per unit area it moved, so a column whose pressure
+    /// has changed since still gets exactly what the budgets count.
+    moist_ps: Vec<f64>,
     /// The stratosphere's temperature under the last radiation call's
     /// outgoing longwave, per cell (K; [`stratosphere`]).
     stratosphere: Vec<f64>,
@@ -1355,6 +1415,8 @@ impl<'a> ColumnPhysics<'a> {
             time,
             since_radiation: 0,
             since_transport: 0,
+            since_physics: 0,
+            unstepped: true,
             land_fraction,
             relief: vec![0.0; n],
             relief_slope: vec![DVec3::ZERO; n],
@@ -1375,6 +1437,7 @@ impl<'a> ColumnPhysics<'a> {
             tile_radiation: vec![TileRadiation::default(); n],
             surface: vec![SurfaceFlux::default(); n],
             moist: vec![MoistTendency::default(); n],
+            moist_ps: state.ps.clone(),
             stratosphere: vec![stratosphere(&Fluxes::default()); n],
             exner: vec![0.0; n * model.levels().count()],
             interface_exner: vec![0.0; n * model.levels().count()],
@@ -1713,12 +1776,38 @@ impl<'a> ColumnPhysics<'a> {
                 }
             });
         self.moist = moist;
+        self.moist_ps.copy_from_slice(&state.ps);
         self.exner = exner;
         self.interface_exner = interface_exner;
     }
 
-    /// The surface fluxes for the coming step of `dt` seconds, first solving
-    /// the land skin's balance; with no `dt` the skin stays where it is.
+    /// Each column's Exner functions alone, as
+    /// [`update_moisture`](Self::update_moisture) leaves them: for a step
+    /// that holds the moist physics.
+    fn update_exner(&mut self, state: &LayeredState) {
+        let n = self.levels.count();
+        let (levels, gas, ps) = (&self.levels, self.gas, &state.ps);
+        let column = |i: usize, (exner, bottom): (&mut [f64], &mut [f64])| {
+            levels.exner_into(gas, ps[i], exner, bottom);
+        };
+        let (exner, bottom) = (&mut self.exner, &mut self.interface_exner);
+        if splits(ps.len()) {
+            exner
+                .par_chunks_mut(n)
+                .zip(bottom.par_chunks_mut(n))
+                .with_min_len(SPLIT_CHUNK / n)
+                .enumerate()
+                .for_each(|(i, pair)| column(i, pair));
+        } else {
+            for (i, pair) in exner.chunks_mut(n).zip(bottom.chunks_mut(n)).enumerate() {
+                column(i, pair);
+            }
+        }
+    }
+
+    /// The surface fluxes for the coming physics step of `dt` seconds, first
+    /// solving the land and ice skins' balance over it; with no `dt` the skins
+    /// stay where they are.
     fn update_surface_fluxes(&mut self, state: &LayeredState, dt: Option<f64>) {
         let n = self.levels.count();
         let bottom = n - 1;
@@ -2023,18 +2112,24 @@ impl Forcing for ColumnPhysics<'_> {
             "column physics needs a moist state"
         );
         let mut clock = Stopwatch::start();
-        self.update_moisture(state);
-        self.timings.add(Phase::Moisture, clock.lap());
+        if self.since_physics == 0 {
+            self.update_moisture(state);
+            self.timings.add(Phase::Moisture, clock.lap());
+        } else {
+            // The moist physics is held; the tendencies need these surface
+            // pressures' Exner functions (timed with them).
+            self.update_exner(state);
+        }
         let (gas, gravity) = (self.gas, self.gravity);
         let levels = &self.levels;
         let n = levels.count();
         let lowest = n - 1;
         let above = lowest - 1;
         let ds = levels.dsigma();
-        // The Exner functions the moist physics just computed from these
-        // surface pressures.
+        // The Exner functions of these surface pressures.
         let (exner, interface_exner) = (&self.exner, &self.interface_exner);
         let (radiation, surface, moist) = (&self.radiation, &self.surface, &self.moist);
+        let moist_ps = &self.moist_ps;
         let (tiles, land, skin) = (
             &self.tile_radiation,
             &self.land_fraction,
@@ -2047,8 +2142,11 @@ impl Forcing for ColumnPhysics<'_> {
             let e = exner[i * n + k];
             let m = &moist[i];
             let s = &surface[i];
+            // The moist physics' heat and water per unit area, as it moved
+            // them at its own surface pressure.
+            let held_ps = moist_ps[i];
             let mut heating = radiation[i].layers[k];
-            let mut water = ps * m.humidity[k];
+            let mut water = held_ps * m.humidity[k];
             if k == lowest || k == above {
                 // Entrainment: dry static energy `c_p Π θ + gz` and water
                 // mixed across the boundary layer's top.
@@ -2075,7 +2173,7 @@ impl Forcing for ColumnPhysics<'_> {
                     water -= moisture / ds[k];
                 }
             }
-            *dt += theta_tendency(gas, gravity, ds[k], e, heating) + ps * m.temperature[k] / e;
+            *dt += theta_tendency(gas, gravity, ds[k], e, heating) + held_ps * m.temperature[k] / e;
             *dq += water;
         });
         // Surface drag on the boundary layer's wind and entrainment of the
@@ -2322,17 +2420,32 @@ impl Forcing for ColumnPhysics<'_> {
         // Counted in steps: model time summed over a long run drifts by
         // more than any fixed tolerance.
         self.since_radiation += 1;
-        let every = (self.params.radiation_interval / dt).round().max(1.0) as u32;
+        let every = steps_in(self.params.radiation_interval, dt);
         let radiating = self.since_radiation >= every;
+        // The physics runs on the steps that divide the radiation's cycle
+        // into its own: always with radiation, which rearranges the ice the
+        // held fluxes were divided by and needs the latest clouds.
+        let physics_steps = self.params.physics_steps(dt);
+        let physics =
+            radiating || self.unstepped || self.since_radiation.is_multiple_of(physics_steps);
+        self.unstepped = false;
+        self.since_physics = if physics {
+            0
+        } else {
+            self.since_physics.saturating_add(1)
+        };
         if radiating && !self.prescribed {
             // Before the fluxes, so they and the next sunlight see the same
             // ice.
             self.ocean.rearrange_ice();
             self.timings.add(Phase::SeaIceRearrangement, clock.lap());
         }
-        let solve = (!self.prescribed).then_some(dt);
-        self.update_surface_fluxes(state, solve);
-        self.timings.add(Phase::SurfaceFluxes, clock.lap());
+        if physics {
+            // The skins are solved for the whole physics step they hold for.
+            let solve = (!self.prescribed).then_some(f64::from(physics_steps) * dt);
+            self.update_surface_fluxes(state, solve);
+            self.timings.add(Phase::SurfaceFluxes, clock.lap());
+        }
         if radiating {
             self.radiate(state);
             self.timings.add(Phase::Radiation, clock.lap());
@@ -2364,11 +2477,14 @@ impl Forcing for ColumnPhysics<'_> {
             stratosphere: _,
             // This process's own timings.
             timings: _,
+            // Only before the first step, which a restart comes after.
+            unstepped: _,
             // A setting, saved to check: state from other land doesn't fit.
             land_fraction,
             time,
             since_radiation,
             since_transport,
+            since_physics,
             ocean,
             next_year,
             year_start,
@@ -2385,6 +2501,7 @@ impl Forcing for ColumnPhysics<'_> {
             tile_radiation,
             surface,
             moist,
+            moist_ps,
             uptake,
             dissipation,
             dissipated,
@@ -2399,7 +2516,11 @@ impl Forcing for ColumnPhysics<'_> {
         out.put(LAND_FRACTION, land_fraction);
         out.put(
             INTERVALS,
-            &[params.radiation_interval, params.transport_interval],
+            &[
+                params.radiation_interval,
+                params.transport_interval,
+                params.physics_interval,
+            ],
         );
         out.put(
             CLOCK,
@@ -2410,6 +2531,7 @@ impl Forcing for ColumnPhysics<'_> {
                 f64::from(*since_transport),
                 f64::from(*years_ended),
                 f64::from(*jumps_done),
+                f64::from(*since_physics),
             ],
         );
         out.put(
@@ -2456,6 +2578,7 @@ impl Forcing for ColumnPhysics<'_> {
         rows(MOIST, &|row| {
             moist.iter().for_each(|m| m.push_restart_row(layers, row));
         });
+        out.put(MOIST_PS, moist_ps);
         if let Some(start) = year_start {
             start.save_restart(out, YEAR_START);
         }
@@ -2482,13 +2605,29 @@ impl Forcing for ColumnPhysics<'_> {
             ));
         }
 
-        // Check everything, the ocean last, before changing anything.
-        let intervals = from.get_array::<2>(INTERVALS)?;
-        let clock = from.get_array::<6>(CLOCK)?;
+        // Check everything, the ocean last, before changing anything. A file
+        // saved before the physics had a step of its own has no surface
+        // pressures of the moist physics, two intervals and six clock
+        // values: its moist physics is due on the next step.
+        let held = from.contains(MOIST_PS);
+        let (intervals, clock) = if held {
+            (from.get(INTERVALS, 3)?, from.get(CLOCK, 7)?)
+        } else {
+            (from.get(INTERVALS, 2)?, from.get(CLOCK, 6)?)
+        };
         let since_radiation: u32 = count(CLOCK, clock[2])?;
         let since_transport: u32 = count(CLOCK, clock[3])?;
         let years_ended: u32 = count(CLOCK, clock[4])?;
         let jumps_done: u32 = count(CLOCK, clock[5])?;
+        let since_physics: u32 = match clock.get(6) {
+            Some(&steps) => count(CLOCK, steps)?,
+            None => 0,
+        };
+        let moist_ps = if held {
+            Some(from.get(MOIST_PS, n)?)
+        } else {
+            None
+        };
         let budget = from.get_array::<10>(BUDGET)?;
         let mut land = [&[][..]; 5];
         for (to, name) in land.iter_mut().zip(LAND_STATE) {
@@ -2524,6 +2663,11 @@ impl Forcing for ColumnPhysics<'_> {
         [self.time, self.next_year] = [clock[0], clock[1]];
         self.since_radiation = since_radiation;
         self.since_transport = since_transport;
+        self.since_physics = since_physics;
+        self.unstepped = false;
+        if let Some(ps) = moist_ps {
+            self.moist_ps.copy_from_slice(ps);
+        }
         self.years_ended = years_ended;
         self.jumps_done = jumps_done;
         [
@@ -2561,7 +2705,7 @@ impl Forcing for ColumnPhysics<'_> {
         self.year_start = year_start;
 
         let mut notes = Vec::new();
-        let [radiation_interval, transport_interval] = intervals;
+        let (radiation_interval, transport_interval) = (intervals[0], intervals[1]);
         let (run_radiation, run_transport) = (
             self.params.radiation_interval,
             self.params.transport_interval,
@@ -2575,6 +2719,20 @@ impl Forcing for ColumnPhysics<'_> {
                  the last of each are loaded as they are, and one at or past its new interval runs \
                  on the next step"
             ));
+        }
+        let run_physics = self.params.physics_interval;
+        match intervals.get(2) {
+            Some(physics) if physics.to_bits() != run_physics.to_bits() => notes.push(format!(
+                "the column physics' interval changed from {physics} s to {run_physics} s: the \
+                 moist physics and surface fluxes held now are kept until the next of its new steps"
+            )),
+            Some(_) => {}
+            None => notes.push(
+                "the file was saved before the column physics had an interval of its own, when it \
+                 ran every step: its moist physics runs on the next step, and from there every \
+                 physics step of this run"
+                    .to_owned(),
+            ),
         }
         notes.extend(self.reconcile_spin_up());
         notes.extend(ocean_notes);
@@ -3134,6 +3292,7 @@ const CLEAR: &str = "physics.clear";
 const TILE_RADIATION: &str = "physics.tile_radiation";
 const SURFACE: &str = "physics.surface";
 const MOIST: &str = "physics.moist";
+const MOIST_PS: &str = "physics.moist_ps";
 const YEAR_START: &str = "physics.year_start.";
 
 /// A moist start for the 3-D model on `planet`: everywhere the single

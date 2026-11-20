@@ -623,8 +623,9 @@ fn array<'r>(r: &'r Restart, name: &str) -> &'r [f64] {
 }
 
 /// `physics.clock`: time, end of year, steps since radiation and since the
-/// ocean's transport, years ended, jumps done.
-fn clock(r: &Restart) -> [f64; 6] {
+/// ocean's transport, years ended, jumps done, steps since the physics step
+/// being held.
+fn clock(r: &Restart) -> [f64; 7] {
     r.get_array("physics.clock").unwrap()
 }
 
@@ -764,6 +765,79 @@ fn a_run_over_prescribed_sea_temperatures_resumes_bit_for_bit() {
     };
     let run = resume_coupled(|| world.build(), 13, 30);
     assert!(array(&run.file, "physics.budget")[0] != 0.0, "no uptake");
+}
+
+#[test]
+fn a_run_with_the_physics_on_a_longer_step_resumes_bit_for_bit_from_a_held_step() {
+    // A continent with a ridge, cold poles with sea ice, and half the
+    // default step: the physics every two steps (an hour) and radiation
+    // every four, five rounded down to a multiple of two. Saved on a step
+    // that holds the physics (the stepper's start shifts the counters).
+    let world = World {
+        params: PhysicsParams {
+            physics_interval: 3600.0,
+            ..PhysicsParams::default()
+        },
+        land: continent,
+        relief: ridge,
+        sea_level: Some(280.0),
+        max_wind: 240.0,
+        ..World::aquaplanet()
+    };
+    let run = resume_coupled(|| world.build(), 14, 30);
+    let dt = run.straight.dt();
+    let intervals = array(&run.file, "physics.intervals");
+    let steps = |interval: f64| (interval / dt).round();
+    assert_eq!(
+        (steps(intervals[0]), steps(intervals[2])),
+        (4.0, 2.0),
+        "radiation and physics intervals {intervals:?}"
+    );
+    let [_, _, since_radiation, _, _, _, since_physics] = clock(&run.file);
+    assert_eq!(
+        (since_radiation, since_physics),
+        (3.0, 1.0),
+        "saved on a held step"
+    );
+    assert!(
+        array(&run.file, "ice.fraction").iter().any(|&f| f > 0.0),
+        "no sea ice at the save point"
+    );
+    // The moist physics ran on every second step, besides the calls of the
+    // stepper's start.
+    let moisture = run.straight.timings().calls(fms_atmos::Phase::Moisture);
+    assert!(
+        (15..25).contains(&moisture),
+        "moist physics {moisture} times"
+    );
+}
+
+#[test]
+fn a_file_from_before_the_physics_interval_loads_with_the_physics_due() {
+    // Such a file has two intervals, six clock values and no surface
+    // pressures of the moist physics. Its run had the physics every step,
+    // as the default aquaplanet at 642 cells still does, which it continues
+    // bit for bit.
+    let world = World::aquaplanet();
+    let mut a = world.build();
+    run_to(&mut a, 30);
+    let mut b = world.build();
+    run_to(&mut b, 13);
+    let file = edited(&through_bytes(&b.save_restart()), |name, v| match name {
+        "physics.moist_ps" => None,
+        "physics.intervals" => Some(v[..2].to_vec()),
+        "physics.clock" => Some(v[..6].to_vec()),
+        _ => Some(v.to_vec()),
+    });
+    let mut c = world.build();
+    let notes = c.load_restart(&file).unwrap();
+    eprintln!("{notes:#?}");
+    assert!(
+        notes.len() == 1 && notes[0].contains("before the column physics had an interval"),
+        "{notes:?}"
+    );
+    run_to(&mut c, 30);
+    assert_identical(&a.save_restart(), &c.save_restart());
 }
 
 /// Loading `from` into `si` fails and leaves it as it was, outputs
@@ -940,6 +1014,23 @@ fn changed_physics_intervals_are_noted() {
     );
     assert_eq!(si.steps(), 13);
     runs_on(&mut si, 2);
+
+    // The column physics every two steps instead of every one.
+    let longer = World {
+        params: PhysicsParams {
+            physics_interval: 2.0 * b.dt(),
+            ..PhysicsParams::default()
+        },
+        ..world
+    };
+    let mut si = longer.build();
+    let notes = si.load_restart(&file).unwrap();
+    eprintln!("{notes:#?}");
+    assert!(
+        notes.len() == 1 && notes[0].contains("physics' interval changed"),
+        "{notes:?}"
+    );
+    runs_on(&mut si, 2);
 }
 
 /// A 20-day year with one ocean jump, ending year `first_year`.
@@ -1041,7 +1132,7 @@ fn years_a_saved_run_did_not_count_are_counted_on_loading() {
     let per_day = (DAY / b.dt()).round() as u64;
     run_to(&mut b, 21 * per_day);
     let file = through_bytes(&b.save_restart());
-    let [time, next_year, _, _, years_ended, _] = clock(&file);
+    let [time, next_year, _, _, years_ended, _, _] = clock(&file);
     assert!(time > next_year && years_ended == 0.0, "{time} {next_year}");
     // Measured from the start, for the jump at the end of year 1 that a
     // prescribed surface never takes.
@@ -1056,7 +1147,7 @@ fn years_a_saved_run_did_not_count_are_counted_on_loading() {
         "{notes:?}"
     );
     run_to(&mut si, 23 * per_day);
-    let [_, next_year, _, _, years_ended, jumps_done] = clock(&si.save_restart());
+    let [_, next_year, _, _, years_ended, jumps_done, _] = clock(&si.save_restart());
     assert_eq!((years_ended, jumps_done), (1.0, 0.0));
     assert!((next_year - 40.0 * DAY).abs() < 1e-6, "{next_year}");
 }

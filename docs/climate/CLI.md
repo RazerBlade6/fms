@@ -323,6 +323,7 @@ first line of `summary.txt` records the schedule.
 | `--ocean-gyre-depth H` | 700 | Depth the gyre flow is spread over, m; the mixed and deep layers carry their share of it |
 | `--ocean-gyre-friction R` | 2e-6 | Friction of the gyre balance, s⁻¹; ignored with `--no-ocean-gyres` |
 | `--ocean-interval H` | radiation's interval | Hours between the ocean's transports, rounded to whole steps; 0 for every step. The surface heat exchange and sea ice still run every step |
+| `--physics-interval MINUTES` | 30 | Minutes between two evaluations of the column physics (convection, condensation, clouds and the surface fluxes), rounded to whole steps and held in between; 0 for every step. Every radiation step is one, and radiation's steps are rounded down to a multiple of it. Their tendencies, the drag on the winds, the surface's heat and the budgets still apply every step |
 | `--no-ocean-eddies` | off | Turn off Gent–McWilliams eddy transport: the flow in the mixed layer down the slope of the isotherms, returned by the deep layer |
 | `--ocean-deep-start-limit K` | 277.15 | Without currents, the deep layer starts no warmer than this; ignored with currents |
 | `--no-ice-albedo` | off | Sea ice and its snow take open water's albedo: no ice-albedo feedback |
@@ -347,7 +348,7 @@ In the layered runs (`run`, `held-suarez`, `baroclinic`) a day is the planet's
 solar day. The step divides it, with at least 24 steps a day, and radiation runs every
 whole number of steps within 3 h and an eighth of the day. Rates in mm/day are per
 86,400 s on every planet. The first line of the description printed at the start
-(and kept in `summary.txt`) gives the steps per solar day, the radiation interval and the ocean transport interval.
+(and kept in `summary.txt`) gives the steps per solar day, the radiation, physics and ocean transport intervals.
 
 **Prescribed sea.** `--fixed-sea-temperature` needs a world with no land (an error
 otherwise) and cannot be combined with `--restart` or `--save-restart`. There are no

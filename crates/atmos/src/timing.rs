@@ -21,10 +21,12 @@ pub enum Phase {
     Tendencies,
     /// The forcing's tendency and its energy rate.
     Physics,
-    /// Column physics: convection, condensation and clouds.
+    /// Column physics: convection, condensation and clouds (on physics
+    /// steps).
     Moisture,
     /// Column physics: the heating, moistening and drag the moisture,
-    /// radiation and surface fluxes imply.
+    /// radiation and surface fluxes imply, and on a step that holds the
+    /// moist physics the Exner functions it would have left.
     ColumnTendencies,
     /// The adiabatic dynamics' tendency.
     Dynamics,
@@ -65,7 +67,7 @@ pub enum Phase {
     SpinUpJump,
     /// Sea ice rearranged before radiation.
     SeaIceRearrangement,
-    /// The surface fluxes for the coming step.
+    /// The surface fluxes for the coming physics step.
     SurfaceFluxes,
     /// A radiation call (every few steps).
     Radiation,

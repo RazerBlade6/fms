@@ -544,6 +544,34 @@ fn energy_and_water_close_with_eddy_transport() {
 }
 
 #[test]
+fn energy_and_water_close_with_the_physics_held_between_its_steps() {
+    // As with eddy transport, with the moist physics and the surface fluxes
+    // every two steps (the step is 4,114 s here, so 2 h rounds to two) and
+    // held between: the held heat and water are what the surface and the
+    // budgets count, though the surface pressure moves under them.
+    let params = PhysicsParams {
+        physics_interval: 2.0 * 3600.0,
+        ..PhysicsParams::default()
+    };
+    let run = budget_run(&Planet::earth(), params, 45.0, continent_fraction);
+    eprintln!(
+        "energy residual {:+.5} W/m², water residual {:+.1e}, moist physics on {} of {} steps",
+        run.energy, run.water, run.moisture_steps, run.steps
+    );
+    // Every second step (with a few more calls in the stepper's start).
+    assert!(
+        (run.steps / 2..run.steps / 2 + 20).contains(&run.moisture_steps),
+        "not every second step"
+    );
+    assert!(
+        run.energy.abs() < ENERGY_LIMIT,
+        "energy residual {} W/m²",
+        run.energy
+    );
+    assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+}
+
+#[test]
 fn the_oceans_earth_turns_as_the_planets_does() {
     // So that the eddy coefficients are exactly their Earth values on Earth.
     assert_eq!(Planet::earth().rotation_rate(), EARTH_ROTATION);
@@ -570,6 +598,9 @@ struct BudgetRun {
     most_upwelling: f64,
     /// The strongest heating or cooling by the gyres anywhere (W m⁻²).
     most_gyre_heating: f64,
+    /// Steps, and how many of them ran the moist physics.
+    steps: u64,
+    moisture_steps: u64,
 }
 
 fn budget_run(
@@ -587,6 +618,7 @@ fn budget_run(
     let mut most_sheet = 0.0f64;
     let mut most_upwelling = 0.0f64;
     let mut most_gyre_heating = 0.0f64;
+    let (mut steps, mut moisture_steps) = (0, 0);
     let levels = Levels::new(&CLIMATE_LEVELS);
     run_on(
         planet,
@@ -608,6 +640,8 @@ fn budget_run(
             );
             first.get_or_insert(row);
             last = Some(row);
+            steps = si.steps();
+            moisture_steps = si.timings().calls(fms_atmos::Phase::Moisture);
             let fields = forcing.cell_fields();
             let field = |name: &str| &fields.iter().find(|f| f.name == name).unwrap().values;
             let sea = field("ocean.mixed_temperature");
@@ -684,6 +718,8 @@ fn budget_run(
         most_sheet,
         most_upwelling,
         most_gyre_heating,
+        steps,
+        moisture_steps,
     }
 }
 
