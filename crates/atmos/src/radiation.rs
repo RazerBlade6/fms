@@ -396,6 +396,75 @@ fn planck_tail(x: f64) -> f64 {
     }
 }
 
+/// Intervals of [`PlanckTable`] and their width in `x = c₂ν/T`: 0 to 32,
+/// beyond which the tail is below 10⁻⁹ of the total. The step is a power of
+/// two, so multiplying by `PLANCK_SCALE` is dividing by it, exactly.
+const PLANCK_INTERVALS: usize = 512;
+const PLANCK_STEP: f64 = 0.0625;
+const PLANCK_SCALE: f64 = 1.0 / PLANCK_STEP;
+const _: () = assert!(PLANCK_STEP * PLANCK_SCALE == 1.0 && PLANCK_STEP == 0.0625);
+
+/// [`planck_tail`] tabulated for the longwave's every column and step
+/// ([`Spectrum::planck`]): per interval, the values and (scaled) slopes at
+/// its ends, for cubic Hermite interpolation, as [`SaturationTable`]. The
+/// band fractions are differences of the tail at their edges, which move
+/// with each column's CO₂ band, so the table is of the tail in
+/// `x = c₂ν/T` rather than of each band against `T`. The tail is within
+/// 2·10⁻⁸ of the total of the formula's, and each band's fraction within
+/// 10⁻⁸ from 150 to 350 K (the test `the_planck_table_matches_the_formula`).
+struct PlanckTable(Vec<[f64; 4]>);
+
+impl PlanckTable {
+    fn get() -> &'static Self {
+        static TABLE: std::sync::OnceLock<PlanckTable> = std::sync::OnceLock::new();
+        TABLE.get_or_init(|| {
+            // The tail and its slope, −x³/(eˣ − 1).
+            let end = |i: usize| -> (f64, f64) {
+                let x = PLANCK_STEP * i as f64;
+                let slope = if x == 0.0 {
+                    0.0
+                } else {
+                    -x * x * x / fms_math::exp_m1(x)
+                };
+                (planck_tail(x), PLANCK_STEP * slope)
+            };
+            Self(
+                (0..PLANCK_INTERVALS)
+                    .map(|i| {
+                        let ((f0, d0), (f1, d1)) = (end(i), end(i + 1));
+                        [f0, f1, d0, d1]
+                    })
+                    .collect(),
+            )
+        })
+    }
+
+    /// [`planck_tail`] at `x`; the formula itself beyond the table.
+    fn tail(&self, x: f64) -> f64 {
+        let y = x * PLANCK_SCALE;
+        if !(y >= 0.0 && y < PLANCK_INTERVALS as f64) {
+            return planck_tail(x);
+        }
+        let i = y as usize;
+        let u = y - i as f64;
+        let [f0, f1, d0, d1] = self.0[i];
+        let (u2, u3) = (u * u, u * u * u);
+        f0 * (2.0 * u3 - 3.0 * u2 + 1.0)
+            + d0 * (u3 - 2.0 * u2 + u)
+            + f1 * (3.0 * u2 - 2.0 * u3)
+            + d1 * (u3 - u2)
+    }
+
+    /// [`planck_tail_at`] from the table.
+    fn tail_at(&self, nu: f64, t: f64) -> f64 {
+        if nu.is_infinite() {
+            0.0
+        } else {
+            self.tail(C2 * nu / t)
+        }
+    }
+}
+
 /// Fraction of black-body emission at temperature `t` between wavenumbers
 /// `a` and `b` (cm⁻¹).
 pub fn planck_fraction(a: f64, b: f64, t: f64) -> f64 {
@@ -502,12 +571,13 @@ struct Spectrum {
 
 impl Spectrum {
     /// `black(t) · planck_fraction(a, b, t)` of each interval `(a, b)` at
-    /// temperature `t`, into `out`; each breakpoint's tail is computed once
-    /// for the two intervals it bounds.
+    /// temperature `t`, into `out`, the tails from [`PlanckTable`]; each
+    /// breakpoint's tail is computed once for the two intervals it bounds.
     fn planck(&self, t: f64, out: &mut [f64]) {
+        let table = PlanckTable::get();
         let mut tail = [0.0; 8];
         for (g, &nu) in tail.iter_mut().zip(self.cuts.iter()) {
-            *g = planck_tail_at(nu, t);
+            *g = table.tail_at(nu, t);
         }
         let total = planck_tail(0.0);
         let emission = black(t);
@@ -1678,6 +1748,48 @@ fn sky_fluxes(n: usize, column: &Column, shared: &Shared, sky: &Sky, out: &mut F
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each band's fraction from [`PlanckTable`] against the formula's,
+    /// from 150 to 350 K, for the fixed breakpoints and CO₂ bands of 0 to
+    /// 400 cm⁻¹; and the tail itself over the table and beyond.
+    #[test]
+    fn the_planck_table_matches_the_formula() {
+        let table = PlanckTable::get();
+        let total = planck_tail(0.0);
+        let mut worst_tail = 0.0f64;
+        for i in 0..=400_000 {
+            let x = 40.0 * f64::from(i) / 400_000.0;
+            worst_tail = worst_tail.max((table.tail(x) - planck_tail(x)).abs() / total);
+        }
+        let mut worst = 0.0f64;
+        for w in 0..=40 {
+            let spectrum = spectrum(10.0 * f64::from(w));
+            for i in 0..=2000 {
+                let t = 150.0 + 0.1 * f64::from(i);
+                let tail = |nu: f64, tabled: bool| {
+                    if tabled {
+                        table.tail_at(nu, t)
+                    } else {
+                        planck_tail_at(nu, t)
+                    }
+                };
+                for &(a, b) in spectrum.bounds.iter() {
+                    let (a, b) = (spectrum.cuts[a], spectrum.cuts[b]);
+                    let fraction =
+                        |tabled: bool| ((tail(a, tabled) - tail(b, tabled)) / total).max(0.0);
+                    worst = worst.max((fraction(true) - fraction(false)).abs());
+                }
+            }
+        }
+        eprintln!(
+            "Planck table: largest error in a band's fraction {worst:e}, in the tail {worst_tail:e} \
+             of the total"
+        );
+        assert!(
+            worst < 1e-8 && worst_tail < 1e-7,
+            "{worst:e} {worst_tail:e}"
+        );
+    }
 
     #[test]
     fn the_saturation_table_matches_the_formula() {

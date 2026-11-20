@@ -165,7 +165,7 @@ fn a_world_without_land_is_the_aquaplanet_bit_for_bit() {
     // ocean-only climate; only then paste in the new value. Last changed at
     // M2.15.6: the Helmholtz operator from a precomputed per-cell stencil
     // (rounding-level).
-    const GOLDEN: u64 = 0x3189_8a3e_064c_e161;
+    const GOLDEN: u64 = 0x8686_9ffc_515b_37af;
     let mut hash = 0;
     run(8, 5.0, |si, _, _| hash = state_hash(si.state()));
     assert_eq!(hash, GOLDEN, "new hash: {hash:#018x}");
