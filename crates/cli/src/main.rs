@@ -26,6 +26,7 @@ mod bottom_budget;
 mod chart;
 mod circulation;
 mod climate;
+mod climate_outputs;
 mod colormap;
 mod font;
 mod held_suarez;

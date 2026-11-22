@@ -57,6 +57,48 @@ pub trait Forcing: Send + Sync {
     fn timings(&self) -> Timings {
         Timings::default()
     }
+
+    /// Each layer's heating by process for `state`, from what the forcing
+    /// holds now (a diagnostic: nothing changes). Default: none.
+    fn layer_heating(&self, _state: &LayeredState) -> Option<LayerHeating> {
+        None
+    }
+}
+
+/// Heating of each layer by process (K day⁻¹ of the layer's temperature at
+/// fixed surface pressure, `Πₖ/p_s` times the `Θₖ` tendency), the terms
+/// named by `names`, layers top first: [`value`](Self::value).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayerHeating {
+    /// The terms' names.
+    pub names: &'static [&'static str],
+    /// Layers.
+    pub layers: usize,
+    /// Cell by cell, each cell's layers in turn, each layer's terms in turn.
+    pub values: Vec<f64>,
+}
+
+impl LayerHeating {
+    /// Term `term`'s heating of layer `k` in cell `i`.
+    pub fn value(&self, term: usize, k: usize, i: usize) -> f64 {
+        self.values[(i * self.layers + k) * self.names.len() + term]
+    }
+}
+
+/// The name `prefix_lk` of a per-layer field, layer `k` counted from 1 at
+/// the top: made once for each name and kept for the process.
+pub fn layer_name(prefix: &str, k: usize) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static NAMES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+    let name = format!("{prefix}_l{k}");
+    let mut names = NAMES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    names
+        .entry(name)
+        .or_insert_with_key(|name| Box::leak(name.clone().into_boxed_str()))
 }
 
 /// Energy a forcing exchanges outside the atmosphere (J, summed over the

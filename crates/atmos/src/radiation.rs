@@ -1076,6 +1076,11 @@ struct Sky {
     outgoing: f64,
     surface_down: f64,
     surface_up: f64,
+    /// Diagnostics: each layer's shortwave heating alone (W m⁻²) and the
+    /// sunlight reaching the surface (W m⁻², before its albedo), from the
+    /// last [`sky_shortwave`].
+    shortwave_layers: [f64; MAX_LAYERS],
+    surface_incident: f64,
 }
 
 impl Sky {
@@ -1130,6 +1135,8 @@ impl Sky {
         outgoing: 0.0,
         surface_down: 0.0,
         surface_up: 0.0,
+        shortwave_layers: [0.0; MAX_LAYERS],
+        surface_incident: 0.0,
     };
 }
 
@@ -1142,7 +1149,35 @@ pub(crate) struct RadiationScratch {
     skies: [Sky; 2],
 }
 
+/// The shortwave parts of the last [`sky_fluxes_into`]: per sky (all-sky
+/// first, then clear), each layer's shortwave heating (W m⁻²), and the
+/// sunlight reaching the surface before its albedo (W m⁻²). Diagnostics
+/// only: the fluxes don't use them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ShortwaveSplit {
+    pub layers: [[f64; MAX_LAYERS]; 2],
+    pub surface_down: [f64; 2],
+}
+
+impl Default for ShortwaveSplit {
+    fn default() -> Self {
+        Self {
+            layers: [[0.0; MAX_LAYERS]; 2],
+            surface_down: [0.0; 2],
+        }
+    }
+}
+
 impl RadiationScratch {
+    /// The shortwave parts of the last [`sky_fluxes_into`] with this scratch.
+    pub(crate) fn shortwave_split(&self) -> ShortwaveSplit {
+        let [reference, sky] = &self.skies;
+        ShortwaveSplit {
+            layers: [sky.shortwave_layers, reference.shortwave_layers],
+            surface_down: [sky.surface_incident, reference.surface_incident],
+        }
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             shared: Shared {
@@ -1503,6 +1538,7 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
     sky.surface_shortwave = 0.0;
     sky.surface_visible = 0.0;
     sky.escaped = 0.0;
+    sky.surface_incident = 0.0;
     for (b, share) in [
         (VISIBLE, 1.0 - params.near_infrared),
         (NEAR_INFRARED, params.near_infrared),
@@ -1528,7 +1564,11 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
         }
         sky.surface_shortwave += surface;
         sky.escaped += escaped;
+        // Diagnostics: what reached the surface, direct and diffuse.
+        let bottom = sky.elements.len();
+        sky.surface_incident += sky.down[bottom] + sky.direct[bottom];
     }
+    sky.shortwave_layers = sky.layers;
 }
 
 /// The adding method for one band of sunlight `s` (W m⁻²) through `sky`'s

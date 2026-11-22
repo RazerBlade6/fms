@@ -277,6 +277,10 @@ pub struct ClimateArgs {
         allow_hyphen_values = true
     )]
     bottom_budget: Option<Vec<f64>>,
+    /// Also write `monthly_cells.csv`: each cell's means of a set of fields
+    /// over each of the final 12 months.
+    #[arg(long)]
+    monthly_cells: bool,
     #[command(flatten)]
     dynamics: DynamicsArgs,
     #[command(flatten)]
@@ -478,7 +482,8 @@ fn check_end_year(years: f64, spin_up: &OceanSpinUp, saving: bool) -> Result<(),
 
 /// Writes the final year's mean of each field for every cell, with the
 /// height of the terrain the atmosphere sees (m), to compare runs over a part
-/// of the map such as an ice sheet.
+/// of the map such as an ice sheet. Fields from `significant_from` on have 7
+/// significant digits, the others 6 decimals.
 fn write_annual_cells(
     path: &Path,
     centers: &[DVec3],
@@ -486,6 +491,7 @@ fn write_annual_cells(
     height: &[f64],
     names: &[&str],
     means: &[Vec<f64>],
+    significant_from: usize,
 ) -> Result<(), String> {
     let mut rows = format!(
         "latitude_deg,longitude_deg,land_fraction,surface_height_m,{}\n",
@@ -500,8 +506,12 @@ fn write_annual_cells(
             land[i],
             height[i],
         );
-        for mean in means {
-            let _ = write!(rows, ",{:.6}", mean[i]);
+        for (j, mean) in means.iter().enumerate() {
+            if j < significant_from {
+                let _ = write!(rows, ",{:.6}", mean[i]);
+            } else {
+                let _ = write!(rows, ",{}", crate::climate_outputs::significant(mean[i]));
+            }
         }
         rows.push('\n');
     }
@@ -763,7 +773,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         "atm.surface_stress_east",
         "ocean.mixed_temperature",
     ];
-    let names: Vec<&str> = maps.iter().map(|m| m.0).chain(extra).collect();
+    let mut names: Vec<&str> = maps.iter().map(|m| m.0).chain(extra).collect();
     // Monthly zonal means over the whole run, for the seasons and the drift.
     let monthly = [
         "rad.surface_temperature",
@@ -801,6 +811,19 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 color_scale: ColorScale::Categorical,
                 persistent: false,
                 ..FieldSpec::new("ocean.basin", "", Location::CLIMATE_CELLS)
+            },
+            0.0,
+        )
+        .map_err(|e| e.to_string())?;
+    // The final-year mean sea-level pressure's map.
+    let sea_level_id = world
+        .fields
+        .register(
+            FieldSpec {
+                description: "Sea-level pressure",
+                color_scale: ColorScale::Sequential,
+                persistent: false,
+                ..FieldSpec::new("atm.sea_level_pressure", "hPa", Location::CLIMATE_CELLS)
             },
             0.0,
         )
@@ -899,8 +922,55 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     } else {
         physics
     };
-    // Where each wanted field sits in the physics' list.
-    let fields_now = physics.cell_fields();
+    // The diagnostics' fields follow the physics' own in every final-year
+    // file and the monthly zonal means.
+    let added = crate::climate_outputs::new_names(model.layers());
+    let added_count = added.len();
+    names.extend(&added);
+    // And these of the physics' own, for the seasons of the clouds' effects,
+    // the surface's fluxes and the water.
+    let monthly_extra = [
+        "rad.shortwave_cloud_effect",
+        "rad.longwave_cloud_effect",
+        "atm.latent_heat_flux",
+        "atm.sensible_heat_flux",
+        "atm.water_vapour",
+        "atm.evaporation",
+        "atm.convective_precipitation",
+    ];
+    let monthly_added = added_count + monthly_extra.len();
+    let monthly: Vec<&str> = monthly
+        .into_iter()
+        .chain(added)
+        .chain(monthly_extra)
+        .collect();
+    // Where each wanted field sits in the physics' list, with the
+    // dynamics' fields after it.
+    let mut fields_now = physics.cell_fields();
+    fields_now.extend(crate::climate_outputs::dynamics_fields(
+        &model,
+        &fms_atmos::eddies::LayerSample::of(&model, &state),
+        &state,
+        &fields_now,
+    ));
+    let units: Vec<&str> = names
+        .iter()
+        .map(|n| {
+            fields_now
+                .iter()
+                .find(|f| f.name == *n)
+                .map_or("", |f| f.units)
+        })
+        .collect();
+    let cells_index: Vec<usize> = crate::climate_outputs::MONTHLY_CELLS
+        .iter()
+        .map(|n| {
+            fields_now
+                .iter()
+                .position(|f| f.name == *n)
+                .ok_or_else(|| format!("the physics has no field {n}"))
+        })
+        .collect::<Result<_, _>>()?;
     let imprint_index: Vec<usize> = IMPRINT_FIELDS
         .iter()
         .map(|(n, _, _)| {
@@ -1158,6 +1228,31 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         month_done += 1;
     }
     let first_month = month_done;
+    // The final 12 months' cells (`--monthly-cells`): from the month that
+    // starts 12 before the last one the run completes.
+    let mut last_month = month_done;
+    while steps_in_month(last_month + 1) <= total {
+        last_month += 1;
+    }
+    let cells_from = last_month.saturating_sub(12).max(first_month);
+    let mut cell_month_sums: Vec<Vec<f64>> = vec![vec![0.0; nc]; cells_index.len()];
+    let mut cells_file = if args.monthly_cells {
+        let path = out.dir.join("monthly_cells.csv");
+        let file = std::fs::File::create(&path)
+            .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        let mut file = std::io::BufWriter::new(file);
+        let header = writeln!(
+            file,
+            "month,cell,{}",
+            crate::climate_outputs::MONTHLY_CELLS.join(",")
+        );
+        Some((file, header, path))
+    } else {
+        None
+    };
+    // The final year's eddy statistics and heating by process.
+    let mut eddies = fms_atmos::eddies::EddyStatistics::new();
+    let mut heating = crate::climate_outputs::HeatingSums::default();
     let on_sample = |si: &LayeredSemiImplicit| {
         if si.steps() == total
             && let Some(path) = &args.save_restart
@@ -1165,8 +1260,16 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             saved = restart::save(path, si, settings);
         }
         let forcing = si.model().forcing().expect("climate has forcing");
-        // Every field this sample reads, built once.
-        let fields = forcing.cell_fields();
+        // Every field this sample reads, built once: the physics', then the
+        // dynamics'.
+        let layers = fms_atmos::eddies::LayerSample::of(si.model(), si.state());
+        let mut fields = forcing.cell_fields();
+        let dynamics =
+            crate::climate_outputs::dynamics_fields(si.model(), &layers, si.state(), &fields);
+        fields.extend(dynamics);
+        if cells_file.is_some() && month_done >= cells_from {
+            add_fields(&mut cell_month_sums, &fields, &cells_index);
+        }
         {
             let (cover, thickness) = (&fields[ice_index[0]].values, &fields[ice_index[1]].values);
             let (ice, monthly_sums) = month_sums.split_at_mut(2);
@@ -1205,8 +1308,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                     band_latitudes[b].to_degrees(),
                     band_shares[b],
                 );
-                for z in &zonal {
-                    let _ = write!(rows, ",{:.6}", z[b]);
+                // The diagnostics' fields with 7 significant digits.
+                for (j, z) in zonal.iter().enumerate() {
+                    if j < zonal.len() - monthly_added {
+                        let _ = write!(rows, ",{:.6}", z[b]);
+                    } else {
+                        let _ = write!(rows, ",{}", crate::climate_outputs::significant(z[b]));
+                    }
                 }
                 rows.push('\n');
             }
@@ -1226,6 +1334,21 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                     value(fms_atmos::belt_mean(&band_degrees, rain, 20.0, 30.0)),
                 )
                 .and_then(|()| rain_file.flush());
+            }
+            if let Some((file, result, _)) = &mut cells_file
+                && month_done >= cells_from
+            {
+                if result.is_ok() {
+                    let rows = crate::climate_outputs::monthly_cell_rows(
+                        month,
+                        &cell_month_sums,
+                        month_samples,
+                    );
+                    *result = file.write_all(rows.as_bytes()).and_then(|()| file.flush());
+                }
+                for m in &mut cell_month_sums {
+                    m.fill(0.0);
+                }
             }
             if last_months.len() == crate::circulation::RAIN_BELT_MONTHS {
                 last_months.remove(0);
@@ -1248,6 +1371,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             climate.sample(si.model(), si.state());
             add_fields(&mut sums, &fields, &index);
             samples += 1.0;
+            eddies.add(&layers);
+            if let Some(h) = forcing.layer_heating(si.state()) {
+                heating.add(&h);
+            }
         }
     };
     let on_step = |si: &LayeredSemiImplicit, healthy: bool| {
@@ -1290,6 +1417,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     saved?;
     monthly_result.map_err(|e| format!("cannot write the monthly means: {e}"))?;
     rain_result.map_err(|e| format!("cannot write the monthly rain belt: {e}"))?;
+    if let Some((_, result, path)) = cells_file {
+        result.map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        println!("monthly cell means -> {}", path.display());
+    }
     let rain_belt =
         crate::circulation::RainBelt::of(&band_degrees, &last_months, month_done - first_month);
     let seasonal_range = crate::circulation::SeasonalRange::of(
@@ -1308,7 +1439,39 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         &height,
         &names,
         &means,
+        names.len() - added_count,
     )?;
+    crate::climate_outputs::write_global_means(
+        &out.dir.join("global_means.csv"),
+        &names,
+        &units,
+        &means,
+        geometry,
+        &land,
+    )?;
+    heating.write(
+        &out.dir.join("heating_zonal.csv"),
+        &lat_bands,
+        geometry,
+        si.model().levels(),
+    )?;
+    crate::climate_outputs::write_eddy_fluxes(
+        &out.dir.join("eddy_fluxes.csv"),
+        &eddies.rows(&lat_bands, geometry),
+        si.model().levels(),
+        true,
+    )?;
+    if let Some(k) = names.iter().position(|n| *n == "atm.sea_level_pressure") {
+        world.fields.write(sea_level_id).copy_from_slice(&means[k]);
+        write_map(
+            &world,
+            sea_level_id.key(),
+            None,
+            &out.dir,
+            "FINAL-YEAR MEAN",
+            &args.image,
+        )?;
+    }
     // A prescribed sea has no transport.
     let transport = gained_start
         .filter(|_| !fixed)
@@ -1529,6 +1692,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         g("atm.latent_heat_flux"),
         g("atm.sensible_heat_flux"),
     );
+    summary.push_str(&crate::climate_outputs::summary_line(g));
     if let Some(line) = transport {
         summary.push_str(&line);
     }
