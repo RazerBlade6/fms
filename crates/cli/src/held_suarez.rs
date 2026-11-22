@@ -116,10 +116,12 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
     };
     let mut si = stepper(model, state, setup.dt, &args.dynamics);
     let mut spun_up = None;
+    let mut eddies = fms_atmos::eddies::EddyStatistics::new();
     let log = integrate(&world, &fields, &mut si, &plan, &out, &description, |si| {
         if si.steps() > spinup {
             climate.sample(si.model(), si.state());
             imprint.sample(si.model(), si.state());
+            eddies.add(&fms_atmos::eddies::LayerSample::of(si.model(), si.state()));
         }
         if spun_up.is_none() && si.steps() >= spinup {
             spun_up = Some((si.model().diagnostics(si.state()), si.energy_budget()));
@@ -129,13 +131,32 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
     let all_layers = climate.means();
     let circulation = Circulation::of(&all_layers, &overturning, upper, lower);
     let means = upper_and_lower(si.model(), all_layers);
-
-    // Profiles: CSV and chart.
-    let mut csv = String::from(
-        "latitude_deg,wind_upper_m_s,wind_lower_m_s,temperature_upper_k,temperature_lower_k,surface_pressure_pa\n",
+    let (mesh, geometry) = (&world.climate.mesh, &world.climate.geometry);
+    let eddy_rows = eddies.rows(
+        &fms_grid::LatitudeBands::new(mesh, geometry, bands),
+        geometry,
     );
+    let layers = si.model().layers();
+    crate::climate_outputs::write_eddy_fluxes(
+        &out.dir.join("eddy_fluxes.csv"),
+        &eddy_rows,
+        si.model().levels(),
+        false,
+    )?;
+
+    // Profiles: CSV and chart; then each layer's time-mean winds and
+    // temperature, from the eddy statistics' samples.
+    let mut csv = String::from(
+        "latitude_deg,wind_upper_m_s,wind_lower_m_s,temperature_upper_k,temperature_lower_k,surface_pressure_pa",
+    );
+    for prefix in ["dyn.wind_east", "dyn.wind_north", "dyn.temperature"] {
+        for k in 1..=layers {
+            let _ = write!(csv, ",{}", fms_atmos::layer_name(prefix, k));
+        }
+    }
+    csv.push('\n');
     for i in 0..means.latitude.len() {
-        let _ = writeln!(
+        let _ = write!(
             csv,
             "{},{},{},{},{},{}",
             means.latitude[i],
@@ -145,6 +166,13 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
             means.temperature[1][i],
             means.surface_pressure[i]
         );
+        let band = eddy_rows.get(i * layers..(i + 1) * layers).unwrap_or(&[]);
+        for j in 0..3 {
+            for row in band {
+                let _ = write!(csv, ",{}", row.mean[j]);
+            }
+        }
+        csv.push('\n');
     }
     let path = out.dir.join("zonal_mean.csv");
     std::fs::write(&path, csv).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
