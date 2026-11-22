@@ -135,7 +135,7 @@ use crate::moisture::{
 use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
     Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
-    STEFAN_BOLTZMANN, SaturationTable, VISIBLE, column_fluxes, saturation_pressure,
+    STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, VISIBLE, column_fluxes, saturation_pressure,
     sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
@@ -147,6 +147,8 @@ use crate::timing::{Phase, Stopwatch, Timings};
 pub use crate::moisture::LATENT_HEAT;
 
 const DAY: f64 = 86_400.0;
+
+mod diagnostics;
 
 /// The climate's interior layer interfaces (σ): four layers. The bottom one
 /// (~1.4 km) is the boundary layer. The top is split at 250 hPa so that the
@@ -1343,6 +1345,10 @@ pub struct ColumnPhysics<'a> {
     /// The stratosphere's temperature under the last radiation call's
     /// outgoing longwave, per cell (K; [`stratosphere`]).
     stratosphere: Vec<f64>,
+    /// Diagnostics: the last radiation call's shortwave heating of each
+    /// layer and sunlight reaching the surface, per cell (zero after loading
+    /// a restart file saved without them, until the next radiation call).
+    shortwave: Vec<ShortwaveSplit>,
     /// Scratch: the last tendency evaluation's layer Exner functions and
     /// those at each layer's bottom interface (`N` per cell), and its wind
     /// tendencies of the two lowest layers (per edge).
@@ -1483,6 +1489,7 @@ impl<'a> ColumnPhysics<'a> {
             moist: vec![MoistTendency::default(); n],
             moist_ps: state.ps.clone(),
             stratosphere: vec![stratosphere(&Fluxes::default()); n],
+            shortwave: vec![ShortwaveSplit::default(); n],
             exner: vec![0.0; n * model.levels().count()],
             interface_exner: vec![0.0; n * model.levels().count()],
             held_exner: vec![0.0; n * model.levels().count()],
@@ -2222,6 +2229,7 @@ impl<'a> ColumnPhysics<'a> {
         let mut clear = std::mem::take(&mut self.clear);
         let mut tiles = std::mem::take(&mut self.tile_radiation);
         let mut strato = std::mem::take(&mut self.stratosphere);
+        let mut split = std::mem::take(&mut self.shortwave);
         let this = &*self;
         let centers = this.ops.mesh().cell_centers();
         let (params, gas, gravity) = (&this.params, this.gas, this.gravity);
@@ -2232,11 +2240,12 @@ impl<'a> ColumnPhysics<'a> {
             .zip(clear.par_iter_mut())
             .zip(tiles.par_iter_mut())
             .zip(strato.par_iter_mut())
+            .zip(split.par_iter_mut())
             .enumerate()
             .with_min_len(PHYSICS_COLUMNS)
             .for_each_init(
                 RadiationScratch::new,
-                |scratch, (i, (((all, clear), tiles), strato))| {
+                |scratch, (i, ((((all, clear), tiles), strato), split))| {
                     // Sunlight averaged over the interval.
                     let mut insolation = 0.0;
                     for sun in &sunlight {
@@ -2275,12 +2284,14 @@ impl<'a> ColumnPhysics<'a> {
                     *tiles =
                         surface.split(all.surface_shortwave, all.surface_visible, all.surface_up);
                     *strato = stratosphere(all);
+                    *split = scratch.shortwave_split();
                 },
             );
         self.radiation = all;
         self.clear = clear;
         self.tile_radiation = tiles;
         self.stratosphere = strato;
+        self.shortwave = split;
         self.since_radiation = 0;
     }
 }
@@ -2746,6 +2757,7 @@ impl Forcing for ColumnPhysics<'_> {
             surface,
             moist,
             moist_ps,
+            shortwave,
             uptake,
             dissipation,
             dissipated,
@@ -2821,6 +2833,11 @@ impl Forcing for ColumnPhysics<'_> {
         });
         rows(MOIST, &|row| {
             moist.iter().for_each(|m| m.push_restart_row(layers, row));
+        });
+        rows(SHORTWAVE, &|row| {
+            shortwave
+                .iter()
+                .for_each(|s| diagnostics::push_split_row(s, layers, row));
         });
         out.put(MOIST_PS, moist_ps);
         if let Some(start) = year_start {
@@ -2901,6 +2918,14 @@ impl Forcing for ColumnPhysics<'_> {
         } else {
             None
         };
+        // Diagnostics only: a file saved without them leaves them zero.
+        let shortwave: Vec<ShortwaveSplit> = if from.contains(SHORTWAVE) {
+            from.get_rows(SHORTWAVE, n, 2 * layers + 2)?
+                .map(|row| diagnostics::split_from_row(row, layers))
+                .collect()
+        } else {
+            vec![ShortwaveSplit::default(); n]
+        };
         // All or nothing itself.
         let ocean_notes = self.ocean.load_restart(from)?;
 
@@ -2947,6 +2972,7 @@ impl Forcing for ColumnPhysics<'_> {
         self.tile_radiation = tile_radiation;
         self.surface = surface;
         self.moist = moist;
+        self.shortwave = shortwave;
         self.year_start = year_start;
 
         let mut notes = Vec::new();
@@ -3023,6 +3049,10 @@ impl Forcing for ColumnPhysics<'_> {
         })
     }
 
+    fn layer_heating(&self, state: &LayeredState) -> Option<crate::forcing::LayerHeating> {
+        Some(self.heating_by_process(state))
+    }
+
     fn cell_fields(&self) -> Vec<CellField> {
         let rad = |f: fn(&Fluxes) -> f64| self.radiation.iter().map(f).collect();
         let lowest = self.levels.count() - 1;
@@ -3033,7 +3063,7 @@ impl Forcing for ColumnPhysics<'_> {
             units,
             values,
         };
-        vec![
+        let mut fields = vec![
             field(
                 "land.soil_water",
                 "Soil water, per unit area of the whole cell",
@@ -3553,7 +3583,9 @@ impl Forcing for ColumnPhysics<'_> {
                     .map(|m| m.relative_humidity[lowest])
                     .collect(),
             ),
-        ]
+        ];
+        fields.extend(self.diagnostic_fields());
+        fields
     }
 }
 
@@ -3575,6 +3607,7 @@ const TILE_RADIATION: &str = "physics.tile_radiation";
 const SURFACE: &str = "physics.surface";
 const MOIST: &str = "physics.moist";
 const MOIST_PS: &str = "physics.moist_ps";
+const SHORTWAVE: &str = "physics.shortwave_split";
 const YEAR_START: &str = "physics.year_start.";
 
 /// A moist start for the 3-D model on `planet`: everywhere the single

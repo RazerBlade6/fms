@@ -1030,6 +1030,9 @@ struct Shared {
     rayleigh: [f64; MAX_INTERVALS],
     /// The top slab's ozone transmissivities: direct and diffuse.
     ozone: [f64; 2],
+    /// The temperatures (K) the edges' emission is of: the top layer's
+    /// top, each interface and the surface air (`N + 1`).
+    edge_temperature: [f64; MAX_LAYERS + 1],
 }
 
 /// One sky's work through a column: its sheets, slabs and elements, and the
@@ -1076,6 +1079,11 @@ struct Sky {
     outgoing: f64,
     surface_down: f64,
     surface_up: f64,
+    /// Diagnostics: each layer's shortwave heating alone (W m⁻²) and the
+    /// sunlight reaching the surface (W m⁻², before its albedo), from the
+    /// last [`sky_shortwave`].
+    shortwave_layers: [f64; MAX_LAYERS],
+    surface_incident: f64,
 }
 
 impl Sky {
@@ -1130,6 +1138,8 @@ impl Sky {
         outgoing: 0.0,
         surface_down: 0.0,
         surface_up: 0.0,
+        shortwave_layers: [0.0; MAX_LAYERS],
+        surface_incident: 0.0,
     };
 }
 
@@ -1142,7 +1152,35 @@ pub(crate) struct RadiationScratch {
     skies: [Sky; 2],
 }
 
+/// The shortwave parts of the last [`sky_fluxes_into`]: per sky (all-sky
+/// first, then clear), each layer's shortwave heating (W m⁻²), and the
+/// sunlight reaching the surface before its albedo (W m⁻²). Diagnostics
+/// only: the fluxes don't use them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ShortwaveSplit {
+    pub layers: [[f64; MAX_LAYERS]; 2],
+    pub surface_down: [f64; 2],
+}
+
+impl Default for ShortwaveSplit {
+    fn default() -> Self {
+        Self {
+            layers: [[0.0; MAX_LAYERS]; 2],
+            surface_down: [0.0; 2],
+        }
+    }
+}
+
 impl RadiationScratch {
+    /// The shortwave parts of the last [`sky_fluxes_into`] with this scratch.
+    pub(crate) fn shortwave_split(&self) -> ShortwaveSplit {
+        let [reference, sky] = &self.skies;
+        ShortwaveSplit {
+            layers: [sky.shortwave_layers, reference.shortwave_layers],
+            surface_down: [sky.surface_incident, reference.surface_incident],
+        }
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             shared: Shared {
@@ -1152,6 +1190,7 @@ impl RadiationScratch {
                 surface: [0.0; MAX_INTERVALS],
                 rayleigh: [0.0; MAX_INTERVALS],
                 ozone: [0.0; 2],
+                edge_temperature: [0.0; MAX_LAYERS + 1],
             },
             skies: [Sky::EMPTY; 2],
         }
@@ -1263,6 +1302,100 @@ pub(crate) fn sky_fluxes_into(
     sky_fluxes(n, column, shared, reference, clear);
 }
 
+/// The spectral groups of [`LongwaveSplit::intervals`], in its order.
+pub const INTERVAL_GROUPS: [&str; 4] = ["co2_band", "window", "water_cores", "water_edges"];
+
+/// A clear sky's longwave split for diagnosis ([`clear_sky_split`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LongwaveSplit {
+    /// Outgoing longwave (W m⁻²) by spectral group ([`INTERVAL_GROUPS`]):
+    /// the CO₂ band, the window, water's band cores and their edges.
+    pub intervals: [f64; 4],
+    /// Downward longwave at the surface (W m⁻²) by the same groups.
+    pub surface_down: [f64; 4],
+    /// Outgoing longwave (W m⁻²) by where it is emitted: each layer, top
+    /// first (what it emits upward that reaches space).
+    pub layers: Vec<f64>,
+    /// The surface's emission that reaches space (W m⁻²).
+    pub surface: f64,
+    /// The edge temperatures (K) the longwave uses: the top layer's top,
+    /// each interface and the surface air (σ = 1).
+    pub edges: Vec<f64>,
+}
+
+impl Kind {
+    /// Its place in [`INTERVAL_GROUPS`].
+    fn group(self) -> usize {
+        match self {
+            Kind::Co2 => 0,
+            Kind::Window => 1,
+            Kind::Water => 2,
+            Kind::WaterEdge => 3,
+        }
+    }
+}
+
+/// The clear-sky fluxes of `column` (its clouds left out) as the model's
+/// radiation computes them (the clear sky of a run's radiation, which the test
+/// `the_split_is_the_models_clear_sky` pins bit for bit), with the outgoing
+/// longwave split by spectral group and by source, and the downward
+/// longwave at the surface by spectral group. A diagnostic: the model's
+/// steps don't call it.
+pub fn clear_sky_split(
+    params: &RadiationParams,
+    gas: Gas,
+    column: &Column,
+) -> (Fluxes, LongwaveSplit) {
+    let column = Column {
+        clouds: &[],
+        ..*column
+    };
+    let mut out = Fluxes::default();
+    let mut scratch = RadiationScratch::new();
+    let [sky, _] = &mut scratch.skies;
+    let shared = &mut scratch.shared;
+    let profile_t = shared_values(params, gas, &column, shared);
+    let profile = Profile::new(
+        params,
+        gas,
+        column.levels,
+        column.ps,
+        column.gravity,
+        &profile_t,
+    );
+    sky_setup(params, &column, &[], &profile, None, sky);
+    sky_shortwave(params, &column, shared, sky);
+    sky_planck(shared, sky);
+    let levels = column.levels;
+    let n = levels.count();
+    let mut split = LongwaveSplit {
+        layers: vec![0.0; n],
+        edges: shared.edge_temperature[..=n].to_vec(),
+        ..LongwaveSplit::default()
+    };
+    for (index, &(_, _, kind)) in shared.spectrum.intervals.iter().enumerate() {
+        for &(share, scale) in terms(kind) {
+            let (outgoing, down) = (sky.outgoing, sky.surface_down);
+            sky_longwave(params, levels, shared, index, kind, share, scale, None, sky);
+            split.intervals[kind.group()] += sky.outgoing - outgoing;
+            split.surface_down[kind.group()] += sky.surface_down - down;
+            // What each element emits upward, through everything above it.
+            let mut through = 1.0;
+            for (j, e) in sky.elements.iter().enumerate() {
+                let (layer, transmit) = match *e {
+                    Element::Slab(i) => (sky.slabs[i].layer, sky.clear[i]),
+                    Element::Sheet(c) => (sky.sheet_layer[c], 1.0 - sky.sheets[c].emissivity),
+                };
+                split.layers[layer] += through * sky.emit[j].0;
+                through *= transmit;
+            }
+            split.surface += through * share * shared.surface[index];
+        }
+    }
+    sky_fluxes(n, &column, shared, sky, &mut out);
+    (out, split)
+}
+
 /// The parts of an interval's band and their absorption coefficients.
 fn terms(kind: Kind) -> &'static [(f64, f64)] {
     match kind {
@@ -1318,6 +1451,7 @@ fn shared_values(
     spectrum.planck(ts, &mut shared.surface);
     shared.ozone =
         [1.0 / params.mu, DIFFUSIVITY].map(|m| fms_math::exp(-m * params.ozone_absorption));
+    shared.edge_temperature = edge_temperature;
     temperature
 }
 
@@ -1503,6 +1637,7 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
     sky.surface_shortwave = 0.0;
     sky.surface_visible = 0.0;
     sky.escaped = 0.0;
+    sky.surface_incident = 0.0;
     for (b, share) in [
         (VISIBLE, 1.0 - params.near_infrared),
         (NEAR_INFRARED, params.near_infrared),
@@ -1528,7 +1663,11 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
         }
         sky.surface_shortwave += surface;
         sky.escaped += escaped;
+        // Diagnostics: what reached the surface, direct and diffuse.
+        let bottom = sky.elements.len();
+        sky.surface_incident += sky.down[bottom] + sky.direct[bottom];
     }
+    sky.shortwave_layers = sky.layers;
 }
 
 /// The adding method for one band of sunlight `s` (W m⁻²) through `sky`'s
@@ -2073,5 +2212,67 @@ mod tests {
         let net = cloudy.absorbed - cloudy.outgoing;
         let heating = cloudy.layers[0] + cloudy.layers[1] + cloudy.surface();
         assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
+    }
+
+    /// The diagnostic split's fluxes are the model's clear sky bit for bit
+    /// (four layers, two cloud sheets as the model has), and its parts add
+    /// up to the outgoing and downward longwave.
+    #[test]
+    fn the_split_is_the_models_clear_sky() {
+        let params = RadiationParams::default();
+        let levels = Levels::new(&[0.25, 0.5, 0.85]);
+        let theta = [340.0, 300.0, 290.0, 287.0];
+        let q = [3e-5, 5e-4, 3e-3, 8e-3];
+        let sheets = [
+            Cloud {
+                sigma: 0.3,
+                reflectance: 0.2,
+                emissivity: 0.6,
+            },
+            Cloud {
+                sigma: 0.85,
+                reflectance: 0.3,
+                emissivity: 0.7,
+            },
+        ];
+        let column = Column {
+            ps: 98_000.0,
+            surface_temperature: 289.0,
+            theta: &theta,
+            levels: &levels,
+            gravity: 9.81,
+            insolation: 340.0,
+            co2: 420.0,
+            humidity: Humidity::Layers(&q),
+            clouds: &sheets,
+        };
+        let mut scratch = RadiationScratch::new();
+        let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+        sky_fluxes_into(
+            &params,
+            Gas::EARTH_AIR,
+            &column,
+            &mut scratch,
+            &mut all,
+            &mut clear,
+        );
+        let (fluxes, split) = clear_sky_split(&params, Gas::EARTH_AIR, &column);
+        assert_eq!(fluxes, clear);
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9 * b.abs();
+        assert!(close(split.intervals.iter().sum(), clear.outgoing));
+        assert!(close(split.surface_down.iter().sum(), clear.surface_down));
+        let sources: f64 = split.layers.iter().sum::<f64>() + split.surface;
+        assert!(
+            close(sources, clear.outgoing),
+            "{sources} vs {}",
+            clear.outgoing
+        );
+        assert_eq!(split.edges.len(), 5);
+        assert_eq!(
+            split.edges[0],
+            theta[0] * levels.layer_exner(Gas::EARTH_AIR, column.ps)[0]
+        );
+        // The CO₂ band emits from high up, the window mostly from the surface.
+        assert!(split.surface > 0.3 * split.intervals[1]);
     }
 }
