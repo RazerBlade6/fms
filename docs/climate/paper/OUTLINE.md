@@ -1,17 +1,19 @@
 # Paper outline
 
-For review before any drafting. This file plans what the paper says, in what
-order and at what length. Numbers quoted here are the ones on record today, to
-show what each section will hold; M2.16 will change most of them.
+The plan for what the paper says, in what order and at what length. Numbers
+quoted here are the ones on record today, to show what each section will hold;
+M2.16 will change most of them.
+
+**Nothing is drafted until the user gives the go-ahead.**
 
 ## What the paper is
 
-- **Working title:** *fms-climate: a small general circulation model for
-  imagined planets, tested on Earth*
+- **Title:** *fms-climate: a small general circulation model for imagined
+  planets*
 - **Reader:** someone who knows roughly how climate works but is not a
   specialist. A software developer and a climate scientist should each get
   through it in about half an hour, without opening the equations.
-- **Length:** about 8 pages: 3,500 words, 6 figures, 3 tables, about 25
+- **Length:** about 9 pages: 3,800 words, 7 figures, 4 tables, about 25
   references.
 - **The claim, in one sentence** (to be confirmed by M2.16): a four-layer model
   of the atmosphere and ocean, small enough to run nine model years in minutes
@@ -21,8 +23,8 @@ show what each section will hold; M2.16 will change most of them.
 - **Not claimed:** no part of the model's physics is new. Every scheme is taken
   from published work and simplified. What the paper offers is the combination,
   what it costs, and an honest account of how well it does.
-- **Model described:** the model at the close-out of M2.16, plus whatever of M3
-  exists by then.
+- **Model described:** the model at the close-out of M2.16, with M3's climate
+  classification (M3.1 to M3.3) for the Köppen map.
 
 ## How it is written
 
@@ -43,10 +45,11 @@ show what each section will hold; M2.16 will change most of them.
 | 1 | Introduction | ¾ | | now |
 | 2 | The model | 2 | Table 1, Figure 1 | now, except what M2.16 tunes |
 | 3 | Tests with known answers | 1 | Table 2, Figure 2 | now |
-| 4 | Earth | 2 | Table 3, Figures 3 and 4 | after M2.16 |
-| 5 | Other planets | 1 | Figures 5 and 6 | text now, numbers after M2.16 |
-| 6 | Limits and next steps | ¾ | | half now, half after M2.16 |
-| | Acknowledgements, code, references | ½ | | last |
+| 4 | Telling a change from chance | ½ | Table 3 | method now, numbers after M2.16 |
+| 5 | Earth | 2¼ | Table 4, Figures 3 to 5 | after M2.16; Figure 5 after M3.3 |
+| 6 | Other planets | 1 | Figures 6 and 7 | text now, numbers after M2.16 |
+| 7 | Limits and next steps | ¾ | | half now, half after M2.16 |
+| | How it was made, thanks, code, references | ½ | | last |
 
 ### 1. Introduction
 
@@ -121,24 +124,53 @@ Earth?*
 Most numbers are on record or held in the tests. The shallow-water error
 figures and Figure 2 need short reruns.
 
-### 4. Earth
+### 4. Telling a change from chance
+
+*Answers: when the model is changed and its climate shifts, is the shift real?*
+
+- Why it is needed: weather is chaotic, so two runs of the same model that
+  differ by a rounding error end with different weather, and one year's climate
+  differs a little between them. A change to the model has to be judged against
+  that difference.
+- The method (15.11): ten runs of the unchanged Earth model at 450 km and eight
+  at 220 km, identical except for a ten-thousandth of a ppm of CO₂, which is
+  enough to send the weather down another path. Their spread in 42 global
+  numbers and 91 patterns is the yardstick.
+- What it showed: global temperature differs by 0.08 K between runs and the
+  tropical overturning's strength by 8%; some things differ by chance alone,
+  such as which of two northern jets is the stronger; five runs were too few to
+  give a stable spread.
+- The check on the method itself: a run with CO₂ doubled, which should stand
+  out, does (21 of the 42 numbers, against 0 to 2 for one member against the
+  others).
+- How it was used: each trade of accuracy for speed (15.12 to 15.16) was
+  accepted or rejected against it, with one example of each (a longer time
+  step rejected, a looser solver tolerance accepted). It also gives the error
+  band in §5.
+- **Table 3:** for five or six quantities, the mean and spread between runs,
+  and the change under doubled CO₂.
+
+The method can be written now. The members are rerun at 16.9, so the numbers
+come then.
+
+### 5. Earth
 
 *Answers: how close does it get on the one planet we can check?*
 
 - Set-up: Earth's heightmap, orbit and CO₂; nine years from rest; the last
   year compared with ERA5 (temperature, wind), GPCP (rain), CERES (radiation,
   cloud) and NSIDC (sea ice).
-- **Table 3, global means:** temperature, rain, absorbed sunlight, outgoing
+- **Table 4, global means:** temperature, rain, absorbed sunlight, outgoing
   heat, clouds' effect on each, sea-ice area and ocean heat transport: the
   model, the observations and the model's own spread between runs.
 - **Figure 3:** temperature, rain and radiation by latitude against
-  observations, with the spread between runs as a band.
+  observations, with the spread between runs (§4) as a band.
 - **Figure 4:** maps of the temperature error and of rain beside the observed
   rain.
-- How much is chance: one paragraph on the ten and eight near-identical runs
-  (15.11) that give the band in Figure 3 and the rule for accepting a change
-  to the model. This is ordinary ensemble practice, so it gets a paragraph, not
-  a section.
+- **Figure 5:** the model's Köppen climate zones for Earth beside the observed
+  map (Peel et al. 2007), with the share of land on which they agree. Needs
+  M3.1 to M3.3. If they are not done when the paper is closed, the figure is
+  left out and §7 says so.
 - What it gets right, what it gets wrong, and the likely cause of each.
   Compensating errors are named.
 
@@ -146,7 +178,7 @@ This section is the heart of the paper and cannot be written yet. Its layout
 follows the scorecard that 16.2 creates, and its numbers come from the final
 runs of 16.9.
 
-### 5. Other planets
+### 6. Other planets
 
 *Answers: can it be trusted where there is nothing to compare with?*
 
@@ -157,24 +189,36 @@ runs of 16.9.
 - Days of 12 and 48 hours: the tropical overturning narrows and widens (its
   edge at 21°, 25° and 34°), the jets move with it, and the fast rotator gains
   a second belt of westerlies. Compared with Kaspi & Showman (2015).
-- Doubled CO₂: 2.9 K of warming at 450 km today, strongest at the poles, with
-  the sea ice shrinking.
-- **Figure 5:** winds and rain by latitude at the three rotation rates.
-- **Figure 6:** warming by latitude under doubled CO₂.
+- Doubled CO₂ (the control of §4, now read as an experiment): 2.9 K of warming
+  at 450 km today, strongest at the poles, with the sea ice shrinking.
+- **Figure 6:** winds and rain by latitude at the three rotation rates.
+- **Figure 7:** warming by latitude under doubled CO₂.
 - The limit of the claim: Earth-like air only. The radiation is fitted to
   Earth, so far from Earth it is extrapolation.
 
 All of these runs exist at 450 km and are rerun at 16.9.
 
-### 6. Limits and next steps
+### 7. Limits and next steps
 
 *Answers: what should a reader not trust, and what comes next?*
 
 - Limits that follow from the design: four layers (no stratosphere), fitted
   radiation, cloud from humidity alone, an ocean with no density-driven
   overturning, ice that does not drift, cells of 160 to 450 km.
-- The errors left after tuning, from §4.
-- Next: rivers and lakes, climate classification and vegetation (M3).
+- The errors left after tuning, from §5.
+- Next: rivers and lakes, vegetation, and the rest of M3.
+
+### How it was made, thanks and code
+
+- **How it was made:** a plain statement that the model's code, its
+  documentation and the text of the paper were generated by Claude, Anthropic's
+  AI model, working through Claude Code, and what the author did: set the
+  goals, chose between the options at each step and reviewed the results. It
+  appears as a note on the first page as well as here, so no reader can miss
+  it. The wording is the user's to approve in the draft.
+- **Thanks** to the professor and the friend, by name if they agree. The names
+  come from the user.
+- **Code:** the repository's address and licence.
 
 ## Left out on purpose
 
@@ -184,20 +228,24 @@ of the `fms` family beyond one sentence.
 
 ## Order of work
 
-1. Now: §1, §2 without the fitted list, §3, and Figure 1. No model runs
-   needed except two short ones for §3.
-2. When M2.16 closes: §4, the numbers of §5, the fitted list, §6 and the
-   abstract. `EQUATIONS.tex` is brought up to date in the same pass, since the
-   paper points to it and it still describes M2.11.7.
-3. Figures come from one script that reads the runs' CSV output, so they can
+1. Nothing until the user's go-ahead, which waits for the M2.16 run in
+   progress to finish.
+2. On the go-ahead: §1, §2 without the fitted list, §3, the method of §4, and
+   Figure 1. The two short reruns for §3 start only when the machine is free.
+3. When M2.16 closes: §5, the numbers of §4 and §6, the fitted list, §7 and
+   the abstract. `EQUATIONS.tex` is brought up to date in the same pass, since
+   the paper points to it and it still describes M2.11.7.
+4. When M3.3 is done: Figure 5.
+5. Figures come from one script that reads the runs' CSV output, so they can
    be redrawn whenever the model changes.
 
-## Decisions for you
+## Decided by the user (2026-11-22)
 
-1. **Equations as a separate companion**, not an appendix, to keep the paper at
-   8 pages. Recommended.
-2. **A Köppen map of Earth in §4** if M3.3 is done in time. It is the result a
-   geographer will recognise fastest. Recommended, as a late addition.
-3. **Acknowledgements:** whom to name, and whether to say how the code and the
-   text were produced.
-4. **The title.**
+- The equations stay a separate companion document, not an appendix.
+- A Köppen map of Earth goes in §5.
+- The paper says that it and the model were generated by Claude.
+- The title drops "tested on Earth".
+- The yardstick is a small section of its own (§4), not a paragraph.
+
+Still needed from the user: the names for the thanks, and approval of the
+wording of the statement on how the paper was made.
