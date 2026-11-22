@@ -1196,10 +1196,9 @@ What it shows:
   jump of 75.2 K. One failure in so few runs does not show that the branch
   fails more often than the 15.9 model.
 - This is the condition O-56 named for revisiting ("a run at the default step
-  shows this sawtooth"). The decision of 2026-11-21 (no change to the
-  dynamics) stands until the user decides again (O-56).
+  shows this sawtooth"). Decided the same day: see below.
 
-#### The lead's judgement and what is open
+#### The lead's judgement and the decisions
 
 - 15.13 (gyres every 5 days), 15.14 (tolerance 1e-6) and 15.16 (tables):
   within the members' own at both grids, together. Kept.
@@ -1211,13 +1210,24 @@ What it shows:
   one the 2,562-cell model has always had, it is worth 9.5% at 10,242 cells
   and 14.6% at 20,252, and the yardstick members are to be rerun after the
   tuning pass of M2.16 anyway (O-58). `--physics-interval 0` restores the
-  physics on every step. Not yet decided by the user (O-59).
-- The branch `performance`: merge or drop is the user's decision, not yet
-  made. 15.17 stays unticked in the roadmap until then.
+  physics on every step.
 - The blow-up at the default step: O-56's condition for revisiting is met.
-  Nothing decided. It is not shown to belong to the branch (see the count
-  above), so it bears on the default step and the cold columns of O-58 on
-  either branch.
+  It is not shown to belong to the branch (see the count above), so it bears
+  on the default step and the cold columns of O-58 with or without the
+  trades.
+
+Decided by the user, 2026-11-22:
+- The branch `performance` is merged into `dev` and deleted.
+- The half-hour physics step stays the default (O-59). Until the 10,242-cell
+  members are rerun after M2.16, a change at that grid is judged against the
+  three runs of the final defaults (`trades-10242`, `closeout-10242`,
+  `closeout-10242-b`), not against the 15.11 members alone.
+- No change to the dynamics or the step for the instability (O-56). The
+  bottom layer's cold under polar inversions (O-58) is the first item of
+  M2.16. Until then a nine-year run at 10,242 cells can fail by chance.
+- The solver tolerance of 1e-6 stays the default of `baroclinic` and
+  `held-suarez` too, where it was not judged; their results at it are the
+  reference from now on (O-13).
 
 #### Runs kept
 

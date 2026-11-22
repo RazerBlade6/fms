@@ -5,9 +5,8 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.15.17.** The close-out's measurements are done (2026-11-22). What waits is the
-user's decision on the branch `performance` (merge or drop), on 15.15's default (O-59) and
-on the instability at the default step (O-56); see step 15.
+**Next: M2.16**, the Earth benchmark and tuning pass, starting with the bottom layer's cold
+under polar inversions (O-58).
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -159,19 +158,18 @@ on the instability at the default step (O-56); see step 15.
     patterns stand out. Coarser steps for the convective parcel: not adopted
     (4.6 K against the rule of 0.05 K), and the parcel lift's error at the
     lifting condensation level parked (O-57)
-  - [ ] 15.17. Close-out: the trades kept, together, against the model of
-    15.9 at 2,562 and 10,242 cells; final timings there and at 20,252 cells;
-    the branch merged or dropped. Measured 2026-11-22: final against the 15.9
-    model 395 against 351 steps/s at 2,562 cells, 178 against 132 at 10,242,
+  - [x] 15.17. Close-out: the trades kept, together, against the model of
+    15.9: 395 against 351 steps/s at 2,562 cells, 178 against 132 at 10,242,
     109 against 77 at 20,252 (0.88 of speed 1); the climate within the
     members' own at 2,562 cells, and at 10,242 cells except for 15.15's small
-    warming (O-59); a nine-year run at the default step blew up at 10,242
-    cells (O-56). The branch's merge or drop awaits the user
+    warming, which is accepted (O-59); a nine-year run at the default step
+    blew up at 10,242 cells (O-56). The branch merged
 - [ ] 16. **Earth benchmark, part 1**, against `reference/earth` plus ERA5
-  winds and temperatures aloft, with a tuning pass: cloud brightness and
-  albedo (O-42), trade winds and jets, the tropical rain belt and its
-  migration, subtropical highs, monsoons, deserts, and the bottom layer's
-  cold under polar inversions (O-58).
+  winds and temperatures aloft, with a tuning pass. First the bottom layer's
+  cold under polar inversions (O-58), which also sets off the instability of
+  O-56 at the default step; then cloud brightness and albedo (O-42), trade
+  winds and jets, the tropical rain belt and its migration, subtropical
+  highs, monsoons and deserts.
 
 ## M3 — Hydrology, climate and vegetation
 - [ ] 0. `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)), a heightmap importer, and

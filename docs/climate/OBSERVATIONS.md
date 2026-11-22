@@ -128,7 +128,9 @@ step from a design maximum wind: flows accelerate, and Williamson 5 blew up othe
 stays 1e-8). Solves take 7.0 iterations instead of 10.5 at 2,562 cells, the Helmholtz
 phase 28.9 s instead of 40.8 s of a nine-year run (3.1%), and two yardstick trials
 stand out on 2 of 42 scalars and 0 of 91 patterns together, within the members' own
-([BENCHMARKS.md](BENCHMARKS.md)).
+([BENCHMARKS.md](BENCHMARKS.md)). It was judged on the climate run only. *Decided
+2026-11-22:* 1e-6 stays the default of `baroclinic` and `held-suarez` too, and their
+results at it are the reference from now on; revisit if a tighter tolerance is wanted.
 
 ### O-29: The layered core is ~12% slower than the two-layer one
 *Resolved at M2.15.4:* nothing is allocated in a step. Allocation was 1.5% of the CPU
@@ -149,7 +151,8 @@ higher quality-of-service class for the thread that runs the loop brings those
 stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not adopted.
 
 ### O-55: The default grid runs at 0.57 of speed 1
-*Parked.* 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
+*Parked.* After the trades of M2.15.12 to 15.17 the default grid runs at 0.88 of speed 1
+(109 steps/s, 2026-11-22). Before them: 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
 
 ### O-56: A time step sized for 100 m/s blows up at 10,242 cells
 *Parked (M2.15.12; diagnosed 2026-11-21).* `fms-climate run --max-wind 100` lengthens
@@ -232,6 +235,11 @@ runs at 10,242 cells and the default step: the 15.9 model 8 of 8 ran, the branch
 material is in `output/m2.15/default-step-blowup/` and the account in
 [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out). This is the condition the decision
 named for revisiting; the decision of 2026-11-21 stands until the user decides again.
+
+*Decided 2026-11-22:* still no change to the dynamics or the step. The cold bottom layer
+(O-58) is the first item of M2.16, since it removes the columns that set this off. Until
+then a nine-year run at 10,242 cells can fail this way by chance. If it still shows once
+O-58 is fixed, the reference state or a shorter step is next.
 
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.
@@ -347,7 +355,7 @@ It is also why a coarser step (0.1) was not adopted at M2.15.16: it fails the ru
 of 0.005, 8.32 K against the model's step).
 
 ### O-59: The physics' half-hour step warms the 10,242-cell climate slightly
-*Open: decided with the merge of the branch `performance` (M2.15.17).* Three nine-year
+*Accepted 2026-11-22: the half-hour step stays the default.* Three nine-year
 runs of the final defaults at 10,242 cells (`trades-10242`, `closeout-10242`,
 `closeout-10242-b`), taken together, stand beyond the members' own: global surface
 temperature +0.16 K, northern sea ice cover −5.5%, summer ice near 86° N thinner, and
@@ -364,9 +372,11 @@ temperature is 288.05 K and northern ice cover 0.0414; at 10,242 cells the membe
 That is an observation, not a traced cause. Nothing was judged at 20,252 cells: there are
 no members there.
 
-`--physics-interval 0` restores the physics on every step. The lead recommends keeping the
-half-hour step (it is worth 9.5% at 10,242 cells and 14.6% at 20,252); the user has not
-yet decided. The yardstick members are rerun after the tuning pass of M2.16 anyway (O-58).
+`--physics-interval 0` restores the physics on every step. The half-hour step is kept as
+the default (it is worth 9.5% at 10,242 cells and 14.6% at 20,252). The yardstick's
+10,242-cell members are of the model before it, so a later change is judged there against
+`trades-10242`, `closeout-10242` and `closeout-10242-b` until the members are rerun
+after the tuning pass of M2.16 (O-58).
 See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out).
 
 ## Climate and terrain
@@ -426,7 +436,7 @@ waves. The scheme responds correctly to the wind it's given. At 10k cells on Ear
 contrast has the right sign in the Pacific Northwest and Himalaya, none in Patagonia.
 
 ### O-58: The bottom layer is far too cold under polar inversions
-*Scheduled: M2.16 (the tuning pass).* Where warm air moves over snow or sea ice in early
+*Scheduled: M2.16, the first item of the tuning pass (decided 2026-11-22).* Where warm air moves over snow or sea ice in early
 winter, the bottom layer (σ 0.85 to 1) cools away from the layer above it instead of
 being held by it. In nine years of the unchanged model at 10,242 cells
 (`output/m2.15/jump-probe-120/`), the potential temperature of the 500–850 hPa layer
