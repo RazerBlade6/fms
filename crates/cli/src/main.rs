@@ -17,6 +17,7 @@
 //! fms-climate run --climate-frequency 16 --co2 840      # radiative climate, final-year means
 //! fms-climate params > tuned.txt                       # every physics parameter, for --params
 //! fms-climate basins --heightmap earth.tif             # sea mask and ocean basins
+//! fms-climate radiation-check --columns data/reference/columns.csv  # radiation on observed columns
 //! ```
 
 mod arrows;
@@ -38,6 +39,7 @@ mod overrides;
 mod patterns;
 mod pool;
 mod prescribed_sea;
+mod radiation_check;
 mod render;
 mod restart;
 mod run_log;
@@ -110,6 +112,12 @@ enum Command {
     /// gyres' domains) as maps, with tables of the bodies below sea level
     /// and of the basins, without running anything.
     Basins(basins::BasinsArgs),
+    /// Feed the model's clear-sky radiation observed columns
+    /// (`scripts/build_columns.py`) and compare its outgoing longwave with
+    /// CERES's and its downward longwave at the surface with NCEP's: global,
+    /// by 10° band, by spectral interval and source, and the changes for
+    /// doubled CO₂ and 1 K of warming. Takes `--set` and `--params` as `run`.
+    RadiationCheck(radiation_check::RadiationCheckArgs),
 }
 
 #[derive(Args, Clone)]
@@ -284,6 +292,7 @@ fn main() -> ExitCode {
         Command::Run(args) => climate::run(*args),
         Command::Params(args) => climate::print_params(*args),
         Command::Basins(args) => basins::run(args),
+        Command::RadiationCheck(args) => radiation_check::run(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
