@@ -12,3 +12,4 @@
 # Python virtualenv for scripts/build_reference.py.
 /.venv
 docs/DEVELOPMENT.md
+docs/climate/paper/
