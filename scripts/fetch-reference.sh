@@ -17,10 +17,23 @@ get() { # url file
   mv "$RAW/$2.part" "$RAW/$2"
 }
 
-# NCEP/NCAR Reanalysis 1, monthly long-term means 1991–2020, T62 Gaussian grid.
+# NCEP/NCAR Reanalysis 1, monthly long-term means 1991–2020.
 NCEP=https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis.derived/surface_gauss
 get $NCEP/skt.sfc.mon.ltm.1991-2020.nc ncep_skt.nc
 get https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis/surface_gauss/land.sfc.gauss.nc ncep_land.nc
+# Surface fluxes (T62 Gaussian grid): latent and sensible heat, momentum flux,
+# downward and upward longwave and shortwave, clear-sky downward longwave.
+for v in lhtfl shtfl uflx vflx dlwrf dswrf ulwrf uswrf csdlf; do
+  get $NCEP/$v.sfc.mon.ltm.1991-2020.nc ncep_$v.nc
+done
+# Pressure levels (2.5° grid) and the surface pressure and precipitable water.
+NCEPP=https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis.derived/pressure
+for v in air uwnd vwnd shum rhum omega hgt; do
+  get $NCEPP/$v.mon.ltm.1991-2020.nc ncep_p_$v.nc
+done
+NCEPS=https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis.derived/surface
+get $NCEPS/pres.mon.ltm.1991-2020.nc ncep_pres.nc
+get $NCEPS/pr_wtr.eatm.mon.ltm.1991-2020.nc ncep_pr_wtr.nc
 
 # GPCP v2.3 precipitation, monthly long-term means 1991–2020, 2.5° grid.
 get https://downloads.psl.noaa.gov/Datasets/gpcp/precip.mon.ltm.1991-2020.nc gpcp_precip.nc

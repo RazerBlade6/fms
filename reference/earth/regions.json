@@ -12,5 +12,8 @@
   "Tibet": {"lat": [27, 40], "lon": [75, 100], "surface": "land"},
   "Siberia": {"lat": [55, 70], "lon": [90, 140], "surface": "land"},
   "Sahara": {"lat": [15, 30], "lon": [-15, 35], "surface": "land"},
-  "Amazon": {"lat": [-15, 5], "lon": [-75, -50], "surface": "land"}
+  "Amazon": {"lat": [-15, 5], "lon": [-75, -50], "surface": "land"},
+  "India": {"lat": [8, 28], "lon": [70, 88], "surface": "land"},
+  "Sahel": {"lat": [10, 18], "lon": [-15, 35], "surface": "land"},
+  "South-East Asia": {"lat": [10, 25], "lon": [95, 110], "surface": "land"}
 }

@@ -73,12 +73,27 @@ def bands(latitudes):
 
 
 def ref_zonal(rows, key, lo, hi):
-    """Reference zonal means in a band, per calendar month, area-weighted."""
+    """Reference zonal means in a band, per calendar month, area-weighted. A
+    band narrower than the reference's rows, holding no row's centre (GPCP's
+    2.5° rows in 2° bands), takes the rows interpolated to its centre."""
     out = []
     for m in range(1, 13):
-        sel = [r for r in rows if r["month"] == m and lo <= r["latitude_deg"] < hi]
+        month = [r for r in rows if r["month"] == m]
+        sel = [r for r in month if lo <= r["latitude_deg"] < hi]
         w = sum(r["area_share"] for r in sel)
-        out.append(sum(r[key] * r["area_share"] for r in sel) / w if w else float("nan"))
+        if w:
+            out.append(sum(r[key] * r["area_share"] for r in sel) / w)
+            continue
+        mid = (lo + hi) / 2
+        below = max((r for r in month if r["latitude_deg"] <= mid), key=lambda r: r["latitude_deg"], default=None)
+        above = min((r for r in month if r["latitude_deg"] >= mid), key=lambda r: r["latitude_deg"], default=None)
+        if below is None or above is None:
+            out.append((below or above)[key] if (below or above) else float("nan"))
+        elif above["latitude_deg"] == below["latitude_deg"]:
+            out.append(below[key])
+        else:
+            t = (mid - below["latitude_deg"]) / (above["latitude_deg"] - below["latitude_deg"])
+            out.append((1 - t) * below[key] + t * above[key])
     return out
 
 

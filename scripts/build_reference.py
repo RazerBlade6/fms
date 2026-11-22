@@ -8,21 +8,26 @@ Reading ERA5 takes a few minutes. All tables use calendar months; ERA5, GPCP,
 NCEP and NSIDC cover 1991–2020 and CERES 2001–2020."""
 import csv
 import json
+import os
+import sys
 
-import eccodes
 import netCDF4
 import numpy as np
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_prescribed_sea import FREEZING, coarsen, coarsening, era5_climatology, under_ice  # noqa: E402
+
 RAW = "data/reference/raw"
 OUT = "reference/earth"
+GRIDS = "data/reference/grids"
 YEARS = range(1991, 2021)
 CERES_YEARS = range(2001, 2021)
 GRAVITY = 9.80665  # ERA5's geopotential to height
 # NSIDC's Arctic pole hole (million km²; user guide v4, Table 8): left out of
 # the northern area, assumed fully ice-covered here, as extent assumes it.
 POLE_HOLE = {y: (0.31 if y <= 2007 else 0.029) for y in YEARS}
-ERA5_MONTHLY = ("skt", "2t", "msl", "10u")
-ERA5_FIXED = ("z", "lsm")
+ERA5_MONTHLY = ("skt", "2t", "msl", "10u", "10v", "tp", "ci", "sea_t")
 
 
 def field(name, var):
@@ -35,45 +40,10 @@ def field(name, var):
 
 def era5():
     """ERA5 monthly climatology, 1991–2020: {name: (12, lat, lon)}, plus the
-    fixed fields as (lat, lon), and the grid."""
-    sums, counts, fixed = {}, {}, {}
-    lat = lon = None
-    with open(f"{RAW}/era5.grib", "rb") as f:
-        while True:
-            h = eccodes.codes_grib_new_from_file(f)
-            if h is None:
-                break
-            try:
-                name = eccodes.codes_get(h, "shortName")
-                date = eccodes.codes_get(h, "validityDate")
-                year, month = date // 10000, date // 100 % 100
-                if year not in YEARS or name not in ERA5_MONTHLY + ERA5_FIXED:
-                    continue
-                if name in ERA5_FIXED and name in fixed:
-                    continue
-                if lat is None:
-                    ni, nj = eccodes.codes_get(h, "Ni"), eccodes.codes_get(h, "Nj")
-                    lat0 = eccodes.codes_get(h, "latitudeOfFirstGridPointInDegrees")
-                    step = eccodes.codes_get(h, "jDirectionIncrementInDegrees")
-                    lat = lat0 - step * np.arange(nj)
-                    lon = eccodes.codes_get(h, "longitudeOfFirstGridPointInDegrees") \
-                        + eccodes.codes_get(h, "iDirectionIncrementInDegrees") * np.arange(ni)
-                values = eccodes.codes_get_values(h).reshape(len(lat), len(lon))
-                if name in ERA5_FIXED:
-                    fixed[name] = values
-                else:
-                    if name not in sums:
-                        sums[name] = np.zeros((12, len(lat), len(lon)))
-                        counts[name] = np.zeros(12)
-                    sums[name][month - 1] += values
-                    counts[name][month - 1] += 1
-            finally:
-                eccodes.codes_release(h)
-    for name in ERA5_MONTHLY:
-        if not (counts[name] == len(YEARS)).all():
-            raise SystemExit(f"ERA5 {name}: expected {len(YEARS)} years per month, got {counts[name]}")
-    clim = {k: sums[k] / counts[k][:, None, None] for k in ERA5_MONTHLY}
-    return lat, lon, clim, fixed
+    fixed fields as (lat, lon), and the grid. Read in one pass (and cached in
+    data/reference/cache) by scripts/build_prescribed_sea.py."""
+    lat, lon, clim, fixed = era5_climatology()
+    return lat, lon, {k: np.asarray(clim[k]) for k in ERA5_MONTHLY}, fixed
 
 
 def ceres():
@@ -99,6 +69,8 @@ def ceres():
         "longwave_cloud_effect": lw_clr - lw,
         "cloud_fraction": clim("cldarea_total_daynight_mon") / 100,
         "reflected_shortwave": sw,
+        "clear_outgoing_longwave": lw_clr,
+        "clear_absorbed_shortwave": solar - sw_clr,
     }
     return np.asarray(d["lat"][:], dtype=float), np.asarray(d["lon"][:], dtype=float), fields
 
@@ -160,12 +132,261 @@ def zonal_rows(lat, monthly, coarsen=None):
                                            for f in monthly]
 
 
+def zonal_masked(lat, monthly, mask, coarsen):
+    """Monthly zonal means over the points in mask (lat, lon), per
+    `coarsen`-degree band: yields (month, latitude, area share, [value])."""
+    share = band_shares(lat)
+    key = np.clip(np.floor((lat + 90) / coarsen), 0, 180 / coarsen - 1)
+    w = share[:, None] * mask
+    for m in range(12):
+        for k in np.unique(key):
+            rows = key == k
+            ws = w[rows].sum()
+            v = float((monthly[m, rows] * w[rows]).sum() / ws) if ws > 0 else float("nan")
+            yield m + 1, -90 + (k + 0.5) * coarsen, share[rows].sum(), [v]
+
+
 def write_zonal(path, header, rows, digits):
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["month", "latitude_deg", "area_share"] + header)
         for m, lat, share, values in rows:
             w.writerow([m, f"{lat:.3f}", f"{share:.6f}"] + [f"{v:.{d}f}" for v, d in zip(values, digits)])
+
+
+# --- NCEP on the model's σ layers ---------------------------------------------
+KAPPA = 2 / 7
+P0 = 1000.0  # hPa
+SIGMA = (0.0, 0.25, 0.5, 0.85, 1.0)  # the model's layer interfaces, top to bottom
+EARTH_RADIUS = 6.371e6
+HUMIDITY_TOP = 300.0  # hPa: NCEP has no humidity above; counts as zero
+
+
+def ncep_p(var):
+    """A pressure-level NCEP field as (levels ascending in hPa, (12, levels, lat, lon))."""
+    d = netCDF4.Dataset(f"{RAW}/ncep_p_{var}.nc")
+    lev = np.asarray(d["level"][:], dtype=float)
+    data = np.ma.filled(np.ma.asarray(d[var][:], dtype=float), np.nan)
+    order = np.argsort(lev)
+    return lev[order], data[:, order]
+
+
+def cumulative(lev, v, p, top):
+    """G(p) = ∫₀ᵖ v dp' for a profile linear in pressure between the levels
+    `lev` (ascending) with values v (12, L, …), at pressures p (12, …). Above
+    the first level: 'const' holds its value, 'theta' holds its temperature
+    (θ ∝ p^-κ), 'zero' is zero."""
+    dp = np.diff(lev)
+    first = {"const": v[:, 0] * lev[0], "theta": v[:, 0] * lev[0] / (1 - KAPPA), "zero": 0 * v[:, 0]}[top]
+    nodes = np.concatenate([first[:, None], first[:, None] + np.cumsum((v[:, 1:] + v[:, :-1]) / 2
+                                                                      * dp[None, :, None, None], axis=1)], 1)
+    i = np.clip(np.searchsorted(lev, p, side="right") - 1, 0, len(lev) - 2)
+    take = lambda a, k: np.take_along_axis(a, k[:, None], 1)[:, 0]  # noqa: E731
+    x = p - lev[i]
+    vi, vj = take(v, i), take(v, i + 1)
+    g = take(nodes, i) + vi * x + (vj - vi) * x**2 / (2 * dp[i])
+    above = {"const": v[:, 0] * p,
+             "theta": v[:, 0] * lev[0] / (1 - KAPPA) * (np.maximum(p, 0) / lev[0]) ** (1 - KAPPA),
+             "zero": 0 * p}[top]
+    return np.where(p < lev[0], above, g)
+
+
+def layer_means(lev, v, ps, top):
+    """Mass-weighted means over the model's σ layers of a profile linear in
+    pressure between levels, levels below the surface left out and the lowest
+    level above it held down to the surface: (4, 12, lat, lon)."""
+    below = np.where(lev[None, :, None, None] <= ps[:, None], np.arange(len(lev))[None, :, None, None], -1).max(1)
+    pl = lev[below]
+    vl = np.take_along_axis(v, below[:, None], 1)[:, 0]
+    out = []
+    for st, sb in zip(SIGMA[:-1], SIGMA[1:]):
+        a, b = st * ps, sb * ps
+        integral = cumulative(lev, v, np.minimum(b, pl), top) - cumulative(lev, v, np.minimum(a, pl), top) \
+            + vl * (np.maximum(b, pl) - np.maximum(a, pl))
+        out.append(integral / (b - a))
+    return np.stack(out)
+
+
+def ncep_layers():
+    """NCEP's monthly fields on the model's four σ layers: lat, lon, surface
+    pressure (12, lat, lon) and {name: (4, 12, lat, lon)}."""
+    d = netCDF4.Dataset(f"{RAW}/ncep_pres.nc")
+    lat, lon = np.asarray(d["lat"][:], dtype=float), np.asarray(d["lon"][:], dtype=float)
+    ps = np.ma.filled(np.ma.asarray(d["pres"][:], dtype=float), np.nan)  # hPa
+    lev, t = ncep_p("air")
+    theta = (t + 273.15) * (P0 / lev[None, :, None, None]) ** KAPPA
+    out = {"potential_temperature": layer_means(lev, theta, ps, "theta"),
+           "temperature_mass_mean": layer_means(lev, t + 273.15, ps, "const")}
+    exner = []
+    for st, sb in zip(SIGMA[:-1], SIGMA[1:]):
+        pt, pb = st * ps, sb * ps
+        exner.append((pb ** (KAPPA + 1) - pt ** (KAPPA + 1)) / ((KAPPA + 1) * (pb - pt)) / P0**KAPPA)
+    out["temperature"] = out["potential_temperature"] * np.stack(exner)
+    for name, var, scale in (("wind_east", "uwnd", 1.0), ("wind_north", "vwnd", 1.0),
+                             ("specific_humidity", "shum", 1.0), ("relative_humidity", "rhum", 0.01)):
+        lev, v = ncep_p(var)
+        top = "const" if var in ("uwnd", "vwnd") else "zero"
+        if top == "zero" and lev[0] != HUMIDITY_TOP:
+            raise SystemExit(f"NCEP {var}: expected the top level at {HUMIDITY_TOP} hPa")
+        out[name] = layer_means(lev, v * scale, ps, top)
+    return lat, lon, ps, out
+
+
+def peaks(lat, u, floor):
+    """Maxima of a westerly profile at least `floor` m/s and 15% of its
+    strongest westerly above their surroundings (the lower of the minima on
+    each side out to higher ground), refined by a parabola: [(speed, lat)]."""
+    order = np.argsort(lat)
+    x, y = lat[order], u[order]
+    need = max(floor, 0.15 * max(y.max(), 0))
+    found = []
+    for k in range(1, len(y) - 1):
+        if not (y[k] > 0 and y[k] >= y[k - 1] and y[k] > y[k + 1]):
+            continue
+        left = right = y[k]
+        for j in range(k - 1, -1, -1):
+            if y[j] > y[k]:
+                break
+            left = min(left, y[j])
+        for j in range(k + 1, len(y)):
+            if y[j] > y[k]:
+                break
+            right = min(right, y[j])
+        if y[k] - max(left, right) < need:
+            continue
+        a, b, c = y[k - 1], y[k], y[k + 1]
+        den = a - 2 * b + c
+        off = 0.5 * (a - c) / den if den != 0 else 0.0
+        found.append((b - 0.25 * (a - c) * off, x[k] + off * (x[k + 1] - x[k - 1]) / 2))
+    return found
+
+
+def cells(lat, psi):
+    """Overturning cells of a streamfunction profile (lat ascending): runs of
+    one sign with edges at the zero crossings; runs under 3% of the largest
+    value dropped and same-sign neighbours joined: [(south edge, north edge,
+    extreme value, its latitude)]."""
+    biggest = np.abs(psi).max()
+    runs = []
+    k = 0
+    while k < len(psi):
+        if psi[k] == 0:
+            k += 1
+            continue
+        j = k
+        while j + 1 < len(psi) and np.sign(psi[j + 1]) == np.sign(psi[k]):
+            j += 1
+        runs.append([k, j])
+        k = j + 1
+    runs = [r for r in runs if np.abs(psi[r[0]:r[1] + 1]).max() >= 0.03 * biggest]
+    joined = []
+    for r in runs:
+        if joined and np.sign(psi[joined[-1][0]]) == np.sign(psi[r[0]]):
+            joined[-1][1] = r[1]
+        else:
+            joined.append(r)
+
+    def crossing(i, j):  # zero between rows i and j
+        if i < 0 or j >= len(psi):
+            return lat[max(min(i, j), 0)] if i < 0 else lat[-1]
+        if psi[i] == psi[j]:
+            return (lat[i] + lat[j]) / 2
+        return lat[i] + (lat[j] - lat[i]) * psi[i] / (psi[i] - psi[j])
+
+    out = []
+    for a, b in joined:
+        seg = psi[a:b + 1]
+        m = a + int(np.abs(seg).argmax())
+        south = -90.0 if a == 0 else crossing(a - 1, a)
+        north = 90.0 if b == len(psi) - 1 else crossing(b, b + 1)
+        out.append((south, north, psi[m], lat[m]))
+    return out
+
+
+def gpcp_rain_belt(lat, monthly_profiles):
+    """The rain belt's centroid Σ φ P cos φ / Σ P cos φ over bands centred
+    within 20° of the equator, for each profile (…, lat)."""
+    sel = np.abs(lat) < 20
+    w = np.cos(np.radians(lat[sel]))
+    p = monthly_profiles[..., sel]
+    return (p * w * lat[sel]).sum(-1) / (p * w).sum(-1)
+
+
+def at_model_months(series):
+    """Calendar-month values (12, …) interpolated cyclically to the model's
+    mid-months, as scripts/compare_earth.py does."""
+    out = []
+    for m in range(12):
+        day = (79.0 + (m + 0.5) * 365.2422 / 12) % 365.2422
+        x = day / (365.2422 / 12) - 0.5
+        k = int(np.floor(x))
+        t = x - k
+        out.append((1 - t) * series[k % 12] + t * series[(k + 1) % 12])
+    return np.stack(out)
+
+
+def circulation_ncep(lat, ps, layers, glat, gpcp):
+    """measure → value, from NCEP's layer means and GPCP (see SOURCES.md)."""
+    out = {}
+    # Northward mass flux of layers 1–2 per unit length, zonally integrated, summed from the top.
+    flux = sum(layers["wind_north"][k] * (SIGMA[k + 1] - SIGMA[k]) * ps * 100 for k in (0, 1))
+    psi = (2 * np.pi * EARTH_RADIUS * np.cos(np.radians(lat))[None, :] / GRAVITY
+           * np.nanmean(flux, axis=2)).mean(0)
+    order = np.argsort(lat)
+    la, ps_ = lat[order], psi[order]
+    found = cells(la, ps_)
+    for hemi, sign in (("south", -1), ("north", 1)):
+        mine = [c for c in found if np.sign(c[3]) == sign or (c[3] == 0 and sign > 0)]
+        direct = [c for c in mine if np.sign(c[2]) == sign]
+        out[f"cells_{hemi}"] = len(mine)
+        if direct:
+            h = max(direct, key=lambda c: abs(c[2]))
+            out[f"hadley_strength_kg_s_{hemi}"] = h[2]
+            out[f"hadley_latitude_deg_{hemi}"] = h[3]
+            out[f"hadley_edge_deg_{hemi}"] = h[0] if sign < 0 else h[1]
+    # Jets: the layer holding 250 hPa at a standard surface pressure (1013.25 hPa).
+    jet_layer = int(np.searchsorted(SIGMA, 250 / 1013.25)) - 1
+    for name, layer, floor in (("jet", jet_layer, 2.0), ("westerlies", 3, 1.0)):
+        u = np.nanmean(layers["wind_east"][layer], axis=2).mean(0)
+        for hemi, sign in (("south", -1), ("north", 1)):
+            side = np.sign(lat) == sign
+            p = peaks(lat[side], u[side], floor)
+            key = "jets" if name == "jet" else "westerly_belts"
+            out[f"{key}_{hemi}"] = len(p)
+            if p:
+                speed, where = max(p)
+                sp = "jet_speed_m_s" if name == "jet" else "westerlies_speed_m_s"
+                lt = "jet_latitude_deg" if name == "jet" else "westerlies_latitude_deg"
+                out[f"{sp}_{hemi}"], out[f"{lt}_{hemi}"] = speed, where
+    out["jet_layer"] = jet_layer + 1
+    # For scale: the same jets on NCEP's own 200 and 250 hPa levels (the layer
+    # mean above also takes in the stratosphere's winds).
+    lev, uwnd = ncep_p("uwnd")
+    for level in (200, 250):
+        u = np.nanmean(uwnd[:, list(lev).index(level)], axis=2).mean(0)
+        for hemi, sign in (("south", -1), ("north", 1)):
+            side = np.sign(lat) == sign
+            p = peaks(lat[side], u[side], 2.0)
+            if p:
+                speed, where = max(p)
+                out[f"jet_speed_m_s_{hemi}_{level}hpa"], out[f"jet_latitude_deg_{hemi}_{level}hpa"] = speed, where
+    # Rain belt from GPCP, at the model's months (from the March equinox) and by calendar month.
+    zonal = np.nanmean(gpcp, axis=2)  # (12, lat)
+    model = at_model_months(zonal)
+    for tag, prof in (("", model), ("_calendar", zonal)):
+        c = gpcp_rain_belt(glat, prof)
+        if not tag:
+            out["rain_belt_mean_deg"] = float(gpcp_rain_belt(glat, prof.mean(0)))
+        out[f"rain_belt_north_deg{tag}"], out[f"rain_belt_north_month{tag}"] = c.max(), int(c.argmax()) + 1
+        out[f"rain_belt_south_deg{tag}"], out[f"rain_belt_south_month{tag}"] = c.min(), int(c.argmin()) + 1
+        out[f"rain_belt_swing_deg{tag}"] = c.max() - c.min()
+    return out, la, ps_
+
+
+def save_grid(name, lat, lon, land, **fields):
+    os.makedirs(GRIDS, exist_ok=True)
+    np.savez_compressed(f"{GRIDS}/{name}.npz", lat=lat, lon=lon, land=land,
+                        **{k: np.asarray(v, dtype=np.float32) for k, v in fields.items()})
 
 
 def main():
@@ -183,22 +404,87 @@ def main():
     g_land = nearest(elat, elon, eland, glat, glon)
     c_land = nearest(elat, elon, eland, clat, clon)
 
+    esea = eland < 0.5
+    # Sea temperature as in the prescribed sea, at ERA5's own points: the open
+    # water's value where there is no ice, nearer freezing with ice (points with
+    # no ice value count as ice-free).
+    e["sea_t"] = under_ice(e["sea_t"], e["ci"])
+    sea_t = np.where(esea, e["sea_t"], 0.0)
     write_zonal(f"{OUT}/zonal_era5.csv",
-                ["skin_temperature_k", "air_2m_k", "sea_level_pressure_hpa", "wind_10m_east_m_s"],
-                zonal_rows(elat, [e["skt"], e["2t"], e["msl"] / 100, e["10u"]], coarsen=1.0), [3, 3, 2, 3])
+                ["skin_temperature_k", "air_2m_k", "sea_level_pressure_hpa", "wind_10m_east_m_s",
+                 "wind_10m_north_m_s", "precipitation_mm_day", "sea_temperature_k"],
+                (a[:3] + (a[3] + b[3],) for a, b in zip(
+                    zonal_rows(elat, [e["skt"], e["2t"], e["msl"] / 100, e["10u"], e["10v"], e["tp"] * 1000],
+                               coarsen=1.0),
+                    zonal_masked(elat, sea_t, esea, 1.0))),
+                [3, 3, 2, 3, 3, 4, 3])
     write_zonal(f"{OUT}/zonal_gpcp.csv", ["precipitation_mm_day"], zonal_rows(glat, [pr]), [4])
     ckeys = ["solar", "absorbed_shortwave", "outgoing_longwave", "shortwave_cloud_effect",
              "longwave_cloud_effect", "cloud_fraction"]
-    write_zonal(f"{OUT}/zonal_ceres.csv", ckeys, zonal_rows(clat, [c[k] for k in ckeys]), [2, 2, 2, 2, 2, 4])
+    ckeys_clear = ["clear_outgoing_longwave", "clear_absorbed_shortwave"]
+    write_zonal(f"{OUT}/zonal_ceres.csv", ckeys + ckeys_clear,
+                zonal_rows(clat, [c[k] for k in ckeys + ckeys_clear]), [2, 2, 2, 2, 2, 4, 2, 2])
+
+    # NCEP surface fluxes on their Gaussian grid. NCEP's heat fluxes are positive
+    # upward; its momentum flux is the stress on the atmosphere (westward under
+    # the southern westerlies), so the stress on the surface is its negative.
+    flux = {"latent_heat": field("ncep_lhtfl", "lhtfl")[2], "sensible_heat": field("ncep_shtfl", "shtfl")[2],
+            "surface_stress_east": -field("ncep_uflx", "uflx")[2],
+            "surface_stress_north": -field("ncep_vflx", "vflx")[2],
+            "downward_longwave": field("ncep_dlwrf", "dlwrf")[2],
+            "downward_shortwave": field("ncep_dswrf", "dswrf")[2],
+            "upward_longwave": field("ncep_ulwrf", "ulwrf")[2],
+            "upward_shortwave": field("ncep_uswrf", "uswrf")[2],
+            "clear_downward_longwave": field("ncep_csdlf", "csdlf")[2]}
+    wlat, wlon, pw = field("ncep_pr_wtr", "pr_wtr")
+    w_land = nearest(elat, elon, eland, wlat, wlon)
+    fkeys = list(flux)
+    frows = list(zonal_rows(nlat, [flux[k] for k in fkeys]))
+    pw_zonal = np.nanmean(pw, axis=2)  # (12, lat) on 2.5°, to the Gaussian rows
+    order = np.argsort(wlat)
+    frows = [(m, la, sh, v + [float(np.interp(la, wlat[order], pw_zonal[m - 1, order]))])
+             for m, la, sh, v in frows]
+    write_zonal(f"{OUT}/zonal_ncep_fluxes.csv",
+                [f"{k}_n_m2" if "stress" in k else f"{k}_w_m2" for k in fkeys] + ["precipitable_water_kg_m2"],
+                frows, [2, 2, 4, 4, 2, 2, 2, 2, 2, 3])
+
+    # NCEP on the model's σ layers.
+    print("NCEP layers ...", flush=True)
+    llat, llon, lps, layers = ncep_layers()
+    lkeys = [("temperature", "temperature_k", 3), ("wind_east", "wind_east_m_s", 3),
+             ("wind_north", "wind_north_m_s", 4), ("specific_humidity", "specific_humidity_g_kg", 4),
+             ("relative_humidity", "relative_humidity", 4),
+             ("temperature_mass_mean", "temperature_mass_mean_k", 3)]
+    per_layer = [list(zonal_rows(llat, [layers[k][layer] for k, _, _ in lkeys])) for layer in range(4)]
+    with open(f"{OUT}/zonal_ncep_layers.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["month", "latitude_deg", "area_share", "layer"] + [h for _, h, _ in lkeys])
+        for rows in zip(*per_layer):
+            for layer, (m, lat, share, values) in enumerate(rows):
+                w.writerow([m, f"{lat:.3f}", f"{share:.6f}", layer + 1]
+                           + [f"{v:.{d}f}" for v, (_, _, d) in zip(values, lkeys)])
+    circ, psi_lat, psi = circulation_ncep(llat, lps, layers, glat, pr)
+    with open(f"{OUT}/circulation_ncep.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["measure", "value"])
+        for k, v in circ.items():
+            w.writerow([k, v if isinstance(v, (int, np.integer)) else f"{float(v):.6g}"])
+    gm = band_shares(llat)
+    for k in ("temperature", "wind_east", "specific_humidity"):
+        print(k, "global means by layer:",
+              [round(float((np.nanmean(layers[k][i].mean(0), axis=1) * gm).sum()), 3) for i in range(4)])
 
     ew, nw, gw, cw = weights(elat, elon), weights(nlat, nlon), weights(glat, glon), weights(clat, clon)
+    pww = weights(wlat, wlon)
     annual = {k: v.mean(axis=0) for k, v in c.items()}
     with open(f"{OUT}/regions.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["region", "skin_temperature_k", "air_2m_k", "height_m", "ncep_skin_temperature_k",
                     "precipitation_mm_day", "solar", "absorbed_shortwave", "outgoing_longwave",
                     "shortwave_cloud_effect", "longwave_cloud_effect", "cloud_fraction", "albedo",
-                    "area_share"])
+                    "area_share", "sea_level_pressure_hpa", "era5_precipitation_mm_day"]
+                   + [f"ncep_{k}_n_m2" if "stress" in k else f"ncep_{k}_w_m2" for k in fkeys]
+                   + ["ncep_precipitable_water_kg_m2"])
         for name, box in regions.items():
             em = region_mask(elat, elon, eland, box)
             cm = region_mask(clat, clon, c_land, box)
@@ -211,7 +497,12 @@ def main():
                         f"{weighted(pr.mean(axis=0), gw, region_mask(glat, glon, g_land, box)):.3f}"]
                        + [f"{rad[k]:.2f}" for k in ckeys[:-1]]
                        + [f"{rad['cloud_fraction']:.3f}", f"{rad['reflected_shortwave'] / rad['solar']:.4f}",
-                          f"{float(ew[em].sum()):.5f}"])
+                          f"{float(ew[em].sum()):.5f}"]
+                       + [f"{weighted(e['msl'].mean(axis=0) / 100, ew, em):.2f}",
+                          f"{weighted(e['tp'].mean(axis=0) * 1000, ew, em):.3f}"]
+                       + [f"{weighted(flux[k].mean(axis=0), nw, region_mask(nlat, nlon, nland, box)):.{4 if 'stress' in k else 2}f}"
+                          for k in fkeys]
+                       + [f"{weighted(pw.mean(axis=0), pww, region_mask(wlat, wlon, w_land, box)):.2f}"])
 
     ice = {}
     for h in "NS":
@@ -228,8 +519,33 @@ def main():
         w.writerow(["month", "north_area", "north_extent", "south_area", "south_extent"])
         for m in range(1, 13):
             w.writerow([m] + [f"{v:.2f}" for h in "NS" for v in ice[h, m]])
+
+    # Gridded monthly climatologies (calendar months) for map comparisons.
+    print("grids ...", flush=True)
+    wl, wo = coarsening(elat, elon)
+    g1lat, g1lon = -90 + np.arange(180) + 0.5, -180 + np.arange(360) + 0.5
+    allpts = np.ones_like(eland, dtype=bool)
+    one = {k: coarsen(wl, wo, e[k], allpts)[0] for k in ("skt", "2t", "msl", "10u", "10v", "tp")}
+    land1 = coarsen(wl, wo, eland, allpts)[0]
+    ice1 = coarsen(wl, wo, np.nan_to_num(e["ci"]), esea & np.isfinite(e["ci"]))[0]
+    seat1 = coarsen(wl, wo, e["sea_t"], esea)[0]
+    save_grid("era5", g1lat, g1lon, land1 > 0.5, land_fraction=land1,
+              skin_temperature_k=one["skt"], air_2m_k=one["2t"], sea_level_pressure_hpa=one["msl"] / 100,
+              wind_10m_east_m_s=one["10u"], wind_10m_north_m_s=one["10v"],
+              precipitation_mm_day=one["tp"] * 1000, ice_cover=ice1, sea_temperature_k=seat1,
+              height_m=coarsen(wl, wo, eheight, allpts)[0])
+    save_grid("ceres", clat, clon, c_land > 0.5,
+              **{k: c[k] for k in ("solar", "absorbed_shortwave", "outgoing_longwave", "clear_outgoing_longwave",
+                                   "clear_absorbed_shortwave", "shortwave_cloud_effect",
+                                   "longwave_cloud_effect", "cloud_fraction")})
+    save_grid("gpcp", glat, glon, g_land > 0.5, precipitation_mm_day=pr)
+    save_grid("ncep_fluxes", nlat, nlon, nland > 0.5,
+              **{f"{k}_n_m2" if "stress" in k else f"{k}_w_m2": v for k, v in flux.items()})
+    save_grid("ncep_pr_wtr", wlat, wlon, w_land > 0.5, precipitable_water_kg_m2=pw)
     print("wrote", ", ".join(f"{OUT}/{n}" for n in
-                             ["zonal_era5.csv", "zonal_gpcp.csv", "zonal_ceres.csv", "regions.csv", "sea_ice.csv"]))
+                             ["zonal_era5.csv", "zonal_gpcp.csv", "zonal_ceres.csv", "regions.csv", "sea_ice.csv",
+                              "zonal_ncep_fluxes.csv", "zonal_ncep_layers.csv", "circulation_ncep.csv"]),
+          "and", GRIDS)
 
 
 if __name__ == "__main__":
