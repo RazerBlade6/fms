@@ -522,6 +522,24 @@ reason the planet is cold.
   for the same-length run without currents), absorbed sunlight 27.5 W/m², rain still
   +27%, albedo 0.330 against 0.291; 60-70°N -3.6 K, north of 70°N still -7 K. Details in
   O-47.
+- After M2.15 (the final model, year 9; `tables-2562` and `closeout-10242`), where
+  M2.16 starts:
+  - Global 288.0–288.1 K against 288.28, by cancellation: clear-sky outgoing longwave
+    245 W/m² against 268, the clouds' effect −64 shortwave and +18 longwave against −46
+    and +28, clear-sky absorbed sunlight 292 against 287. The clear column's 245 is the
+    figure the longwave was calibrated to (`RadiationParams::default`, ~244), which is
+    Earth's all-sky value; to be confirmed at M2.16.4.
+  - Latent heat 97 W/m² and sensible 3.7: their sum is about right, the split is not
+    (rain +25%). Of 3.4 mm/day of rain 0.6–0.8 is convective.
+  - Subtropical land recycles its water: the Sahara rains 3.3–3.8 mm/day and evaporates
+    3.2–3.6. The Amazon gets 4.2 mm/day at 2,562 cells and 1.8 at 10,242, where its soil
+    has dried out (about 6 mm of 150; 303.5 K against 298.0).
+  - The eastward stress under the southern westerlies is 0.03–0.04 N/m². The rain belt
+    swings 6.7–7.5° against GPCP's 10.6° by the same measure.
+  - At 10,242 cells: Arctic Ocean −5.7 K with a seasonal range of 45 K against 26;
+    Southern Ocean +5.8 K; sea ice 15.8 to 1.6 M km² in the north (13.3 to 4.3) and 1.6
+    in the south's annual mean (8.9). RMS over latitude and month: T 3.58 K, rain 1.08
+    mm/day, absorbed sunlight 26.8 W/m², outgoing longwave 16.6 W/m².
 
 ### O-43: The ocean carries about a quarter of the paper's heat
 *Scheduled: M2.16.* On the tilted aquaplanet (642 cells, 20–40 years) the ocean's

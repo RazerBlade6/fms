@@ -5,8 +5,8 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.16**, the Earth benchmark and tuning pass, starting with the bottom layer's cold
-under polar inversions (O-58).
+**Next: M2.16.1**, the bottom layer's cold under polar inversions (O-58), the first
+sub-step of the Earth benchmark and tuning pass.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -165,11 +165,41 @@ under polar inversions (O-58).
     warming, which is accepted (O-59); a nine-year run at the default step
     blew up at 10,242 cells (O-56). The branch merged
 - [ ] 16. **Earth benchmark, part 1**, against `reference/earth` plus ERA5
-  winds and temperatures aloft, with a tuning pass. First the bottom layer's
-  cold under polar inversions (O-58), which also sets off the instability of
-  O-56 at the default step; then cloud brightness and albedo (O-42), trade
-  winds and jets, the tropical rain belt and its migration, subtropical
-  highs, monsoons and deserts.
+  winds and temperatures aloft, with a tuning pass. The atmosphere and land
+  are tuned with the sea held at observed temperatures, then the ocean is
+  coupled. Experiments run at 2,562 cells and 10,242 cells has the final say.
+  - [ ] 16.1. The bottom layer's cold under polar inversions (O-58): the jump
+    and sawtooth probe kept in `run`, a heat budget of the bottom layer by
+    term, the fix, and nine-year runs at 10,242 cells at the default step
+    (O-56)
+  - [ ] 16.2. Instruments and baseline: Earth runs with sea temperatures and
+    sea ice prescribed from observations; sea-level pressure, 10 m wind,
+    seasonal maps, clear-sky fluxes, heating by process and eddy fluxes in
+    the outputs; gridded references and ERA5 aloft; parameter overrides on
+    the command line; the scorecard (`EARTH.md`) and the model's baseline on
+    it (O-42)
+  - [ ] 16.3. Defects under the tuning: the parcel lift (O-57), dry-soil
+    buoyancy (O-32), the energy residual (O-48); Held–Suarez surface winds
+    and eddy fluxes against resolution and hyperdiffusion (O-17, O-50)
+  - [ ] 16.4. Radiation budget, sea prescribed: clear-sky longwave and the
+    surface's downward longwave (O-19, O-24), clear-sky shortwave, the cloud
+    effects' global sizes (O-25)
+  - [ ] 16.5. Winds, sea prescribed: trades, westerlies and their stress,
+    jets and temperatures aloft, subtropical highs (O-16, O-26, O-43)
+  - [ ] 16.6. Water cycle, sea prescribed: evaporation and sensible heat,
+    convective and large-scale rain, the subtropics and deserts, the Amazon,
+    the rain belt and monsoons, orographic rain (O-22, O-24, O-32, O-34,
+    O-35)
+  - [ ] 16.7. Clouds' patterns and the land surface: cloud by region (O-25,
+    O-35), land's seasonal range (O-31), snow and ice sheets (O-33, O-39),
+    terrain smoothing (O-30)
+  - [ ] 16.8. The coupled ocean and sea ice: heat transport (O-43), the
+    Southern Ocean (O-47), gyres and straits (O-45, O-46), the tropics
+    (O-51), sea ice (O-36, O-38), the spin-up preset against true time
+    (O-44), the global temperature (O-23)
+  - [ ] 16.9. Close-out: idealized planets and doubled CO₂ rerun (O-52,
+    O-53), 20,252 cells, the yardstick's members rerun (O-59), timings
+    (O-55), the scorecard as a test, and the review of M2
 
 ## M3 — Hydrology, climate and vegetation
 - [ ] 0. `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)), a heightmap importer, and
