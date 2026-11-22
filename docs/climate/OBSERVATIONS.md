@@ -212,6 +212,14 @@ vapour pressure capped at a quarter of air pressure. Gives 3.6 W/m² and 2.4 K p
 doubling. Revisit if worlds far from Earth must be quantitatively right: correlated-k
 from line-by-line spectra, and Rayleigh scaled with mass.
 
+M2.16.4: the clear-sky outgoing longwave of 245 W/m² was calibrated to Earth's all-sky
+figure. Fed observed columns (`fms-climate radiation-check`) the radiation gives 243
+against 268, so the constants are the cause, not the model's state. The water bands' four
+strengths, a decade apart, cannot hold both the top's and the surface's longwave on four
+layers (`radiation.water_spread`). Constants fitted one group at a time do not hold in a
+run, so they are fitted together (`scripts/tune_earth.py`; [EARTH.md](EARTH.md)). The
+fitted set awaits review.
+
 ### O-20: No cloud or ice feedbacks yet
 *Resolved:* clouds at M2.9, land snow at M2.10.2.5, sea-ice albedo at M2.11.5.
 
@@ -222,10 +230,18 @@ from line-by-line spectra, and Rayleigh scaled with mass.
 *Resolved at M2.10.1* by the two-band adding method on the cumulative path.
 
 ### O-48: Budget-test energy residual moves with the radiation interval
-*Watching; M2.16, else a step after M2.* The 45-day energy-closure tests on 642 cells leave -0.05 to -0.11 W/m²
-depending on how often radiation runs (Ekman test, 21 steps a day: -0.089, -0.111,
--0.071, -0.050 for every 1, 2, 3, 6 steps), with no trend. Cause not found. A year of
-Earth at 2,562 cells leaves +0.007. The test limit was raised from 0.1 to 0.15 at M2.13.2. Tuning (M2.16) may resolve it; if not, it goes to a dedicated step after M2.
+*Explained at M2.16.3; a change to the tests awaits review.* The dependence on the radiation interval is noise (six realizations per interval, sd 0.009 to 0.016). About 90% of the tests' residual is how the test measures: it reads the atmosphere's energy on one leapfrog level while the budget adds up to the mean of the two; measured on the mean the residual at 45 days is −0.005 W/m², shrinking with length. The true residual grows to a steady leak of about −0.05 W/m² from day 180 at 642 cells: the RAW time filter's, proportional to its strength and about the square of the step. Proposed: an `energy()` on the stepper (the two levels' mean) for both test helpers, and the 45-day limit from 0.15 to 0.03. Not established: the leak at 2,562 cells and more, and the first step's heating of −149 W/m². See `output/m2.16.3/o48/README.txt`.
+
+### O-60: The top layer does not follow the surface
+*Watching; M2.16.5.* The layer above σ 0.25 holds the upper troposphere and the
+stratosphere in one. Its temperature is set by radiation: 219 K by default against a
+mass-mean of 215 K observed, 229 K with the fitted set. Its humidity is 0.13 to 0.15
+g/kg where about 0.03 is observed. Under doubled CO₂ at a fixed sea it cools 1.6 to
+3.6 K, which is part of the model's forcing. When the sea warms 4 K it warms 1.7 K by
+default and cools with the fitted sets, so the feedback is weak (1.79 W/m² per K by
+default, 1.45 with the fitted set, about 1.7 wanted). The upper jets sit in it (the
+southern one 42 m/s by default, 33 with the fitted set, 28 observed). Options: split the
+top layer, or let convection reach it.
 
 ## Moisture and clouds
 
@@ -239,13 +255,16 @@ resolution. Start with Hadley width and the tropical eddy moisture flux.
 ### O-24: The water cycle is too strong
 *Scheduled: M2.16.* The aquaplanet evaporates ~4.7 mm/day (Earth ~2.7–3). Downward
 longwave at the surface rises ~8 W/m²/K (models ~6), mostly the window continuum.
-Options: a radiation sublayer in the boundary layer, or recalibrating the continuum.
+Options: a radiation sublayer in the boundary layer, or recalibrating the continuum. M2.16.4 found that on Earth the excess (3.5 to 3.7 mm/day against 2.7) follows the atmosphere's radiative cooling and the split between latent and sensible heat (O-61), not the radiation at the top: the fit does not lower it.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 *Accepted.* Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
 cloud effects (−70, +19 W/m²); the longwave effect is below Earth's +28. Cover is very
 sensitive to the formula, so cloud feedback isn't a prediction. Revisit if the response
 to CO₂ matters or M2.16 shows the pattern off; low stratocumulus would come first.
+M2.16.4: albedos and humidity bounds fitted to the observed cloud effects cut the zonal RMS
+errors at 10,242 cells from 26.0 to 16.6 W/m² (shortwave) and from 16.3 to 10.2 (longwave),
+but leave the low cloud's albedo (0.31) below the high cloud's (0.40), a sign of too much low cloud.
 
 ### O-35: The column cases find two gaps at the inversion
 *Accepted; kept as ignored tests (`cargo gaps`).* BOMEX rains 11.8 mm/day (observed
@@ -255,30 +274,18 @@ because extrapolating the layer above leaves 0.36 K of the real 8.5 K jump. BOME
 cover with deep convection off is 0.80 (large-eddy 0.13). Candidates at M2.16: an
 inhibition trigger, and an inversion diagnosed from the column.
 
+### O-61: Surface air is too warm for its surface, and sensible heat a quarter of observed
+*Scheduled: M2.16.6.* The bottom layer is well mixed over about 1.4 km, so the air
+brought down to the surface is, over the sea, only 0.2 K colder than the water (about
+1.05 K observed) and, over land, 2.6 K warmer than the skin (about 0 observed). At 2,562
+cells, sea prescribed: surface air 290.26 K over 290.46 K sea, and 285.72 K over 283.08 K
+land; ERA5 has 289.62 over 290.67 and 282.34 over 282.41. Sensible heat is 4 to 6 W/m²
+against 15 to 21 and latent heat 101 to 106 against 82; the layer's mean temperature is
+1.9 K below NCEP's. Rain (3.5 to 3.7 mm/day against 2.7) follows from the atmosphere's
+radiative cooling and this split, so the radiation fit does not lower it (O-24).
+
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
-*Parked (found at M2.15.16).* The convective parcel is lifted in steps of 0.05 in ln p.
-The step that crosses saturation is taken dry and leaves the parcel supersaturated; the
-next step clips q to q* without releasing that vapour's latent heat. The error is about
-L/c_p × dq*/dT times the dry overshoot, about 4 times the overshoot near 300 K, so it
-shrinks with the step but only to first order. Largest temperature error of a parcel
-from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa, against a reference of step
-0.0005, by starting relative humidity:
-
-| RH | step 0.1 | 0.05 (the model's) | 0.005 | 0.001 |
-| --- | --- | --- | --- | --- |
-| 0.3 | 1.61 K | 1.05 K | 0.19 K | 0.039 K |
-| 0.6 | 4.99 K | 3.21 K | 0.35 K | 0.075 K |
-| 0.9 | 4.22 K | 4.11 K | 0.28 K | 0.093 K |
-| 1.0 | 0.103 K | 0.055 K | 0.040 K | 0.039 K |
-
-Saturated parcels are accurate apart from a floor of about 0.04 K, probably the switch
-between ice and water at 0 °C. The worst cases are warm (310 K) parcels lifted to 200
-hPa. The fix is to find the saturation point inside the crossing step, or to release the
-clipped vapour's heat. It changes the convection's reference profiles and so the
-climate; its effect is not measured. Left for the validation step (M2.16) or after.
-It is also why a coarser step (0.1) was not adopted at M2.15.16: it fails the rule of
-0.05 K by a wide margin (largest difference of a lifted parcel 4.64 K against a step
-of 0.005, 8.32 K against the model's step).
+*Fixed at M2.16.3 behind `moisture.exact_condensation_level`; off by default until reviewed.* The step that crosses saturation was taken dry and left the parcel supersaturated, and the next step clipped q without releasing that vapour's latent heat. The parcel's largest temperature error at the model's step (0.05 in ln p), from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa: 1.26, 3.21 and 4.11 K at relative humidity 0.3, 0.6 and 0.9, and 0.012, 0.016 and 0.046 K with the fix. In prescribed-sea runs it moves global rain from 3.49 to 3.53 mm/day, rain within 10° of the equator from 4.88 to 5.08, and cools the Amazon by 1.5 K; nothing else moves beyond four times the noise. A floor of about 0.04 K remains for saturated parcels (probably the ice and water switch at 0 °C). The convective reference costs about 20% more a call. See `output/m2.16.3/README.txt`.
 
 ### O-59: The physics' half-hour step warms the 10,242-cell climate slightly
 *Accepted 2026-11-22: the half-hour step stays the default.* Three nine-year
@@ -303,7 +310,7 @@ the default (it is worth 9.5% at 10,242 cells and 14.6% at 20,252). The yardstic
 10,242-cell members are of the model before it. Since M2.16.1 changed the default, a later
 change is judged against `excess04-10242` and `excess04-10242-b` there, and against
 `excess04-2562` and `excess04-2562-b` at 2,562 cells, until the members are rerun.
-See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out).
+See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out). The yardstick for prescribed-sea runs is the baseline's six members at 2,562 cells and two at 10,242 (`output/m2.16.2/baseline`).
 
 ## Climate and terrain
 
@@ -335,7 +342,7 @@ means only, so that comparison hasn't been made.
 ### O-32: Too little rain over the Amazon
 *Scheduled: M2.16.* About 3.4 mm/day at 10k cells (Earth 6 or more), and Borneo 4.4 (8 or
 more). Going from 2.5k to 10k cells doesn't fix it. Dry-soil surface air is also still
-buoyant as if saturated, in `exchange`.
+buoyant as if saturated, in `exchange`. That is fixed behind `surface_layer.wetness_in_buoyancy` (off by default until reviewed; M2.16.3): it moves nothing beyond the noise but the equatorial rain. At 10,242 cells (prescribed sea) the Amazon's rain is 2.20 mm/day with the default and 5.37 with the fitted set (EARTH.md; observed 6.35), its temperature 306.0 and 298.4 K (observed 298.0).
 
 ### O-33: The snow pack is simple
 *Watching; M2.16, M4.* No heat capacity or insulation, frost lands as liquid in the
@@ -377,7 +384,7 @@ the largest jump is 54.9, 60.6 and 59.0 K and none passes 63 K. Taking the layer
 Still open: the Arctic Ocean is 3.7 K too cold and its seasons too wide (O-42); pairs of
 layers aloft are top-heavy by up to 17 to 20 K, which nothing above the boundary layer
 removes; the bound is a number chosen at 10,242 cells; the margin below 63 K is thin (2.4 K at
-the least in those three runs) and untested at 20,252 cells. See [BENCHMARKS.md](BENCHMARKS.md) (16.1).
+the least in those three runs) and one nine-year run at 20,252 cells reached 56.2 K (none passed 63 K); the prescribed-sea runs reach 52.8 to 58.8 K. See [BENCHMARKS.md](BENCHMARKS.md) (16.1).
 
 ### O-36: Too much sea ice is expected until M2 step 12
 *Resolved at M2.12.8.* Only diffusion moves heat until then. Tests must not require Earth's
@@ -468,6 +475,20 @@ reason the planet is cold.
 - After M2.16.1 (10,242 cells): global −0.18 K (−0.29 before); Arctic Ocean −3.7 K
   (−5.7); seasonal range of surface temperature at 89° N 38.5 K (46) against 26 observed;
   Siberia −0.3 K (−1.2); RMS temperature over latitude and month 3.48 K (3.58).
+- After M2.16.2 (the baseline, sea prescribed; year 3; 10,242 cells first, 2,562 where they
+  differ; table in [EARTH.md](EARTH.md)):
+  - Net at the top −2.26 W/m² (−2.28; observed +0.99). Clear-sky outgoing longwave 245.2
+    against 268.3 (aim about 266), clear-sky absorbed sunlight 292.2 against 287.2, shortwave
+    cloud effect −64.3 (−64.0) against −45.7, longwave cloud effect 15.1 (14.9) against 27.9.
+  - Downward longwave at the surface 347.0 (345.5) against 337 (NCEP) and 342 (published).
+    Sensible heat 3.7 (4.4) against 15.2 (21); latent 101.3 (101.1) against 82.5 (82).
+    Rain 3.51 against 2.69 mm/day.
+  - Layers' temperatures within 2 K of NCEP at 2,562 cells below the top layer (layer 2 is
+    3.0 K warm at 10,242); the top layer 16.9 K cold (219.2 against 236.1).
+  - The southern surface stress 0.085 (0.060) against 0.187 N/m². Hadley strength south
+    −60.1 (−79.2) and north 65.3 (45.4) against −81.2 and 73.8, edges −25.1 and 27.4
+    against −31.9 and 33.5°.
+  - The Amazon at 10,242 cells 306.0 K against 298.0 (rain 2.21 against 6.35 mm/day).
 
 ### O-43: The ocean carries about a quarter of the paper's heat
 *Scheduled: M2.16.* On the tilted aquaplanet (642 cells, 20–40 years) the ocean's

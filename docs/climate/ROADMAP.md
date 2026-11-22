@@ -5,7 +5,7 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.16.2**, instruments and baseline, of the Earth benchmark and tuning pass.
+**Next:** the review of M2.16.2 to 16.4, of the Earth benchmark and tuning pass.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -171,12 +171,12 @@ a visual check.
     inversion watch and `--bottom-budget` in `run`; the heat crossing the bottom
     layer's top bounded at 4%; three nine-year runs at 10,242 cells with no jump over
     63 K (O-56)
-  - [ ] 16.2. Instruments and baseline: Earth runs with sea temperatures and
-    sea ice prescribed from observations; sea-level pressure, 10 m wind,
-    seasonal maps, clear-sky fluxes, heating by process and eddy fluxes in
-    the outputs; gridded references and ERA5 aloft; parameter overrides on
-    the command line; the scorecard (`EARTH.md`) and the model's baseline on
-    it (O-42)
+  - [x] 16.2. Instruments and baseline: the prescribed sea (temperature and ice
+    from observations) and the parameter overrides in `run`; sea-level pressure,
+    10 m wind, seasonal maps, clear-sky fluxes, heating by process and eddy
+    fluxes in the outputs; the NCEP layers and fluxes and the gridded references;
+    `scripts/scorecard.py` and `EARTH.md`, with the baseline at 2,562 and 10,242
+    cells (O-42)
   - [ ] 16.3. Defects under the tuning: the parcel lift (O-57), dry-soil
     buoyancy (O-32), the energy residual (O-48); Held–Suarez surface winds
     and eddy fluxes against resolution and hyperdiffusion (O-17, O-50)
