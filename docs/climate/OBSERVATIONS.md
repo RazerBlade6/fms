@@ -155,91 +155,17 @@ stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not ado
 (109 steps/s, 2026-11-22). Before them: 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
 
 ### O-56: A time step sized for 100 m/s blows up at 10,242 cells
-*Parked (M2.15.12; diagnosed 2026-11-21).* `fms-climate run --max-wind 100` lengthens
-the step: 2,469 s against 2,057 s at 2,562 cells, 1,200 s against 993 s at 10,242. At
-2,562 cells it ran 12% faster and was borderline on accuracy
-([BENCHMARKS.md](BENCHMARKS.md)). At 10,242 cells the run blew up on day 2138.57
-(year 6, early November): the bottom layer's potential temperature went to −78.6 K at
-cell 1589 (56.81° N, 91.93° W, the south-west shore of Hudson Bay). The wind was not
-the cause (largest 111.3 m/s against a limit of 166.7).
-
-The run was repeated with every step of the last nine days traced around the cell
-(`output/m2.15/w100-blowup/`). What it shows:
-
-- Over the last day the bottom layer over snow-covered sea ice and land cooled to
-  217–222 K while the layer above it (500–850 hPa) warmed to 299 K as warm air moved in
-  from the south-west: a jump of 77 K in potential temperature between the two lowest
-  layers, about 50 K in temperature. Two days earlier the jump was 40–50 K.
-- From the step the jump passed about 65 K, the bottom layer's potential temperature
-  and the surface pressure of four neighbouring cells swung in a sawtooth, opposite in
-  sign from one step to the next and from one cell to its neighbour, growing by about
-  1.2 a step until the state failed 45 steps (15 h) later.
-- This is the semi-implicit split's own stability condition (Simmons, Hoskins &
-  Burridge 1978; see `layered_si`'s module documentation): the reference state must be
-  at least about half as stably stratified as the column. The reference is isothermal
-  at 300 K, a jump of 29.7 K between the two lowest layers. The step's arithmetic for
-  one column and the grid's shortest wave, with the time filter and the hyperdiffusion,
-  is neutral up to a jump of about 63 K and grows beyond it:
-
-  | Jump | 993 s step | 1,200 s step |
-  | --- | --- | --- |
-  | 62 K | decays | decays |
-  | 66 K | 1.024 a step (e-folding 11.6 h) | 1.048 (7.1 h) |
-  | 70 K | 1.057 (4.9 h) | 1.089 (3.9 h) |
-  | 76 K | 1.100 (2.9 h) | 1.142 (2.5 h) |
-  | 80 K | 1.126 (2.3 h) | 1.175 (2.1 h) |
-
-  The growth the trace shows (1.19 a step at a jump of 78 K) matches (1.16).
-
-That arithmetic says the default step should grow too (about two thirds as fast), and
-**the unchanged model shows it does not.** A nine-year run of the unchanged model at
-10,242 cells with the jump recorded every step (`output/m2.15/jump-probe-120/`)
-reaches the same inversions: a largest jump of 78.6 K, over 70 K in seven of the nine
-years, 143 cells over 63 K at some time (north-east Siberia, the Greenland Sea, the
-Chukchi Sea, Hudson Bay) for 4,579 steps in all, the longest unbroken spell 32 h, and
-the layers above near neutral or top-heavy in most of the strongest cases, as in the
-failed run. Through all of it the sawtooth in the bottom layer never passes 0.25 K
-(median 0.008 K), where the arithmetic would give growth of up to ×470 over an
-episode. So there is a real limit on the step between 993 s and 1,200 s for these
-columns, which the one-column arithmetic gets wrong: it explains the form of the
-failure and its rate at 1,200 s, not where the limit lies. The default step's margin
-below that limit is under 21% and otherwise unknown; the limit depends on the step
-through c²Δt²/Δx², which the design wind holds the same on every grid.
-
-What would remove it: a reference state with a stronger jump at the lowest interface
-(the threshold is about twice the reference's), or a floor on the exchange between the
-surface layer and the layer above so the inversion cannot grow to 77 K (a temperature
-inversion of 50 K is itself far beyond observed ones, 10–25 K; in the unchanged model
-the bottom layer falls to 211 K in potential temperature over the Greenland Sea in late
-November: O-58). A second, smaller
-effect seen in the same columns: the 500–850 hPa layer became warmer in potential
-temperature than the layer above it by up to 6 K, which nothing in the physics removes
-(convection starts from a surface parcel). The unchanged model has such pairs of layers
-somewhere in 99% of its steps (up to 98 at once, the largest 21 K) without harm, though
-the same arithmetic gives growth for them too (1.03 to 1.11 a step for 2 to 8 K).
-
-*Decided 2026-11-21:* no change to the dynamics. The reference state stays isothermal
-at 300 K and the default design wind stays 120 m/s, at which the model is stable
-through the strongest inversions it makes; the longer step of M2.15.12 stays rejected.
-The inversions themselves are O-58. Revisit the reference state only if a longer step
-is wanted again or a run at the default step shows this sawtooth.
-
-*2026-11-22:* a run at the default step has now failed the same way. The final code
-at 10,242 cells with the physics on every step (`closeout-10242-p0-b`) blew up at day
-2131.86 of year 6, at cell 8637 (58.8° N 86.7° W, south-west Hudson Bay). Nine
-continuations from a state 13 days earlier gave one failure, two with a sawtooth
-(0.91 K and 2.03 K) and the rest none, and no setting explains which: the default step
-is at the edge of the instability in these columns, and a run trips it by chance. Nine-year
-runs at 10,242 cells and the default step: the 15.9 model 8 of 8 ran, the branch's code
-5 of 6; one failure in so few runs does not show that the branch fails more often. The
-material is in `output/m2.15/default-step-blowup/` and the account in
-[BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out). This is the condition the decision
-named for revisiting; the decision of 2026-11-21 stands until the user decides again.
-
-*Decided 2026-11-22:* still no change to the dynamics or the step. The cold bottom layer
-(O-58) is the first item of M2.16, since it removes the columns that set this off. Until
-then a nine-year run at 10,242 cells can fail this way by chance. If it still shows once
-O-58 is fixed, the reference state or a shorter step is next.
+*Resolved at M2.16.1 for the default step; watching.* The semi-implicit split is
+stable only while the reference state is at least about half as stably stratified as the
+column. With the reference isothermal at 300 K the step is neutral up to a jump in
+potential temperature of about 63 K across the lowest interface and grows beyond it. The
+step sized for 100 m/s (`--max-wind 100`, M2.15.12) and one nine-year run at the default
+step blew up in columns with such jumps (Hudson Bay, early November). The jumps came from
+O-58; with its fix none passed 61 K in three nine-year runs at 10,242 cells (54.9, 60.6 and
+59.0 K), one of them the run that had blown up, and the sawtooth stayed under 0.05 K. Every
+run now reports its largest jump and sawtooth (`inversions.csv`). Revisit if a run reports a jump over
+63 K, or if a longer step is wanted: then the reference state. The 100 m/s step was not
+retried. The decision of 2026-11-21 stands: no change to the dynamics.
 
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.
@@ -374,9 +300,9 @@ no members there.
 
 `--physics-interval 0` restores the physics on every step. The half-hour step is kept as
 the default (it is worth 9.5% at 10,242 cells and 14.6% at 20,252). The yardstick's
-10,242-cell members are of the model before it, so a later change is judged there against
-`trades-10242`, `closeout-10242` and `closeout-10242-b` until the members are rerun
-after the tuning pass of M2.16 (O-58).
+10,242-cell members are of the model before it. Since M2.16.1 changed the default, a later
+change is judged against `excess04-10242` and `excess04-10242-b` there, and against
+`excess04-2562` and `excess04-2562-b` at 2,562 cells, until the members are rerun.
 See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out).
 
 ## Climate and terrain
@@ -436,23 +362,22 @@ waves. The scheme responds correctly to the wind it's given. At 10k cells on Ear
 contrast has the right sign in the Pacific Northwest and Himalaya, none in Patagonia.
 
 ### O-58: The bottom layer is far too cold under polar inversions
-*Scheduled: M2.16, the first item of the tuning pass (decided 2026-11-22).* Where warm air moves over snow or sea ice in early
-winter, the bottom layer (σ 0.85 to 1) cools away from the layer above it instead of
-being held by it. In nine years of the unchanged model at 10,242 cells
-(`output/m2.15/jump-probe-120/`), the potential temperature of the 500–850 hPa layer
-exceeds the bottom layer's by more than 63 K in 143 cells at some time, mostly from
-October to December (north-east Siberia, the Greenland Sea, the Chukchi Sea, Hudson
-Bay), and by 78.6 K at most: about 50 K in temperature between roughly 925 and 680 hPa,
-where observed polar inversions are 10 to 25 K. The coldest bottom layer recorded is
-205 K in potential temperature (about −71 °C as the layer's mean) at 72° N 4° W over
-the Greenland Sea in late November. The sensible heat flux and the surface are not the
-cause in the traced case (the surface was warmer than the air and heating it by 30 to
-70 W/m²). What cools the layer was not traced; the likely gap is that nothing
-exchanges heat between it and the air above under strong stability. To look at in the tuning pass: winter surface-air temperatures over the
-Arctic and its coasts against the reference, and a floor on the exchange between the
-bottom layer and the layer above (or another limit on its cooling). It changes the
-climate, so the yardstick's members would be rerun. These columns are also the ones
-that broke the longer step of M2.15.12 (O-56), so a fix here widens that margin.
+*Resolved at M2.16.1; the rest watching.* Where warm air overran cold air over snow or sea
+ice in early winter, the bottom layer became far colder than the layer above: a jump in
+potential temperature of up to 75 to 79 K across the lowest interface in nine-year runs at
+10,242 cells. The dynamics carried potential temperature across the interface at the mean
+of the two layers' values, so with a large jump rising air left the bottom layer far
+warmer than the layer itself and cooled it; the physics was not the cause.
+
+The potential temperature crossing the bottom layer's top is now bounded to within 4% of
+the leaving layer's own, the difference returned as heat by the column physics
+([DESIGN.md](DESIGN.md), the boundary layer). In three nine-year runs at 10,242 cells
+the largest jump is 54.9, 60.6 and 59.0 K and none passes 63 K. Taking the layer as well mixed warmed the planet by 6.4 K at 2,562 cells, and a bound of
+0 (upwind) by 12.9 K; 6% let the jump reach 68.1 K with a sawtooth of 1.75 K.
+Still open: the Arctic Ocean is 3.7 K too cold and its seasons too wide (O-42); pairs of
+layers aloft are top-heavy by up to 17 to 20 K, which nothing above the boundary layer
+removes; the bound is a number chosen at 10,242 cells; the margin below 63 K is thin (2.4 K at
+the least in those three runs) and untested at 20,252 cells. See [BENCHMARKS.md](BENCHMARKS.md) (16.1).
 
 ### O-36: Too much sea ice is expected until M2 step 12
 *Resolved at M2.12.8.* Only diffusion moves heat until then. Tests must not require Earth's
@@ -540,6 +465,9 @@ reason the planet is cold.
     Southern Ocean +5.8 K; sea ice 15.8 to 1.6 M km² in the north (13.3 to 4.3) and 1.6
     in the south's annual mean (8.9). RMS over latitude and month: T 3.58 K, rain 1.08
     mm/day, absorbed sunlight 26.8 W/m², outgoing longwave 16.6 W/m².
+- After M2.16.1 (10,242 cells): global −0.18 K (−0.29 before); Arctic Ocean −3.7 K
+  (−5.7); seasonal range of surface temperature at 89° N 38.5 K (46) against 26 observed;
+  Siberia −0.3 K (−1.2); RMS temperature over latitude and month 3.48 K (3.58).
 
 ### O-43: The ocean carries about a quarter of the paper's heat
 *Scheduled: M2.16.* On the tilted aquaplanet (642 cells, 20–40 years) the ocean's

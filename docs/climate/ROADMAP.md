@@ -5,8 +5,7 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next: M2.16.1**, the bottom layer's cold under polar inversions (O-58), the first
-sub-step of the Earth benchmark and tuning pass.
+**Next: M2.16.2**, instruments and baseline, of the Earth benchmark and tuning pass.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -168,10 +167,10 @@ sub-step of the Earth benchmark and tuning pass.
   winds and temperatures aloft, with a tuning pass. The atmosphere and land
   are tuned with the sea held at observed temperatures, then the ocean is
   coupled. Experiments run at 2,562 cells and 10,242 cells has the final say.
-  - [ ] 16.1. The bottom layer's cold under polar inversions (O-58): the jump
-    and sawtooth probe kept in `run`, a heat budget of the bottom layer by
-    term, the fix, and nine-year runs at 10,242 cells at the default step
-    (O-56)
+  - [x] 16.1. The bottom layer's cold under polar inversions (O-58): the
+    inversion watch and `--bottom-budget` in `run`; the heat crossing the bottom
+    layer's top bounded at 4%; three nine-year runs at 10,242 cells with no jump over
+    63 K (O-56)
   - [ ] 16.2. Instruments and baseline: Earth runs with sea temperatures and
     sea ice prescribed from observations; sea-level pressure, 10 m wind,
     seasonal maps, clear-sky fluxes, heating by process and eddy fluxes in

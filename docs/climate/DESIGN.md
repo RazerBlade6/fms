@@ -187,6 +187,18 @@ static energy, water and momentum. Where surface air saturates below the top and
 stays buoyant, shallow cumulus carry water and momentum up with a mass flux of
 `0.03 ρ w*`.
 
+**Bound on the layer's top.** The dynamics carry potential temperature across an
+interface at the mean of the two layers' values. Across the bottom layer's top the
+value is kept within 4% of the potential temperature of the layer the air leaves (the
+bottom layer when it rises, the layer above when it sinks):
+`θ_face = θ_U + (θ̂ − θ_U)` limited to `±top_excess θ_U`
+(`SurfaceLayerParams::top_excess`; `--boundary-top-excess`, `inf` for no bound). The
+dynamical core is unchanged. The column physics returns the difference every step, from
+the lagged state, as heat `c_p P_L W (θ_face − θ̂) / g` into the bottom layer and out of
+the layer above (`W` the dynamics' mass flux across the interface, `P_L` the bottom
+layer's Exner function), so energy is conserved. Where the bound does not bind (a jump
+under about 20 to 24 K, all of the tropics) the heat is zero. See O-58.
+
 ## Surface tiles and land (`column_physics`)
 
 Each cell has ocean, sea-ice and land tiles, weighted by land fraction and ice
@@ -434,6 +446,13 @@ jumps, at the ends of years 4 and 7: each repeats that year's change for twenty
 more, moving no temperature over 3 K, and two true-time years follow (O-44).
 Without currents both layers jump at the ends of years 2–4, by three years each
 (O-37). Pinned tests turn jumps off. `--ocean-jumps 0` is the true-time check.
+
+**Inversion watch.** Every step `run` tracks the largest jump in potential temperature
+across the lowest interface, the cell-steps and cells over 63 K (the limit of O-56), the
+largest step-to-step sawtooth of the bottom layer where the jump is over 58 K and the most
+top-heavy pair of layers aloft. It covers the run's own steps and is not saved in restart
+files. `--bottom-budget LAT,LON,RADIUS` writes the bottom layer's heat budget by term, every
+step, for the cells round a point.
 
 **Thread pool.** The run sizes its own pool. From 8,192 cells, where a layer's
 loops are split between threads, it takes every core and keeps all but one thread

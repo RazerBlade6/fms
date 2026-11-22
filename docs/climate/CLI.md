@@ -326,6 +326,7 @@ first line of `summary.txt` records the schedule.
 | `--ocean-gyre-interval DAYS` | 5 | Model days between two solves of the gyres; 1 solves them daily. Ignored with `--no-ocean-gyres` |
 | `--ocean-interval H` | radiation's interval | Hours between the ocean's transports, rounded to whole steps; 0 for every step. The surface heat exchange and sea ice still run every step |
 | `--physics-interval MINUTES` | 30 | Minutes between two evaluations of the column physics (convection, condensation, clouds and the surface fluxes), rounded to whole steps and held in between; 0 for every step. Every radiation step is one, and radiation's steps are rounded down to a multiple of it. Their tendencies, the drag on the winds, the surface's heat and the budgets still apply every step |
+| `--boundary-top-excess X` | 0.04 | The potential temperature of air crossing the bottom layer's top is kept within this share of that of the layer it leaves (the dynamics carry the mean of the two layers'; 0 is upwind), and the difference comes back as heat between the two layers. `inf` for no bound (the model as it was, O-58) |
 | `--no-ocean-eddies` | off | Turn off Gent–McWilliams eddy transport: the flow in the mixed layer down the slope of the isotherms, returned by the deep layer |
 | `--ocean-deep-start-limit K` | 277.15 | Without currents, the deep layer starts no warmer than this; ignored with currents |
 | `--no-ice-albedo` | off | Sea ice and its snow take open water's albedo: no ice-albedo feedback |
@@ -340,7 +341,8 @@ first line of `summary.txt` records the schedule.
 | `--solver-tolerance T` | 1e-6 | Relative residual at which the Helmholtz solver stops |
 | `--threads N` | by the grid | Threads. Default: every core from 8,192 cells; below, one for every 256 cells (10 at 2,562); `RAYON_NUM_THREADS` if set |
 | `--idle spin\|sleep` | by the grid | What threads without work do between a step's parallel regions. `spin` keeps all but one looking for work, which is faster on large grids and holds every thread's core busy for the whole run. Default: `spin` from 8,192 cells with every core in use, otherwise `sleep` |
-| `--stop-after N` | none | Stop after N steps and write only the timing report: for timing a grid whose year is long |
+| `--bottom-budget LAT,LON,RADIUS` | none | Every step, for each cell within RADIUS degrees of the point, write the bottom layer's heat budget by term to `bottom_budget.csv`. Costs a hyperdiffusion evaluation and the physics' cell fields every step |
+| `--stop-after N` | none | Stop after N steps and write only the timing report and the inversion watch: for timing a grid whose year is long |
 | `--save-restart FILE` | none | Write the run's final state to FILE when it reaches its last step, before the maps and summary |
 | `--restart FILE` | none | Start from a state saved by `--save-restart`. `--years` counts from the restart and may be 1 |
 | `--fixed-sea-temperature` | off | Hold the sea temperatures at the Aqua-Planet Experiment's CONTROL profile (a function of latitude alone: 27 °C at the equator, 0 °C poleward of 60°) instead of running the ocean. See below |
@@ -409,7 +411,16 @@ Outputs in `output/climate/`:
   layer's equator-to-pole temperature contrast, and the rain belt's annual
   mean, furthest north and south with their months, and swing; and the largest
   seasonal range of surface temperature within 60° of the equator, with its
-  latitude), and, with `--imprint-block`, a grid-imprint block;
+  latitude), an inversion block (the largest jump in potential temperature across the lowest
+  interface, cell-steps and cells over 63 K, the bottom layer's sawtooth, the most top-heavy
+  pair of layers aloft), and, with `--imprint-block`, a grid-imprint block;
+- `inversions.csv`: the inversion watch as `measure,value` rows (also written by `--stop-after`
+  and by the blow-up dump); covers the run's own steps, not saved in restart files;
+- `bottom_budget.csv` (with `--bottom-budget`): one row per step and cell round the point, the
+  bottom layer's heat budget in W/m²: centred tendency, horizontal advection, the vertical term
+  (and the ascent, kg m⁻² s⁻¹), hyperdiffusion, radiation, sensible heat, entrainment, the
+  bound's heat (`interface`), the emission lag, moist heating and the residual, with context
+  columns;
 - `zonal_mean.csv` and `zonal_mean.png`: winds, layer temperatures and
   every summarised physics field by latitude; the chart shows surface
   temperature, winds, net radiation, precipitation, evaporation and cloud;

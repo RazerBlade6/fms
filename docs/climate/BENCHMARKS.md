@@ -1238,6 +1238,31 @@ being above and in `results.tsv`. In `output/m2.15/yardstick/`: `closeout-10242`
 `closeout-10242-b`, `closeout-10242-p0`, `closeout-10242-p0-b` (the failed
 run), `closeout-10242-p0-c`, with the members and the earlier trials.
 
+### The bound on the boundary layer's top (16.1, 2026-11-22)
+
+What was judged: the bound on the potential temperature crossing the bottom layer's top
+(O-58), in nine-year yardstick trials (`scripts/yardstick.sh trial ... --
+--boundary-top-excess X`; folders under `output/m2.15/yardstick/`). The machine was in
+ordinary use, so no timing here is a benchmark.
+
+| Bound, grid | Scalars / patterns standing out | Global surface temperature | Largest jump | Cell-steps over 63 K |
+| --- | --- | --- | --- | --- |
+| Well mixed (rising air carries the bottom layer's own, sinking air the upper layer's base value), 2,562 | 27 / 86 | +6.4 K | 44 to 45 K | 0 |
+| 0 (upwind), 2,562 | 33 / 91 | +12.9 K | 38 to 41 K | 0 |
+| 8%, 2,562 | 3 / 0 | −0.07 K | 62.6 K | 0 |
+| 6%, 2,562 | 2 / 0 | +0.11 K | 57.4 K | 0 |
+| 6%, 10,242 | 0 / 0 | +0.04 K | 68.1 K | 125 |
+| 4%, 2,562 (two runs) | 11 / 15 | +0.23 K | 52 to 58 K | 0 |
+| 4%, 10,242 | 8 / 6 | +0.33 K | 54.9 K | 0 |
+| 4%, 10,242, with a second member | 9 / 19 | +0.27 K | 60.6 K | 0 |
+| 4%, 10,242, the physics on every step (the run that blew up as `closeout-10242-p0-b`) | not compared | not compared | 59.0 K | 0 |
+
+The unbounded model has a largest jump of 75 to 79 K and 4,579 cell-steps over 63 K at
+10,242 cells. The bound costs about 0.15 ms a step at 10,242 cells (about 3%), measured on a
+busy machine. The 15.11 members are of the unbounded model, so later changes are judged
+against the 4% runs (`excess04-10242`, `excess04-10242-b`, `excess04-2562`,
+`excess04-2562-b`) until the members are rerun.
+
 ## Earlier benchmarks
 
 Superseded by the performance pass; kept for comparison. Same machine (Apple
