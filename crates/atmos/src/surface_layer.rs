@@ -79,6 +79,12 @@ pub struct SurfaceLayerParams {
     /// layer's own (upwind), and infinity the dynamics' centred value
     /// everywhere, adding nothing (the model before the bound).
     pub top_excess: f64,
+    /// Whether the surface's virtual temperature in the Richardson number
+    /// takes the humidity the surface can supply,
+    /// `q_a + β (q*_s − q_a)` with `β` its evaporation's [`supply`]
+    /// (false: saturated at the surface's temperature whatever it holds,
+    /// the model before; O-32).
+    pub wetness_in_buoyancy: bool,
 }
 
 impl Default for SurfaceLayerParams {
@@ -93,6 +99,7 @@ impl Default for SurfaceLayerParams {
             drag_factor: 1.0,
             top_lapse_factor: 1.0,
             top_excess: 0.04,
+            wetness_in_buoyancy: false,
         }
     }
 }
@@ -247,6 +254,18 @@ pub struct SurfaceAir {
     pub convective_velocity: f64,
     /// Gravity (m s⁻²).
     pub gravity: f64,
+    /// The share (0–1) of the potential evaporation the surface supplies
+    /// where it is drier than saturation: 1 over water and ice, the soil's
+    /// wetness over land ([`supply`]). Used only with
+    /// [`SurfaceLayerParams::wetness_in_buoyancy`].
+    pub wetness: f64,
+}
+
+/// The share of the potential evaporation a surface of `wetness` supplies
+/// under a humidity `deficit` (saturation at the surface less the air's):
+/// its wetness, and all of it when dew condenses.
+pub fn supply(deficit: f64, wetness: f64) -> f64 {
+    if deficit > 0.0 { wetness } else { 1.0 }
 }
 
 /// Exchange between the surface and the bottom layer.
@@ -390,12 +409,23 @@ pub(crate) fn exchange_over(
 ) -> Exchange {
     let z = WIND_HEIGHT;
     let gust2 = (params.gust * air.convective_velocity).powi(2) + params.calm * params.calm;
-    // Virtual potential temperatures of the air and of saturated air at the
-    // surface.
+    // Virtual potential temperatures of the air and of the air at the
+    // surface: saturated, or as moist as the surface can make it.
     let theta_s = air.surface_temperature / air.surface_exner;
     let q_s = SaturationTable::get().humidity(air.surface_temperature, air.ps);
     let tv_air = air.theta * (1.0 + VIRTUAL * air.humidity);
-    let tv_surface = theta_s * (1.0 + VIRTUAL * q_s);
+    let q_buoyancy = if params.wetness_in_buoyancy {
+        let deficit = q_s - air.humidity;
+        let beta = supply(deficit, air.wetness);
+        if beta >= 1.0 {
+            q_s
+        } else {
+            air.humidity + beta * deficit
+        }
+    } else {
+        q_s
+    };
+    let tv_surface = theta_s * (1.0 + VIRTUAL * q_buoyancy);
     let RoughnessLogs {
         z0,
         log_z0,
@@ -497,6 +527,7 @@ mod tests {
             surface_exner: 1.0,
             convective_velocity: 0.0,
             gravity: 9.81,
+            wetness: 1.0,
         }
     }
 
@@ -625,6 +656,55 @@ mod tests {
         assert!(
             binding > 200 && free_columns > 200,
             "{binding} {free_columns}"
+        );
+    }
+
+    #[test]
+    fn the_surface_buoyancy_takes_the_humidity_the_surface_supplies() {
+        let off = SurfaceLayerParams::default();
+        let on = SurfaceLayerParams {
+            wetness_in_buoyancy: true,
+            ..off
+        };
+        // A wet surface (or water, or ice): exactly as before, over the sea
+        // and over land, stable, unstable, and with dew.
+        for (theta, ts) in [
+            (290.0, 290.0),
+            (295.0, 285.0),
+            (285.0, 300.0),
+            (300.0, 280.0),
+        ] {
+            for surface in [Surface::Ocean, Surface::Rough(0.1)] {
+                let a = air(6.0, theta, ts);
+                assert_eq!(exchange(&off, surface, &a), exchange(&on, surface, &a));
+            }
+        }
+        // Hot dry soil under air of the same virtual temperature: neutral,
+        // where saturated it was unstable.
+        let mut a = air(4.0, 320.0, 320.0);
+        a.humidity = 0.005;
+        a.wetness = 0.0;
+        let dry = exchange(&on, Surface::Rough(0.1), &a);
+        let saturated = exchange(&off, Surface::Rough(0.1), &a);
+        assert_eq!(dry.richardson, 0.0);
+        assert!(saturated.richardson < -0.01, "{saturated:?}");
+        // Wetter soil, more buoyant surface air: Ri falls with the wetness
+        // to the saturated value.
+        let mut last = dry.richardson;
+        for i in 1..=10 {
+            a.wetness = 0.1 * f64::from(i);
+            let ri = exchange(&on, Surface::Rough(0.1), &a).richardson;
+            assert!(ri < last, "{i}: {ri} {last}");
+            last = ri;
+        }
+        assert_eq!(last, saturated.richardson);
+        // Dew condenses whatever the soil holds: the surface is saturated.
+        let mut dew = air(4.0, 290.0, 280.0);
+        dew.humidity = 0.012;
+        dew.wetness = 0.0;
+        assert_eq!(
+            exchange(&on, Surface::Rough(0.1), &dew),
+            exchange(&off, Surface::Rough(0.1), &dew)
         );
     }
 }

@@ -166,6 +166,10 @@ pub struct MoistureParams {
     pub snow_temperature: (f64, f64),
     /// Clouds.
     pub clouds: CloudParams,
+    /// Whether the convective parcel finds its lifting condensation level
+    /// inside the step that crosses it (false: the model before, whose
+    /// crossing step is taken dry or wholly moist; O-57). See [`lift`].
+    pub exact_condensation_level: bool,
 }
 
 impl MoistureParams {
@@ -195,6 +199,7 @@ impl Default for MoistureParams {
             reevaporation: 0.5,
             snow_temperature: (271.15, 275.15),
             clouds: CloudParams::default(),
+            exact_condensation_level: false,
         }
     }
 }
@@ -417,13 +422,31 @@ const GAUSS: [(f64, f64); 4] = [
 /// pseudo-adiabat `dT/d ln p = (R T + L q*)/(c_p + L² q*/(R_v T²))`
 /// (midpoint steps of at most 0.05 in ln p). Returns the temperature and
 /// humidity at `p_to`.
+///
+/// The step in which the parcel saturates is taken dry, or wholly moist if
+/// its midpoint is saturated, and the next step clips `q` to `q*` without
+/// releasing that vapour's heat (O-57). [`lift_exact`] instead finds the
+/// saturation point inside that step.
 pub fn lift(gas: Gas, t: f64, q: f64, p: f64, p_to: f64) -> (f64, f64) {
-    let (t, q, _) = lift_from(gas, t, q, p, p_to, None);
+    let (t, q, _) = lift_from(gas, t, q, p, p_to, None, false);
     (t, q)
 }
 
-/// [`lift`], given the saturation humidity at the start if it is known, and
-/// returning the one at the end if the last step computed it.
+/// [`lift`] with the lifting condensation level found inside its step
+/// ([`MoistureParams::exact_condensation_level`]): a step that starts
+/// unsaturated follows the dry adiabat exactly, `T(x) = T e^{−κx}` at
+/// `p e^{−x}`; if that leaves the parcel supersaturated at the step's end,
+/// the point `x*` where `q = q*` is found (to 1e-7 in `ln p`) and the rest
+/// of the step, `h − x*`, is one moist midpoint step from there, ending
+/// saturated. Steps that start saturated are as in [`lift`].
+pub fn lift_exact(gas: Gas, t: f64, q: f64, p: f64, p_to: f64) -> (f64, f64) {
+    let (t, q, _) = lift_from(gas, t, q, p, p_to, None, true);
+    (t, q)
+}
+
+/// [`lift`] or [`lift_exact`] (`exact`), given the saturation humidity at
+/// the start if it is known, and returning the one at the end if the last
+/// step computed it.
 fn lift_from(
     gas: Gas,
     t: f64,
@@ -431,14 +454,36 @@ fn lift_from(
     p: f64,
     p_to: f64,
     known: Option<f64>,
+    exact: bool,
 ) -> (f64, f64, Option<f64>) {
-    let mut parcel = Lift::new(t, q, p, p_to, known);
+    lift_stepped(gas, t, q, p, p_to, known, LIFT_STEP, exact)
+}
+
+/// [`lift_from`] with steps of at most `max_step` in `ln p`.
+#[allow(clippy::too_many_arguments)]
+fn lift_stepped(
+    gas: Gas,
+    t: f64,
+    q: f64,
+    p: f64,
+    p_to: f64,
+    known: Option<f64>,
+    max_step: f64,
+    exact: bool,
+) -> (f64, f64, Option<f64>) {
+    let mut parcel = Lift::with_step(t, q, p, p_to, known, max_step, exact);
     let table = SaturationTable::get();
     while parcel.running() {
         parcel.step(gas, table);
     }
     parcel.end()
 }
+
+/// The parcel's largest step in `ln p`.
+const LIFT_STEP: f64 = 0.05;
+
+/// How closely (in `ln p`) [`lift_exact`] finds the saturation point.
+const CONDENSATION_LEVEL_TOLERANCE: f64 = 1e-7;
 
 /// A parcel part way through [`lift_from`]: its state and its steps.
 #[derive(Clone, Copy, Debug)]
@@ -453,6 +498,11 @@ struct Lift {
     half: f64,
     steps: u64,
     done: u64,
+    /// Whether the condensation level is found inside its step
+    /// ([`lift_exact`]), and then the factor `e^{−κh}` temperature falls by
+    /// over a dry step (0 until a dry step needs it).
+    exact: bool,
+    dry: f64,
 }
 
 impl Lift {
@@ -467,11 +517,28 @@ impl Lift {
         half: 0.0,
         steps: 0,
         done: 0,
+        exact: false,
+        dry: 0.0,
     };
 
     /// A parcel at `(t, q)` and pressure `p` to lift to `p_to`, with the
-    /// saturation humidity at the start if it is `known`.
-    fn new(t: f64, q: f64, p: f64, p_to: f64, known: Option<f64>) -> Self {
+    /// saturation humidity at the start if it is `known`, its condensation
+    /// level found inside its step if `exact`.
+    fn new(t: f64, q: f64, p: f64, p_to: f64, known: Option<f64>, exact: bool) -> Self {
+        Self::with_step(t, q, p, p_to, known, LIFT_STEP, exact)
+    }
+
+    /// [`new`](Self::new) with steps of at most `max_step` in `ln p`.
+    #[allow(clippy::too_many_arguments)]
+    fn with_step(
+        t: f64,
+        q: f64,
+        p: f64,
+        p_to: f64,
+        known: Option<f64>,
+        max_step: f64,
+        exact: bool,
+    ) -> Self {
         let span = fms_math::ln(p / p_to);
         if span <= 0.0 {
             return Self {
@@ -481,7 +548,7 @@ impl Lift {
                 ..Self::IDLE
             };
         }
-        let steps = (span / 0.05).ceil().max(1.0);
+        let steps = (span / max_step).ceil().max(1.0);
         let h = span / steps;
         // Pressure falls by this factor every half step.
         let half = fms_math::exp(-0.5 * h);
@@ -495,6 +562,8 @@ impl Lift {
             half,
             steps: steps as u64,
             done: 0,
+            exact,
+            dry: 0.0,
         }
     }
 
@@ -506,16 +575,16 @@ impl Lift {
     fn step(&mut self, gas: Gas, table: &SaturationTable) {
         let (r, cp) = (gas.gas_constant, gas.heat_capacity);
         let saturation_humidity = |t: f64, p: f64| specific_humidity(table.pressure(t), p);
+        let moist_slope = |t: f64, qs: f64| -> f64 {
+            (r * t + LATENT_HEAT * qs)
+                / (cp + LATENT_HEAT * LATENT_HEAT * qs / (VAPOUR_GAS_CONSTANT * t * t))
+        };
         let slope = |t: f64, qs: f64, q: f64| -> (f64, bool) {
             if q < qs {
                 // Dry: θ conserved, dT/d ln p = κ T.
                 (r * t / cp, false)
             } else {
-                (
-                    (r * t + LATENT_HEAT * qs)
-                        / (cp + LATENT_HEAT * LATENT_HEAT * qs / (VAPOUR_GAS_CONSTANT * t * t)),
-                    true,
-                )
+                (moist_slope(t, qs), true)
             }
         };
         let (h, half) = (self.h, self.half);
@@ -523,6 +592,11 @@ impl Lift {
             .known
             .take()
             .unwrap_or_else(|| saturation_humidity(self.t, self.p));
+        if self.exact && self.q < qs {
+            self.exact_dry_step(gas, qs, saturation_humidity, moist_slope);
+            self.done += 1;
+            return;
+        }
         let (s1, _) = slope(self.t, qs, self.q);
         let (t_mid, p_mid) = (self.t - 0.5 * h * s1, self.p * half);
         let (s2, saturated) = slope(t_mid, saturation_humidity(t_mid, p_mid), self.q);
@@ -539,6 +613,93 @@ impl Lift {
             self.known = Some(qs);
         }
         self.done += 1;
+    }
+
+    /// A step of [`lift_exact`] from an unsaturated start (saturation
+    /// humidity `qs` there): exactly the dry adiabat, or, if that would end
+    /// supersaturated, the dry adiabat to the saturation point and one moist
+    /// midpoint step from there to the step's end.
+    fn exact_dry_step(
+        &mut self,
+        gas: Gas,
+        qs: f64,
+        saturation_humidity: impl Fn(f64, f64) -> f64,
+        moist_slope: impl Fn(f64, f64) -> f64,
+    ) {
+        let (t, q, p, h) = (self.t, self.q, self.p, self.h);
+        let p_end = if self.done + 1 == self.steps {
+            self.p_to
+        } else {
+            p * self.half * self.half
+        };
+        let kappa = gas.kappa();
+        if self.dry == 0.0 {
+            self.dry = fms_math::exp(-kappa * h);
+        }
+        let t_end = t * self.dry;
+        let qs_end = saturation_humidity(t_end, p_end);
+        if q <= qs_end {
+            self.t = t_end;
+            self.p = p_end;
+            self.known = Some(qs_end);
+            return;
+        }
+        // q − q* along the dry adiabat, at `x` in ln p into the step: rising
+        // (q* falls) from below zero at 0 to above it at h.
+        let excess =
+            |x: f64| q - saturation_humidity(t * fms_math::exp(-kappa * x), p * fms_math::exp(-x));
+        // Illinois (a bracketed secant). Each trial keeps half the tolerance
+        // from either end, so that once the estimate is that close the next
+        // trial closes the bracket; a bisection whenever four trials have
+        // not halved it.
+        let tolerance = CONDENSATION_LEVEL_TOLERANCE;
+        let (mut a, mut fa, mut b, mut fb) = (0.0, q - qs, h, q - qs_end);
+        let mut kept = 0i8;
+        let (mut trials, mut width) = (0u32, b - a);
+        while b - a > tolerance {
+            let x = if trials == 4 {
+                (trials, width) = (0, b - a);
+                0.5 * (a + b)
+            } else {
+                trials += 1;
+                let secant = (a * fb - b * fa) / (fb - fa);
+                secant.clamp(a + 0.5 * tolerance, b - 0.5 * tolerance)
+            };
+            let fx = excess(x);
+            if fx == 0.0 {
+                (a, b) = (x, x);
+                break;
+            }
+            if fx < 0.0 {
+                (a, fa) = (x, fx);
+                if kept < 0 {
+                    fb *= 0.5;
+                }
+                kept = -1;
+            } else {
+                (b, fb) = (x, fx);
+                if kept > 0 {
+                    fa *= 0.5;
+                }
+                kept = 1;
+            }
+            if b - a <= 0.5 * width {
+                (trials, width) = (0, b - a);
+            }
+        }
+        let x = 0.5 * (a + b);
+        let (t_lcl, p_lcl) = (t * fms_math::exp(-kappa * x), p * fms_math::exp(-x));
+        let qs_lcl = saturation_humidity(t_lcl, p_lcl);
+        // The rest of the step, moist.
+        let m = h - x;
+        let t_mid = t_lcl - 0.5 * m * moist_slope(t_lcl, qs_lcl);
+        let p_mid = p_lcl * fms_math::exp(-0.5 * m);
+        let t_end = t_lcl - m * moist_slope(t_mid, saturation_humidity(t_mid, p_mid));
+        let qs_end = saturation_humidity(t_end, p_end);
+        self.t = t_end;
+        self.p = p_end;
+        self.q = q.min(qs_end);
+        self.known = Some(qs_end);
     }
 
     /// Temperature, humidity and the known saturation humidity at the end.
@@ -603,7 +764,14 @@ pub(crate) fn convective_references(
             *lift = if floored {
                 Lift::IDLE
             } else {
-                Lift::new(t, q, p, s * column.ps, known)
+                Lift::new(
+                    t,
+                    q,
+                    p,
+                    s * column.ps,
+                    known,
+                    setting.params.exact_condensation_level,
+                )
             };
         }
         // Side by side, each parcel's steps in its own order.
@@ -1123,5 +1291,161 @@ mod tests {
         assert_eq!(freeze_dry_share(4e-3, 3e-3), 1.0);
         assert!((freeze_dry_share(1.5e-3, 3e-3) - 0.5).abs() < 1e-12);
         assert_eq!(freeze_dry_share(1e-5, 3e-3), FREEZE_DRY_FLOOR);
+    }
+
+    /// The largest temperature error (K) of parcels from 1000 hPa at
+    /// `temperatures` (K) with starting relative humidity `rh`, lifted to
+    /// `pressures` (Pa) in steps of at most `step` (the condensation level
+    /// found inside its step if `exact`), against steps of 0.0005 (`exact`
+    /// as `exact_reference`).
+    fn lift_error(
+        temperatures: &[f64],
+        pressures: &[f64],
+        rh: f64,
+        step: f64,
+        exact: bool,
+        exact_reference: bool,
+    ) -> f64 {
+        let gas = Gas::EARTH_AIR;
+        let table = SaturationTable::get();
+        let mut worst = 0.0f64;
+        for &t in temperatures {
+            let q = rh * specific_humidity(table.pressure(t), 1e5);
+            for &p_to in pressures {
+                let (a, ..) = lift_stepped(gas, t, q, 1e5, p_to, None, step, exact);
+                let (b, ..) = lift_stepped(gas, t, q, 1e5, p_to, None, 0.0005, exact_reference);
+                worst = worst.max((a - b).abs());
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn the_condensation_level_inside_its_step_removes_the_crossing_error() {
+        // O-57: at the model's step the crossing step's error was 1 to 4 K
+        // for unsaturated parcels; found inside its step, every starting
+        // humidity is as accurate as a parcel saturated from the start.
+        let (temperatures, pressures) = ([260.0, 285.0, 310.0], [8e4, 5e4, 2e4]);
+        let saturated = lift_error(&temperatures, &pressures, 1.0, LIFT_STEP, true, true);
+        assert!(saturated < 0.08, "{saturated}");
+        for rh in [0.3, 0.6, 0.9] {
+            let error = lift_error(&temperatures, &pressures, rh, LIFT_STEP, true, true);
+            assert!(error < 0.08, "RH {rh}: {error} K");
+            let before = lift_error(&temperatures, &pressures, rh, LIFT_STEP, false, false);
+            assert!(before > 0.3, "RH {rh}: {before} K before");
+        }
+        // Saturated parcels, and dry ones, are lifted as before.
+        let gas = Gas::EARTH_AIR;
+        let table = SaturationTable::get();
+        let q0 = specific_humidity(table.pressure(300.0), 1e5);
+        assert_eq!(
+            lift(gas, 300.0, q0, 1e5, 5e4),
+            lift_exact(gas, 300.0, q0, 1e5, 5e4)
+        );
+        let (t, q) = lift_exact(gas, 300.0, 0.0, 1e5, 5e4);
+        assert!((t / gas.exner(5e4) - 300.0).abs() < 1e-9, "{t}");
+        assert_eq!(q, 0.0);
+        // A parcel that saturates on the way ends saturated.
+        let q = 0.6 * specific_humidity(table.pressure(300.0), 1e5);
+        let (t, q_end) = lift_exact(gas, 300.0, q, 1e5, 5e4);
+        assert_eq!(q_end, specific_humidity(table.pressure(t), 5e4));
+    }
+
+    /// O-57's table, before and after the condensation level is found inside
+    /// its step: `cargo test -p fms-atmos --release lift_error_table --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "prints a table"]
+    fn lift_error_table() {
+        let temperatures: Vec<f64> = (0..=12).map(|i| 250.0 + 5.0 * f64::from(i)).collect();
+        let pressures: Vec<f64> = (0..=14).map(|i| 9e4 - 5e3 * f64::from(i)).collect();
+        for (name, exact, exact_reference) in [
+            ("before (reference: before at 0.0005)", false, false),
+            ("before (reference: exact at 0.0005)", false, true),
+            ("exact (reference: exact at 0.0005)", true, true),
+        ] {
+            println!("{name}");
+            println!("| RH | 0.1 | 0.05 | 0.005 | 0.001 |");
+            for rh in [0.3, 0.6, 0.9, 1.0] {
+                let row: Vec<String> = [0.1, 0.05, 0.005, 0.001]
+                    .iter()
+                    .map(|&step| {
+                        let e =
+                            lift_error(&temperatures, &pressures, rh, step, exact, exact_reference);
+                        format!("{e:.3} K")
+                    })
+                    .collect();
+                println!("| {rh} | {} |", row.join(" | "));
+            }
+        }
+    }
+
+    /// The convective reference's cost with the condensation level found
+    /// inside its step against without, on the climate's four layers:
+    /// `cargo test -p fms-atmos --release convective_reference_cost --
+    /// --ignored --nocapture`. Rough: a shared machine.
+    #[test]
+    #[ignore = "a timing"]
+    fn convective_reference_cost() {
+        let levels = Levels::new(&crate::column_physics::CLIMATE_LEVELS);
+        let radiation = RadiationParams::default();
+        let table = SaturationTable::get();
+        // Surface air from 250 to 310 K at 50 to 95% humidity, under a
+        // profile 6.5 K/km-like: 64 columns.
+        let columns: Vec<(MoistColumn, f64)> = (0..64)
+            .map(|i| {
+                let t = 250.0 + 60.0 * f64::from(i % 16) / 15.0;
+                let rh = 0.5 + 0.15 * f64::from(i / 16);
+                let temperature = (0..levels.count())
+                    .map(|k| {
+                        let (a, b) = levels.bounds(k);
+                        t * fms_math::pow(0.5 * (a + b), 0.19)
+                    })
+                    .collect();
+                let column = MoistColumn {
+                    ps: 1e5,
+                    temperature,
+                    humidity: vec![0.0; levels.count()],
+                    surface_air: t,
+                    surface_humidity: 0.0,
+                    stratosphere: 200.0,
+                    orographic_ascent: 0.0,
+                };
+                (column, rh * specific_humidity(table.pressure(t), 1e5))
+            })
+            .collect();
+        let time = |exact: bool| {
+            let params = MoistureParams {
+                exact_condensation_level: exact,
+                ..MoistureParams::default()
+            };
+            let s = setting(&params, &radiation, &levels);
+            let mut reference = [[0.0; MAX_LAYERS]; LANES];
+            let mut best = f64::INFINITY;
+            let mut sum = 0.0;
+            for _ in 0..20 {
+                let start = std::time::Instant::now();
+                for _ in 0..200 {
+                    for chunk in columns.chunks(LANES) {
+                        let views: Vec<ColumnView> = chunk.iter().map(|(c, _)| c.view()).collect();
+                        let q: Vec<f64> = chunk.iter().map(|&(_, q)| q).collect();
+                        convective_references(&s, &views, &q, &mut reference[..chunk.len()]);
+                        sum += reference[0][0];
+                    }
+                }
+                best = best.min(start.elapsed().as_secs_f64() / (200.0 * columns.len() as f64));
+            }
+            std::hint::black_box(sum);
+            best
+        };
+        for _ in 0..3 {
+            let (off, on) = (time(false), time(true));
+            println!(
+                "per column: off {:.0} ns, on {:.0} ns ({:+.1}%)",
+                off * 1e9,
+                on * 1e9,
+                100.0 * (on / off - 1.0)
+            );
+        }
     }
 }

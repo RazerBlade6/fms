@@ -140,7 +140,7 @@ use crate::radiation::{
 };
 use crate::surface_layer::{
     RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
-    entrainment_velocity, exchange, exchange_over,
+    entrainment_velocity, exchange, exchange_over, supply,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -2030,7 +2030,7 @@ impl<'a> ColumnPhysics<'a> {
                 let density = ps / (rd * air);
                 let wind = (e * e + nn * nn).sqrt();
                 let old_convective_velocity = flux.convective_velocity;
-                let air_over = |ts: f64| SurfaceAir {
+                let air_over = |ts: f64, wetness: f64| SurfaceAir {
                     wind,
                     height,
                     theta,
@@ -2040,18 +2040,17 @@ impl<'a> ColumnPhysics<'a> {
                     surface_exner,
                     convective_velocity: old_convective_velocity,
                     gravity: g,
+                    wetness,
                 };
-                // Dew condenses whatever the soil holds.
-                let supplied =
-                    |deficit: f64, wetness: f64| if deficit > 0.0 { wetness } else { 1.0 };
                 // The exchange over a surface: the ocean's, or a fixed
                 // roughness's (its logarithms the same at any temperature).
-                let exchange_at = |ts: f64, surface: Option<&RoughnessLogs>| match surface {
-                    None => exchange(sl, Surface::Ocean, &air_over(ts)),
-                    Some(rough) => exchange_over(sl, rough, &air_over(ts)),
-                };
+                let exchange_at =
+                    |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| match surface {
+                        None => exchange(sl, Surface::Ocean, &air_over(ts, wetness)),
+                        Some(rough) => exchange_over(sl, rough, &air_over(ts, wetness)),
+                    };
                 let tile = |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| {
-                    let x = exchange_at(ts, surface);
+                    let x = exchange_at(ts, surface, wetness);
                     let deficit = x.surface_saturation - q;
                     let momentum = x.momentum(density);
                     TileFlux {
@@ -2060,7 +2059,8 @@ impl<'a> ColumnPhysics<'a> {
                             * x.moisture
                             * x.speed
                             * deficit
-                            * supplied(deficit, wetness),
+                            // Dew condenses whatever the soil holds.
+                            * supply(deficit, wetness),
                         drag: g * momentum * x.wind_ratio / (ps * ds[bottom]),
                         wind: x.wind,
                         stress: momentum * x.wind,
@@ -2072,12 +2072,12 @@ impl<'a> ColumnPhysics<'a> {
                 // Exchange coefficients are frozen in the slope only.
                 let losses =
                     |t: f64, surface: Option<&RoughnessLogs>, wetness: f64, latent: f64| {
-                        let x = exchange_at(t, surface);
+                        let x = exchange_at(t, surface, wetness);
                         let heat = density * cp * x.heat * x.speed;
                         let water = latent * density * x.moisture * x.speed;
                         let qs = x.surface_saturation;
                         let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
-                        let water = water * supplied(qs - q, wetness);
+                        let water = water * supply(qs - q, wetness);
                         (heat * (t - air) + water * (qs - q), heat + water * dqs)
                     };
                 let fraction = this.land_fraction[i];

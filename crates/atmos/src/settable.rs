@@ -330,6 +330,7 @@ settable!(MoistureParams {
     reevaporation,
     snow_temperature,
     clouds,
+    exact_condensation_level,
 });
 
 settable!(CloudParams {
@@ -353,6 +354,7 @@ settable!(SurfaceLayerParams {
     drag_factor,
     top_lapse_factor,
     top_excess,
+    wetness_in_buoyancy,
 });
 
 settable!(LandParams {
@@ -811,8 +813,8 @@ mod tests {
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
         assert_eq!(count("radiation."), 16);
         assert_eq!(count("moisture.clouds."), 8);
-        assert_eq!(count("moisture."), 7 + 8);
-        assert_eq!(count("surface_layer."), 9);
+        assert_eq!(count("moisture."), 8 + 8);
+        assert_eq!(count("surface_layer."), 10);
         assert_eq!(count("land."), 14);
         assert_eq!(count("orography."), 5);
         assert_eq!(count("ocean.ice."), 24);
@@ -820,7 +822,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 16 + 15 + 9 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 16 + 16 + 10 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {
