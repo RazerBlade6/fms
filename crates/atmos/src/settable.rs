@@ -309,6 +309,7 @@ settable!(RadiationParams {
     co2_opacity,
     water_opacity,
     water_edge,
+    water_spread,
     continuum_opacity,
     surface_humidity,
     ozone_absorption,
@@ -811,7 +812,7 @@ mod tests {
         // Each top-level struct's own field count (the destructuring in
         // `settable!` already makes a missing field a compile error).
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
-        assert_eq!(count("radiation."), 16);
+        assert_eq!(count("radiation."), 17);
         assert_eq!(count("moisture.clouds."), 8);
         assert_eq!(count("moisture."), 8 + 8);
         assert_eq!(count("surface_layer."), 10);
@@ -822,7 +823,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 16 + 16 + 10 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 17 + 16 + 10 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

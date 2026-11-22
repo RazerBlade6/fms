@@ -372,6 +372,17 @@ fn summarize(rows: &[Observed], results: &[Result1], layers: usize) -> Vec<Line>
             (square / weight).sqrt(),
             f64::NAN,
         );
+        // And over the rows themselves (points or cells, and months).
+        let rows_square = mean(&|o, r| {
+            let (m, obs) = f(o, r);
+            (m - obs) * (m - obs)
+        });
+        push(
+            &format!("{name}_rms_rows"),
+            None,
+            rows_square.sqrt(),
+            f64::NAN,
+        );
     }
     for (g, name) in INTERVAL_GROUPS.iter().enumerate() {
         push(
@@ -643,6 +654,11 @@ mod tests {
             .sum::<f64>()
             + get("clear_olr_from_surface").0;
         assert!((sources - olr).abs() < 1e-9);
+        // The RMS over rows is at least the mean's error (and is the band
+        // RMS here, each row being its own band and month).
+        let rms_rows = get("clear_olr_rms_rows").0;
+        assert!(rms_rows >= (olr - observed).abs());
+        assert!((rms_rows - get("clear_olr_rms_bands_months").0).abs() < 1e-9);
         // Two bands, each with its own annual mean.
         let bands: Vec<f64> = lines
             .iter()
