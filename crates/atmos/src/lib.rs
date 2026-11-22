@@ -53,7 +53,8 @@ pub use held_suarez::{HeldSuarez, HeldSuarezParams};
 pub use helmholtz::{Helmholtz, SolveReport};
 pub use imprint::{GridImprint, Imprint, ImprintAnalysis};
 pub use layered::{
-    Gas, LayeredDiagnostics, LayeredModel, LayeredState, Linearization, TendencyTimes,
+    BottomLayerAdvection, Gas, LayeredDiagnostics, LayeredModel, LayeredState, Linearization,
+    TendencyTimes,
 };
 pub use layered_si::{
     EnergyBudget, LayeredSemiImplicit, LayeredSemiImplicitOptions, REFERENCE_TEMPERATURE,

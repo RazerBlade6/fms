@@ -3,9 +3,12 @@
 //! ocean and land tiles and the world's terrain, on the world's planet
 //! (orbit, CO₂, surface pressure). Spins up, then averages the final year: zonal means, a global
 //! summary with the planet's energy and water budgets, and annual-mean maps,
-//! in `output/climate/`. On request, the sea temperatures are prescribed
-//! (`--fixed-sea-temperature`) and the run is checked for a pattern locked
-//! to the grid (`--imprint-block`, [`crate::imprint`]).
+//! in `output/climate/`. Every step it watches the inversions over the
+//! bottom layer ([`crate::inversions`]). On request, the sea temperatures
+//! are prescribed (`--fixed-sea-temperature`), the run is checked for a
+//! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
+//! the bottom layer's heat budget is written for the cells round a point
+//! (`--bottom-budget`, [`crate::bottom_budget`]).
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -32,7 +35,9 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use crate::basins::write_gyre_map;
+use crate::bottom_budget::BottomBudget;
 use crate::chart::{self, Series, TimeAxis};
+use crate::inversions::InversionWatch;
 use crate::layered_run::{
     DynamicsArgs, Fields, Output, Plan, SAMPLES_PER_DAY, build_model, describe, integrate,
     sample_every, stepper, write_map,
@@ -225,6 +230,20 @@ pub struct ClimateArgs {
     /// samples; ignored without `--imprint-block`.
     #[arg(long, value_name = "DAYS", default_value_t = 200.0)]
     imprint_spinup: f64,
+    /// Write the bottom layer's heat budget, every step, for each cell whose
+    /// centre is within RADIUS degrees (great-circle) of LAT, LON (degrees),
+    /// to `bottom_budget.csv`: its centred change against its heating by
+    /// the dynamics (horizontal and vertical), the hyperdiffusion and each
+    /// of the physics' terms, in W/m² of the column, and what they leave.
+    /// Costs a hyperdiffusion evaluation and the physics' cell fields every
+    /// step.
+    #[arg(
+        long,
+        value_name = "LAT,LON,RADIUS",
+        value_delimiter = ',',
+        allow_hyphen_values = true
+    )]
+    bottom_budget: Option<Vec<f64>>,
     #[command(flatten)]
     dynamics: DynamicsArgs,
     #[command(flatten)]
@@ -432,6 +451,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     }
     if args.imprint_spinup.is_nan() || args.imprint_spinup < 0.0 {
         return Err("--imprint-spinup must be 0 or more".into());
+    }
+    if args.bottom_budget.as_ref().is_some_and(|p| p.len() != 3) {
+        return Err("--bottom-budget takes LAT,LON,RADIUS".into());
     }
     if args.physics_interval.is_nan() || args.physics_interval < 0.0 {
         return Err("--physics-interval must be 0 or more".into());
@@ -929,6 +951,18 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let mut saved = Ok(());
     std::fs::create_dir_all(&out.dir)
         .map_err(|e| format!("cannot create {}: {e}", out.dir.display()))?;
+    // The inversion watch, every step, and the bottom layer's budget, on
+    // request.
+    let mut watch = InversionWatch::new(nc);
+    let mut bottom_budget = match &args.bottom_budget {
+        Some(p) => Some(BottomBudget::new(
+            &si,
+            mesh.cell_centers(),
+            (p[0], p[1], p[2]),
+            &out.dir,
+        )?),
+        None => None,
+    };
     world.fields.write(basin_id).copy_from_slice(&basins);
     write_map(&world, basin_id.key(), None, &out.dir, "FIXED", &args.image)?;
     let path = out.dir.join("monthly_zonal.csv");
@@ -976,7 +1010,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         month_done += 1;
     }
     let first_month = month_done;
-    let log = integrate(&world, &fields, &mut si, &plan, &out, &description, |si| {
+    let on_sample = |si: &LayeredSemiImplicit| {
         if si.steps() == total
             && let Some(path) = &args.save_restart
         {
@@ -1067,7 +1101,35 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             add_fields(&mut sums, &fields, &index);
             samples += 1.0;
         }
-    })?;
+    };
+    let on_step = |si: &LayeredSemiImplicit, healthy: bool| {
+        if healthy {
+            watch.update(si.state(), si.steps());
+        }
+        if let Some(budget) = &mut bottom_budget {
+            budget.record(si, healthy);
+        }
+    };
+    let result = integrate(
+        &world,
+        &fields,
+        &mut si,
+        &plan,
+        &out,
+        &description,
+        on_sample,
+        on_step,
+    );
+    let budget_written = bottom_budget.map(BottomBudget::finish).transpose();
+    let log = match result {
+        Ok(log) => log,
+        Err(e) => {
+            // The watch over the healthy steps, beside the blow-up's dump.
+            let _ = watch.write(&out.dir, mesh.cell_centers(), dt, setup.day);
+            return Err(e);
+        }
+    };
+    budget_written?;
     if log.stopped_early {
         println!(
             "stopped after {} steps (--stop-after): the timing report only",
@@ -1401,6 +1463,8 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         summary,
         "Means of {samples} samples ({SAMPLES_PER_DAY} per day) over the final year."
     );
+    watch.write(&out.dir, mesh.cell_centers(), dt, setup.day)?;
+    summary.push_str(&watch.summary(mesh.cell_centers(), dt, setup.day));
     if let Some(imprint) = &imprint {
         let block_days = args.imprint_block.expect("an imprint check has blocks");
         let results = if imprint.complete_blocks() >= 2 {
@@ -1718,6 +1782,15 @@ mod tests {
             (Some(50.0), 200.0)
         );
         assert_eq!(parse(&[]).imprint_block, None);
+    }
+
+    #[test]
+    fn the_bottom_budget_takes_a_point_and_a_radius() {
+        assert_eq!(
+            parse(&["--bottom-budget", "-58.8,-86.7,6"]).bottom_budget,
+            Some(vec![-58.8, -86.7, 6.0])
+        );
+        assert_eq!(parse(&[]).bottom_budget, None);
     }
 
     #[test]

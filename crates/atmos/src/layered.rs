@@ -358,6 +358,25 @@ pub struct LayeredDiagnostics {
     pub water: f64,
 }
 
+/// The adiabatic dynamics' change of the lowest layer's θ at one cell, split
+/// into its parts ([`LayeredModel::bottom_layer_advection`]): each is
+/// `δσ_L p_s ∂θ_L/∂t` (Pa K s⁻¹), and their sum is the core's
+/// `δσ_L (∂Θ_L/∂t − θ_L ∂p_s/∂t)`. Times `c_p P_L / g` each is a heating of
+/// the layer in W m⁻².
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BottomLayerAdvection {
+    /// The advective part of the flux-form horizontal term,
+    /// `−∇·(F_L θ_L,ₑ) + θ_L D_L`.
+    pub horizontal: f64,
+    /// The vertical term, `W_{L−1} (θ̂_{L−1} − θ_L)`: what the mass crossing
+    /// the layer's top carries at the interface value `θ̂_{L−1}`, less the
+    /// layer's own θ.
+    pub vertical: f64,
+    /// The mass flux across the layer's top, `W_{L−1} = p_s σ̇` (Pa s⁻¹,
+    /// downward positive).
+    pub mass_flux: f64,
+}
+
 /// Diagnostic fields for one layer.
 #[derive(Clone, Debug, Default)]
 struct LayerWork {
@@ -763,6 +782,49 @@ impl<'a> LayeredModel<'a> {
             }
         }
         phi
+    }
+
+    /// The lowest layer's θ tendency from the adiabatic dynamics at `cell`,
+    /// split into horizontal and vertical advection, from that cell's
+    /// neighbourhood alone: for a diagnostic of a few cells. Each part is
+    /// formed as [`tendency`](Self::tendency) forms it, with the same edge
+    /// values `θₑ` and `p_s,ₑ` and the same interface `θ̂`, so their sum is
+    /// its `δσ_L (∂Θ_L/∂t − θ_L ∂p_s/∂t)` to round-off.
+    ///
+    /// # Panics
+    /// With fewer than two layers.
+    pub fn bottom_layer_advection(
+        &self,
+        state: &LayeredState,
+        cell: usize,
+    ) -> BottomLayerAdvection {
+        let n = self.layers();
+        assert!(n >= 2, "the lowest layer's top is an interior interface");
+        let (ops, ds) = (&self.ops, self.levels.dsigma());
+        let lowest = n - 1;
+        let sigma = self.levels.interior()[lowest - 1];
+        let theta = |k: usize, c: usize| state.theta_ps[k][c] / state.ps[c];
+        // Fₖ = δσₖ p_s,ₑ uₖ at an edge, and Dₖ = ∇·Fₖ at the cell.
+        let flux =
+            |k: usize, e: usize| ds[k] * ops.cell_to_edge_at(e, |c| state.ps[c]) * state.u[k][e];
+        let divergence = |k: usize| ops.divergence_at(cell, |e| flux(k, e));
+        // W_{L−1} = σ D_L − (1 − σ) Σ_{k<L} Dₖ, summed as the core sums it.
+        let mut above = divergence(0);
+        for k in 1..lowest {
+            above += divergence(k);
+        }
+        let below = divergence(lowest);
+        let w = sigma * below - (1.0 - sigma) * above;
+        let theta_hat = 0.5 * (theta(lowest - 1, cell) + theta(lowest, cell));
+        let advected = ops.divergence_at(cell, |e| {
+            flux(lowest, e) * ops.cell_to_edge_at(e, |c| theta(lowest, c))
+        });
+        let own = theta(lowest, cell);
+        BottomLayerAdvection {
+            horizontal: -advected + own * below,
+            vertical: w * (theta_hat - own),
+            mass_flux: w,
+        }
     }
 
     /// Adiabatic, inviscid time tendencies of `state` into `out` (no

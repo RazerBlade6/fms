@@ -383,6 +383,14 @@ impl<'a> LayeredSemiImplicit<'a> {
         &self.current
     }
 
+    /// The older of the two levels the stepper carries, after the time
+    /// filter: the one the next step takes the hyperdiffusion and the
+    /// forcing at ([Diffusion](crate::layered_si#diffusion)), for
+    /// diagnostics.
+    pub fn previous_state(&self) -> &LayeredState {
+        &self.previous
+    }
+
     /// The current state, mutably: for experiments such as injecting a
     /// fault. Only the current time level changes, not the previous one.
     pub fn state_mut(&mut self) -> &mut LayeredState {

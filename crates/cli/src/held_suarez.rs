@@ -8,7 +8,8 @@ use std::fmt::Write as _;
 
 use clap::Args;
 use fms_atmos::{
-    Circulation, GridImprint, HeldSuarez, HeldSuarezParams, ZonalClimatology, ZonalMeans,
+    Circulation, GridImprint, HeldSuarez, HeldSuarezParams, LayeredSemiImplicit, ZonalClimatology,
+    ZonalMeans,
 };
 
 use crate::chart::{self, Series, TimeAxis};
@@ -116,7 +117,7 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
     };
     let mut si = stepper(model, state, setup.dt, &args.dynamics);
     let mut spun_up = None;
-    let log = integrate(&world, &fields, &mut si, &plan, &out, &description, |si| {
+    let on_sample = |si: &LayeredSemiImplicit| {
         if si.steps() > spinup {
             climate.sample(si.model(), si.state());
             imprint.sample(si.model(), si.state());
@@ -124,7 +125,18 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
         if spun_up.is_none() && si.steps() >= spinup {
             spun_up = Some((si.model().diagnostics(si.state()), si.energy_budget()));
         }
-    })?;
+    };
+    let unwatched = |_: &LayeredSemiImplicit, _| {};
+    let log = integrate(
+        &world,
+        &fields,
+        &mut si,
+        &plan,
+        &out,
+        &description,
+        on_sample,
+        unwatched,
+    )?;
     let overturning = climate.overturning();
     let all_layers = climate.means();
     let circulation = Circulation::of(&all_layers, &overturning, upper, lower);

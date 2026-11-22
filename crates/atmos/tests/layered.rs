@@ -196,6 +196,57 @@ fn semi_discrete_energy_is_conserved() {
 }
 
 #[test]
+fn the_bottom_layers_advection_reproduces_the_core() {
+    // For a random state over random terrain, the lowest layer's horizontal
+    // and vertical terms at each cell, from its neighbourhood alone, add up
+    // to the core's δσ_L (∂Θ_L/∂t − θ_L ∂p_s/∂t); moist or dry makes no
+    // difference to θ.
+    let (m, g) = mesh(16);
+    for (set, levels) in layer_sets().into_iter().enumerate() {
+        let n = levels.count();
+        let phi_s: Vec<f64> = noise(m.n_cells(), 4)
+            .iter()
+            .map(|x| 1.0e4 * (1.0 + x))
+            .collect();
+        let mut model = model_with(m, g, phi_s, levels);
+        let ps: Vec<f64> = noise(m.n_cells(), 5)
+            .iter()
+            .map(|x| 9.5e4 + 5.0e3 * x)
+            .collect();
+        let theta = stratified(model.levels(), m.n_cells(), 330.0, 290.0, 10.0, 6);
+        let u = (0..n)
+            .map(|k| {
+                noise(m.n_edges(), 30 + k as u64)
+                    .iter()
+                    .map(|x| (30.0 - 15.0 * k as f64 / n as f64) * x)
+                    .collect()
+            })
+            .collect();
+        let mut state = LayeredState::new(ps, u, theta);
+        if set % 2 == 1 {
+            let q = (0..n)
+                .map(|k| vec![1e-2 * (k + 1) as f64 / n as f64; m.n_cells()])
+                .collect();
+            state = state.with_humidity(q);
+        }
+        let mut d = state.clone();
+        model.tendency(&state, &mut d);
+        let lowest = n - 1;
+        let ds = model.dsigma()[lowest];
+        let mut worst: f64 = 0.0;
+        for i in 0..m.n_cells() {
+            let parts = model.bottom_layer_advection(&state, i);
+            let theta = state.theta_ps[lowest][i] / state.ps[i];
+            let (store, mass) = (ds * d.theta_ps[lowest][i], ds * theta * d.ps[i]);
+            let scale = store.abs() + mass.abs() + parts.horizontal.abs() + parts.vertical.abs();
+            let error = (parts.horizontal + parts.vertical - (store - mass)).abs() / scale;
+            worst = worst.max(error);
+        }
+        assert!(worst < 1e-13, "{n} layers: relative error {worst:e}");
+    }
+}
+
+#[test]
 fn mass_and_theta_are_conserved_and_energy_drifts_little() {
     // A sheared, baroclinic flow over a mountain, run for 2 days with RK4.
     let (m, g) = mesh(16);

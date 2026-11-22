@@ -1231,8 +1231,10 @@ Decided by the user, 2026-11-22:
 
 #### Runs kept
 
-In `output/m2.15/`: `old-*` and `new-*` (the timings above) and
-`default-step-blowup/`. In `output/m2.15/yardstick/`: `closeout-10242`,
+In `output/m2.15/`: `default-step-blowup/`, `w100-blowup/`, `jump-probe-120/`,
+`parcel-lift/` and the benchmark's restart file (`restart/`); the timing runs
+(`old-*`, `new-*`, `final-*`) were removed at the start of M2.16, their figures
+being above and in `results.tsv`. In `output/m2.15/yardstick/`: `closeout-10242`,
 `closeout-10242-b`, `closeout-10242-p0`, `closeout-10242-p0-b` (the failed
 run), `closeout-10242-p0-c`, with the members and the earlier trials.
 

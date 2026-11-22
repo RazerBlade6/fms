@@ -3286,6 +3286,42 @@ impl Forcing for ColumnPhysics<'_> {
                     .collect(),
             ),
             field(
+                "rad.boundary_layer_heating",
+                "Radiative heating of the boundary layer by the last radiation call",
+                "W m-2",
+                self.radiation.iter().map(|f| f.layers[lowest]).collect(),
+            ),
+            field(
+                "rad.emission_lag_heating",
+                "Heating of the boundary layer by what the land and sea-ice tiles emit at their \
+                 current skin temperatures beyond what the last radiation call counted",
+                "W m-2",
+                // As the column tendencies add it.
+                (0..self.land_fraction.len())
+                    .map(|i| {
+                        let (land, tiles) = (self.land_fraction[i], &self.tile_radiation[i]);
+                        let mut heating = 0.0;
+                        if land > 0.0 {
+                            heating += land
+                                * (black_body(self.land_temperature[i]) - tiles.longwave_up[LAND]);
+                        }
+                        let ice = (1.0 - land) * self.ocean.ice_fraction(i);
+                        if ice > 0.0 {
+                            heating += ice
+                                * (black_body(self.surface[i].ice_skin) - tiles.longwave_up[ICE]);
+                        }
+                        heating
+                    })
+                    .collect(),
+            ),
+            field(
+                "atm.entrainment_mass_flux",
+                "Mass flux of the air entrained into the boundary layer from the layer above \
+                 (without shallow cumulus)",
+                "kg m-2 s-1",
+                self.surface.iter().map(|s| s.entrainment).collect(),
+            ),
+            field(
                 "atm.convective_velocity",
                 "Boundary-layer convective velocity w*",
                 "m s-1",

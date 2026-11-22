@@ -220,7 +220,7 @@ fn neutral() -> f64 {
     std::iter::empty::<f64>().sum()
 }
 
-/// Over `a`'s consecutive [`DOT_CHUNK`]-element chunks (side by side when
+/// Over `a`'s consecutive `DOT_CHUNK`-element chunks (side by side when
 /// its length [`splits`]), `body(offset, chunk)`, which returns the chunk's
 /// `K` partial sums; returns each summed over the chunks in order. With
 /// partial sums taken left to right from [`neutral`], each total is summed

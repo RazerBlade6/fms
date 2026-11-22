@@ -100,7 +100,16 @@ pub fn run(args: BaroclinicArgs) -> Result<(), String> {
         spinners: 0,
         stop_after: None,
     };
-    integrate(&world, &fields, &mut si, &plan, &out, &description, |_| {})?;
+    integrate(
+        &world,
+        &fields,
+        &mut si,
+        &plan,
+        &out,
+        &description,
+        |_| {},
+        |_, _| {},
+    )?;
     Ok(())
 }
 

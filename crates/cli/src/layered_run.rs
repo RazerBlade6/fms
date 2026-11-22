@@ -332,7 +332,10 @@ pub struct Plan {
 /// ([`crate::timing`]): to stderr, and as `timing.csv` and `solver.csv`. On
 /// a blow-up, writes the dump to `out.dir/blowup` and returns an error.
 /// Stopped early by `plan.stop_after`, writes only the timing report and
-/// says so in the log it returns.
+/// says so in the log it returns. After every step, timed with the health
+/// check, calls `on_step` with whether the new state passed it: one that
+/// failed is the last it is given, before the dump is written.
+#[allow(clippy::too_many_arguments)]
 pub fn integrate(
     world: &World,
     fields: &Fields,
@@ -341,6 +344,7 @@ pub fn integrate(
     out: &Output,
     setup: &str,
     mut on_sample: impl FnMut(&LayeredSemiImplicit),
+    mut on_step: impl FnMut(&LayeredSemiImplicit, bool),
 ) -> Result<RunLog, String> {
     ensure_dir(&out.dir)?;
     let dt = si.dt();
@@ -406,6 +410,7 @@ pub fn integrate(
         let health = match si.check() {
             Ok(h) => h,
             Err(blow_up) => {
+                on_step(si, false);
                 let dump = out.dir.join("blowup");
                 write_dump(
                     &dump, world, fields, si, &last_good, &log, &blow_up, setup, out,
@@ -417,6 +422,7 @@ pub fn integrate(
                 ));
             }
         };
+        on_step(si, true);
         timings.add(Phase::HealthCheck, clock.lap());
         if si.steps() % sample_every == 0 || si.steps() == stop_at {
             log.push(Record {

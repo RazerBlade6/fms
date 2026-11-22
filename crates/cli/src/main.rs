@@ -21,6 +21,7 @@
 mod arrows;
 mod baroclinic;
 mod basins;
+mod bottom_budget;
 mod chart;
 mod circulation;
 mod climate;
@@ -28,6 +29,7 @@ mod colormap;
 mod font;
 mod held_suarez;
 mod imprint;
+mod inversions;
 mod layered_run;
 mod ocean_transport;
 mod patterns;
