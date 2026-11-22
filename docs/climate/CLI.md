@@ -24,6 +24,7 @@ cargo build --release -p fms-climate
 | `fms-climate baroclinic` | Run the two-layer dry core on a sheared jet seeded with small waves; write a GIF of surface pressure and final-state PNGs to `output/baroclinic/` |
 | `fms-climate held-suarez` | Run the Held–Suarez dynamical-core benchmark; write zonal-mean profiles (CSV and chart), a summary, maps and a GIF to `output/held_suarez/` |
 | `fms-climate params` | List every physics parameter that `run --set` and `--params` can change, one `name = value` per line with the value a run with the same options would use (106 names). The output is itself a valid `--params` file |
+| `fms-climate radiation-check --columns FILE` | Feed the model's clear-sky radiation a file of columns and compare its outgoing longwave with CERES's and its downward longwave at the surface with NCEP's; see [Radiation check](#radiation-check) |
 | `fms-climate run` | Run the model driven by radiation and moisture over slab ocean and land tiles on the world's planet; write final-year zonal means, a summary with the energy and water budgets, annual-mean maps and a GIF to `output/climate/` |
 
 ### Cell, edge and vertex fields
@@ -553,7 +554,8 @@ physics constant has a dotted name, and `fms-climate params` lists them all. The
 spin-up schedule and the three intervals are not settable by name: the error names
 the option that sets each. Each override in force is a line
 `parameter override: NAME = VALUE (default D)` in the description and at the top of
-`summary.txt`.
+`summary.txt`. The parameter `radiation.water_spread` is the ratio between the water
+bands' four successive absorption strengths (10, a decade apart, is the default).
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
 ice, globally, by latitude and over a few regions), run
@@ -566,9 +568,44 @@ the observed value and the difference. `--members output/<run2> …` adds the
 standard deviation across the runs as the noise to read a difference against, and
 `--csv FILE` writes the table.
 
+To fit the model's constants against several targets at once, run
+`.venv/bin/python -I scripts/tune_earth.py CONFIG.json [--max-evaluations N] [--resume]`.
+It is a bounded least-squares (Levenberg-Marquardt) fit; each function evaluation is an
+Earth run with the sea prescribed, scored by `scripts/scorecard.py`. The config holds the
+free parameters (start, bounds), the targets (aim and tolerance) and the measures to
+monitor without weight. It writes, in its `out_dir`, `evaluations.csv`, `best.params` (a
+`--params` file), `report.txt`, `fit.log` and one `eval-NNN/` folder per evaluation.
+`--resume` continues from `evaluations.csv`; `--check` resolves every name and runs
+nothing; `--self-test` tests the fit alone.
+
 A year takes about two minutes at 2.5k cells (`--climate-frequency 16`);
 cost grows with cells times steps, so the default 20k cells is far slower
 (use 2.5k for experiments).
+
+### Radiation check
+
+`fms-climate radiation-check --columns FILE` feeds the model's own clear-sky radiation
+a file of atmospheric columns and compares what it gives with observations: the outgoing
+longwave with CERES's, and the surface's downward longwave with NCEP's. It prints the
+comparison globally, by 10° band, by spectral group and by the layer or surface the
+radiation comes from. It also prints the changes for doubled CO₂ and for 1 K of warming
+at unchanged relative humidity. It runs no model.
+
+The columns come from one of two scripts, both run from the repository root:
+
+- `.venv/bin/python -I scripts/build_columns.py` builds observed columns (NCEP layers,
+  ERA5 skin temperature) and writes `data/reference/columns.csv`;
+- `.venv/bin/python -I scripts/build_model_columns.py RUN OUT.csv` builds a model run's
+  own annual-mean columns from its `climate/annual_cells.csv`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--columns FILE` | required | The columns file |
+| `--set NAME=VALUE`, `--params FILE` | none | Physics parameters, as for `run` (the file first) |
+| `--co2 PPM` | 420 | CO₂ |
+| `--top-temperature` | `mass` | Layer 1's temperature: `mass` (plain mass-weighted mean) or `theta` (mean potential temperature times mean Exner function; 21 K warmer) |
+| `--top-humidity` | `extended` | Layer 1's humidity: `extended` (the 300 hPa relative humidity carried up to 100 hPa), `ncep` (zero above 300 hPa) or a value in kg/kg |
+| `--out FILE` | none | Also write the results as CSV |
 
 ### Point probes
 
