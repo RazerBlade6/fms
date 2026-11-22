@@ -25,9 +25,10 @@
 //!   vibration bands (below 550 and above 1400 cm⁻¹), and their much weaker
 //!   edges either side of the window (550–800, 1200–1400), where the CO₂
 //!   band's wings also lie. Within each, water's lines span orders of magnitude in
-//!   strength, so the band is split into [`WATER_TERMS`] equal parts whose
-//!   absorption coefficients are a decade apart (a minimal k-distribution),
-//!   each acting on the pressure-weighted water column `∫ q (p/p₀) dp/g`.
+//!   strength, so the band is split into four equal parts whose absorption
+//!   coefficients are [`RadiationParams::water_spread`] apart, a decade by
+//!   default ([`water_terms`]; a minimal k-distribution), each acting on the
+//!   pressure-weighted water column `∫ q (p/p₀) dp/g`.
 //!   As water increases the strong parts saturate and the weak ones take
 //!   over, so outgoing longwave falls roughly with `ln w`, as observed,
 //!   rather than collapsing once a single grey band turns opaque.
@@ -110,6 +111,11 @@ pub struct RadiationParams {
     /// Water's opacity at the band edges (550–800 and 1200–1400 cm⁻¹)
     /// relative to the cores.
     pub water_edge: f64,
+    /// Ratio between the absorption coefficients of successive parts of the
+    /// water bands' k-distribution ([`water_terms`]), in the cores and the
+    /// edges alike: the strongest is `10 ×` [`water_opacity`](Self::water_opacity)
+    /// whatever the spread. Must be greater than 1 (nothing checks it).
+    pub water_spread: f64,
     /// Window continuum coefficient (m² kg⁻¹ of water, per 1 kPa of vapour
     /// pressure).
     pub continuum_opacity: f64,
@@ -155,6 +161,7 @@ impl Default for RadiationParams {
             co2_opacity: 50.0,
             water_opacity: 60.0,
             water_edge: 0.02,
+            water_spread: 10.0,
             continuum_opacity: 0.03,
             surface_humidity: 0.77,
             ozone_absorption: 0.046,
@@ -640,9 +647,24 @@ fn spectrum(w: f64) -> Spectrum {
     }
 }
 
-/// The water band's k-distribution: (share of the band, absorption
-/// coefficient relative to [`RadiationParams::water_opacity`]).
+/// The water band's k-distribution at the default spread of 10: (share of
+/// the band, absorption coefficient relative to
+/// [`RadiationParams::water_opacity`]). [`water_terms`] of 10 is this, bit
+/// for bit.
 pub const WATER_TERMS: [(f64, f64); 4] = [(0.25, 10.0), (0.25, 1.0), (0.25, 0.1), (0.25, 0.01)];
+
+/// The water band's k-distribution for a spread `s` (> 1): four equal parts
+/// with coefficients `10 / sʲ`, j = 0…3, relative to
+/// [`RadiationParams::water_opacity`].
+pub fn water_terms(spread: f64) -> [(f64, f64); 4] {
+    let s2 = spread * spread;
+    [
+        (0.25, 10.0),
+        (0.25, 10.0 / spread),
+        (0.25, 10.0 / s2),
+        (0.25, 10.0 / (s2 * spread)),
+    ]
+}
 
 /// `(1 − e^{−τ}(1 + τ))/τ`: the extra emission from a source that varies
 /// linearly across a layer of optical depth `τ` (transmissivity `t`), per
@@ -1220,7 +1242,7 @@ pub fn column_fluxes(params: &RadiationParams, gas: Gas, column: &Column) -> Flu
     sky_planck(shared, sky);
     let levels = column.levels;
     for (index, &(_, _, kind)) in shared.spectrum.intervals.iter().enumerate() {
-        for &(share, scale) in terms(kind) {
+        for &(share, scale) in terms(kind, params).iter() {
             sky_longwave(params, levels, shared, index, kind, share, scale, None, sky);
         }
     }
@@ -1280,7 +1302,7 @@ pub(crate) fn sky_fluxes_into(
     sky_planck(shared, sky);
     let levels = column.levels;
     for (index, &(_, _, kind)) in shared.spectrum.intervals.iter().enumerate() {
-        for &(share, scale) in terms(kind) {
+        for &(share, scale) in terms(kind, params).iter() {
             sky_longwave(
                 params, levels, shared, index, kind, share, scale, None, reference,
             );
@@ -1374,7 +1396,7 @@ pub fn clear_sky_split(
         ..LongwaveSplit::default()
     };
     for (index, &(_, _, kind)) in shared.spectrum.intervals.iter().enumerate() {
-        for &(share, scale) in terms(kind) {
+        for &(share, scale) in terms(kind, params).iter() {
             let (outgoing, down) = (sky.outgoing, sky.surface_down);
             sky_longwave(params, levels, shared, index, kind, share, scale, None, sky);
             split.intervals[kind.group()] += sky.outgoing - outgoing;
@@ -1397,11 +1419,17 @@ pub fn clear_sky_split(
 }
 
 /// The parts of an interval's band and their absorption coefficients.
-fn terms(kind: Kind) -> &'static [(f64, f64)] {
+fn terms(kind: Kind, params: &RadiationParams) -> Fixed<(f64, f64), 4> {
+    let mut out = Fixed::filled((0.0, 0.0));
     match kind {
-        Kind::Water | Kind::WaterEdge => &WATER_TERMS,
-        _ => &[(1.0, 1.0)],
+        Kind::Water | Kind::WaterEdge => {
+            for term in water_terms(params.water_spread) {
+                out.push(term);
+            }
+        }
+        _ => out.push((1.0, 1.0)),
     }
+    out
 }
 
 /// Fill `shared` for `column`, and return its layer temperatures (for the
@@ -2274,5 +2302,18 @@ mod tests {
         );
         // The CO₂ band emits from high up, the window mostly from the surface.
         assert!(split.surface > 0.3 * split.intervals[1]);
+    }
+
+    /// The default spread gives today's literals bit for bit.
+    #[test]
+    fn the_default_spread_is_a_decade_exactly() {
+        let spread = RadiationParams::default().water_spread;
+        for (a, b) in water_terms(spread).iter().zip(&WATER_TERMS) {
+            assert_eq!(a.0.to_bits(), b.0.to_bits());
+            assert_eq!(a.1.to_bits(), b.1.to_bits());
+        }
+        // A narrower spread keeps the strongest term.
+        assert_eq!(water_terms(4.0)[0].1, 10.0);
+        assert_eq!(water_terms(4.0)[3].1, 10.0 / 64.0);
     }
 }
