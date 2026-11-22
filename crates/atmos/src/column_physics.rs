@@ -47,7 +47,10 @@
 //!   evaporation and drag on the bottom layer's wind; the layer above is
 //!   entrained at mixed-layer theory's rate, exchanging dry static energy,
 //!   water and momentum, and shallow cumulus carry its water and momentum
-//!   up where its air saturates below its top.
+//!   up where its air saturates below its top. As an experiment, off by
+//!   default, the heat the resolved flow carries across its top can be
+//!   taken upwind or from the well-mixed layer instead of at the dynamics'
+//!   centred value ([`crate::surface_layer::TopTransport`]).
 //! - **Moisture**: convection, large-scale condensation, re-evaporation,
 //!   rain or snow, and diagnosed clouds ([`crate::moisture`]).
 //! - **Sub-grid hills**: wind blowing up the terrain's slope rains out a
@@ -135,8 +138,8 @@ use crate::radiation::{
     sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
-    RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, convective_velocity,
-    entrainment_velocity, exchange, exchange_over,
+    RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, TopTransport,
+    convective_velocity, entrainment_velocity, exchange, exchange_over,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -1340,6 +1343,12 @@ pub struct ColumnPhysics<'a> {
     du_low: Vec<f64>,
     du_up: Vec<f64>,
     heating: KineticHeating,
+    /// The transport across the boundary layer's top beyond the dynamics'
+    /// ([`SurfaceLayerParams::top_transport`]), and scratch: the heat it
+    /// moves into each column's bottom layer in the last tendency
+    /// evaluation (W m⁻²; untouched with [`TopTransport::Centred`]).
+    top: TopCorrection,
+    top_heat: Vec<f64>,
     /// Whether the surface temperature is held fixed (an infinite heat
     /// reservoir) instead of evolving.
     prescribed: bool,
@@ -1465,6 +1474,13 @@ impl<'a> ColumnPhysics<'a> {
             du_low: vec![0.0; model.operators().mesh().edges().len()],
             du_up: vec![0.0; model.operators().mesh().edges().len()],
             heating: model.kinetic_heating(),
+            top: TopCorrection::new(
+                params.surface_layer.top_transport,
+                model.levels(),
+                model.gas(),
+                model.gravity(),
+            ),
+            top_heat: vec![0.0; n],
             prescribed: false,
             uptake: 0.0,
             dissipation: 0.0,
@@ -2195,6 +2211,18 @@ impl Forcing for ColumnPhysics<'_> {
         );
         let ocean = &self.ocean;
         let cp = gas.heat_capacity;
+        // The heat the transport across the boundary layer's top moves
+        // beyond the dynamics', from this state.
+        let correcting = self.top.transport() != TopTransport::Centred;
+        if correcting {
+            let (top, ops) = (&self.top, &self.ops);
+            self.top_heat
+                .par_iter_mut()
+                .with_min_len(TENDENCY_COLUMNS)
+                .enumerate()
+                .for_each(|(i, h)| *h = top.heat(ops, state, i, exner[i * n + lowest]));
+        }
+        let top_heat = &self.top_heat;
         for_each_column(&mut out.theta_ps, &mut out.q_ps, &|i, k, dt, dq| {
             let ps = state.ps[i];
             let e = exner[i * n + k];
@@ -2225,9 +2253,15 @@ impl Forcing for ColumnPhysics<'_> {
                     if ice > 0.0 {
                         heating += ice * (black_body(s.ice_skin) - tiles[i].longwave_up[ICE]);
                     }
+                    if correcting {
+                        heating += top_heat[i];
+                    }
                     water += gravity * s.evaporation / ds[k] + moisture / ds[k];
                 } else {
                     heating -= heat;
+                    if correcting {
+                        heating -= top_heat[i];
+                    }
                     water -= moisture / ds[k];
                 }
             }
@@ -2524,8 +2558,11 @@ impl Forcing for ColumnPhysics<'_> {
             relief_slope: _,
             ice_sheet_age: _,
             prescribed: _,
+            top: _,
             // Scratch: its Exner functions are refilled before every use.
             heating: _,
+            // Recomputed from the state in every tendency evaluation.
+            top_heat: _,
             exner: _,
             interface_exner: _,
             // Rebuilt from `moist_ps` on loading.

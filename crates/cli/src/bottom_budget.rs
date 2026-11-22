@@ -27,6 +27,10 @@
 //!   changing them); and the moist physics' heating from the cell fields
 //!   after step `n + 1` (the step runs it), converted with the lagged level's
 //!   surface pressure.
+//! - `interface`: the heat the transport across the layer's top returns
+//!   beyond the dynamics' centred value (`--boundary-top`;
+//!   [`fms_atmos::surface_layer::TopCorrection`]), of the lagged level as
+//!   the forcing forms it; zero when centred.
 //! - `residual`: the tendency less all of these. It holds what they leave
 //!   out: the semi-implicit correction (the gravity-wave terms averaged over
 //!   `n − 1` and `n + 1` instead of taken at `n`), the time filter, the heat
@@ -40,6 +44,7 @@ use std::io::{BufWriter, Write as _};
 use std::path::Path;
 
 use fms_atmos::levels::MAX_LAYERS;
+use fms_atmos::surface_layer::{TopCorrection, TopTransport};
 use fms_atmos::{CellField, Hyperdiffusion, LayeredSemiImplicit, LayeredState};
 use fms_grid::coords::to_lat_lon;
 use glam::DVec3;
@@ -99,6 +104,7 @@ struct Row {
     radiation: f64,
     sensible: f64,
     entrainment: f64,
+    interface: f64,
     emission_lag: f64,
     /// [`AFTER_STEP`]'s context.
     context: [f64; 5],
@@ -112,6 +118,8 @@ pub struct BottomBudget {
     /// A copy of the model's hyperdiffusion, and the tendency it writes.
     diffusion: Option<Hyperdiffusion>,
     diffused: LayeredState,
+    /// The physics' transport across the bottom layer's top.
+    top: TopCorrection,
     /// Where each of [`AFTER_STEP`] and [`AFTER_NEXT`] is in the forcing's
     /// cell fields.
     after_step: [usize; AFTER_STEP.len()],
@@ -130,11 +138,13 @@ pub struct BottomBudget {
 impl BottomBudget {
     /// A probe of the cells of `si`'s grid whose centres are within `radius`
     /// degrees (great-circle) of `lat`, `lon` (degrees), writing to
-    /// `dir/bottom_budget.csv`.
+    /// `dir/bottom_budget.csv`, for physics whose transport across the
+    /// bottom layer's top is `top`.
     pub fn new(
         si: &LayeredSemiImplicit,
         centers: &[DVec3],
         (lat, lon, radius): (f64, f64, f64),
+        top: TopTransport,
         dir: &Path,
     ) -> Result<Self, String> {
         if !(-90.0..=90.0).contains(&lat) || !lon.is_finite() || radius.is_nan() || radius <= 0.0 {
@@ -196,7 +206,7 @@ impl BottomBudget {
         }
         header.push_str(
             ",q_bottom_kg_kg,tendency,horizontal,vertical,ascent_kg_m2_s,hyperdiffusion,\
-             radiation,sensible,entrainment,emission_lag,moist,residual",
+             radiation,sensible,entrainment,interface,emission_lag,moist,residual",
         );
         for name in CONTEXT {
             let _ = write!(header, ",{name}");
@@ -216,6 +226,7 @@ impl BottomBudget {
             cells,
             places,
             diffusion: model.hyperdiffusion().cloned(),
+            top: TopCorrection::new(top, model.levels(), model.gas(), model.gravity()),
             diffused: LayeredState::new(
                 vec![0.0; state.ps.len()],
                 zeros(state.u[0].len()),
@@ -260,6 +271,7 @@ impl BottomBudget {
                     + row.radiation
                     + row.sensible
                     + row.entrainment
+                    + row.interface
                     + row.emission_lag
                     + moist;
                 let (lat, lon) = self.places[j];
@@ -269,7 +281,7 @@ impl BottomBudget {
                 }
                 let _ = write!(
                     out,
-                    ",{:.4e},{tendency:.4},{:.4},{:.4},{:.4e},{:.4},{:.4},{:.4},{:.4},{:.4},{moist:.4},{:.4}",
+                    ",{:.4e},{tendency:.4},{:.4},{:.4},{:.4e},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{moist:.4},{:.4}",
                     row.q,
                     row.horizontal,
                     row.vertical,
@@ -278,6 +290,7 @@ impl BottomBudget {
                     row.radiation,
                     row.sensible,
                     row.entrainment,
+                    row.interface,
                     row.emission_lag,
                     tendency - explained,
                 );
@@ -358,6 +371,9 @@ impl BottomBudget {
                 * cp
                 * bottom[lowest - 1]
                 * (lagged_theta(lowest - 1) - lagged_theta(lowest));
+            // And the transport across the layer's top, from the lagged
+            // level's Exner function.
+            let interface = self.top.heat(model.operators(), lagged, i, layer[lowest]);
             *row = Row {
                 ps,
                 theta,
@@ -376,6 +392,7 @@ impl BottomBudget {
                 radiation: after[0][i],
                 sensible: after[1][i],
                 entrainment,
+                interface,
                 emission_lag: after[3][i],
                 context: [
                     after[4][i],

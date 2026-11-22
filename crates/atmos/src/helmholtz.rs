@@ -331,7 +331,7 @@ pub fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// `Σᵢ term(i)` for `i` in `0..len`, in [`dot`]'s order: each chunk of
-/// [`DOT_CHUNK`] terms summed left to right, then the chunk sums in order.
+/// `DOT_CHUNK` terms summed left to right, then the chunk sums in order.
 /// So `sum_of(n, |i| a[i] * b[i])` is bit for bit `dot(a, b)`, without
 /// storing the factors.
 pub fn sum_of(len: usize, term: impl Fn(usize) -> f64 + Sync + Send) -> f64 {
@@ -376,7 +376,7 @@ pub fn sums_of<const K: usize>(
     totals
 }
 
-/// The sum of `chunk(lo, hi)` over consecutive [`DOT_CHUNK`]-element
+/// The sum of `chunk(lo, hi)` over consecutive `DOT_CHUNK`-element
 /// ranges of `0..len`, in order; the chunks computed side by side only when
 /// the length [`splits`].
 fn chunked(len: usize, chunk: impl Fn(usize, usize) -> f64 + Sync + Send) -> f64 {

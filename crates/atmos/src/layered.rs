@@ -804,17 +804,9 @@ impl<'a> LayeredModel<'a> {
         let lowest = n - 1;
         let sigma = self.levels.interior()[lowest - 1];
         let theta = |k: usize, c: usize| state.theta_ps[k][c] / state.ps[c];
-        // Fₖ = δσₖ p_s,ₑ uₖ at an edge, and Dₖ = ∇·Fₖ at the cell.
-        let flux =
-            |k: usize, e: usize| ds[k] * ops.cell_to_edge_at(e, |c| state.ps[c]) * state.u[k][e];
-        let divergence = |k: usize| ops.divergence_at(cell, |e| flux(k, e));
-        // W_{L−1} = σ D_L − (1 − σ) Σ_{k<L} Dₖ, summed as the core sums it.
-        let mut above = divergence(0);
-        for k in 1..lowest {
-            above += divergence(k);
-        }
-        let below = divergence(lowest);
-        let w = sigma * below - (1.0 - sigma) * above;
+        let flux = |k: usize, e: usize| layer_flux(ops, ds, state, k, e);
+        let below = ops.divergence_at(cell, |e| flux(lowest, e));
+        let w = bottom_interface_mass_flux(ops, ds, sigma, state, cell);
         let theta_hat = 0.5 * (theta(lowest - 1, cell) + theta(lowest, cell));
         let advected = ops.divergence_at(cell, |e| {
             flux(lowest, e) * ops.cell_to_edge_at(e, |c| theta(lowest, c))
@@ -1153,6 +1145,37 @@ struct Parameters<'p, 'a> {
     surface_geopotential: &'p [f64],
     humidity_profile: &'p RadiationParams,
     edge_areas: &'p [f64],
+}
+
+/// The thickness flux `Fₖ = δσₖ p_s,ₑ uₖ` of layer `k` at edge `e`, formed
+/// as [`compute_tendency`] forms it.
+fn layer_flux(ops: &Operators, ds: &[f64], state: &LayeredState, k: usize, e: usize) -> f64 {
+    ds[k] * ops.cell_to_edge_at(e, |c| state.ps[c]) * state.u[k][e]
+}
+
+/// The mass flux across the lowest layer's top at `cell`,
+/// `W_{L−1} = p_s σ̇ = σ D_L − (1 − σ) Σ_{k<L} Dₖ` (Pa s⁻¹, downward
+/// positive), from that cell's neighbourhood alone: the layers' thicknesses
+/// `ds` and the interface `sigma`, with each divergence `Dₖ = ∇·Fₖ` formed
+/// and summed in [`compute_tendency`]'s order, so it is the core's `W` to
+/// round-off. For [`LayeredModel::bottom_layer_advection`] and the column
+/// physics' transport across the boundary layer's top
+/// ([`crate::surface_layer::TopTransport`]).
+pub(crate) fn bottom_interface_mass_flux(
+    ops: &Operators,
+    ds: &[f64],
+    sigma: f64,
+    state: &LayeredState,
+    cell: usize,
+) -> f64 {
+    let lowest = ds.len() - 1;
+    let divergence = |k: usize| ops.divergence_at(cell, |e| layer_flux(ops, ds, state, k, e));
+    let mut above = divergence(0);
+    for k in 1..lowest {
+        above += divergence(k);
+    }
+    let below = divergence(lowest);
+    sigma * below - (1.0 - sigma) * above
 }
 
 /// Layer Exner functions (`n` per cell) for surface pressures `ps`.

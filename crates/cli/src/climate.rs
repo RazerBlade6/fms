@@ -21,6 +21,7 @@ use fms_atmos::column_physics::{
     initial_surface_temperature_by_latitude,
 };
 use fms_atmos::moisture::{CloudParams, MoistureParams};
+use fms_atmos::surface_layer::{SurfaceLayerParams, TopTransport};
 use fms_atmos::{
     CellField, ColumnPhysics, Forcing, GridImprint, LayeredSemiImplicit, PhysicsParams,
     ZonalClimatology,
@@ -144,6 +145,15 @@ pub struct ClimateArgs {
     /// down to a multiple of it.
     #[arg(long, value_name = "MINUTES", default_value_t = 30.0)]
     physics_interval: f64,
+    /// The potential temperature the resolved flow carries across the top
+    /// of the boundary layer (the bottom layer), an experiment:
+    /// `centred`, the dynamics' own mean of the two layers; `upwind`, the
+    /// layer the air leaves; `mixed`, the boundary layer's own for rising
+    /// air and the layer above's extrapolated to its base for sinking air.
+    /// The difference from centred is returned as heat between the two
+    /// layers.
+    #[arg(long, value_enum, default_value_t = BoundaryTopArg::Centred)]
+    boundary_top: BoundaryTopArg,
     /// Without currents (`--no-ocean-ekman`, `--no-ocean-eddies` and
     /// `--no-ocean-gyres`), the deep layer starts at the mixed layer's
     /// temperature but no warmer than this (K); `inf` for no limit. Ignored
@@ -192,9 +202,9 @@ pub struct ClimateArgs {
     /// spin from 8,192 cells with every core in use, otherwise sleep].
     #[arg(long, value_enum)]
     idle: Option<Idle>,
-    /// Stop after this many steps and write only the timing report: for
-    /// timing a grid whose year is long. The other options are as for the
-    /// run that is cut short.
+    /// Stop after this many steps and write only the timing report and the
+    /// inversion watch (`inversions.csv`): for timing a grid whose year is
+    /// long. The other options are as for the run that is cut short.
     #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
     stop_after: Option<u64>,
     /// Write the run's final state to FILE when it has run to the end, to
@@ -264,6 +274,42 @@ impl From<JumpLayersArg> for JumpLayers {
         match layers {
             JumpLayersArg::Both => JumpLayers::Both,
             JumpLayersArg::Deep => JumpLayers::Deep,
+        }
+    }
+}
+
+/// `--boundary-top`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum BoundaryTopArg {
+    /// The dynamics' centred value.
+    Centred,
+    /// Upwind.
+    Upwind,
+    /// The well-mixed boundary layer's.
+    Mixed,
+}
+
+impl From<BoundaryTopArg> for TopTransport {
+    fn from(top: BoundaryTopArg) -> Self {
+        match top {
+            BoundaryTopArg::Centred => TopTransport::Centred,
+            BoundaryTopArg::Upwind => TopTransport::Upwind,
+            BoundaryTopArg::Mixed => TopTransport::WellMixed,
+        }
+    }
+}
+
+/// The transport across the boundary layer's top, for the run's
+/// description: nothing for the dynamics' own.
+fn describe_top_transport(top: TopTransport) -> &'static str {
+    match top {
+        TopTransport::Centred => "",
+        TopTransport::Upwind => {
+            "; heat across the boundary layer's top carried upwind (--boundary-top upwind)"
+        }
+        TopTransport::WellMixed => {
+            "; heat across the boundary layer's top carried at the well-mixed layer's value \
+             (--boundary-top mixed)"
         }
     }
 }
@@ -503,6 +549,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         },
         co2: planet_params.co2_ppm,
         spin_up,
+        surface_layer: SurfaceLayerParams {
+            top_transport: args.boundary_top.into(),
+            ..SurfaceLayerParams::default()
+        },
         ..PhysicsParams::default()
     };
     // Annual-mean maps of these of the physics' cell fields
@@ -846,7 +896,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         format!(
             "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h); radiation \
              and moisture over sea temperatures prescribed as the Aqua-Planet Experiment's CONTROL profile (no ocean \
-             currents, sea ice or ocean spin-up), CO₂ {} ppm",
+             currents, sea ice or ocean spin-up), CO₂ {} ppm{}",
             setup.steps_per_day,
             setup.day / 3600.0,
             (params.radiation_interval / setup.dt).round(),
@@ -854,10 +904,11 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             physics_steps,
             f64::from(physics_steps) * setup.dt / 3600.0,
             params.co2,
+            describe_top_transport(params.surface_layer.top_transport),
         )
     } else {
         format!(
-            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h), ocean transport every {} ({:.2} h); radiation and moisture over a {} m mixed layer on a {} m deep ocean {}, and a {} m soil store, CO₂ {} ppm; {}",
+            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h), ocean transport every {} ({:.2} h); radiation and moisture over a {} m mixed layer on a {} m deep ocean {}, and a {} m soil store, CO₂ {} ppm{}; {}",
             setup.steps_per_day,
             setup.day / 3600.0,
             (params.radiation_interval / setup.dt).round(),
@@ -871,6 +922,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             currents(&params.ocean),
             params.land.soil_depth,
             params.co2,
+            describe_top_transport(params.surface_layer.top_transport),
             describe_spin_up(&params.spin_up)
         )
     };
@@ -959,6 +1011,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &si,
             mesh.cell_centers(),
             (p[0], p[1], p[2]),
+            params.surface_layer.top_transport,
             &out.dir,
         )?),
         None => None,
@@ -1131,8 +1184,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     };
     budget_written?;
     if log.stopped_early {
+        // The watch over the steps run, as after a blow-up.
+        watch.write(&out.dir, mesh.cell_centers(), dt, setup.day)?;
         println!(
-            "stopped after {} steps (--stop-after): the timing report only",
+            "stopped after {} steps (--stop-after): the timing report and the inversion watch only",
             args.stop_after.unwrap_or_default()
         );
         return Ok(());
@@ -1791,6 +1846,25 @@ mod tests {
             Some(vec![-58.8, -86.7, 6.0])
         );
         assert_eq!(parse(&[]).bottom_budget, None);
+    }
+
+    #[test]
+    fn the_boundary_top_is_centred_unless_asked_and_named_when_not() {
+        assert_eq!(parse(&[]).boundary_top, BoundaryTopArg::Centred);
+        for (name, top) in [
+            ("centred", TopTransport::Centred),
+            ("upwind", TopTransport::Upwind),
+            ("mixed", TopTransport::WellMixed),
+        ] {
+            let parsed = TopTransport::from(parse(&["--boundary-top", name]).boundary_top);
+            assert_eq!(parsed, top);
+            let described = describe_top_transport(top);
+            assert_eq!(
+                described.contains(&format!("--boundary-top {name}")),
+                top != TopTransport::Centred,
+                "{described}"
+            );
+        }
     }
 
     #[test]

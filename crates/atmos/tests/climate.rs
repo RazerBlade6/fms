@@ -7,11 +7,12 @@ use fms_atmos::column_physics::{
     ApeSst, CLIMATE_LEVELS, LATENT_HEAT, LandParams, OceanSpinUp, initial_state,
     initial_surface_temperature_by_latitude,
 };
+use fms_atmos::surface_layer::{SurfaceLayerParams, TopCorrection, TopTransport};
 use fms_atmos::williamson::{GRAVITY, RADIUS};
 use fms_atmos::{
     ColumnPhysics, EARTH_ROTATION, EddyParams, EkmanParams, Forcing, Gas, GyreParams,
     HyperdiffusionOptions, JumpLayers, LayeredModel, LayeredSemiImplicit,
-    LayeredSemiImplicitOptions, Levels, OceanParams, PhysicsParams,
+    LayeredSemiImplicitOptions, LayeredState, Levels, OceanParams, PhysicsParams,
 };
 use fms_grid::{LatitudeBands, LloydOptions, MeshGeometry, Operators, SphereMesh};
 use fms_planet::{Planet, PlanetParams};
@@ -569,6 +570,196 @@ fn energy_and_water_close_with_the_physics_held_between_its_steps() {
         run.energy
     );
     assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+}
+
+#[test]
+fn energy_and_water_close_with_the_well_mixed_boundary_top() {
+    // As with the physics held, with heat across the boundary layer's top
+    // carried at the well-mixed layer's value: the heat it returns leaves
+    // one layer for the other, so the budgets close as tightly (measured:
+    // −0.103 W/m², against −0.085 with the dynamics' own; the rest is the
+    // time stepping's, which moves with the climate).
+    let params = PhysicsParams {
+        surface_layer: SurfaceLayerParams {
+            top_transport: TopTransport::WellMixed,
+            ..SurfaceLayerParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let run = budget_run(&Planet::earth(), params, 45.0, continent_fraction);
+    eprintln!(
+        "energy residual {:+.5} W/m², water residual {:+.1e}",
+        run.energy, run.water
+    );
+    assert!(
+        run.energy.abs() < ENERGY_LIMIT,
+        "energy residual {} W/m²",
+        run.energy
+    );
+    assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+}
+
+/// Uniform noise in −1 to 1, seeded by `seed`.
+fn noise(n: usize, seed: u64) -> Vec<f64> {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    (0..n)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+        })
+        .collect()
+}
+
+#[test]
+fn the_boundary_tops_transport_returns_the_centred_excess_as_heat() {
+    // For random states on three, four and five layers: the forcing's
+    // tendency with each transport across the boundary layer's top less its
+    // tendency with the dynamics' own. Where air rises out of the bottom
+    // layer the difference cancels the dynamics' vertical term there, so
+    // ascent no longer changes the layer's θ; everywhere the heat is equal
+    // and opposite in the two lowest layers, and nothing else changes.
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let (nc, ne) = (mesh.n_cells(), mesh.n_edges());
+    let land: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|&p| continent_fraction(p))
+        .collect();
+    let sets = [
+        Levels::new(&[0.4, 0.85]),
+        Levels::new(&CLIMATE_LEVELS),
+        Levels::equal_mass(5),
+    ];
+    for (set, levels) in sets.into_iter().enumerate() {
+        let n = levels.count();
+        let (lowest, above) = (n - 1, n - 2);
+        let model = LayeredModel::new(
+            Operators::new(&mesh, &geometry, RADIUS),
+            GRAVITY,
+            Gas::EARTH_AIR,
+            levels,
+            mesh.vertices()
+                .iter()
+                .map(|p| 2.0 * planet.rotation_rate() * p.z)
+                .collect(),
+            vec![0.0; nc],
+        );
+        let ds = model.dsigma().to_vec();
+        let (cp, g) = (model.gas().heat_capacity, model.gravity());
+        // The single column's start, with random winds and θ.
+        let (mut state, ts) = initial_state(&model, &planet, &PhysicsParams::default());
+        let seed = 100 * set as u64;
+        for k in 0..n {
+            for (u, x) in state.u[k].iter_mut().zip(noise(ne, seed + k as u64)) {
+                *u = 15.0 * x;
+            }
+            let ps = &state.ps;
+            for (i, (t, x)) in state.theta_ps[k]
+                .iter_mut()
+                .zip(noise(nc, seed + 50 + k as u64))
+                .enumerate()
+            {
+                *t += 8.0 * x * ps[i];
+            }
+        }
+        // In every third column the pair of layers above is near neutral,
+        // so that sinking air carries more than θ̂ there.
+        for (i, x) in noise(nc, seed + 99).into_iter().enumerate().step_by(3) {
+            let upper = state.theta_ps[above][i] + 3.0 * x * state.ps[i];
+            state.theta_ps[above - 1][i] = upper;
+        }
+        let tendency = |top_transport: TopTransport| {
+            let params = PhysicsParams {
+                surface_layer: SurfaceLayerParams {
+                    top_transport,
+                    ..SurfaceLayerParams::default()
+                },
+                ..PhysicsParams::default()
+            };
+            let mut physics = ColumnPhysics::with_land(
+                &model,
+                &planet,
+                params,
+                0.0,
+                &state,
+                vec![ts; nc],
+                land.clone(),
+            );
+            let mut out = state.clone();
+            out.ps.fill(0.0);
+            for x in out
+                .u
+                .iter_mut()
+                .chain(&mut out.theta_ps)
+                .chain(&mut out.q_ps)
+            {
+                x.fill(0.0);
+            }
+            physics.add_tendency(&state, &mut out);
+            out
+        };
+        let centred = tendency(TopTransport::Centred);
+        for transport in [TopTransport::Upwind, TopTransport::WellMixed] {
+            let out = tendency(transport);
+            let top = TopCorrection::new(transport, model.levels(), model.gas(), g);
+            // Nothing but θ in the two lowest layers changes.
+            let same = |a: &LayeredState, b: &LayeredState| {
+                a.u == b.u && a.q_ps == b.q_ps && a.theta_ps[..above] == b.theta_ps[..above]
+            };
+            assert!(same(&out, &centred), "{n} layers, {transport:?}");
+            let (mut rising, mut sinking, mut corrected) = (0, 0, [0, 0]);
+            let (mut worst_rising, mut worst_heat): (f64, f64) = (0.0, 0.0);
+            for i in 0..nc {
+                let ps = state.ps[i];
+                let exner = model.layer_exner(ps);
+                let change = |k: usize| out.theta_ps[k][i] - centred.theta_ps[k][i];
+                let scale = |k: usize| out.theta_ps[k][i].abs() + centred.theta_ps[k][i].abs();
+                // Each layer's change as heat (W m⁻²).
+                let heat = |k: usize| change(k) * ds[k] * cp * exner[k] / g;
+                let heat_scale = |k: usize| scale(k) * ds[k] * cp * exner[k] / g;
+                let h = top.heat(model.operators(), &state, i, exner[lowest]);
+                let parts = model.bottom_layer_advection(&state, i);
+                if parts.mass_flux < 0.0 {
+                    rising += 1;
+                    // Ascent no longer changes the bottom layer's θ.
+                    let error = (change(lowest) * ds[lowest] + parts.vertical).abs()
+                        / (scale(lowest) * ds[lowest] + parts.vertical.abs());
+                    worst_rising = worst_rising.max(error);
+                } else {
+                    sinking += 1;
+                }
+                if h != 0.0 {
+                    corrected[usize::from(parts.mass_flux >= 0.0)] += 1;
+                }
+                let error = [
+                    (heat(lowest) - h).abs(),
+                    (heat(above) + h).abs(),
+                    (heat(lowest) + heat(above)).abs(),
+                ]
+                .into_iter()
+                .fold(0.0, f64::max)
+                    / (heat_scale(lowest) + heat_scale(above) + h.abs());
+                worst_heat = worst_heat.max(error);
+            }
+            eprintln!(
+                "{n} layers, {transport:?}: {rising} cells rising, {sinking} sinking, corrected \
+                 {corrected:?}; worst relative error {worst_rising:.1e} rising, {worst_heat:.1e} in \
+                 the heat"
+            );
+            assert!(rising > nc / 10 && sinking > nc / 10, "{rising} {sinking}");
+            // Every rising column, and sinking ones under a near-neutral pair.
+            assert!(
+                corrected[0] == rising && corrected[1] > nc / 20,
+                "{n} layers, {transport:?}: {corrected:?}"
+            );
+            assert!(worst_rising < 1e-12, "{n} layers, {transport:?}");
+            assert!(worst_heat < 1e-12, "{n} layers, {transport:?}");
+        }
+    }
 }
 
 #[test]
