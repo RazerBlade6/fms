@@ -29,10 +29,10 @@
 //! heat across it.
 //!
 //! As an experiment, off by default, the potential temperature the
-//! resolved flow carries across the boundary layer's top can be taken
-//! upwind or from the well-mixed layer instead of the dynamics' centred
-//! value, the difference returned as heat between the two lowest layers
-//! ([`TopTransport`]).
+//! resolved flow carries across the boundary layer's top can be kept within
+//! a share of the leaving layer's own instead of the dynamics' centred value
+//! wherever that is far from it, the difference returned as heat between the
+//! two lowest layers ([`SurfaceLayerParams::top_excess`], [`TopCorrection`]).
 
 use fms_grid::Operators;
 
@@ -72,10 +72,12 @@ pub struct SurfaceLayerParams {
     /// Factor on the lapse rate used to extrapolate the layer above down to
     /// the boundary layer's top, for sensitivity experiments (1).
     pub top_lapse_factor: f64,
-    /// The potential temperature the air crossing the boundary layer's top
-    /// carries, for experiments ([`TopTransport::Centred`], the dynamics'
-    /// own, adds nothing).
-    pub top_transport: TopTransport,
+    /// The largest share of its own potential temperature by which the air
+    /// crossing the boundary layer's top may differ from the mean of the
+    /// layer it leaves, for experiments ([`TopCorrection`]): 0 carries the
+    /// leaving layer's own (upwind), and infinity (the default) the
+    /// dynamics' centred value everywhere, adding nothing.
+    pub top_excess: f64,
 }
 
 impl Default for SurfaceLayerParams {
@@ -89,15 +91,15 @@ impl Default for SurfaceLayerParams {
             cumulus: 0.03,
             drag_factor: 1.0,
             top_lapse_factor: 1.0,
-            top_transport: TopTransport::Centred,
+            top_excess: f64::INFINITY,
         }
     }
 }
 
-// As derived, except that `top_transport` is left out at its default: a
-// run's settings fingerprint is its parameters' `Debug` text, so runs with
-// the dynamics' own transport keep the fingerprint they had before it was
-// a setting.
+// As derived, except that `top_excess` is left out at its default: a run's
+// settings fingerprint is its parameters' `Debug` text, so runs with the
+// dynamics' own transport keep the fingerprint they had before it was a
+// setting.
 impl std::fmt::Debug for SurfaceLayerParams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Self {
@@ -109,7 +111,7 @@ impl std::fmt::Debug for SurfaceLayerParams {
             cumulus,
             drag_factor,
             top_lapse_factor,
-            top_transport,
+            top_excess,
         } = self;
         let mut s = f.debug_struct("SurfaceLayerParams");
         s.field("charnock", charnock)
@@ -120,127 +122,103 @@ impl std::fmt::Debug for SurfaceLayerParams {
             .field("cumulus", cumulus)
             .field("drag_factor", drag_factor)
             .field("top_lapse_factor", top_lapse_factor);
-        if *top_transport != TopTransport::Centred {
-            s.field("top_transport", top_transport);
+        if *top_excess != f64::INFINITY {
+            s.field("top_excess", top_excess);
         }
         s.finish()
     }
 }
 
-/// What potential temperature the air crossing the bottom layer's top
-/// carries. The dynamics carry it at the centred `θ̂ = (θ_{L−1} + θ_L)/2`
-/// ([`crate::layered`]), which under a strong jump `J = θ_{L−1} − θ_L` takes
-/// rising air out of the well-mixed boundary layer `J/2` warmer than any of
-/// it, cooling the layer by `|W| J/2`, and warms the layer above by the
-/// same under descent. The other choices return the difference: with
-/// `θ_face` the value chosen and `W` the dynamics' mass flux across the
-/// interface (`p_s σ̇`, downward positive), the heat
-/// `H = c_p P_L W (θ_face − θ̂) / g` goes into the bottom layer and comes
-/// out of the layer above ([`TopCorrection`]), every step, from the state
-/// the physics is given. It moves heat only.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TopTransport {
-    /// The dynamics' own centred value: nothing is added.
-    #[default]
-    Centred,
-    /// Upwind: rising air (`W < 0`) carries `θ_L`, sinking air `θ_{L−1}`.
-    Upwind,
-    /// Rising air carries `θ_L`, the well-mixed layer's own; sinking air
-    /// carries the layer above's value at its base, on the straight line in
-    /// σ through the mean levels of layers `L−2` and `L−1`
-    /// ([`Levels::mean_sigma`]), clamped to between `θ̂` and `θ_{L−1}`. With
-    /// two layers sinking air carries `θ̂`.
-    WellMixed,
-}
-
-/// The heat [`TopTransport`] exchanges between the two lowest layers, for
-/// one model's layers: what the physics adds, and what a diagnostic of it
-/// reports.
+/// A bound on the potential temperature the air crossing the bottom layer's
+/// top carries ([`SurfaceLayerParams::top_excess`]), for one model's layers:
+/// what the physics adds, and what a diagnostic of it reports.
+///
+/// The dynamics carry θ across the interface at the centred
+/// `θ̂ = (θ_{L−1} + θ_L)/2` ([`crate::layered`]). Under a strong jump
+/// `J = θ_{L−1} − θ_L` that takes rising air out of the well-mixed boundary
+/// layer `J/2` warmer than any of it, and sinking air out of the layer above
+/// `J/2` colder. With `θ_U` the layer the air leaves (`θ_L` where the mass
+/// flux `W = p_s σ̇` across the interface is negative, rising; `θ_{L−1}`
+/// where it sinks) and `ε` the share, the air carries
+/// `θ_face = θ_U + (θ̂ − θ_U)` limited to `±ε θ_U`: where `|J|/2 ≤ ε θ_U`
+/// nothing changes. Where the limit binds, the heat
+/// `H = c_p P_L W (θ_face − θ̂) / g` goes into the bottom layer and comes out
+/// of the layer above, every step, from the state the physics is given. It
+/// moves heat only.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TopCorrection {
-    transport: TopTransport,
+    /// The share `ε`.
+    excess: f64,
     /// Layer thicknesses `δσₖ` (the first `layers`).
     dsigma: [f64; MAX_LAYERS],
     layers: usize,
     /// The lowest interface `σ_{L−½}`.
     sigma: f64,
-    /// `s = (σ_{L−½} − σ̄_{L−1}) / (σ̄_{L−1} − σ̄_{L−2})`, the extrapolation of
-    /// [`TopTransport::WellMixed`] (0 with two layers).
-    slope: f64,
     heat_capacity: f64,
     gravity: f64,
 }
 
 impl TopCorrection {
-    /// The correction of `transport` for a model on `levels` with gas `gas`
+    /// The bound of share `excess` for a model on `levels` with gas `gas`
     /// and gravity `gravity` (m s⁻²).
     ///
     /// # Panics
     /// With fewer than two layers.
-    pub fn new(transport: TopTransport, levels: &Levels, gas: Gas, gravity: f64) -> Self {
+    pub fn new(excess: f64, levels: &Levels, gas: Gas, gravity: f64) -> Self {
         let layers = levels.count();
         assert!(
             layers >= 2,
             "the bottom layer's top is an interior interface"
         );
-        let lowest = layers - 1;
-        let sigma = levels.interior()[lowest - 1];
-        let slope = if layers >= 3 {
-            let mean = levels.mean_sigma(gas);
-            (sigma - mean[lowest - 1]) / (mean[lowest - 1] - mean[lowest - 2])
-        } else {
-            0.0
-        };
         let mut dsigma = [0.0; MAX_LAYERS];
         dsigma[..layers].copy_from_slice(levels.dsigma());
         Self {
-            transport,
+            excess,
             dsigma,
             layers,
-            sigma,
-            slope,
+            sigma: levels.interior()[layers - 2],
             heat_capacity: gas.heat_capacity,
             gravity,
         }
     }
 
-    /// The transport.
-    pub fn transport(&self) -> TopTransport {
-        self.transport
+    /// The share `ε`.
+    pub fn excess(&self) -> f64 {
+        self.excess
+    }
+
+    /// Whether the bound can ever bind: not for an infinite share.
+    pub fn is_active(&self) -> bool {
+        self.excess < f64::INFINITY
+    }
+
+    /// `θ_face` where the bound binds for a mass flux `mass_flux` across the
+    /// interface between layers of potential temperatures `above` and
+    /// `lowest`; `None` where the air carries the centred `θ̂`.
+    fn bound(&self, mass_flux: f64, above: f64, lowest: f64) -> Option<f64> {
+        // As the dynamics form it.
+        let centred = 0.5 * (above + lowest);
+        let leaving = if mass_flux < 0.0 { lowest } else { above };
+        let excess = centred - leaving;
+        let limit = self.excess * leaving;
+        // Not `clamp`, which panics on the NaN of a failed state before the
+        // stepper can report it; a NaN binds, and so carries on.
+        if excess.abs() <= limit {
+            None
+        } else {
+            Some(leaving + excess.max(-limit).min(limit))
+        }
     }
 
     /// The potential temperature (K) the air crossing the bottom layer's
     /// top carries, for a column whose layers' potential temperatures are
-    /// `theta` (top first) and a mass flux `mass_flux` across that top
-    /// (`p_s σ̇`, Pa s⁻¹, downward positive). [`TopTransport::Centred`]
-    /// gives `θ̂`.
+    /// `theta` (top first; at least two) and a mass flux `mass_flux` across
+    /// that top (`p_s σ̇`, Pa s⁻¹, downward positive).
     pub fn face_theta(&self, mass_flux: f64, theta: &[f64]) -> f64 {
         let n = theta.len();
         let (above, lowest) = (theta[n - 2], theta[n - 1]);
-        // As the dynamics form it.
-        let centred = 0.5 * (above + lowest);
-        match self.transport {
-            TopTransport::Centred => centred,
-            TopTransport::Upwind => {
-                if mass_flux < 0.0 {
-                    lowest
-                } else {
-                    above
-                }
-            }
-            TopTransport::WellMixed => {
-                if mass_flux < 0.0 {
-                    lowest
-                } else if n < 3 {
-                    centred
-                } else {
-                    let base = above - self.slope * (theta[n - 3] - above);
-                    // Not `clamp`, which panics on the NaN of a failed state
-                    // before the stepper can report it.
-                    base.max(centred.min(above)).min(centred.max(above))
-                }
-            }
-        }
+        self.bound(mass_flux, above, lowest)
+            .unwrap_or(0.5 * (above + lowest))
     }
 
     /// The heat `H` (W m⁻²) into the bottom layer at `cell` of `state` (and
@@ -248,23 +226,26 @@ impl TopCorrection {
     /// `H = c_p P_L W (θ_face − θ̂) / g`, with `W` the dynamics' mass flux
     /// across the layer's top and `θ_face` from
     /// [`face_theta`](Self::face_theta), so that the bottom layer's
-    /// `δσ_L ∂Θ_L/∂t` changes by `W (θ_face − θ̂)`. Zero for
-    /// [`TopTransport::Centred`].
+    /// `δσ_L ∂Θ_L/∂t` changes by `W (θ_face − θ̂)`. Exactly zero where the
+    /// bound does not bind, and for an infinite share.
     pub fn heat(&self, ops: &Operators, state: &LayeredState, cell: usize, exner: f64) -> f64 {
-        if self.transport == TopTransport::Centred {
+        if !self.is_active() {
             return 0.0;
         }
         let n = self.layers;
         let ps = state.ps[cell];
-        let mut theta = [0.0; MAX_LAYERS];
-        for (t, layer) in theta.iter_mut().zip(&state.theta_ps[..n]) {
-            *t = layer[cell] / ps;
-        }
-        let theta = &theta[..n];
+        let (above, lowest) = (
+            state.theta_ps[n - 2][cell] / ps,
+            state.theta_ps[n - 1][cell] / ps,
+        );
         let w = bottom_interface_mass_flux(ops, &self.dsigma[..n], self.sigma, state, cell);
-        let centred = 0.5 * (theta[n - 2] + theta[n - 1]);
-        let d = w * (self.face_theta(w, theta) - centred);
-        self.heat_capacity * exner * d / self.gravity
+        match self.bound(w, above, lowest) {
+            None => 0.0,
+            Some(face) => {
+                let d = w * (face - 0.5 * (above + lowest));
+                self.heat_capacity * exner * d / self.gravity
+            }
+        }
     }
 }
 
@@ -638,31 +619,31 @@ mod tests {
     }
 
     #[test]
-    fn the_default_parameters_read_as_before_the_top_transport_was_a_setting() {
+    fn the_default_parameters_read_as_before_the_top_excess_was_a_setting() {
         // A run's settings fingerprint is this text: the dynamics' own
-        // transport leaves it as it was, and any other is in it.
+        // transport leaves it as it was, and any bound is in it.
         assert_eq!(
             format!("{:?}", SurfaceLayerParams::default()),
             "SurfaceLayerParams { charnock: 0.018, gust: 1.2, calm: 1.0, entrainment: 0.2, \
              max_entrainment: 0.05, cumulus: 0.03, drag_factor: 1.0, top_lapse_factor: 1.0 }"
         );
-        let mixed = SurfaceLayerParams {
-            top_transport: TopTransport::WellMixed,
+        let bounded = SurfaceLayerParams {
+            top_excess: 0.04,
             ..Default::default()
         };
         assert!(
-            format!("{mixed:?}").ends_with("top_lapse_factor: 1.0, top_transport: WellMixed }"),
-            "{mixed:?}"
+            format!("{bounded:?}").ends_with("top_lapse_factor: 1.0, top_excess: 0.04 }"),
+            "{bounded:?}"
         );
     }
 
     #[test]
-    fn the_face_value_follows_the_air_and_the_profile_above() {
+    fn the_face_value_keeps_within_its_share_of_the_leaving_layer() {
         let gas = Gas::EARTH_AIR;
-        let sets = [
-            Levels::new(&[0.4, 0.85]),
-            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
-        ];
+        let levels = Levels::new(&crate::column_physics::CLIMATE_LEVELS);
+        let at = |excess: f64| TopCorrection::new(excess, &levels, gas, 9.81);
+        let (upwind, bounded, free) = (at(0.0), at(0.04), at(f64::INFINITY));
+        assert!(!free.is_active() && bounded.is_active() && upwind.is_active());
         // Random columns, both signs of the jump.
         let mut x = 0x2545_f491_4f6c_dd1du64;
         let mut random = || {
@@ -671,47 +652,30 @@ mod tests {
             x ^= x << 17;
             (x >> 11) as f64 / (1u64 << 53) as f64
         };
-        for levels in &sets {
-            let n = levels.count();
-            let at = |t: TopTransport| TopCorrection::new(t, levels, gas, 9.81);
-            let (upwind, mixed) = (at(TopTransport::Upwind), at(TopTransport::WellMixed));
-            let centred = at(TopTransport::Centred);
-            for _ in 0..1000 {
-                let theta: Vec<f64> = (0..n).map(|_| 220.0 + 120.0 * random()).collect();
-                let (above, lowest) = (theta[n - 2], theta[n - 1]);
-                let hat = 0.5 * (above + lowest);
-                assert_eq!(centred.face_theta(1.0, &theta), hat);
-                // Rising air leaves the well-mixed layer with its θ.
-                for c in [upwind, mixed] {
-                    assert_eq!(c.face_theta(-1.0, &theta), lowest);
+        let (mut binding, mut free_columns) = (0, 0);
+        for _ in 0..1000 {
+            let theta: Vec<f64> = (0..4).map(|_| 220.0 + 60.0 * random()).collect();
+            let (above, lowest) = (theta[2], theta[3]);
+            let hat = 0.5 * (above + lowest);
+            for (w, leaving) in [(-1.0, lowest), (1.0, above)] {
+                // No bound: the centred value; none at all: upwind.
+                assert_eq!(free.face_theta(w, &theta), hat);
+                assert_eq!(upwind.face_theta(w, &theta), leaving);
+                let face = bounded.face_theta(w, &theta);
+                if (hat - leaving).abs() <= 0.04 * leaving {
+                    assert_eq!(face, hat);
+                    free_columns += 1;
+                } else {
+                    // At the bound, on θ̂'s side of the leaving layer.
+                    let limit = 0.04 * leaving;
+                    assert_eq!(face, leaving + limit.copysign(hat - leaving));
+                    binding += 1;
                 }
-                assert_eq!(upwind.face_theta(1.0, &theta), above);
-                // Sinking air: between θ̂ and the layer above's mean.
-                let face = mixed.face_theta(1.0, &theta);
-                assert!(
-                    face >= hat.min(above) && face <= hat.max(above),
-                    "{theta:?}: {face}"
-                );
             }
-            // A profile linear in σ through the mean levels, θ falling
-            // downward: the layer above's base is no warmer than θ̂ on these
-            // levels (the interface lies below the midpoint of the two
-            // lowest mean levels), so sinking air carries θ̂ and nothing is
-            // added.
-            let mean = levels.mean_sigma(gas);
-            let sigma = levels.interior()[n - 2];
-            assert!(sigma > 0.5 * (mean[n - 2] + mean[n - 1]));
-            let linear: Vec<f64> = (0..n).map(|k| 400.0 - 150.0 * mean[k]).collect();
-            let hat = 0.5 * (linear[n - 2] + linear[n - 1]);
-            assert_eq!(mixed.face_theta(1.0, &linear), hat);
-            // A top-heavy pair above: no warmer than the layer above's mean.
-            let mut top_heavy = linear.clone();
-            top_heavy[n - 3] = top_heavy[n - 2] - 5.0;
-            assert_eq!(mixed.face_theta(1.0, &top_heavy), top_heavy[n - 2]);
         }
-        // Two layers have nothing to extrapolate from.
-        let two = TopCorrection::new(TopTransport::WellMixed, &Levels::two(0.8), gas, 9.81);
-        assert_eq!(two.face_theta(1.0, &[300.0, 260.0]), 280.0);
-        assert_eq!(two.face_theta(-1.0, &[300.0, 260.0]), 260.0);
+        assert!(
+            binding > 200 && free_columns > 200,
+            "{binding} {free_columns}"
+        );
     }
 }

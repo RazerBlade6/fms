@@ -1159,8 +1159,8 @@ fn layer_flux(ops: &Operators, ds: &[f64], state: &LayeredState, k: usize, e: us
 /// `ds` and the interface `sigma`, with each divergence `Dₖ = ∇·Fₖ` formed
 /// and summed in [`compute_tendency`]'s order, so it is the core's `W` to
 /// round-off. For [`LayeredModel::bottom_layer_advection`] and the column
-/// physics' transport across the boundary layer's top
-/// ([`crate::surface_layer::TopTransport`]).
+/// physics' bound on the transport across the boundary layer's top
+/// ([`crate::surface_layer::TopCorrection`]).
 pub(crate) fn bottom_interface_mass_flux(
     ops: &Operators,
     ds: &[f64],

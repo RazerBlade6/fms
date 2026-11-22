@@ -7,7 +7,7 @@ use fms_atmos::column_physics::{
     ApeSst, CLIMATE_LEVELS, LATENT_HEAT, LandParams, OceanSpinUp, initial_state,
     initial_surface_temperature_by_latitude,
 };
-use fms_atmos::surface_layer::{SurfaceLayerParams, TopCorrection, TopTransport};
+use fms_atmos::surface_layer::{SurfaceLayerParams, TopCorrection};
 use fms_atmos::williamson::{GRAVITY, RADIUS};
 use fms_atmos::{
     ColumnPhysics, EARTH_ROTATION, EddyParams, EkmanParams, Forcing, Gas, GyreParams,
@@ -573,15 +573,16 @@ fn energy_and_water_close_with_the_physics_held_between_its_steps() {
 }
 
 #[test]
-fn energy_and_water_close_with_the_well_mixed_boundary_top() {
-    // As with the physics held, with heat across the boundary layer's top
-    // carried at the well-mixed layer's value: the heat it returns leaves
-    // one layer for the other, so the budgets close as tightly (measured:
-    // −0.103 W/m², against −0.085 with the dynamics' own; the rest is the
-    // time stepping's, which moves with the climate).
+fn energy_and_water_close_with_the_boundary_top_bounded() {
+    // As with the physics held, with the potential temperature carried
+    // across the boundary layer's top kept within 4% of the leaving layer's:
+    // the heat the bound returns leaves one layer for the other, so the
+    // budgets close as tightly (measured: −0.063 W/m², against −0.085 with
+    // the dynamics' own; the rest is the time stepping's, which moves with
+    // the climate).
     let params = PhysicsParams {
         surface_layer: SurfaceLayerParams {
-            top_transport: TopTransport::WellMixed,
+            top_excess: 0.04,
             ..SurfaceLayerParams::default()
         },
         ..PhysicsParams::default()
@@ -613,13 +614,14 @@ fn noise(n: usize, seed: u64) -> Vec<f64> {
 }
 
 #[test]
-fn the_boundary_tops_transport_returns_the_centred_excess_as_heat() {
+fn the_boundary_tops_bound_returns_the_excess_as_heat() {
     // For random states on three, four and five layers: the forcing's
-    // tendency with each transport across the boundary layer's top less its
-    // tendency with the dynamics' own. Where air rises out of the bottom
-    // layer the difference cancels the dynamics' vertical term there, so
-    // ascent no longer changes the layer's θ; everywhere the heat is equal
-    // and opposite in the two lowest layers, and nothing else changes.
+    // tendency with a bound on the potential temperature carried across the
+    // boundary layer's top less its tendency without one. Where the bound
+    // does not bind nothing changes, bit for bit. Where it binds, the bottom
+    // layer takes in or gives up air at the bounded value: with no excess
+    // allowed, ascent no longer changes the layer's θ at all. The heat is
+    // equal and opposite in the two lowest layers, and nothing else changes.
     let planet = Planet::earth();
     let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
     let geometry = MeshGeometry::new(&mesh);
@@ -666,16 +668,10 @@ fn the_boundary_tops_transport_returns_the_centred_excess_as_heat() {
                 *t += 8.0 * x * ps[i];
             }
         }
-        // In every third column the pair of layers above is near neutral,
-        // so that sinking air carries more than θ̂ there.
-        for (i, x) in noise(nc, seed + 99).into_iter().enumerate().step_by(3) {
-            let upper = state.theta_ps[above][i] + 3.0 * x * state.ps[i];
-            state.theta_ps[above - 1][i] = upper;
-        }
-        let tendency = |top_transport: TopTransport| {
+        let tendency = |top_excess: f64| {
             let params = PhysicsParams {
                 surface_layer: SurfaceLayerParams {
-                    top_transport,
+                    top_excess,
                     ..SurfaceLayerParams::default()
                 },
                 ..PhysicsParams::default()
@@ -702,39 +698,67 @@ fn the_boundary_tops_transport_returns_the_centred_excess_as_heat() {
             physics.add_tendency(&state, &mut out);
             out
         };
-        let centred = tendency(TopTransport::Centred);
-        for transport in [TopTransport::Upwind, TopTransport::WellMixed] {
-            let out = tendency(transport);
-            let top = TopCorrection::new(transport, model.levels(), model.gas(), g);
+        let free = tendency(f64::INFINITY);
+        for excess in [0.0, 0.02] {
+            let out = tendency(excess);
+            let top = TopCorrection::new(excess, model.levels(), model.gas(), g);
             // Nothing but θ in the two lowest layers changes.
             let same = |a: &LayeredState, b: &LayeredState| {
                 a.u == b.u && a.q_ps == b.q_ps && a.theta_ps[..above] == b.theta_ps[..above]
             };
-            assert!(same(&out, &centred), "{n} layers, {transport:?}");
-            let (mut rising, mut sinking, mut corrected) = (0, 0, [0, 0]);
-            let (mut worst_rising, mut worst_heat): (f64, f64) = (0.0, 0.0);
+            assert!(same(&out, &free), "{n} layers, excess {excess}");
+            // Columns where it does not bind, binds under ascent and binds
+            // under descent; the worst relative errors; and the most the
+            // layer above's θ differs from the mirror of the bottom layer's.
+            let mut columns = [0; 3];
+            let (mut worst_bottom, mut worst_above, mut worst_heat): (f64, f64, f64) =
+                (0.0, 0.0, 0.0);
+            let mut mirror: f64 = 0.0;
             for i in 0..nc {
                 let ps = state.ps[i];
                 let exner = model.layer_exner(ps);
-                let change = |k: usize| out.theta_ps[k][i] - centred.theta_ps[k][i];
-                let scale = |k: usize| out.theta_ps[k][i].abs() + centred.theta_ps[k][i].abs();
-                // Each layer's change as heat (W m⁻²).
-                let heat = |k: usize| change(k) * ds[k] * cp * exner[k] / g;
-                let heat_scale = |k: usize| scale(k) * ds[k] * cp * exner[k] / g;
+                let theta = |k: usize| state.theta_ps[k][i] / ps;
+                let (upper, low) = (theta(above), theta(lowest));
+                let hat = 0.5 * (upper + low);
+                let change = |k: usize| out.theta_ps[k][i] - free.theta_ps[k][i];
+                let scale = |k: usize| out.theta_ps[k][i].abs() + free.theta_ps[k][i].abs();
                 let h = top.heat(model.operators(), &state, i, exner[lowest]);
                 let parts = model.bottom_layer_advection(&state, i);
-                if parts.mass_flux < 0.0 {
-                    rising += 1;
-                    // Ascent no longer changes the bottom layer's θ.
-                    let error = (change(lowest) * ds[lowest] + parts.vertical).abs()
-                        / (scale(lowest) * ds[lowest] + parts.vertical.abs());
-                    worst_rising = worst_rising.max(error);
-                } else {
-                    sinking += 1;
+                let w = parts.mass_flux;
+                let leaving = if w < 0.0 { low } else { upper };
+                if (hat - leaving).abs() <= excess * leaving {
+                    columns[0] += 1;
+                    assert_eq!(h, 0.0);
+                    for k in [above, lowest] {
+                        assert_eq!(out.theta_ps[k][i], free.theta_ps[k][i]);
+                    }
+                    continue;
                 }
-                if h != 0.0 {
-                    corrected[usize::from(parts.mass_flux >= 0.0)] += 1;
+                columns[if w < 0.0 { 1 } else { 2 }] += 1;
+                let face = leaving + (excess * leaving).copysign(hat - leaving);
+                // The bottom layer takes the air crossing its top at `face`:
+                // under ascent, W ε θ_L by the sign of the jump.
+                let bottom = change(lowest) * ds[lowest] + parts.vertical;
+                let error = (bottom - w * (face - low)).abs()
+                    / (scale(lowest) * ds[lowest] + parts.vertical.abs());
+                worst_bottom = worst_bottom.max(error);
+                // The layer above gives up the same heat, `W (face − θ̂)` in
+                // the bottom layer's Θ, so its own Θ by `P_L / P_{L−1}`.
+                let d = w * (face - hat);
+                let given = change(above) * ds[above];
+                let expected = -d * exner[lowest] / exner[above];
+                let error = (given - expected).abs() / (scale(above) * ds[above] + expected.abs());
+                worst_above = worst_above.max(error);
+                if w > 0.0 {
+                    // Its net change from the air leaving its bottom, against
+                    // the mirror `W ε θ_{L−1}` of the bottom layer's under
+                    // ascent, as a share of the correction.
+                    let net = -w * (hat - upper) + given;
+                    let mirrored = -w * (face - upper);
+                    mirror = mirror.max((net - mirrored).abs() / d.abs());
                 }
+                let heat = |k: usize| change(k) * ds[k] * cp * exner[k] / g;
+                let heat_scale = |k: usize| scale(k) * ds[k] * cp * exner[k] / g;
                 let error = [
                     (heat(lowest) - h).abs(),
                     (heat(above) + h).abs(),
@@ -746,18 +770,23 @@ fn the_boundary_tops_transport_returns_the_centred_excess_as_heat() {
                 worst_heat = worst_heat.max(error);
             }
             eprintln!(
-                "{n} layers, {transport:?}: {rising} cells rising, {sinking} sinking, corrected \
-                 {corrected:?}; worst relative error {worst_rising:.1e} rising, {worst_heat:.1e} in \
-                 the heat"
+                "{n} layers, excess {excess}: columns free, binding rising, binding sinking \
+                 {columns:?}; worst relative error {worst_bottom:.1e} in the bottom layer, \
+                 {worst_above:.1e} in the layer above, {worst_heat:.1e} in the heat; the layer \
+                 above's θ off its mirror by up to {mirror:.3} of the correction"
             );
-            assert!(rising > nc / 10 && sinking > nc / 10, "{rising} {sinking}");
-            // Every rising column, and sinking ones under a near-neutral pair.
+            if excess == 0.0 {
+                assert!(columns[0] == 0, "{n} layers: {columns:?}");
+            } else {
+                assert!(columns[0] > nc / 10, "{n} layers: {columns:?}");
+            }
             assert!(
-                corrected[0] == rising && corrected[1] > nc / 20,
-                "{n} layers, {transport:?}: {corrected:?}"
+                columns[1] > nc / 10 && columns[2] > nc / 10,
+                "{n} layers, excess {excess}: {columns:?}"
             );
-            assert!(worst_rising < 1e-12, "{n} layers, {transport:?}");
-            assert!(worst_heat < 1e-12, "{n} layers, {transport:?}");
+            for worst in [worst_bottom, worst_above, worst_heat] {
+                assert!(worst < 1e-12, "{n} layers, excess {excess}: {worst:e}");
+            }
         }
     }
 }

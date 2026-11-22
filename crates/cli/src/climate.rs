@@ -21,7 +21,7 @@ use fms_atmos::column_physics::{
     initial_surface_temperature_by_latitude,
 };
 use fms_atmos::moisture::{CloudParams, MoistureParams};
-use fms_atmos::surface_layer::{SurfaceLayerParams, TopTransport};
+use fms_atmos::surface_layer::SurfaceLayerParams;
 use fms_atmos::{
     CellField, ColumnPhysics, Forcing, GridImprint, LayeredSemiImplicit, PhysicsParams,
     ZonalClimatology,
@@ -145,15 +145,14 @@ pub struct ClimateArgs {
     /// down to a multiple of it.
     #[arg(long, value_name = "MINUTES", default_value_t = 30.0)]
     physics_interval: f64,
-    /// The potential temperature the resolved flow carries across the top
-    /// of the boundary layer (the bottom layer), an experiment:
-    /// `centred`, the dynamics' own mean of the two layers; `upwind`, the
-    /// layer the air leaves; `mixed`, the boundary layer's own for rising
-    /// air and the layer above's extrapolated to its base for sinking air.
-    /// The difference from centred is returned as heat between the two
-    /// layers.
-    #[arg(long, value_enum, default_value_t = BoundaryTopArg::Centred)]
-    boundary_top: BoundaryTopArg,
+    /// Bound the potential temperature the resolved flow carries across the
+    /// top of the boundary layer (the bottom layer), an experiment: it may
+    /// differ from the mean of the layer the air leaves by at most this
+    /// share of that layer's own (0 for upwind); where the dynamics' mean
+    /// of the two layers is further, the difference is returned as heat
+    /// between them [default: no bound, the dynamics' own].
+    #[arg(long, value_name = "X")]
+    boundary_top_excess: Option<f64>,
     /// Without currents (`--no-ocean-ekman`, `--no-ocean-eddies` and
     /// `--no-ocean-gyres`), the deep layer starts at the mixed layer's
     /// temperature but no warmer than this (K); `inf` for no limit. Ignored
@@ -278,39 +277,16 @@ impl From<JumpLayersArg> for JumpLayers {
     }
 }
 
-/// `--boundary-top`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-enum BoundaryTopArg {
-    /// The dynamics' centred value.
-    Centred,
-    /// Upwind.
-    Upwind,
-    /// The well-mixed boundary layer's.
-    Mixed,
-}
-
-impl From<BoundaryTopArg> for TopTransport {
-    fn from(top: BoundaryTopArg) -> Self {
-        match top {
-            BoundaryTopArg::Centred => TopTransport::Centred,
-            BoundaryTopArg::Upwind => TopTransport::Upwind,
-            BoundaryTopArg::Mixed => TopTransport::WellMixed,
-        }
-    }
-}
-
-/// The transport across the boundary layer's top, for the run's
-/// description: nothing for the dynamics' own.
-fn describe_top_transport(top: TopTransport) -> &'static str {
-    match top {
-        TopTransport::Centred => "",
-        TopTransport::Upwind => {
-            "; heat across the boundary layer's top carried upwind (--boundary-top upwind)"
-        }
-        TopTransport::WellMixed => {
-            "; heat across the boundary layer's top carried at the well-mixed layer's value \
-             (--boundary-top mixed)"
-        }
+/// The bound on the transport across the boundary layer's top, for the
+/// run's description: nothing without one.
+fn describe_top_excess(excess: f64) -> String {
+    if excess == f64::INFINITY {
+        String::new()
+    } else {
+        format!(
+            "; heat across the boundary layer's top within {excess} of the leaving layer's θ \
+             (--boundary-top-excess {excess})"
+        )
     }
 }
 
@@ -504,6 +480,12 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     if args.physics_interval.is_nan() || args.physics_interval < 0.0 {
         return Err("--physics-interval must be 0 or more".into());
     }
+    if args
+        .boundary_top_excess
+        .is_some_and(|x| x.is_nan() || x < 0.0)
+    {
+        return Err("--boundary-top-excess must be 0 or more".into());
+    }
     let saving = args.save_restart.is_some();
     if args.restart.is_some() {
         // Checked against the spin-up once the restart says where it is.
@@ -550,7 +532,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         co2: planet_params.co2_ppm,
         spin_up,
         surface_layer: SurfaceLayerParams {
-            top_transport: args.boundary_top.into(),
+            top_excess: args.boundary_top_excess.unwrap_or(f64::INFINITY),
             ..SurfaceLayerParams::default()
         },
         ..PhysicsParams::default()
@@ -904,7 +886,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             physics_steps,
             f64::from(physics_steps) * setup.dt / 3600.0,
             params.co2,
-            describe_top_transport(params.surface_layer.top_transport),
+            describe_top_excess(params.surface_layer.top_excess),
         )
     } else {
         format!(
@@ -922,7 +904,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             currents(&params.ocean),
             params.land.soil_depth,
             params.co2,
-            describe_top_transport(params.surface_layer.top_transport),
+            describe_top_excess(params.surface_layer.top_excess),
             describe_spin_up(&params.spin_up)
         )
     };
@@ -1011,7 +993,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &si,
             mesh.cell_centers(),
             (p[0], p[1], p[2]),
-            params.surface_layer.top_transport,
+            params.surface_layer.top_excess,
             &out.dir,
         )?),
         None => None,
@@ -1849,22 +1831,18 @@ mod tests {
     }
 
     #[test]
-    fn the_boundary_top_is_centred_unless_asked_and_named_when_not() {
-        assert_eq!(parse(&[]).boundary_top, BoundaryTopArg::Centred);
-        for (name, top) in [
-            ("centred", TopTransport::Centred),
-            ("upwind", TopTransport::Upwind),
-            ("mixed", TopTransport::WellMixed),
-        ] {
-            let parsed = TopTransport::from(parse(&["--boundary-top", name]).boundary_top);
-            assert_eq!(parsed, top);
-            let described = describe_top_transport(top);
-            assert_eq!(
-                described.contains(&format!("--boundary-top {name}")),
-                top != TopTransport::Centred,
-                "{described}"
-            );
-        }
+    fn the_boundary_top_is_unbounded_unless_asked_and_named_when_not() {
+        assert_eq!(parse(&[]).boundary_top_excess, None);
+        assert_eq!(
+            parse(&["--boundary-top-excess", "0.04"]).boundary_top_excess,
+            Some(0.04)
+        );
+        assert_eq!(describe_top_excess(f64::INFINITY), "");
+        let described = describe_top_excess(0.04);
+        assert!(
+            described.contains("--boundary-top-excess 0.04"),
+            "{described}"
+        );
     }
 
     #[test]

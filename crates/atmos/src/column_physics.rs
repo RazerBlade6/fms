@@ -48,9 +48,10 @@
 //!   entrained at mixed-layer theory's rate, exchanging dry static energy,
 //!   water and momentum, and shallow cumulus carry its water and momentum
 //!   up where its air saturates below its top. As an experiment, off by
-//!   default, the heat the resolved flow carries across its top can be
-//!   taken upwind or from the well-mixed layer instead of at the dynamics'
-//!   centred value ([`crate::surface_layer::TopTransport`]).
+//!   default, the potential temperature the resolved flow carries across
+//!   its top can be kept within a share of the leaving layer's own where the
+//!   dynamics' centred value is far from it
+//!   ([`crate::surface_layer::TopCorrection`]).
 //! - **Moisture**: convection, large-scale condensation, re-evaporation,
 //!   rain or snow, and diagnosed clouds ([`crate::moisture`]).
 //! - **Sub-grid hills**: wind blowing up the terrain's slope rains out a
@@ -138,8 +139,8 @@ use crate::radiation::{
     sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
-    RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, TopTransport,
-    convective_velocity, entrainment_velocity, exchange, exchange_over,
+    RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
+    entrainment_velocity, exchange, exchange_over,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -1343,10 +1344,10 @@ pub struct ColumnPhysics<'a> {
     du_low: Vec<f64>,
     du_up: Vec<f64>,
     heating: KineticHeating,
-    /// The transport across the boundary layer's top beyond the dynamics'
-    /// ([`SurfaceLayerParams::top_transport`]), and scratch: the heat it
-    /// moves into each column's bottom layer in the last tendency
-    /// evaluation (W m⁻²; untouched with [`TopTransport::Centred`]).
+    /// The bound on the transport across the boundary layer's top
+    /// ([`SurfaceLayerParams::top_excess`]), and scratch: the heat it moves
+    /// into each column's bottom layer in the last tendency evaluation
+    /// (W m⁻²; untouched while the bound is infinite).
     top: TopCorrection,
     top_heat: Vec<f64>,
     /// Whether the surface temperature is held fixed (an infinite heat
@@ -1475,7 +1476,7 @@ impl<'a> ColumnPhysics<'a> {
             du_up: vec![0.0; model.operators().mesh().edges().len()],
             heating: model.kinetic_heating(),
             top: TopCorrection::new(
-                params.surface_layer.top_transport,
+                params.surface_layer.top_excess,
                 model.levels(),
                 model.gas(),
                 model.gravity(),
@@ -2213,7 +2214,7 @@ impl Forcing for ColumnPhysics<'_> {
         let cp = gas.heat_capacity;
         // The heat the transport across the boundary layer's top moves
         // beyond the dynamics', from this state.
-        let correcting = self.top.transport() != TopTransport::Centred;
+        let correcting = self.top.is_active();
         if correcting {
             let (top, ops) = (&self.top, &self.ops);
             self.top_heat

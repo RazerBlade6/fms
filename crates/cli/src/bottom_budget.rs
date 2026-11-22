@@ -27,10 +27,11 @@
 //!   changing them); and the moist physics' heating from the cell fields
 //!   after step `n + 1` (the step runs it), converted with the lagged level's
 //!   surface pressure.
-//! - `interface`: the heat the transport across the layer's top returns
-//!   beyond the dynamics' centred value (`--boundary-top`;
-//!   [`fms_atmos::surface_layer::TopCorrection`]), of the lagged level as
-//!   the forcing forms it; zero when centred.
+//! - `interface`: the heat the bound on the transport across the layer's
+//!   top returns beyond the dynamics' centred value
+//!   (`--boundary-top-excess`; [`fms_atmos::surface_layer::TopCorrection`]),
+//!   of the lagged level as the forcing forms it; zero without a bound and
+//!   wherever it does not bind.
 //! - `residual`: the tendency less all of these. It holds what they leave
 //!   out: the semi-implicit correction (the gravity-wave terms averaged over
 //!   `n − 1` and `n + 1` instead of taken at `n`), the time filter, the heat
@@ -44,7 +45,7 @@ use std::io::{BufWriter, Write as _};
 use std::path::Path;
 
 use fms_atmos::levels::MAX_LAYERS;
-use fms_atmos::surface_layer::{TopCorrection, TopTransport};
+use fms_atmos::surface_layer::TopCorrection;
 use fms_atmos::{CellField, Hyperdiffusion, LayeredSemiImplicit, LayeredState};
 use fms_grid::coords::to_lat_lon;
 use glam::DVec3;
@@ -118,7 +119,7 @@ pub struct BottomBudget {
     /// A copy of the model's hyperdiffusion, and the tendency it writes.
     diffusion: Option<Hyperdiffusion>,
     diffused: LayeredState,
-    /// The physics' transport across the bottom layer's top.
+    /// The physics' bound on the transport across the bottom layer's top.
     top: TopCorrection,
     /// Where each of [`AFTER_STEP`] and [`AFTER_NEXT`] is in the forcing's
     /// cell fields.
@@ -138,13 +139,14 @@ pub struct BottomBudget {
 impl BottomBudget {
     /// A probe of the cells of `si`'s grid whose centres are within `radius`
     /// degrees (great-circle) of `lat`, `lon` (degrees), writing to
-    /// `dir/bottom_budget.csv`, for physics whose transport across the
-    /// bottom layer's top is `top`.
+    /// `dir/bottom_budget.csv`, for physics whose bound on the transport
+    /// across the bottom layer's top is the share `top`
+    /// ([`fms_atmos::surface_layer::SurfaceLayerParams::top_excess`]).
     pub fn new(
         si: &LayeredSemiImplicit,
         centers: &[DVec3],
         (lat, lon, radius): (f64, f64, f64),
-        top: TopTransport,
+        top: f64,
         dir: &Path,
     ) -> Result<Self, String> {
         if !(-90.0..=90.0).contains(&lat) || !lon.is_finite() || radius.is_nan() || radius <= 0.0 {
