@@ -86,7 +86,7 @@ Observed values are from the references named in each heading. Sea ice is meanin
 
 ## The fitted set (awaiting review; not the default)
 
-`output/m2.16.4/tune/fit2.params`. Two defect fixes from M2.16.3 are switched on (`moisture.exact_condensation_level`, `surface_layer.wetness_in_buoyancy`). Then 14 radiation and cloud constants were fitted together by `scripts/tune_earth.py`, in prescribed-sea runs at 2,562 cells against 22 targets, among them the forcing of doubled CO₂ at a fixed sea and the feedback to a sea 4 K warmer. They are fitted together because the model re-adjusts: constants fitted one group at a time, or on observed columns, did not hold in a run (the top layer warmed 12 K, the surface's longwave fell 25 W/m², the response to doubled CO₂ was 5.8 K). The fit was in two stages (45 and 36 evaluations).
+`reference/earth/fit2.params` (use it with `run --params`). Two defect fixes from M2.16.3 are switched on (`moisture.exact_condensation_level`, `surface_layer.wetness_in_buoyancy`). Then 14 radiation and cloud constants were fitted together by `scripts/tune_earth.py`, in prescribed-sea runs at 2,562 cells against 22 targets, among them the forcing of doubled CO₂ at a fixed sea and the feedback to a sea 4 K warmer (`scripts/offset_prescribed_sea.py` makes that sea; the fits' configurations and logs are in `output/m2.16.4/tune`). They are fitted together because the model re-adjusts: constants fitted one group at a time, or on observed columns, did not hold in a run (the top layer warmed 12 K, the surface's longwave fell 25 W/m², the response to doubled CO₂ was 5.8 K). The fit was in two stages (45 and 36 evaluations).
 
 | constant | default | fitted |
 | --- | --- | --- |

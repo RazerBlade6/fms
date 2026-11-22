@@ -1,0 +1,20 @@
+# M2.16.4 fitted set 'fit2' (2026-11-23): the radiation and cloud constants fitted together by
+# scripts/tune_earth.py in two stages (output/m2.16.4/tune/stage1 and stage2: 45 + 36 evaluations,
+# Earth with the sea prescribed, 2,562 cells; 14 constants against 22 targets, among them the
+# forcing of doubled CO2 at a fixed sea and the feedback to a sea 4 K warmer), rounded to 4 figures.
+# With the two M2.16.3 fixes on. NOT the model's default: awaiting review.
+moisture.exact_condensation_level = true
+surface_layer.wetness_in_buoyancy = true
+moisture.clouds.emissivity = 1,1
+radiation.water_opacity = 0.6163
+radiation.water_spread = 2.223
+radiation.water_edge = 0.1269
+radiation.continuum_opacity = 0.02598
+radiation.rayleigh = 0.08427
+radiation.water_absorption = 0.08156
+land.albedo = 0.2299
+moisture.clouds.convective = 0.3593
+radiation.co2_wing = 16.97
+radiation.co2_width = 177.2
+moisture.clouds.albedo = 0.4036,0.3079
+moisture.clouds.critical_humidity = 0.2535,0.35
