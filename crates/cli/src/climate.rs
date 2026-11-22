@@ -21,6 +21,7 @@ use fms_atmos::column_physics::{
     initial_surface_temperature_by_latitude,
 };
 use fms_atmos::moisture::{CloudParams, MoistureParams};
+use fms_atmos::settable;
 use fms_atmos::surface_layer::SurfaceLayerParams;
 use fms_atmos::{
     CellField, ColumnPhysics, Forcing, GridImprint, LayeredSemiImplicit, PhysicsParams,
@@ -224,8 +225,31 @@ pub struct ClimateArgs {
     /// poleward of 60°), instead of running the ocean: no currents, sea ice
     /// or ocean jumps (the jump options are ignored), and `--years` may be
     /// any number above 1. The world must be all ocean.
-    #[arg(long, conflicts_with_all = ["restart", "save_restart"])]
+    #[arg(long, conflicts_with_all = ["restart", "save_restart", "prescribed_sea"])]
     fixed_sea_temperature: bool,
+    /// Hold the sea's temperature and ice cover at the observed values in
+    /// FILE through the year (see `crate::prescribed_sea` for the format)
+    /// instead of running the ocean: no ocean heat, currents or jumps (the
+    /// jump options are ignored), while the atmosphere and the land run as
+    /// usual. `--years` may be any number from 1.
+    #[arg(long, value_name = "FILE")]
+    prescribed_sea: Option<PathBuf>,
+    /// Thickness of the ice wherever `--prescribed-sea` puts some (m),
+    /// everywhere the same.
+    #[arg(long, value_name = "M", default_value_t = 1.5)]
+    prescribed_ice_thickness: f64,
+    /// Set a physics parameter for this run: NAME is a dotted path such as
+    /// `radiation.co2_width` or `moisture.clouds.albedo`, VALUE a number,
+    /// `true`/`false`, or `a,b` for a pair. Repeatable; applied after the
+    /// dedicated options and `--params`, in order, the later winning.
+    /// `fms-climate params` lists every name with its default.
+    #[arg(long = "set", value_name = "NAME=VALUE")]
+    set: Vec<String>,
+    /// Read physics parameters from FILE, one `name = value` per line (`#`
+    /// comments and blank lines allowed), as `--set` does; applied after the
+    /// dedicated options and before any `--set`.
+    #[arg(long = "params", value_name = "FILE")]
+    params_file: Option<PathBuf>,
     /// Check the run for a pattern locked to the grid, in blocks of DAYS:
     /// from `--imprint-spinup` days into this run to its end, the samples
     /// go to two halves in alternating blocks, and the time mean of the
@@ -311,6 +335,52 @@ impl ClimateArgs {
             every: self.jump_every.unwrap_or(preset.every),
         };
         (spin_up, self.years.unwrap_or(years))
+    }
+
+    /// The physics the options ask for, before the time step sets the
+    /// intervals and before the overrides (`--params`, `--set`), on a planet
+    /// with `co2` ppm of CO₂ and with the ocean's `spin_up`.
+    fn physics(&self, co2: f64, spin_up: OceanSpinUp) -> PhysicsParams {
+        PhysicsParams {
+            physics_interval: self.physics_interval * 60.0,
+            ocean: self.ocean(),
+            land: LandParams {
+                ice_sheet_years: if self.no_ice_sheet {
+                    f64::INFINITY
+                } else {
+                    LandParams::default().ice_sheet_years
+                },
+                ice_sheet_start_temperature: self.ice_sheet_start_temperature,
+                ..LandParams::default()
+            },
+            moisture: MoistureParams {
+                clouds: CloudParams {
+                    freeze_dry_humidity: self.freeze_dry_humidity,
+                    ..CloudParams::default()
+                },
+                ..MoistureParams::default()
+            },
+            co2,
+            spin_up,
+            surface_layer: SurfaceLayerParams {
+                top_excess: self.boundary_top_excess,
+                ..SurfaceLayerParams::default()
+            },
+            ..PhysicsParams::default()
+        }
+    }
+
+    /// [`physics`](Self::physics) with the overrides of `--params` and then
+    /// each `--set` applied, and one line per parameter they set.
+    fn physics_with_overrides(
+        &self,
+        co2: f64,
+        spin_up: OceanSpinUp,
+    ) -> Result<(PhysicsParams, Vec<settable::Override>), String> {
+        let mut params = self.physics(co2, spin_up);
+        let assignments = crate::overrides::read(self.params_file.as_deref(), &self.set)?;
+        let done = settable::apply(&mut params, &assignments)?;
+        Ok((params, done))
     }
 
     /// The ocean the options ask for.
@@ -454,15 +524,43 @@ const OCEAN_MAPS: [&str; 3] = [
     "ocean.gyre_heating",
 ];
 
+/// `fms-climate params`: every physics parameter `--set` and `--params`
+/// can change, with the value a run with these options would use, as a
+/// parameter file.
+pub fn print_params(args: ClimateArgs) -> Result<(), String> {
+    let co2 = args
+        .world
+        .co2
+        .unwrap_or(fms_sim::WorldConfig::default().planet.co2_ppm);
+    let (spin_up, _) = args.spin_up(args.ocean().has_currents());
+    let (params, _) = args.physics_with_overrides(co2, spin_up)?;
+    print!(
+        "# fms-climate run's physics parameters: `--params FILE` reads this format, `--set NAME=VALUE` \
+         one of them.\n{}",
+        settable::list_text(&params)
+    );
+    Ok(())
+}
+
 pub fn run(args: ClimateArgs) -> Result<(), String> {
     let run_started = Instant::now();
     let ocean = args.ocean();
-    let fixed = args.fixed_sea_temperature;
+    // The Aqua-Planet Experiment's sea, held at its start, or a sea
+    // prescribed through the year from a file: either is a reservoir.
+    let ape = args.fixed_sea_temperature;
+    let prescribed_sea = args.prescribed_sea.as_deref();
+    let fixed = ape || prescribed_sea.is_some();
     let (mut spin_up, years) = args.spin_up(ocean.has_currents());
     if fixed {
         // A prescribed sea doesn't jump.
         spin_up.jumps = 0;
     }
+    let thickness = args.prescribed_ice_thickness;
+    if !(thickness > 0.0 && thickness.is_finite()) {
+        return Err("--prescribed-ice-thickness must be positive".into());
+    }
+    // The overrides fail before the world is built (and are applied below).
+    args.physics_with_overrides(0.0, spin_up)?;
     if let Some(block) = args.imprint_block
         && (block.is_nan() || block <= 0.0)
     {
@@ -488,6 +586,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 "--years must be at least 1 with --restart (the last year is averaged)".into(),
             );
         }
+    } else if prescribed_sea.is_some() {
+        if years.is_nan() || years < 1.0 {
+            return Err(
+                "--years must be at least 1 with --prescribed-sea (the last year is averaged)"
+                    .into(),
+            );
+        }
     } else {
         if years <= 1.0 {
             return Err("--years must be more than 1 (the last year is averaged)".into());
@@ -504,33 +609,20 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let mut world = build_world(&args.world)?;
     let fields = Fields::register(&mut world)?;
     let planet_params = *world.planet.params();
-    let params = PhysicsParams {
-        physics_interval: args.physics_interval * 60.0,
-        ocean,
-        land: LandParams {
-            ice_sheet_years: if args.no_ice_sheet {
-                f64::INFINITY
-            } else {
-                LandParams::default().ice_sheet_years
-            },
-            ice_sheet_start_temperature: args.ice_sheet_start_temperature,
-            ..LandParams::default()
-        },
-        moisture: MoistureParams {
-            clouds: CloudParams {
-                freeze_dry_humidity: args.freeze_dry_humidity,
-                ..CloudParams::default()
-            },
-            ..MoistureParams::default()
-        },
-        co2: planet_params.co2_ppm,
-        spin_up,
-        surface_layer: SurfaceLayerParams {
-            top_excess: args.boundary_top_excess,
-            ..SurfaceLayerParams::default()
-        },
-        ..PhysicsParams::default()
-    };
+    // Defaults, the dedicated options, then `--params` and `--set`.
+    let (params, overrides) = args.physics_with_overrides(planet_params.co2_ppm, spin_up)?;
+    if let Some(ice) = params.ocean.ice
+        && prescribed_sea.is_some()
+        && !(ice.min_thickness..=ice.max_thickness).contains(&thickness)
+    {
+        return Err(format!(
+            "--prescribed-ice-thickness must be within the ice's {}–{} m",
+            ice.min_thickness, ice.max_thickness
+        ));
+    }
+    if prescribed_sea.is_some() && params.ocean.ice.is_none() {
+        return Err("--prescribed-sea needs sea ice (ocean.ice)".into());
+    }
     // Annual-mean maps of these of the physics' cell fields
     // (`ColumnPhysics::cell_fields`).
     let maps = [
@@ -745,7 +837,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let (mesh, geometry) = (&world.climate.mesh, &world.climate.geometry);
     let nc = mesh.n_cells();
     let land = world.fields.read(world.core.terrain.land_fraction).to_vec();
-    if fixed && land.iter().any(|f| *f > 0.0) {
+    let sea = prescribed_sea
+        .map(|path| crate::prescribed_sea::load(path, mesh, thickness))
+        .transpose()?;
+    if ape && land.iter().any(|f| *f > 0.0) {
         return Err(
             "--fixed-sea-temperature: only the ocean's temperature can be prescribed, and this \
              world has land"
@@ -772,11 +867,12 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &surface_height,
             &land,
         ],
+        sea: sea.as_ref(),
     }
     .fingerprint();
     let (state, surface_temperature) = initial_state(&model, &world.planet, &params);
     eprintln!("climate: single-column start at {surface_temperature:.1} K");
-    let start_surface = if fixed {
+    let start_surface = if ape {
         mesh.cell_centers()
             .iter()
             .map(|&p| ApeSst::Control.at(fms_grid::coords::to_lat_lon(p).0))
@@ -794,8 +890,12 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         land.clone(),
     )
     .with_relief(relief, &surface_height);
-    let physics = if fixed {
+    // Kept to check the sea the run held against the file's at its end.
+    let sea_check = sea.clone();
+    let physics = if ape {
         physics.with_prescribed_surface()
+    } else if let Some(sea) = sea {
+        physics.with_prescribed_sea(sea, &state)
     } else {
         physics
     };
@@ -868,7 +968,25 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         GridImprint::with_fields(&model, upper, lower, block, bands, &IMPRINT_FIELDS)
     });
     let physics_steps = params.physics_steps(setup.dt);
-    let surface = if fixed {
+    let surface = if let (Some(path), Some(sea)) = (prescribed_sea, &sea_check) {
+        format!(
+            "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h); radiation \
+             and moisture over sea temperature and ice cover prescribed from {} ({} slices a year, the ice {} m thick; \
+             no ocean heat, currents or ocean spin-up), and a {} m soil store, CO₂ {} ppm{}",
+            setup.steps_per_day,
+            setup.day / 3600.0,
+            (params.radiation_interval / setup.dt).round(),
+            params.radiation_interval / 3600.0,
+            physics_steps,
+            f64::from(physics_steps) * setup.dt / 3600.0,
+            path.display(),
+            sea.slices(),
+            sea.thickness(),
+            params.land.soil_depth,
+            params.co2,
+            describe_top_excess(params.surface_layer.top_excess),
+        )
+    } else if fixed {
         format!(
             "; {} steps to the {:.4} h solar day, radiation every {} ({:.2} h), physics every {} ({:.2} h); radiation \
              and moisture over sea temperatures prescribed as the Aqua-Planet Experiment's CONTROL profile (no ocean \
@@ -909,6 +1027,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         (years * world.planet.year_seconds() / setup.day).round(),
         &surface,
     );
+    let description = description + &crate::overrides::describe(&overrides);
     eprintln!("climate: {description}");
 
     let dt = setup.dt;
@@ -1432,6 +1551,23 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         // leapfrog levels).
         let atmosphere = (d1.energy - d0.energy) + LATENT_HEAT * (w1 - w0);
         let slab = b1.stored - b0.stored;
+        let reservoir = b1.reservoir - b0.reservoir;
+        // A prescribed sea is a reservoir that takes up whatever the
+        // surface's fluxes bring it.
+        let surface_uptake = if ape {
+            format!(
+                "the prescribed sea's uptake (its temperature held, so any amount) {:+.3}",
+                wm2(slab)
+            )
+        } else if prescribed_sea.is_some() {
+            format!(
+                "land uptake {:+.3} + the prescribed sea's uptake (sea and ice, any amount) {:+.3}",
+                wm2(slab - reservoir),
+                wm2(reservoir)
+            )
+        } else {
+            format!("surface uptake {:+.3}", wm2(slab))
+        };
         // Friction's and diffusion's lost kinetic energy comes back as heat;
         // what's left of them is round-off.
         let friction = e1.forcing.kinetic - e0.forcing.kinetic;
@@ -1440,18 +1576,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let _ = writeln!(
             summary,
             "Final-year energy budget (W/m²): net in at the top of the atmosphere {:+.3} = atmosphere uptake {:+.3} \
-             (enthalpy and latent) + {} {:+.3} + residual {:+.4}; friction dissipated {:.3} \
+             (enthalpy and latent) + {surface_uptake} + residual {:+.4}; friction dissipated {:.3} \
              (returned as heat, net {:+.1e}), diffusion's net {:+.1e}",
             wm2(toa),
             wm2(atmosphere),
-            // A prescribed sea is a reservoir that takes up whatever the
-            // surface's fluxes bring it.
-            if fixed {
-                "the prescribed sea's uptake (its temperature held, so any amount)"
-            } else {
-                "surface uptake"
-            },
-            wm2(slab),
             wm2(toa - atmosphere - slab + friction + returned + diffusion),
             -wm2(friction),
             wm2(friction + returned),
@@ -1483,6 +1611,23 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             ocean,
             (w1 - w0) + soil + snow + runoff - ocean - filter - fixer,
         );
+    }
+    if let Some(sea) = &sea_check {
+        let forcing = si.model().forcing().expect("climate has forcing");
+        // The last radiation step is one of the last `every`.
+        let every = (params.radiation_interval / dt).round() as u64;
+        let year = world.planet.year_seconds();
+        let since: Vec<f64> = (0..every.min(si.steps()))
+            .map(|k| (si.steps() - k) as f64 * dt / year)
+            .collect();
+        summary.push_str(&crate::prescribed_sea::departure(
+            sea,
+            &params.ocean.ice.expect("a prescribed sea has ice"),
+            &forcing.cell_fields(),
+            &land,
+            &since,
+            si.steps() as f64 * dt / year,
+        ));
     }
     summary.push_str(&crate::circulation::summary(
         &circulation,
@@ -1813,6 +1958,66 @@ mod tests {
             (Some(50.0), 200.0)
         );
         assert_eq!(parse(&[]).imprint_block, None);
+    }
+
+    #[test]
+    fn a_sea_prescribed_from_a_file_restarts_but_not_with_the_aquaplanets() {
+        let args = parse(&["--prescribed-sea", "sea.bin", "--restart", "x.fmsrst"]);
+        assert_eq!(args.prescribed_sea, Some(PathBuf::from("sea.bin")));
+        assert_eq!(args.prescribed_ice_thickness, 1.5);
+        let error = try_parse(&["--fixed-sea-temperature", "--prescribed-sea", "sea.bin"])
+            .err()
+            .expect("conflicts");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn the_overrides_apply_after_the_dedicated_options_and_are_described() {
+        let args = parse(&[
+            "--freeze-dry-humidity",
+            "0.002",
+            "--set",
+            "moisture.clouds.freeze_dry_humidity=0.001",
+            "--set",
+            "land.albedo = 0.25",
+        ]);
+        let (params, done) = args
+            .physics_with_overrides(420.0, OceanSpinUp::default())
+            .unwrap();
+        assert_eq!(params.moisture.clouds.freeze_dry_humidity, 0.001);
+        assert_eq!(params.land.albedo, 0.25);
+        assert_eq!(
+            crate::overrides::describe(&done),
+            "\nparameter override: moisture.clouds.freeze_dry_humidity = 0.001 (default 0.002)\
+             \nparameter override: land.albedo = 0.25 (default 0.2)"
+        );
+        // None is the run as before, and a run's fingerprint follows them.
+        let plain = parse(&[]);
+        let (none, done) = plain
+            .physics_with_overrides(420.0, OceanSpinUp::default())
+            .unwrap();
+        assert!(done.is_empty());
+        assert_eq!(none, plain.physics(420.0, OceanSpinUp::default()));
+        let fingerprint = |physics: &PhysicsParams| {
+            crate::restart::Settings {
+                planet: &fms_planet::PlanetParams::earth(),
+                physics,
+                sigma: &CLIMATE_LEVELS,
+                dt: 600.0,
+                diffusion: None,
+                terrain: [&[], &[], &[], &[]],
+                sea: None,
+            }
+            .fingerprint()
+        };
+        assert_ne!(fingerprint(&none), fingerprint(&params));
+        let mut same = none;
+        settable::set(&mut same, "land.albedo", "0.2").unwrap();
+        assert_eq!(fingerprint(&none), fingerprint(&same));
+        let error = parse(&["--set", "land.albedoo=1"])
+            .physics_with_overrides(420.0, OceanSpinUp::default())
+            .unwrap_err();
+        assert!(error.contains("land.albedo"), "{error}");
     }
 
     #[test]

@@ -132,6 +132,7 @@ use crate::moisture::{
     ColumnView, FUSION_HEAT, LANES, MoistTendency, MoistureParams, Setting, VAPOUR_GAS_CONSTANT,
     convective_references, lift, moist_physics_with,
 };
+use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
     Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
     STEFAN_BOLTZMANN, SaturationTable, VISIBLE, column_fluxes, saturation_pressure,
@@ -1259,6 +1260,17 @@ impl SurfaceFlux {
     }
 }
 
+/// A prescribed sea and the values it holds from one radiation step to the
+/// next.
+#[derive(Debug)]
+struct SeaNow {
+    cycle: PrescribedSea,
+    /// Each cell's sea temperature (K), not below freezing.
+    temperature: Vec<f64>,
+    /// Each cell's ice cover (0–1 of its ocean).
+    cover: Vec<f64>,
+}
+
 /// The radiative–convective forcing of the layered model: radiation, moist
 /// physics, the surface tiles, surface fluxes and boundary-layer friction. Needs
 /// a moist state.
@@ -1349,9 +1361,13 @@ pub struct ColumnPhysics<'a> {
     /// (W m⁻²; untouched while the bound is infinite).
     top: TopCorrection,
     top_heat: Vec<f64>,
-    /// Whether the surface temperature is held fixed (an infinite heat
+    /// Whether the sea's temperature is held or prescribed (an infinite heat
     /// reservoir) instead of evolving.
     prescribed: bool,
+    /// The sea and its ice prescribed through the year
+    /// ([`with_prescribed_sea`](Self::with_prescribed_sea)), with the values
+    /// held now; `None` holds the sea at its start.
+    sea: Option<Box<SeaNow>>,
     /// Heat the surface has taken up since the start (J).
     uptake: f64,
     /// Kinetic energy turned to heat by the last tendency evaluation (W),
@@ -1482,6 +1498,7 @@ impl<'a> ColumnPhysics<'a> {
             ),
             top_heat: vec![0.0; n],
             prescribed: false,
+            sea: None,
             uptake: 0.0,
             dissipation: 0.0,
             dissipated: 0.0,
@@ -1552,6 +1569,95 @@ impl<'a> ColumnPhysics<'a> {
         );
         self.prescribed = true;
         self
+    }
+
+    /// The physics with the sea's temperature and ice cover following
+    /// `sea` through the year (phase: model time modulo the planet's year),
+    /// as atmospheres are tuned against an observed ocean. They start at the
+    /// values for this time and are updated on every radiation step, the
+    /// cover where the ice is rearranged today, before the fluxes. The sea's
+    /// temperature, never below the ice's freezing point, is the mixed
+    /// layer's whenever the fluxes read it: no surface heat is added to the
+    /// ocean, and it has no transport and no spin-up jumps. The ice is
+    /// [`PrescribedSea::thickness`] thick wherever it lies; its temperatures
+    /// and snow evolve as in a coupled run (so its albedo follows the
+    /// model's own snow), and after each rearrangement its cover and
+    /// thickness are set to the prescribed ones. Land runs as in a coupled
+    /// run. The sea and its ice are a reservoir: the budget counts the heat
+    /// the atmosphere gives their tiles as stored, with the land's.
+    ///
+    /// The physics' state (clouds, radiation, fluxes) is recomputed from
+    /// `state` for the new sea, as when built.
+    ///
+    /// # Panics
+    /// If the ocean has no ice, or `sea` has another number of cells.
+    pub fn with_prescribed_sea(mut self, sea: PrescribedSea, state: &LayeredState) -> Self {
+        assert!(
+            self.ocean.ice_params().is_some(),
+            "a prescribed sea needs sea ice"
+        );
+        let n = self.land_fraction.len();
+        assert_eq!(
+            sea.cells(),
+            n,
+            "the prescribed sea needs one value per cell"
+        );
+        self.prescribed = true;
+        self.sea = Some(Box::new(SeaNow {
+            cycle: sea,
+            temperature: vec![0.0; n],
+            cover: vec![0.0; n],
+        }));
+        self.follow_prescribed_sea(false);
+        self.radiate(state);
+        self.update_moisture(state);
+        self.radiate(state);
+        self.update_surface_fluxes(state, None);
+        self
+    }
+
+    /// The prescribed sea's values for now, then (with `rearrange`) the ice
+    /// rearranged as in a coupled run, and its cover and thickness and the
+    /// mixed layer's temperature set to them. Nothing without a prescribed
+    /// sea.
+    fn follow_prescribed_sea(&mut self, rearrange: bool) {
+        let Some(sea) = &mut self.sea else {
+            return;
+        };
+        let year = self.planet.year_seconds();
+        let phase = self.time.rem_euclid(year) / year;
+        let freezing = self
+            .ocean
+            .ice_params()
+            .expect("a prescribed sea has ice")
+            .freezing;
+        sea.cycle.at(phase, &mut sea.temperature, &mut sea.cover);
+        for t in &mut sea.temperature {
+            *t = t.max(freezing);
+        }
+        if rearrange {
+            self.ocean.rearrange_ice();
+        }
+        self.ocean.prescribe_ice(&sea.cover, sea.cycle.thickness());
+        self.ocean.set_mixed_temperature(&sea.temperature);
+    }
+
+    /// The prescribed sea, if the run has one.
+    pub fn prescribed_sea(&self) -> Option<&PrescribedSea> {
+        self.sea.as_ref().map(|s| &s.cycle)
+    }
+
+    /// Heat held by the land (J): its soil, less the fusion its snow owes.
+    fn land_heat(&self) -> f64 {
+        let areas = &self.ops.geometry().cell_areas;
+        let r2 = self.ops.radius() * self.ops.radius();
+        let land = self.params.land_heat_capacity();
+        (0..areas.len())
+            .map(|i| {
+                let (a, f) = (areas[i], self.land_fraction[i]);
+                f * (a * r2 * (land * self.soil_temperature[i] - FUSION_HEAT * self.snow[i]))
+            })
+            .sum::<f64>()
     }
 
     /// Total heat of the ocean (J).
@@ -2369,7 +2475,38 @@ impl Forcing for ColumnPhysics<'_> {
                 - LATENT_HEAT * flux.evaporation
                 - fusion
         };
-        if self.prescribed {
+        if let Some(sea) = &self.sea {
+            // What the atmosphere gives the sea's open water and its ice; on
+            // the ice, the fusion paid for what sublimates comes back to it
+            // (as in `step_ice`), and the snow landing owes its fusion.
+            let ocean = &self.ocean;
+            let uptake: f64 = (0..areas.len())
+                .map(|i| {
+                    let f = land[i];
+                    if f >= 1.0 {
+                        return 0.0;
+                    }
+                    let c = ocean.ice_fraction(i);
+                    let mut sea = (1.0 - c) * net(i, OCEAN);
+                    if c > 0.0 {
+                        let sublimation = FUSION_HEAT * surface[i].tiles[ICE].evaporation.max(0.0);
+                        sea += c * (net(i, ICE) + sublimation - FUSION_HEAT * moist[i].snow);
+                    }
+                    areas[i] * (1.0 - f) * sea
+                })
+                .sum();
+            self.uptake += dt * r2 * uptake;
+            // The ice's temperatures and snow evolve; the heat it takes from
+            // the water is the reservoir's.
+            self.ocean.step_ice(dt, |i| IceForcing {
+                net: net(i, ICE),
+                skin: surface[i].ice_skin,
+                stress: surface[i].tiles[OCEAN].stress,
+                sublimation: FUSION_HEAT * surface[i].tiles[ICE].evaporation.max(0.0),
+                snowfall: moist[i].snow,
+            });
+            self.ocean.set_mixed_temperature(&sea.temperature);
+        } else if self.prescribed {
             let uptake: f64 = (0..areas.len()).map(|i| areas[i] * net(i, OCEAN)).sum();
             self.uptake += dt * r2 * uptake;
         } else {
@@ -2526,15 +2663,21 @@ impl Forcing for ColumnPhysics<'_> {
         } else {
             self.since_physics.saturating_add(1)
         };
-        if radiating && !self.prescribed {
+        if radiating && self.sea.is_some() {
+            // The prescribed values for now, the ice's cover with them, before
+            // the fluxes as below.
+            self.follow_prescribed_sea(true);
+            self.timings.add(Phase::SeaIceRearrangement, clock.lap());
+        } else if radiating && !self.prescribed {
             // Before the fluxes, so they and the next sunlight see the same
             // ice.
             self.ocean.rearrange_ice();
             self.timings.add(Phase::SeaIceRearrangement, clock.lap());
         }
         if physics {
-            // The skins are solved for the whole physics step they hold for.
-            let solve = (!self.prescribed).then_some(f64::from(physics_steps) * dt);
+            // The skins are solved for the whole physics step they hold for
+            // (a sea held at its start has neither land nor ice).
+            let solve = Some(f64::from(physics_steps) * dt);
             self.update_surface_fluxes(state, solve);
             self.timings.add(Phase::SurfaceFluxes, clock.lap());
         }
@@ -2558,6 +2701,9 @@ impl Forcing for ColumnPhysics<'_> {
             relief_slope: _,
             ice_sheet_age: _,
             prescribed: _,
+            // From the prescribed sea's file and the time; the values held
+            // now are the ocean's mixed layer, restored from it on loading.
+            sea: _,
             top: _,
             // Scratch: its Exner functions are refilled before every use.
             heating: _,
@@ -2835,6 +2981,12 @@ impl Forcing for ColumnPhysics<'_> {
         }
         notes.extend(self.reconcile_spin_up());
         notes.extend(ocean_notes);
+        // The prescribed sea's temperature held since the last radiation
+        // step is the mixed layer's, which every step resets to it.
+        if let Some(sea) = &mut self.sea {
+            sea.temperature
+                .copy_from_slice(self.ocean.mixed_temperature());
+        }
         Ok(notes)
     }
 
@@ -2845,23 +2997,18 @@ impl Forcing for ColumnPhysics<'_> {
     fn budget(&self) -> Option<ForcingBudget> {
         let areas = &self.ops.geometry().cell_areas;
         let r2 = self.ops.radius() * self.ops.radius();
-        let stored: f64 = if self.prescribed {
+        let stored: f64 = if self.sea.is_some() {
+            self.land_heat() + self.uptake
+        } else if self.prescribed {
             self.uptake
         } else {
-            let land = self.params.land_heat_capacity();
-            (0..areas.len())
-                .map(|i| {
-                    let (a, f) = (areas[i], self.land_fraction[i]);
-                    f * (a * r2 * (land * self.soil_temperature[i] - FUSION_HEAT * self.snow[i]))
-                })
-                .sum::<f64>()
-                + self.ocean_heat()
-                - self.jumped
+            self.land_heat() + self.ocean_heat() - self.jumped
         };
         Some(ForcingBudget {
             absorbed: self.absorbed,
             outgoing: self.outgoing,
             stored,
+            reservoir: if self.prescribed { self.uptake } else { 0.0 },
             evaporated: self.evaporated,
             precipitated: self.precipitated,
             dissipated: self.dissipated,

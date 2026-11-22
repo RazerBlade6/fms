@@ -9,6 +9,7 @@
 use std::fmt::Debug;
 use std::path::Path;
 
+use fms_atmos::prescribed_sea::PrescribedSea;
 use fms_atmos::{HyperdiffusionOptions, LayeredSemiImplicit, PhysicsParams, Restart};
 use fms_planet::PlanetParams;
 
@@ -60,6 +61,8 @@ pub struct Settings<'a> {
     /// The terrain the model uses: the smoothed surface geopotential, the
     /// relief's spread, the surface height and the land fraction.
     pub terrain: [&'a [f64]; 4],
+    /// The sea prescribed through the year (`--prescribed-sea`), if any.
+    pub sea: Option<&'a PrescribedSea>,
 }
 
 impl Settings<'_> {
@@ -74,6 +77,12 @@ impl Settings<'_> {
         h.text(&self.diffusion);
         for values in self.terrain {
             h.values(values);
+        }
+        // Only with one, so a run without keeps its fingerprint.
+        if let Some(sea) = self.sea {
+            h.values(sea.temperatures());
+            h.values(sea.covers());
+            h.values(&[sea.slices() as f64, sea.thickness()]);
         }
         h.0
     }
@@ -191,6 +200,7 @@ mod tests {
             dt: 1800.0,
             diffusion: None,
             terrain: terrain.each_ref().map(Vec::as_slice),
+            sea: None,
         };
         let f = base.fingerprint();
         assert_eq!(f, base.fingerprint());
@@ -200,6 +210,8 @@ mod tests {
         };
         let mut land = terrain.clone();
         land[3][2] = 0.6;
+        let sea = PrescribedSea::new(vec![vec![280.0; 4]], vec![vec![0.0; 4]], 1.5);
+        let thicker = PrescribedSea::new(vec![vec![280.0; 4]], vec![vec![0.0; 4]], 2.0);
         let others = [
             Settings {
                 physics: &co2,
@@ -216,6 +228,14 @@ mod tests {
             },
             Settings {
                 terrain: land.each_ref().map(Vec::as_slice),
+                ..base
+            },
+            Settings {
+                sea: Some(&sea),
+                ..base
+            },
+            Settings {
+                sea: Some(&thicker),
                 ..base
             },
         ];

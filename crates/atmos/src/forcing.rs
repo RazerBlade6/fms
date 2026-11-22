@@ -70,6 +70,9 @@ pub struct ForcingBudget {
     /// Heat held outside the atmosphere now (e.g. a surface slab), relative
     /// to a fixed zero.
     pub stored: f64,
+    /// The part of [`stored`](Self::stored) taken up by a prescribed sea, a
+    /// reservoir that takes whatever arrives; 0 without one.
+    pub reservoir: f64,
     /// Water evaporated into the atmosphere (kg).
     pub evaporated: f64,
     /// Water precipitated out of the atmosphere (kg).

@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use fms_atmos::column_physics::{
     CLIMATE_LEVELS, OceanSpinUp, initial_state, initial_surface_temperature_by_latitude,
 };
+use fms_atmos::prescribed_sea::PrescribedSea;
 use fms_atmos::williamson::{Case, GRAVITY, OMEGA, RADIUS};
 use fms_atmos::{
     CellField, ColumnPhysics, ForcingBudget, Gas, HeldSuarez, HeldSuarezParams,
@@ -443,6 +444,9 @@ struct World {
     sea_level: Option<f64>,
     /// Sea temperatures held fixed.
     prescribed: bool,
+    /// The sea's temperature and ice cover prescribed through the year,
+    /// colder and icier towards the poles and warming slice by slice.
+    cycle: bool,
     /// The design wind, which sets the step (m s⁻¹).
     max_wind: f64,
     /// Steps between the ocean's transports, instead of the radiation's.
@@ -459,6 +463,7 @@ impl World {
             relief: flat,
             sea_level: None,
             prescribed: false,
+            cycle: false,
             max_wind: 120.0,
             ocean_steps: None,
         }
@@ -511,6 +516,35 @@ impl World {
         );
         let physics = if self.prescribed {
             physics.with_prescribed_surface()
+        } else if self.cycle {
+            let lats: Vec<f64> = centers
+                .iter()
+                .map(|&p| fms_grid::coords::to_lat_lon(p).0)
+                .collect();
+            let sea = PrescribedSea::new(
+                (0..12)
+                    .map(|s| {
+                        lats.iter()
+                            .map(|&l| 268.0 + 30.0 * fms_math::cos(l) + s as f64)
+                            .collect()
+                    })
+                    .collect(),
+                (0..12)
+                    .map(|s| {
+                        lats.iter()
+                            .map(|l| {
+                                if l.abs() > 0.96 {
+                                    0.5 + 0.04 * s as f64
+                                } else {
+                                    0.0
+                                }
+                            })
+                            .collect()
+                    })
+                    .collect(),
+                1.5,
+            );
+            physics.with_prescribed_sea(sea, &state)
         } else {
             physics
         };
@@ -523,11 +557,12 @@ impl World {
 }
 
 /// The forcing's budget, as bits.
-fn budget_bits(si: &Stepper) -> [u64; 10] {
+fn budget_bits(si: &Stepper) -> [u64; 11] {
     let ForcingBudget {
         absorbed,
         outgoing,
         stored,
+        reservoir,
         evaporated,
         precipitated,
         dissipated,
@@ -540,6 +575,7 @@ fn budget_bits(si: &Stepper) -> [u64; 10] {
         absorbed,
         outgoing,
         stored,
+        reservoir,
         evaporated,
         precipitated,
         dissipated,
@@ -765,6 +801,26 @@ fn a_run_over_prescribed_sea_temperatures_resumes_bit_for_bit() {
     };
     let run = resume_coupled(|| world.build(), 13, 30);
     assert!(array(&run.file, "physics.budget")[0] != 0.0, "no uptake");
+}
+
+#[test]
+fn a_run_over_a_sea_prescribed_through_the_year_resumes_bit_for_bit() {
+    // A continent, with ice prescribed near the poles; saved between two
+    // radiation steps.
+    let world = World {
+        cycle: true,
+        land: continent,
+        relief: ridge,
+        ..World::aquaplanet()
+    };
+    let run = resume_coupled(|| world.build(), 13, 30);
+    assert!(array(&run.file, "physics.budget")[0] != 0.0, "no uptake");
+    assert!(
+        array(&run.file, "ice.fraction").iter().any(|&f| f > 0.0),
+        "no sea ice at the save point"
+    );
+    let [_, _, since_radiation, ..] = clock(&run.file);
+    assert!(since_radiation > 0.0, "saved on a radiation step");
 }
 
 #[test]

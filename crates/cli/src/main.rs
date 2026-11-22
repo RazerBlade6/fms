@@ -15,6 +15,7 @@
 //! fms-climate baroclinic                              # two-layer core: storms on a sheared jet
 //! fms-climate held-suarez --climate-frequency 32      # dynamical-core benchmark, 1200 days
 //! fms-climate run --climate-frequency 16 --co2 840      # radiative climate, final-year means
+//! fms-climate params > tuned.txt                       # every physics parameter, for --params
 //! fms-climate basins --heightmap earth.tif             # sea mask and ocean basins
 //! ```
 
@@ -32,8 +33,10 @@ mod imprint;
 mod inversions;
 mod layered_run;
 mod ocean_transport;
+mod overrides;
 mod patterns;
 mod pool;
+mod prescribed_sea;
 mod render;
 mod restart;
 mod run_log;
@@ -97,6 +100,11 @@ enum Command {
     /// the final year and write zonal means, a summary with the energy and
     /// water budgets, and annual-mean maps to `output/climate/`.
     Run(Box<climate::ClimateArgs>),
+    /// Print every physics parameter that `run --set NAME=VALUE` and
+    /// `--params FILE` can change, one `name = value` per line, with the value
+    /// a run with these options would use (the defaults without any): the
+    /// output is itself a valid `--params` file.
+    Params(Box<climate::ClimateArgs>),
     /// Write the world's sea mask, land fraction and ocean basins (the
     /// gyres' domains) as maps, with tables of the bodies below sea level
     /// and of the basins, without running anything.
@@ -273,6 +281,7 @@ fn main() -> ExitCode {
         Command::Baroclinic(args) => baroclinic::run(args),
         Command::HeldSuarez(args) => held_suarez::run(args),
         Command::Run(args) => climate::run(*args),
+        Command::Params(args) => climate::print_params(*args),
         Command::Basins(args) => basins::run(args),
     };
     match result {

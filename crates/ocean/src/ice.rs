@@ -348,6 +348,40 @@ impl SeaIce {
         *self = Self::new(self.params, self.fraction.len());
     }
 
+    /// Prescribe each cell's cover (`cover`, 0–1, of its ocean) and the
+    /// thickness of its ice (m), keeping the ice's temperatures and snow.
+    /// Cover below the least kept is none: the cell's ice is cleared, as when
+    /// built. Ice in a cell that had none starts at the freezing point with
+    /// no snow. Cover is held to the most a cell can have. Cells with no
+    /// ocean (`area` 0) are left alone.
+    pub(crate) fn prescribe(&mut self, area: &[f64], cover: &[f64], thickness: f64) {
+        let p = self.params;
+        for i in 0..self.fraction.len() {
+            if area[i] <= 0.0 {
+                continue;
+            }
+            let c = cover[i].min(p.max_fraction);
+            if c < p.min_fraction {
+                self.fraction[i] = 0.0;
+                self.thickness[i] = 0.0;
+                self.temperature[i] = p.freezing;
+                self.interface[i] = p.freezing;
+                self.snow[i] = 0.0;
+                self.fallen[i] = 0.0;
+                self.bottom[i] = 0.0;
+                self.top[i] = 0.0;
+                continue;
+            }
+            if self.fraction[i] <= 0.0 {
+                self.temperature[i] = p.freezing;
+                self.interface[i] = p.freezing;
+                self.snow[i] = 0.0;
+            }
+            self.fraction[i] = c;
+            self.thickness[i] = thickness;
+        }
+    }
+
     /// Copy in arrays checked by [`read_restart`](Self::read_restart).
     pub(crate) fn load(&mut self, saved: [&[f64]; 9]) {
         for (to, from) in self.state_mut().into_iter().zip(saved) {

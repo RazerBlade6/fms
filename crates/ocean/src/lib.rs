@@ -1706,6 +1706,31 @@ impl Ocean {
         }
     }
 
+    /// Set every cell's mixed layer to `temperature` (K), for a sea whose
+    /// temperature is prescribed from outside: the heat this adds or removes
+    /// is not counted anywhere.
+    ///
+    /// # Panics
+    /// If `temperature` doesn't have one value per cell.
+    pub fn set_mixed_temperature(&mut self, temperature: &[f64]) {
+        self.mixed.copy_from_slice(temperature);
+    }
+
+    /// Prescribe each cell's ice cover (`cover`, 0–1 of its ocean) and the
+    /// ice's thickness (m), keeping its temperatures and snow: cover below
+    /// [`IceParams::min_fraction`] clears the cell's ice, ice where there was
+    /// none starts at the freezing point with no snow, and cover is held to
+    /// [`IceParams::max_fraction`]. Does nothing without ice.
+    ///
+    /// # Panics
+    /// If `cover` doesn't have one value per cell.
+    pub fn prescribe_ice(&mut self, cover: &[f64], thickness: f64) {
+        assert_eq!(cover.len(), self.area.len());
+        if let Some(ice) = &mut self.ice {
+            ice.prescribe(&self.area, cover, thickness);
+        }
+    }
+
     /// The temperatures now, for a later [`jump`](Self::jump).
     pub fn snapshot(&self) -> OceanSnapshot {
         OceanSnapshot {
