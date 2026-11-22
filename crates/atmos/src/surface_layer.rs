@@ -28,11 +28,12 @@
 //! 2001); they reach the inversion at neutral buoyancy, so they carry no
 //! heat across it.
 //!
-//! As an experiment, off by default, the potential temperature the
-//! resolved flow carries across the boundary layer's top can be kept within
-//! a share of the leaving layer's own instead of the dynamics' centred value
-//! wherever that is far from it, the difference returned as heat between the
-//! two lowest layers ([`SurfaceLayerParams::top_excess`], [`TopCorrection`]).
+//! The potential temperature the resolved flow carries across the boundary
+//! layer's top is kept within 4% of the leaving layer's own wherever the
+//! dynamics' centred value is further from it, the difference returned as
+//! heat between the two lowest layers ([`SurfaceLayerParams::top_excess`],
+//! [`TopCorrection`]): under the strongest polar inversions the centred
+//! value would otherwise cool the boundary layer away from the air above.
 
 use fms_grid::Operators;
 
@@ -52,7 +53,7 @@ pub const WIND_HEIGHT: f64 = 10.0;
 const VIRTUAL: f64 = 0.608;
 
 /// Surface-layer parameters. [`Default`] is Earth-like.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceLayerParams {
     /// Charnock's constant: ocean roughness `α u*²/g`.
     pub charnock: f64,
@@ -74,9 +75,9 @@ pub struct SurfaceLayerParams {
     pub top_lapse_factor: f64,
     /// The largest share of its own potential temperature by which the air
     /// crossing the boundary layer's top may differ from the mean of the
-    /// layer it leaves, for experiments ([`TopCorrection`]): 0 carries the
-    /// leaving layer's own (upwind), and infinity (the default) the
-    /// dynamics' centred value everywhere, adding nothing.
+    /// layer it leaves ([`TopCorrection`]; 0.04): 0 carries the leaving
+    /// layer's own (upwind), and infinity the dynamics' centred value
+    /// everywhere, adding nothing (the model before the bound).
     pub top_excess: f64,
 }
 
@@ -91,41 +92,8 @@ impl Default for SurfaceLayerParams {
             cumulus: 0.03,
             drag_factor: 1.0,
             top_lapse_factor: 1.0,
-            top_excess: f64::INFINITY,
+            top_excess: 0.04,
         }
-    }
-}
-
-// As derived, except that `top_excess` is left out at its default: a run's
-// settings fingerprint is its parameters' `Debug` text, so runs with the
-// dynamics' own transport keep the fingerprint they had before it was a
-// setting.
-impl std::fmt::Debug for SurfaceLayerParams {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self {
-            charnock,
-            gust,
-            calm,
-            entrainment,
-            max_entrainment,
-            cumulus,
-            drag_factor,
-            top_lapse_factor,
-            top_excess,
-        } = self;
-        let mut s = f.debug_struct("SurfaceLayerParams");
-        s.field("charnock", charnock)
-            .field("gust", gust)
-            .field("calm", calm)
-            .field("entrainment", entrainment)
-            .field("max_entrainment", max_entrainment)
-            .field("cumulus", cumulus)
-            .field("drag_factor", drag_factor)
-            .field("top_lapse_factor", top_lapse_factor);
-        if *top_excess != f64::INFINITY {
-            s.field("top_excess", top_excess);
-        }
-        s.finish()
     }
 }
 
@@ -616,25 +584,6 @@ mod tests {
         // A cloud top cooling by 40 W/m² stirs a layer the surface doesn't.
         let cloudy = convective_velocity(9.81, 1000.0, 300.0, 1.15, 1004.0, 0.0, 0.0, 40.0);
         assert!(cloudy > 0.7 && cloudy < 1.3, "{cloudy}");
-    }
-
-    #[test]
-    fn the_default_parameters_read_as_before_the_top_excess_was_a_setting() {
-        // A run's settings fingerprint is this text: the dynamics' own
-        // transport leaves it as it was, and any bound is in it.
-        assert_eq!(
-            format!("{:?}", SurfaceLayerParams::default()),
-            "SurfaceLayerParams { charnock: 0.018, gust: 1.2, calm: 1.0, entrainment: 0.2, \
-             max_entrainment: 0.05, cumulus: 0.03, drag_factor: 1.0, top_lapse_factor: 1.0 }"
-        );
-        let bounded = SurfaceLayerParams {
-            top_excess: 0.04,
-            ..Default::default()
-        };
-        assert!(
-            format!("{bounded:?}").ends_with("top_lapse_factor: 1.0, top_excess: 0.04 }"),
-            "{bounded:?}"
-        );
     }
 
     #[test]

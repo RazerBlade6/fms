@@ -47,10 +47,9 @@
 //!   evaporation and drag on the bottom layer's wind; the layer above is
 //!   entrained at mixed-layer theory's rate, exchanging dry static energy,
 //!   water and momentum, and shallow cumulus carry its water and momentum
-//!   up where its air saturates below its top. As an experiment, off by
-//!   default, the potential temperature the resolved flow carries across
-//!   its top can be kept within a share of the leaving layer's own where the
-//!   dynamics' centred value is far from it
+//!   up where its air saturates below its top. The potential temperature
+//!   the resolved flow carries across its top is kept within a share of the
+//!   leaving layer's own where the dynamics' centred value is far from it
 //!   ([`crate::surface_layer::TopCorrection`]).
 //! - **Moisture**: convection, large-scale condensation, re-evaporation,
 //!   rain or snow, and diagnosed clouds ([`crate::moisture`]).

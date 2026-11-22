@@ -145,14 +145,14 @@ pub struct ClimateArgs {
     /// down to a multiple of it.
     #[arg(long, value_name = "MINUTES", default_value_t = 30.0)]
     physics_interval: f64,
-    /// Bound the potential temperature the resolved flow carries across the
-    /// top of the boundary layer (the bottom layer), an experiment: it may
-    /// differ from the mean of the layer the air leaves by at most this
-    /// share of that layer's own (0 for upwind); where the dynamics' mean
-    /// of the two layers is further, the difference is returned as heat
-    /// between them [default: no bound, the dynamics' own].
-    #[arg(long, value_name = "X")]
-    boundary_top_excess: Option<f64>,
+    /// Bound on the potential temperature the resolved flow carries across
+    /// the top of the boundary layer (the bottom layer): it may differ from
+    /// the mean of the layer the air leaves by at most this share of that
+    /// layer's own (0 for upwind); where the dynamics' mean of the two
+    /// layers is further, the difference is returned as heat between them.
+    /// `inf` turns the bound off: the model as it was before it.
+    #[arg(long, value_name = "X", default_value_t = SurfaceLayerParams::default().top_excess)]
+    boundary_top_excess: f64,
     /// Without currents (`--no-ocean-ekman`, `--no-ocean-eddies` and
     /// `--no-ocean-gyres`), the deep layer starts at the mixed layer's
     /// temperature but no warmer than this (K); `inf` for no limit. Ignored
@@ -278,15 +278,12 @@ impl From<JumpLayersArg> for JumpLayers {
 }
 
 /// The bound on the transport across the boundary layer's top, for the
-/// run's description: nothing without one.
+/// run's description.
 fn describe_top_excess(excess: f64) -> String {
     if excess == f64::INFINITY {
-        String::new()
+        "; heat across the boundary layer's top at the dynamics' centred value (no bound)".into()
     } else {
-        format!(
-            "; heat across the boundary layer's top within {excess} of the leaving layer's θ \
-             (--boundary-top-excess {excess})"
-        )
+        format!("; heat across the boundary layer's top within {excess} of the leaving layer's θ")
     }
 }
 
@@ -480,10 +477,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     if args.physics_interval.is_nan() || args.physics_interval < 0.0 {
         return Err("--physics-interval must be 0 or more".into());
     }
-    if args
-        .boundary_top_excess
-        .is_some_and(|x| x.is_nan() || x < 0.0)
-    {
+    if args.boundary_top_excess.is_nan() || args.boundary_top_excess < 0.0 {
         return Err("--boundary-top-excess must be 0 or more".into());
     }
     let saving = args.save_restart.is_some();
@@ -532,7 +526,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         co2: planet_params.co2_ppm,
         spin_up,
         surface_layer: SurfaceLayerParams {
-            top_excess: args.boundary_top_excess.unwrap_or(f64::INFINITY),
+            top_excess: args.boundary_top_excess,
             ..SurfaceLayerParams::default()
         },
         ..PhysicsParams::default()
@@ -1831,18 +1825,18 @@ mod tests {
     }
 
     #[test]
-    fn the_boundary_top_is_unbounded_unless_asked_and_named_when_not() {
-        assert_eq!(parse(&[]).boundary_top_excess, None);
+    fn the_boundary_top_is_bounded_by_default_and_inf_turns_it_off() {
+        assert_eq!(parse(&[]).boundary_top_excess, 0.04);
         assert_eq!(
-            parse(&["--boundary-top-excess", "0.04"]).boundary_top_excess,
-            Some(0.04)
+            parse(&["--boundary-top-excess", "0.06"]).boundary_top_excess,
+            0.06
         );
-        assert_eq!(describe_top_excess(f64::INFINITY), "");
-        let described = describe_top_excess(0.04);
-        assert!(
-            described.contains("--boundary-top-excess 0.04"),
-            "{described}"
+        assert_eq!(
+            parse(&["--boundary-top-excess", "inf"]).boundary_top_excess,
+            f64::INFINITY
         );
+        assert!(describe_top_excess(0.04).contains("within 0.04"));
+        assert!(describe_top_excess(f64::INFINITY).contains("no bound"));
     }
 
     #[test]

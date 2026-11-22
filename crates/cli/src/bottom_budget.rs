@@ -30,8 +30,8 @@
 //! - `interface`: the heat the bound on the transport across the layer's
 //!   top returns beyond the dynamics' centred value
 //!   (`--boundary-top-excess`; [`fms_atmos::surface_layer::TopCorrection`]),
-//!   of the lagged level as the forcing forms it; zero without a bound and
-//!   wherever it does not bind.
+//!   of the lagged level as the forcing forms it; zero with the bound off
+//!   (`inf`) and wherever it does not bind.
 //! - `residual`: the tendency less all of these. It holds what they leave
 //!   out: the semi-implicit correction (the gravity-wave terms averaged over
 //!   `n − 1` and `n + 1` instead of taken at `n`), the time filter, the heat
