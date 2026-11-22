@@ -242,7 +242,22 @@ Kept in `reference/earth` (see its SOURCES.md) and compared against by
   40-year reanalysis project. _Bull. Amer. Meteor. Soc._ 77, 437–471.
   [doi:10.1175/1520-0477(1996)077<0437:TNYRP>2.0.CO;2](<https://doi.org/10.1175/1520-0477(1996)077%3C0437:TNYRP%3E2.0.CO;2>)
   — monthly skin temperature, 1991–2020 long-term means from NOAA PSL, as a
-  second reanalysis beside ERA5.
+  second reanalysis beside ERA5; also its long-term means of the layers, the
+  surface fluxes and precipitable water, which the scorecard tables by the
+  model's four layers.
+- **Taylor, K. E., Williamson, D. & Zwiers, F. (2000).** The sea surface
+  temperature and sea-ice concentration boundary conditions for AMIP II
+  simulations. PCMDI Report No. 60, Program for Climate Model Diagnosis and
+  Intercomparison, Lawrence Livermore National Laboratory. (No DOI.)
+  — turning monthly means into a daily series that keeps each month's mean, for
+  the prescribed sea (`scripts/build_prescribed_sea.py`).
+- **Wild, M., Folini, D., Hakuba, M. Z., et al. (2015).** The energy balance
+  over land and oceans: an assessment based on direct observations and CMIP5
+  climate models. _Clim. Dyn._ 44, 3393–3429.
+  [doi:10.1007/s00382-014-2430-z](https://doi.org/10.1007/s00382-014-2430-z)
+  — global and land and ocean means of the surface and top-of-atmosphere energy
+  fluxes; the scorecard's published surface budget (sensible and latent heat,
+  downward longwave).
 - **Adler, R. F., Sapiano, M. R. P., Huffman, G. J., et al. (2018).** The
   Global Precipitation Climatology Project (GPCP) monthly analysis (new
   version 2.3) and a review of 2017 global precipitation. _Atmosphere_ 9, 138.

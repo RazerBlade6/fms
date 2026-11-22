@@ -232,6 +232,18 @@ Aqua-Planet Experiment's CONTROL profile (27 °C at the equator, 0 °C poleward 
 60°, a function of latitude alone), with no currents, sea ice or jumps. The sea is
 an infinite reservoir whose uptake the budget counts as stored heat.
 
+`--prescribed-sea FILE` holds the sea temperature and ice cover of any world at a
+file's values (`PrescribedSea`, `ColumnPhysics::with_prescribed_sea`). The file is
+a regular grid in equal slices of the year, slice `s` centred at
+`(s + ½)/N` of it from the vernal equinox; each climate cell takes the area mean
+of the points inside it, and values are interpolated linearly in time, cyclically,
+between slice centres. The ocean tile's temperature and the ice cover
+are set to them and the ice is a fixed thickness (`--prescribed-ice-thickness`).
+The ice keeps the model's own surface temperature and snow, and land runs as in a
+coupled run. There are no currents, transport or jumps, and the sea is a reservoir:
+the budget's surface term is the land's uptake plus the prescribed sea's, which is
+the heat the held values absorb.
+
 A 50 m mixed layer over a 150 m deep layer in each cell with ocean; it knows
 nothing about the atmosphere. Heat moves by:
 - Ekman transport: the wind stress on open
@@ -350,6 +362,25 @@ the freezing point (271.35 K) at the base.
   latitude are reported; not measured if fewer than 12 months completed.
 - `circulation.csv` carries the same values as the summary.
 
+**Run diagnostics** (`climate_outputs`, `eddies`, `column_physics/diagnostics`). They
+are read from the state and never fed back. Sea-level pressure reduces the surface
+pressure from the terrain's height `z` along a 6.5 K/km lapse rate from the surface
+air temperature `T`: `p_s (1 + Γz/T)^(g/(RΓ))`. The 10 m wind is the 10 m speed
+(without gusts) along the bottom layer's wind at the last physics step, taken as
+the direction opposite the surface stress, whose every tile's stress lies along it.
+Each layer's heating (K/day, as the next tendency would add it) is split into
+shortwave and longwave (radiation); convection and condensation (the moist physics,
+the condensation being large-scale condensation less re-evaporation, with the
+sub-grid hills' rain and the snow's freezing); the boundary layer (sensible heat,
+entrainment, and the land's and ice's emission beyond the last radiation call's);
+dissipation (the kinetic energy the drag and mixing remove); and `top_bound`, the
+heat of the bound across the bottom layer's top. Clear-sky radiation is reported
+beside them, not in the total. The eddy fluxes sample the layers at cell centres
+(Perot's reconstruction), four a day over the final year, and split each flux of `u`
+with `v`, of `v` with `T` and `q` into the zonal-mean flow, the stationary eddies and
+the transient eddies about each cell's time mean; the eddy kinetic energy is the
+transient part. The Held–Suarez benchmark samples after its spin-up.
+
 ## Grid-imprint check (`imprint`)
 
 - **Purpose**: under zonally symmetric forcing with no terrain the time mean
@@ -446,6 +477,15 @@ jumps, at the ends of years 4 and 7: each repeats that year's change for twenty
 more, moving no temperature over 3 K, and two true-time years follow (O-44).
 Without currents both layers jump at the ends of years 2–4, by three years each
 (O-37). Pinned tests turn jumps off. `--ocean-jumps 0` is the true-time check.
+
+**Parameter overrides.** Every physics constant is reachable by a dotted name through
+the parameter structs (`radiation.co2_width`, `moisture.clouds.albedo`, `co2`). A
+macro lists each struct's fields with no catch-all, so a field added later does not
+compile until it is listed as settable or as excluded with the option that sets it.
+The spin-up schedule and the three intervals are excluded: the command line derives
+them from the time step and its own options. `--params FILE` and `--set` are
+applied after the dedicated options, the file first, in order, the later winning;
+`fms-climate params` prints every name and value as a file that reads back.
 
 **Inversion watch.** Every step `run` tracks the largest jump in potential temperature
 across the lowest interface, the cell-steps and cells over 63 K (the limit of O-56), the

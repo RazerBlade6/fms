@@ -23,6 +23,7 @@ cargo build --release -p fms-climate
 | `fms-climate williamson --case N` | Run Williamson shallow-water test case 2, 5 or 6 on the climate grid; write a GIF of the surface height and final-state PNGs to `output/williamsonN/` |
 | `fms-climate baroclinic` | Run the two-layer dry core on a sheared jet seeded with small waves; write a GIF of surface pressure and final-state PNGs to `output/baroclinic/` |
 | `fms-climate held-suarez` | Run the Held–Suarez dynamical-core benchmark; write zonal-mean profiles (CSV and chart), a summary, maps and a GIF to `output/held_suarez/` |
+| `fms-climate params` | List every physics parameter that `run --set` and `--params` can change, one `name = value` per line with the value a run with the same options would use (106 names). The output is itself a valid `--params` file |
 | `fms-climate run` | Run the model driven by radiation and moisture over slab ocean and land tiles on the world's planet; write final-year zonal means, a summary with the energy and water budgets, annual-mean maps and a GIF to `output/climate/` |
 
 ### Cell, edge and vertex fields
@@ -250,7 +251,11 @@ atmosphere relaxes over 40 days), so the default 200-day spin-up, HS94's,
 leaves a small upward drift in the energy budget. Outputs in
 `output/held_suarez/`:
 - `zonal_mean.csv` and `zonal_mean.png`: time-mean zonal-mean eastward wind
-  and temperature in each layer, and surface pressure, by latitude;
+  and temperature in each layer, and surface pressure, by latitude, then each
+  layer's `dyn.wind_east_lN`, `dyn.wind_north_lN` (m/s) and `dyn.temperature_lN` (K),
+  with `l1` the top layer;
+- `eddy_fluxes.csv`: the eddy fluxes of momentum and heat by band and layer, as for
+  `fms-climate run` without the humidity columns;
 - `overturning.csv` and `overturning.png`: time-mean northward mass flux
   (kg/s, summed from the top down; positive is northward aloft) at each
   interior layer interface, one row per latitude-band boundary;
@@ -346,6 +351,11 @@ first line of `summary.txt` records the schedule.
 | `--save-restart FILE` | none | Write the run's final state to FILE when it reaches its last step, before the maps and summary |
 | `--restart FILE` | none | Start from a state saved by `--save-restart`. `--years` counts from the restart and may be 1 |
 | `--fixed-sea-temperature` | off | Hold the sea temperatures at the Aqua-Planet Experiment's CONTROL profile (a function of latitude alone: 27 °C at the equator, 0 °C poleward of 60°) instead of running the ocean. See below |
+| `--prescribed-sea FILE` | none | Hold the sea temperature and sea-ice cover at the values in FILE through the year instead of running the ocean (built by `scripts/build_prescribed_sea.py`). Conflicts with `--fixed-sea-temperature`. See below |
+| `--prescribed-ice-thickness M` | 1.5 | Thickness of the ice wherever `--prescribed-sea` puts some, the same everywhere; within the sea ice's `min_thickness` to `max_thickness` |
+| `--set NAME=VALUE` | none | Set a physics parameter by its dotted name (`radiation.co2_width`, `moisture.clouds.albedo`, `ocean.ice.freezing`, …); a number, `true`/`false` or `a,b` for a pair. Repeatable. See `fms-climate params` |
+| `--params FILE` | none | Read physics parameters from FILE, one `name = value` per line (`#` comments and blank lines allowed). Applied before any `--set` |
+| `--monthly-cells` | off | Also write `monthly_cells.csv` |
 | `--imprint-block D` | off | Run the grid-imprint check of `fms-climate held-suarez` over this run, in blocks of `D` days |
 | `--imprint-spinup D` | 200 | Days after the run's start left out of the imprint check; ignored without `--imprint-block` |
 
@@ -355,14 +365,29 @@ whole number of steps within 3 h and an eighth of the day. Rates in mm/day are p
 86,400 s on every planet. The first line of the description printed at the start
 (and kept in `summary.txt`) gives the steps per solar day, the radiation, physics and ocean transport intervals.
 
-**Prescribed sea.** `--fixed-sea-temperature` needs a world with no land (an error
-otherwise) and cannot be combined with `--restart` or `--save-restart`. There are no
-currents, sea ice or ocean jumps (the jump options are ignored, and `--years` may be
-any number above 1), and the orbit is unchanged. The planet is not in balance: the
-sea takes up whatever arrives, so the summary's energy line names "the prescribed
-sea's uptake" in place of "surface uptake". `ocean_heat_transport.csv` and
-`.png`, and the maps `ocean.deep_temperature`, `ocean.gyre_streamfunction` and
-`ocean.gyre_heating`, are not written.
+**Prescribed sea.** Two options hold the sea instead of running the ocean. Neither
+has currents or ocean jumps (the jump options are ignored, and `--years` may be any
+number above 1), and the orbit is unchanged. The planet is not in balance: the sea
+takes up whatever arrives, so the summary's energy line names "the prescribed sea's
+uptake" in place of "surface uptake". `ocean_heat_transport.csv` and `.png`, and the
+maps `ocean.deep_temperature`, `ocean.gyre_streamfunction` and `ocean.gyre_heating`,
+are not written.
+
+- `--fixed-sea-temperature` holds the sea at the Aqua-Planet Experiment's CONTROL
+  profile. It needs a world with no land (an error otherwise), has no sea ice and
+  cannot be combined with `--restart` or `--save-restart`.
+- `--prescribed-sea FILE` holds the sea temperature and the ice cover at the values
+  in FILE, on any world. The file is `FMSSEA 1 <nlat> <nlon> <nslices>` on one line,
+  then little-endian `f32`: the sea temperature (K), then the ice cover (0–1), each
+  as slice × latitude × longitude on a regular grid, every value finite. Slice `s`
+  is centred `(s + ½)/nslices` of the year after the northern vernal equinox; the
+  model interpolates linearly in time between slice centres, and each cell takes the
+  area-weighted mean of the file's points inside it. `scripts/build_prescribed_sea.py`
+  builds the Earth's from ERA5 (1° grid, twelve slices). The ice is
+  `--prescribed-ice-thickness` thick, and keeps the model's own surface temperature
+  and snow. Land runs as in a coupled run. The energy budget's surface term is the
+  land's uptake plus the prescribed sea's. Restarts work. `summary.txt` gains a line
+  on how closely the held sea matches the file's values.
 
 **Grid imprint.** `--imprint-block` runs the check described under
 Held–Suarez benchmark, from `--imprint-spinup` days after the run's
@@ -394,6 +419,8 @@ in legs; it applies to the end year, the years already run plus `--years`.
   written to the same `--out-dir`. `monthly_zonal.csv` and `rain_belt.csv` hold
   only the new months, with their absolute year and month numbers.
 - A run that blows up saves nothing.
+- A restart file holds one more array, the shortwave's split by sky; older files
+  still load.
 - An exact continuation (bit for bit, on any thread count) needs the same
   settings and the same build. The settings note says that something differs,
   not which setting.
@@ -413,7 +440,10 @@ Outputs in `output/climate/`:
   seasonal range of surface temperature within 60° of the equator, with its
   latitude), an inversion block (the largest jump in potential temperature across the lowest
   interface, cell-steps and cells over 63 K, the bottom layer's sawtooth, the most top-heavy
-  pair of layers aloft), and, with `--imprint-block`, a grid-imprint block;
+  pair of layers aloft), a line "More global means: …" (clear-sky fluxes at the top,
+  the surface's downward longwave and sunlight and net heat, large-scale, convective
+  and orographic rain, the 10 m wind speed and sea-level pressure), and, with
+  `--imprint-block`, a grid-imprint block;
 - `inversions.csv`: the inversion watch as `measure,value` rows (also written by `--stop-after`
   and by the blow-up dump); covers the run's own steps, not saved in restart files;
 - `bottom_budget.csv` (with `--bottom-budget`): one row per step and cell round the point, the
@@ -422,7 +452,8 @@ Outputs in `output/climate/`:
   bound's heat (`interface`), the emission lag, moist heating and the residual, with context
   columns;
 - `zonal_mean.csv` and `zonal_mean.png`: winds, layer temperatures and
-  every summarised physics field by latitude; the chart shows surface
+  every summarised physics field by latitude, with the new columns listed under
+  `annual_cells.csv`; the chart shows surface
   temperature, winds, net radiation, precipitation, evaporation and cloud;
 - `overturning.csv` and `overturning.png`: time-mean northward mass flux
   (kg/s, summed from the top down; positive is northward aloft) at each
@@ -460,17 +491,80 @@ Outputs in `output/climate/`:
   `rad.shortwave_cloud_effect`, `rad.longwave_cloud_effect`, `land.ice_sheet`;
 - `annual_cells.csv`: final-year means of the mapped fields for every cell, with
   its latitude, longitude, land fraction and the height the atmosphere sees, to
-  compare runs over part of the map;
+  compare runs over part of the map. After the earlier columns come these, which
+  `zonal_mean.csv` also has: `atm.sea_level_pressure` (hPa), `atm.wind_10m_east`,
+  `atm.wind_10m_north` and `atm.surface_wind` (the speed) (m/s),
+  `atm.surface_stress_north` (N/m²), `rad.clear_outgoing_longwave` and
+  `rad.clear_absorbed_shortwave` (W/m², at the top), `rad.surface_downward_longwave`,
+  `rad.clear_surface_downward_longwave`, `rad.surface_downward_shortwave`,
+  `rad.surface_upward_longwave` and `atm.surface_net_heat` (W/m²),
+  `atm.large_scale_precipitation` (mm/day), `dyn.surface_pressure` (Pa), then for
+  each layer `l1` (top) to `l4`: `dyn.temperature_lN` (K), `dyn.wind_east_lN` and
+  `dyn.wind_north_lN` (m/s), `atm.specific_humidity_lN` (kg/kg) and
+  `atm.relative_humidity_lN` (0–1);
 - `monthly_zonal.csv`: monthly zonal means over the whole run, with each
   band's share of the planet; ice cover and volume are per unit of the band's
-  whole area;
+  whole area. It has the same new columns, and also `rad.shortwave_cloud_effect`
+  and `rad.longwave_cloud_effect` (W/m²), `atm.latent_heat_flux` and
+  `atm.sensible_heat_flux` (W/m²), `atm.water_vapour` (kg/m²), `atm.evaporation`
+  and `atm.convective_precipitation` (mm/day);
+- `global_means.csv`: `field,units,global,land,sea`, one row per `annual_cells.csv`
+  field: its final-year mean over the planet, over the land and over the sea, by
+  area (a cell counts towards land by its land fraction and towards sea by the rest;
+  empty where there is none);
+- `heating_zonal.csv`: `latitude_deg,layer,sigma_mid`, then each layer's
+  final-year mean heating in K/day by band, split by process: `shortwave`,
+  `longwave`, `clear_shortwave`, `clear_longwave`, `convection`, `condensation`,
+  `boundary_layer`, `top_bound`, `dissipation` and `physics_total`. The clear-sky
+  columns are not part of the total, which is the sum of the others. `top_bound` is
+  the heat returned by the bound on the transport across the bottom layer's top
+  (`--boundary-top-excess`); `sigma_mid` is the layer's mid-σ and layers count
+  from 1 at the top;
+- `eddy_fluxes.csv` (also written by `fms-climate held-suarez`): for each band
+  and layer (`latitude_deg,layer,sigma_mid`), the time-mean zonal-mean wind
+  `u_mean`, `v_mean` (m/s), temperature `t_mean` (K) and humidity `q_mean`
+  (kg/kg; `run` only), then the northward fluxes of eastward momentum `uv_*`
+  (m²/s²), heat `vt_*` (K m/s) and moisture `vq_*` (kg/kg m/s; `run` only), each as
+  `_total` and its three parts `_mean_flow`, `_stationary` and `_transient`, and
+  `eddy_kinetic_energy` (m²/s², the transient part). With `[·]` the zonal mean
+  and an overbar the time mean, the total is `[mean(uv)]`, the mean flow
+  `[ū][v̄]`, the stationary eddies `[ū v̄] − [ū][v̄]` and the transient eddies
+  `[mean(uv) − ū v̄]`; the same for `vT` and `vq`; and the energy is
+  `½[mean(u²) − ū² + mean(v²) − v̄²]`. The samples are the four a day of the final
+  year (`held-suarez`: after the spin-up);
+- `monthly_cells.csv` (with `--monthly-cells`): `month,cell`, then the month's
+  means in each cell, for the final 12 months, of `rad.surface_temperature`,
+  `atm.surface_air_temperature`, `atm.precipitation`,
+  `atm.convective_precipitation`, `atm.evaporation`, `atm.sea_level_pressure`,
+  `atm.wind_10m_east`, `atm.wind_10m_north`, `atm.surface_stress_east`,
+  `atm.surface_stress_north`, `atm.cloud_cover`, `rad.outgoing_longwave`,
+  `rad.absorbed_shortwave`, `rad.clear_outgoing_longwave`,
+  `rad.clear_absorbed_shortwave`, `rad.shortwave_cloud_effect`,
+  `rad.longwave_cloud_effect`, `atm.surface_net_heat`, `land.snow`,
+  `land.soil_water` and `ocean.ice_fraction`; `cell` is the cell's index, in the
+  order of `annual_cells.csv`;
+- `atm.sea_level_pressure.png`: the final-year mean map of sea-level pressure;
 - `diagnostics.csv`, the surface-pressure GIF, maps of the final state, and
   the blow-up dump, as for `fms-climate baroclinic`.
+
+**Parameter overrides.** `--params` and `--set` are applied after the dedicated
+options, the file first, then each `--set` in order; the later one wins. Every
+physics constant has a dotted name, and `fms-climate params` lists them all. The
+spin-up schedule and the three intervals are not settable by name: the error names
+the option that sets each. Each override in force is a line
+`parameter override: NAME = VALUE (default D)` in the description and at the top of
+`summary.txt`.
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
 ice, globally, by latitude and over a few regions), run
 `python3 scripts/compare_earth.py output/<run>`; see
-[reference/earth/SOURCES.md](../../reference/earth/SOURCES.md).
+[reference/earth/SOURCES.md](../../reference/earth/SOURCES.md). For one row per
+measure (temperature, radiation, winds, water, sea ice and the run's health)
+against the same references, run
+`.venv/bin/python scripts/scorecard.py output/<run>`; each row gives the model's value,
+the observed value and the difference. `--members output/<run2> …` adds the
+standard deviation across the runs as the noise to read a difference against, and
+`--csv FILE` writes the table.
 
 A year takes about two minutes at 2.5k cells (`--climate-frequency 16`);
 cost grows with cells times steps, so the default 20k cells is far slower
