@@ -130,7 +130,7 @@ use crate::layered::{Gas, LayeredModel, LayeredState, REFERENCE_PRESSURE};
 use crate::levels::{Levels, MAX_LAYERS};
 use crate::moisture::{
     ColumnView, FUSION_HEAT, LANES, MoistTendency, MoistureParams, Setting, VAPOUR_GAS_CONSTANT,
-    convective_references, lift, moist_physics_with,
+    convective_references, lift, lift_exact, moist_physics_with,
 };
 use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
@@ -1052,6 +1052,9 @@ pub(crate) struct BoundaryColumn {
     pub evaporation: f64,
     /// See `sensible`.
     pub cloud_top_cooling: f64,
+    /// Whether the shallow cumulus parcel's condensation level is found
+    /// inside its step ([`MoistureParams::exact_condensation_level`]).
+    pub exact_condensation_level: bool,
 }
 
 /// The exchange at the top of one column's boundary layer.
@@ -1115,7 +1118,11 @@ pub(crate) fn boundary_layer_top(c: &BoundaryColumn, sl: &SurfaceLayerParams) ->
     // Shallow cumulus: surface air saturated by the top and still buoyant
     // there.
     let p_top = top * ps;
-    let (t_parcel, q_parcel) = lift(gas, c.air, c.humidity, ps, p_top);
+    let (t_parcel, q_parcel) = if c.exact_condensation_level {
+        lift_exact(gas, c.air, c.humidity, ps, p_top)
+    } else {
+        lift(gas, c.air, c.humidity, ps, p_top)
+    };
     let cumulus =
         q_parcel < c.humidity && t_parcel * (1.0 + 0.608 * q_parcel) > t_top * above_factor;
     BoundaryTop {
@@ -2169,6 +2176,7 @@ impl<'a> ColumnPhysics<'a> {
                         sensible,
                         evaporation,
                         cloud_top_cooling,
+                        exact_condensation_level: this.params.moisture.exact_condensation_level,
                     },
                     sl,
                 );
@@ -4074,6 +4082,70 @@ mod tests {
     use super::*;
 
     const GAS: Gas = Gas::EARTH_AIR;
+
+    #[test]
+    fn the_shallow_cumulus_parcel_follows_the_exact_condensation_level() {
+        let sl = SurfaceLayerParams::default();
+        let (ps, top) = (1e5, 0.85);
+        let exner_top = GAS.exner(top * ps);
+        // Surface air under a layer above whose temperature at the top is
+        // `t_top` (dry, so its virtual temperature is its own).
+        let cumulus = |air: f64, q: f64, t_top: f64, exact: bool| {
+            boundary_layer_top(
+                &BoundaryColumn {
+                    gas: GAS,
+                    gravity: 9.81,
+                    top_factor: 1.0,
+                    top,
+                    depth: 1300.0,
+                    ps,
+                    theta: air,
+                    humidity: q,
+                    layer_humidity: q,
+                    air,
+                    density: ps / (GAS.gas_constant * air),
+                    theta_above: t_top / exner_top,
+                    humidity_above: 0.0,
+                    exner_above: exner_top,
+                    exner_top,
+                    sensible: 20.0,
+                    evaporation: 3e-5,
+                    cloud_top_cooling: 0.0,
+                    exact_condensation_level: exact,
+                },
+                &sl,
+            )
+            .cumulus
+        };
+        let virtual_temperature = |(t, q): (f64, f64)| t * (1.0 + 0.608 * q);
+        // With the top's temperature between the two lifts' parcels, the
+        // trigger follows the flag's lift.
+        let mut flips = 0;
+        for i in 0..=20 {
+            let air = 285.0 + f64::from(i);
+            for j in 0..=9 {
+                let q = (0.8 + 0.02 * f64::from(j)) * SaturationTable::get().humidity(air, ps);
+                let (before, exact) = (
+                    lift(GAS, air, q, ps, top * ps),
+                    lift_exact(GAS, air, q, ps, top * ps),
+                );
+                if before.1 >= q || exact.1 >= q {
+                    continue;
+                }
+                let t_top = 0.5 * (virtual_temperature(before) + virtual_temperature(exact));
+                assert_eq!(
+                    cumulus(air, q, t_top, false),
+                    virtual_temperature(before) > t_top
+                );
+                assert_eq!(
+                    cumulus(air, q, t_top, true),
+                    virtual_temperature(exact) > t_top
+                );
+                flips += usize::from(cumulus(air, q, t_top, false) != cumulus(air, q, t_top, true));
+            }
+        }
+        assert!(flips > 100, "{flips}");
+    }
 
     /// The years among the first 30 that end in a jump.
     fn jump_years(jumps: u32, first_year: u32, every: u32) -> Vec<u32> {

@@ -192,6 +192,7 @@ pub fn run_case(case: &ColumnCase, params: &PhysicsParams) -> CaseResult {
                 sensible: case.sensible,
                 evaporation,
                 cloud_top_cooling: case.cloud_top_cooling,
+                exact_condensation_level: params.moisture.exact_condensation_level,
             },
             sl,
         );
