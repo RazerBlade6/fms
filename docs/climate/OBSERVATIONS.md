@@ -221,6 +221,18 @@ through the strongest inversions it makes; the longer step of M2.15.12 stays rej
 The inversions themselves are O-58. Revisit the reference state only if a longer step
 is wanted again or a run at the default step shows this sawtooth.
 
+*2026-11-22:* a run at the default step has now failed the same way. The final code
+at 10,242 cells with the physics on every step (`closeout-10242-p0-b`) blew up at day
+2131.86 of year 6, at cell 8637 (58.8° N 86.7° W, south-west Hudson Bay). Nine
+continuations from a state 13 days earlier gave one failure, two with a sawtooth
+(0.91 K and 2.03 K) and the rest none, and no setting explains which: the default step
+is at the edge of the instability in these columns, and a run trips it by chance. Nine-year
+runs at 10,242 cells and the default step: the 15.9 model 8 of 8 ran, the branch's code
+5 of 6; one failure in so few runs does not show that the branch fails more often. The
+material is in `output/m2.15/default-step-blowup/` and the account in
+[BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out). This is the condition the decision
+named for revisiting; the decision of 2026-11-21 stands until the user decides again.
+
 ### O-14: The undamped core collapses to the grid scale
 *Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.
 
@@ -333,6 +345,29 @@ climate; its effect is not measured. Left for the validation step (M2.16) or aft
 It is also why a coarser step (0.1) was not adopted at M2.15.16: it fails the rule of
 0.05 K by a wide margin (largest difference of a lifted parcel 4.64 K against a step
 of 0.005, 8.32 K against the model's step).
+
+### O-59: The physics' half-hour step warms the 10,242-cell climate slightly
+*Open: decided with the merge of the branch `performance` (M2.15.17).* Three nine-year
+runs of the final defaults at 10,242 cells (`trades-10242`, `closeout-10242`,
+`closeout-10242-b`), taken together, stand beyond the members' own: global surface
+temperature +0.16 K, northern sea ice cover −5.5%, summer ice near 86° N thinner, and
+the rain belt's northern extreme in June in two runs of three (May in seven members,
+April in one). Each run alone is within the members' own. Two runs with the physics on
+every step (`--physics-interval 0`) are within the members' own together (surface
+temperature +0.04 K), so the lean belongs to M2.15.15, the physics' half-hour step.
+
+The size: +0.16 K is 1.6 of the members' standard deviations (z = 2.4, not standing out
+by the rule) and 5.5% of the response to doubled CO₂ (+2.91 K at 2,562 cells). At 2,562
+cells, where the physics has always had a step of 34 minutes, the members' surface
+temperature is 288.05 K and northern ice cover 0.0414; at 10,242 cells the members have
+287.75 K and 0.0451, and the half-hour step gives 287.91 K and 0.0426, between the two.
+That is an observation, not a traced cause. Nothing was judged at 20,252 cells: there are
+no members there.
+
+`--physics-interval 0` restores the physics on every step. The lead recommends keeping the
+half-hour step (it is worth 9.5% at 10,242 cells and 14.6% at 20,252); the user has not
+yet decided. The yardstick members are rerun after the tuning pass of M2.16 anyway (O-58).
+See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out).
 
 ## Climate and terrain
 

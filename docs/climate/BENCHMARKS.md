@@ -782,9 +782,9 @@ member, one group moving together) and 0 to 2 patterns.
 | 15.16 | Exner, saturation and Planck tables | 2,562 | 0 / 0 (two trials) | 14% of a one-thread step at 2,562 | Kept (the code itself, not an option) |
 | 15.16 | Parcel step 0.1 | column test | fails the 0.05 K rule (4.6 K) | none | Rejected |
 
-The combined effect is not measured; that is 15.17. Together the kept trades
-are about 12% of a nine-year run at 2,562 cells on four threads (353 s
-against about 400 s).
+The combined effect is not measured here; it is in the close-out of 15.17
+(below). Together the kept trades are about 12% of a nine-year run at 2,562
+cells on four threads (353 s against about 400 s).
 
 #### 15.12: a time step for a design wind of 100 m/s (`--max-wind 100`)
 
@@ -951,6 +951,280 @@ one-thread step at 2,562 cells), not done:
 - `exp` and `ln` in the parcel lift's set-up, 1.1%: the spans are the same in
   every column.
 - The saturation table's own look-up is now 3.5% of the loop.
+
+### Close-out of the trades (15.17, 2026-11-22)
+
+The kept trades together, on the branch `performance`, against the model of
+15.9. Timings from `scripts/perf.sh`, climate from `scripts/yardstick.sh
+compare`. Folders are under `output/m2.15/`.
+
+Conditions: 2026-11-22, 08:27 to about 13:00 IST. Apple M5 Pro, 15 cores, 24
+GB; macOS 26.6.2 (25G83); rustc 1.99.1. AC power, power mode 2, battery 90 to
+95%. The machine had been shut down overnight and was booted at 08:23; nobody
+was using it. CPU idle 96 to 99% before every run. One configuration at a
+time, nothing else building or testing. In the first 20 minutes after boot,
+macOS's own post-boot jobs (XProtect, duetexpertd, signpost_reporter) each
+held one core for a few minutes. They overlapped only the two one-thread runs
+at 2,562 cells; the 20,252-cell runs waited until the machine had been quiet
+for a minute.
+
+Compared: the model of 15.9 (`29ed32b`, the branch `dev`, built in a separate
+worktree) and the final model on `performance` (`5ccc3c7`; its code is that of
+`8df8636`, only documents changed since). Both built and run the same day, by
+turns ("old" and "new" in the run labels). The timed runs are short (under 11
+minutes each). The nine-year runs came after two hours of continuous load, so
+their wall times are a guide, not a benchmark.
+
+#### Timings
+
+2,562 cells: one model year from the restart file, 15,340 steps, the run's
+own threads (10, idle ones sleep). 10,242 and 20,252 cells: 1.1 years from
+rest without ocean jumps (`COLD=1 YEARS=1.1`), 34,953 and 49,818 steps, the
+run's own threads (15, 14 spinning). 20,252 is the run of the 15.9 close-out.
+
+| Grid | 15.9 model, steps/s | Final, steps/s | Gain | ms a step | CG iterations a solve |
+| --- | --- | --- | --- | --- | --- |
+| 2,562 | 349.5, 350.6, 350.7 (median 350.6) | 395.0, 396.8, 394.4 (median 395.0) | +12.7% | 2.852 to 2.531 | 10.5 to 6.9 |
+| 10,242 | 132.0, 131.7 | 175.2, 181.0 (mean 178.1) | +35% | 7.58 to 5.62 | 9.7 to 5.9 |
+| 20,252 | 77.4 (one run) | 105.7, 109.7, 109.3 (median 109.3) | +41% | 12.92 to 9.15 | 9.5 to 5.7 |
+
+Labels: `old-2562-1..3`, `new-2562-1..3`, `old-10242-1,2`, `new-10242-1,2`,
+`old-20252-1`, `new-20252-1..3`; one thread: `old-2562-t1`, `new-2562-t1`,
+`old-10242-t1`, `new-10242-t1`, `new-20252-t1`.
+
+The 15.9 model today against the 15.9 close-out of 2026-11-19: 350.6 against
+346 steps/s at 2,562 cells; 77.4 against 71.0 and 71.7 at 20,252 cells (8%
+faster today; `old-20252-1` gives results identical to `final-20252`, and
+`old-2562-1` to `final-2562-1`). So today's machine is the faster of the two
+days, and the gains above are from runs of the same day.
+
+At 20,252 cells 109.3 steps/s is 0.88 of speed 1 (124 steps/s, a model day a
+second); the 15.9 close-out had 0.57 (71) and today's 15.9 run 0.62 (77.4). A
+default nine-year run there (407,610 steps) takes about 62 minutes at 109.3
+steps/s, against 88 at 77.4 (1.6 hours at the 71 of 2026-11-19).
+
+CPU time of the whole process, user and kernel seconds, 15.9 then final:
+2,562 cells 231 and 76, then 201 and 72; 10,242 cells 3,700 and 176, then
+2,720 to 2,777 and 140 to 153; 20,252 cells 8,965 and 402, then 6,311 to
+6,475 and 327 to 348 (28% less CPU time in all).
+
+One thread: 2,562 cells, the full year: 10.479 to 8.955 ms a step (95.4 to
+111.7 steps/s, +17%). 10,242 cells, first 3,000 steps from rest: 39.92 to
+28.74 ms (25.1 to 34.8 steps/s, +39%). 20,252 cells, first 3,000 steps from
+rest: 78.01 ms (`final-20252-t1`, 2026-11-19) to 51.28 ms (12.8 to 19.5
+steps/s, +52%).
+
+Phases, ms a step, the run's own threads (`old-2562-2` / `new-2562-2`,
+`old-10242-2` / `new-10242-2`, `old-20252-1` / `new-20252-2`):
+
+| Phase | 2,562: 15.9 | 2,562: final | 10,242: 15.9 | 10,242: final | 20,252: 15.9 | 20,252: final |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tendencies (physics, dynamics, hyperdiffusion side by side) | 0.816 | 0.773 | 2.536 | 1.934 | 4.643 | 3.359 |
+| of which moisture | 0.454 | 0.433 | 1.465 | 0.698 | 2.615 | 0.821 |
+| Implicit right-hand side | 0.187 | 0.184 | 0.358 | 0.340 | 0.623 | 0.624 |
+| Helmholtz solves | 0.287 | 0.206 | 1.202 | 0.763 | 1.729 | 1.138 |
+| Back-substitution | 0.148 | 0.143 | 0.250 | 0.235 | 0.421 | 0.426 |
+| Humidity transport | 0.524 | 0.515 | 1.051 | 1.024 | 1.791 | 1.791 |
+| Surface fluxes | 0.258 | 0.202 | 0.637 | 0.224 | 1.231 | 0.298 |
+| Radiation | 0.250 | 0.202 | 0.397 | 0.322 | 0.518 | 0.426 |
+| Ocean transport | 0.129 | 0.066 | 0.582 | 0.162 | 1.163 | 0.277 |
+| **A step (the loop)** | **2.852** | **2.520** | **7.590** | **5.526** | **12.917** | **9.113** |
+
+- The dynamics tendency and the hyperdiffusion run beside the physics, so
+  with the physics held on two steps of three (20,252) or one of two (10,242)
+  their own wall time falls too (dynamics 4.35 to 3.22 ms and hyperdiffusion
+  3.63 to 2.45 ms at 20,252 cells): more cores are free for them. On one
+  thread they barely change (dynamics 9.75 to 8.80, hyperdiffusion 6.18 to
+  6.05 ms at 20,252).
+- One thread at 20,252 cells, ms a step, 15.9 (2026-11-19) to final:
+  moisture 16.66 to 4.95; surface fluxes 11.85 to 2.82; radiation 5.03 to
+  3.95; Helmholtz solves 7.39 to 5.05; ocean transport 1.11 to 0.33;
+  flux-corrected transport 8.39 to 8.27; dynamics 9.75 to 8.80. The loop 78.0
+  to 51.3.
+- Where the gain comes from, by grid: at 2,562 cells the solver's tolerance,
+  the tables and the gyres (the physics step does nothing there); at 10,242
+  and 20,252 cells mostly the physics' half-hour step (moisture and surface
+  fluxes), then the Helmholtz solves and the ocean transport.
+
+#### The climate against the yardstick
+
+**2,562 cells.** The pair `tables-2562`, `tables-2562-b` (2026-11-20, commit
+`8df8636`) is the final model: only documents changed after it. Together 0 of
+42 scalars and 0 of 91 patterns stand out; no count or month with a value no
+member has. Within the members' own (0 to 2 and 0 to 2). Not rerun.
+
+**10,242 cells.** Two new nine-year runs of the final model, `closeout-10242`
+(member 0) and `closeout-10242-b` (member 1), commit `5ccc3c7`:
+- Alone: `closeout-10242` 0 scalars, 2 patterns (the zonal mean of the land
+  ice sheet, ratio 2.19; the overturning's streamfunction at σ = 0.85, ratio
+  2.05). `closeout-10242-b` 1 scalar (the latitude of the southern westerlies,
+  +8.4°, z = 6.6), 0 patterns. Each is within the members' own (0 to 2
+  scalars, 0 to 2 patterns). In both, the rain belt's northern extreme falls
+  in June; in the members it is May in seven and April in one.
+- The two together: 3 of 42 scalars (latitude of the southern westerlies
+  +5.2°, z = 5.5; global ice cover −0.0020, z = −3.4; northern ice cover
+  −0.0028, z = −3.0) and 4 of 91 patterns (zonal-mean water vapour, ratio
+  2.15; monthly zonal ice cover 2.10 and ice volume 2.08, largest at 85.8° N
+  in July; the overturning at σ = 0.85, 2.05).
+- All three runs of the final defaults together (with `trades-10242` of
+  2026-11-20, which is the same model without the 15.16 tables): 4 scalars
+  (southern westerlies' latitude +4.6°, z = 5.6; global ice cover −0.0018, z
+  = −3.7; global ice volume −0.0027 m of 0.0357, z = −3.2; northern ice cover
+  −0.0025 of 0.0451, −5.5%, z = −3.1) and 5 patterns (zonal-mean gyre
+  streamfunction 2.20; monthly zonal ice volume 2.15 and ice cover 2.06;
+  zonal-mean ice thickness 2.13; zonal-mean land ice sheet 2.08).
+- So the three runs lean the same way, beyond the members' own when taken
+  together. Global surface temperature +0.09, +0.23, +0.17 K (`trades-10242`,
+  `closeout-10242`, `closeout-10242-b`), mean +0.16 K against the members'
+  287.75 ± 0.10 (z = 2.4, not standing out by the rule); outgoing longwave
+  +0.47 W/m² (z = 2.6); northern ice cover −0.0018, −0.0028, −0.0029; summer
+  ice near 86° N thinner. The ratios of the patterns are all just over the
+  threshold of 2 (2.06 to 2.20).
+- Size: +0.16 K is 1.6 of the members' standard deviations and 5.5% of the
+  response to doubled CO₂ (+2.91 K at 2,562 cells); the ice change is 5.5% of
+  the northern cover.
+- Nine-year wall times: 1,726.7 s (166 steps/s) and 1,605.5 s (178 steps/s),
+  6.0 iterations a solve, against 2,200 to 2,288 s for the members (125 to 130
+  steps/s, warm machine, 2026-11-19).
+
+Which trade the lean belongs to: runs of the final model with the physics on
+every step (`--physics-interval 0`, that is 15.13, 15.14 and 15.16 without
+15.15):
+- `closeout-10242-p0` (member 0): 0 scalars, 0 patterns; surface temperature
+  +0.08 K (z = 0.7); northern ice cover +0.0009 (z = +0.7); rain belt's
+  northern extreme in May. 1,759.5 s (163 steps/s).
+- `closeout-10242-p0-b` (member 1): blew up in year 6 (below).
+- `closeout-10242-p0-c` (member 2, run with the per-step probe): ran its nine
+  years (1,813 s). Alone 0 scalars, 0 patterns; surface temperature +0.01 K;
+  northern ice cover −0.0006 (z = −0.4); rain belt's northern extreme in May.
+- The two that ran, together: 0 of 42 scalars, 0 of 91 patterns; surface
+  temperature +0.04 K (z = 0.6); outgoing longwave +0.16 W/m²; northern ice
+  cover +0.0001 (z = +0.2). Two counts take a value no member has, one in each
+  run: 2 circulation cells in the northern hemisphere in `closeout-10242-p0`
+  (4 in every member and in `-p0-c`), and the rain belt's southern extreme in
+  October in `-p0-c` (November in seven members, December in one).
+- So the lean of the final defaults belongs to 15.15, the physics' half-hour
+  step: 15.13, 15.14 and 15.16 together leave the 10,242-cell climate within
+  the members' own, as at 2,562 cells.
+
+The same quantities at 2,562 cells, where the physics has always had a step of
+2,057 s (34 minutes; at 10,242 cells the half-hour step is 2 × 993 = 1,986 s,
+at 20,252 cells 3 × 697 = 2,091 s): the members' surface temperature is 288.05
+K at 2,562 cells and 287.75 K at 10,242; northern ice cover 0.0414 and 0.0451.
+With the half-hour step the 10,242-cell runs have 287.91 K and 0.0426:
+between the two. This is an observation, not a traced cause (O-59).
+
+What 15.15 is worth, same hour, 1.1 years from rest: 10,242 cells 165.5
+steps/s with the physics on every step (`new-10242-p0`) against 181.2 with the
+half-hour step (`new-10242-3`): +9.5%. 20,252 cells 95.4 steps/s
+(`new-20252-p0`) against 109.3: +14.6%; 95.4 is 0.77 of speed 1. Without 15.15
+the other trades give +25% at 10,242 cells (131.9 to 165.5) and +23% at 20,252
+(77.4 to 95.4).
+
+Nothing was judged at 20,252 cells: there are no members there.
+
+#### The blow-up at the default step (O-56 again)
+
+`closeout-10242-p0-b` (final code, 10,242 cells, the default 993 s step,
+physics every step, solver tolerance 1e-6, gyres every 5 days, CO₂ 420.0001
+ppm) blew up at step 185,472, day 2131.86 (early November of year 6): layer
+3's potential temperature −3.1 K at cell 8637, 58.8° N 86.7° W (south-west
+Hudson Bay). The 100 m/s run of 15.12 failed on day 2138.57 of year 6 at
+56.81° N 91.93° W. The last healthy state had a largest wind of 127.5 m/s in
+the lower layer at 59.77° N 86.48° W (limit 201.5).
+
+Kept in `output/m2.15/default-step-blowup/`: `original/` (the failed run's
+folder with its dump), `day2117.fmsrst` (the same run's state at step
+184,300, day 2118.4, made by rerunning it with `--years 5.8 --ocean-jumps 1
+--save-restart`), `variant.sh` (one continuation from that state),
+`sawtooth.py`, and the continuations.
+
+The continuation with the failed run's own settings (`v1-same`, and `p1-same`
+with the probe) blows up at the same step, cell and value: the saved state
+reproduces the failure exactly.
+
+With the probe (the jump-probe of O-56, applied to the final code; never
+committed), the last 70 steps at cell 8637 show the sawtooth of O-56: the
+bottom layer's potential temperature swings step to step (and the surface
+pressure with it), amplitude 0.18 K at step 185,402, 2.0 K at 185,432, 10 K
+at 185,456, 96 K at the end: about 1.08 times a step. The jump between the two
+lowest layers was 63 to 64 K when it began (the bottom layer near 228 K under
+a layer at 292 K), the cell first passed 58 K 388 steps (4.5 days) before the
+end, and its neighbours 8639, 8636, 8635 and 8638 went with it.
+
+Nine continuations from the saved state, 4,000 steps each (46 days; the `v`
+runs a full year), with the largest sawtooth found in the bottom layer of any
+column whose lowest jump is over 58 K (|θ(n) − 2θ(n−1) + θ(n−2)| / 4):
+
+| Continuation | Physics | Solver tolerance | Gyres | Outcome | Largest sawtooth |
+| --- | --- | --- | --- | --- | --- |
+| `p1-same` | every step | 1e-6 | 5 days | blows up at step 185,472 | runaway |
+| `p8-tol6-gyre1` | every step | 1e-6 | daily | runs | 0.16 K |
+| `p7-tol7` | every step | 1e-7 | 5 days | runs | 0.22 K |
+| `p2-tol8` | every step | 1e-8 | 5 days | runs | 0.91 K (cell 8643, 53.65° N 84.49° W, day 2132.95) |
+| `p9-tol9` | every step | 1e-9 | 5 days | runs | 0.14 K |
+| `p4-159-settings` | every step | 1e-8 | daily | runs | 0.20 K |
+| `p3-final-defaults` | half hour | 1e-6 | 5 days | runs | 2.03 K (cell 1584, 51.87° N 90.00° W, day 2132.82) |
+| `p10-phys30-tol7` | half hour | 1e-7 | 5 days | runs | 0.13 K |
+| `p6-phys30-tol8` | half hour | 1e-8 | 5 days | runs | 0.10 K |
+
+`v2-tol8`, `v3-final-defaults`, `v4-159-settings` and `v6-phys30-tol8` are the
+same settings as p2, p3, p4 and p6 run for a full year without the probe: all
+ran to the end. The 15.9 binary cannot read the final code's restart file, so
+the 15.9 model itself was not continued; `p4` is its settings on the final
+code.
+
+What it shows:
+- Values of 0.1 to 0.25 K are what the measure gives in ordinary weather (the
+  unchanged model's nine years had at most 0.25 K, O-56). Two survivors show a
+  real sawtooth in the same Hudson Bay columns on the same days: 0.91 K
+  (tolerance 1e-8, physics every step) and 2.03 K (the branch's own
+  defaults). Both died away. The failed run passed 2.0 K 40 steps before its
+  end.
+- No setting explains the outcome: tolerance 1e-6 fails with gyres every 5
+  days and shows nothing with daily gyres; 1e-8 shows 0.91 K and 1e-7 shows
+  0.22 K; the half-hour physics shows 2.03 K at 1e-6 and nothing at 1e-7 or
+  1e-8. Thirteen days of slightly different weather decide it. So the default
+  step is at the edge of this instability in these columns, and whether a run
+  trips it is chance.
+- Count so far at 10,242 cells and the default step, nine-year runs: the 15.9
+  model 8 of 8 ran (the yardstick members); the branch's code 5 of 6 ran
+  (`trades-10242`, `closeout-10242`, `closeout-10242-b`, `closeout-10242-p0`,
+  `closeout-10242-p0-c` ran; `closeout-10242-p0-b` failed).
+  `closeout-10242-p0-c`, probed over its nine years, had a largest sawtooth of
+  0.38 K (cell 8142, 71.45° N 17.24° W, day 1083.85, jump 64 K) and a largest
+  jump of 75.2 K. One failure in so few runs does not show that the branch
+  fails more often than the 15.9 model.
+- This is the condition O-56 named for revisiting ("a run at the default step
+  shows this sawtooth"). The decision of 2026-11-21 (no change to the
+  dynamics) stands until the user decides again (O-56).
+
+#### The lead's judgement and what is open
+
+- 15.13 (gyres every 5 days), 15.14 (tolerance 1e-6) and 15.16 (tables):
+  within the members' own at both grids, together. Kept.
+- 15.15 (the physics' half-hour step): at 10,242 cells its three runs
+  together are beyond the members' own, by a small amount: +0.16 K, 5.5% less
+  northern sea ice, the rain belt's northern extreme a month later in two runs
+  of three. The lead's recommendation is to keep it as the default: the change
+  is 1.6 of the members' standard deviations, the physics step it gives is the
+  one the 2,562-cell model has always had, it is worth 9.5% at 10,242 cells
+  and 14.6% at 20,252, and the yardstick members are to be rerun after the
+  tuning pass of M2.16 anyway (O-58). `--physics-interval 0` restores the
+  physics on every step. Not yet decided by the user (O-59).
+- The branch `performance`: merge or drop is the user's decision, not yet
+  made. 15.17 stays unticked in the roadmap until then.
+- The blow-up at the default step: O-56's condition for revisiting is met.
+  Nothing decided. It is not shown to belong to the branch (see the count
+  above), so it bears on the default step and the cold columns of O-58 on
+  either branch.
+
+#### Runs kept
+
+In `output/m2.15/`: `old-*` and `new-*` (the timings above) and
+`default-step-blowup/`. In `output/m2.15/yardstick/`: `closeout-10242`,
+`closeout-10242-b`, `closeout-10242-p0`, `closeout-10242-p0-b` (the failed
+run), `closeout-10242-p0-c`, with the members and the earlier trials.
 
 ## Earlier benchmarks
 
