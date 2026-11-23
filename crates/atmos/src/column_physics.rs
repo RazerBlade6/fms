@@ -2276,6 +2276,12 @@ impl<'a> ColumnPhysics<'a> {
                         sigma: clouds.sigma[c],
                         reflectance: cover[c] * clouds.albedo[c],
                         emissivity: cover[c] * clouds.emissivity[c],
+                        // The high sheet only.
+                        anvil_temperature: if c == 0 {
+                            clouds.anvil_temperature
+                        } else {
+                            0.0
+                        },
                     });
                     let column = Column {
                         ps,

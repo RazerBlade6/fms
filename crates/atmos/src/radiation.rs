@@ -59,6 +59,21 @@
 //! than its own mean temperature: `T(p) = max(T₁ (p/p₁)^{RΓ/g}, T₀)`.
 //! Columns are integrated by Gauss–Legendre quadrature.
 //!
+//! # Cloud sheets
+//!
+//! A cloud sheet ([`Cloud`]) is infinitely thin and grey: it reflects a
+//! share of sunlight without absorbing it, and absorbs and emits longwave at
+//! the in-layer profile's temperature at its level. The layers are cut into
+//! slabs at each sheet. A sheet with an anvil temperature
+//! ([`Cloud::anvil_temperature`]; the climate's high sheet with
+//! [`crate::CloudParams::anvil_temperature`]) is placed where the profile,
+//! followed upward from its nominal level, reaches that temperature (in its
+//! own layer, or in a capped top layer above it, no higher than where the
+//! capped profile meets the top layer's temperature; at the top of its own
+//! layer where the profile doesn't reach it there), so that in a warmer
+//! column it sits higher at the same temperature; where the air at the
+//! nominal level is no warmer, it stays there.
+//!
 //! # Shortwave
 //!
 //! Two bands, each absorbed on the way down (slant path `1/μ`) and again
@@ -242,12 +257,24 @@ pub enum Humidity<'c> {
 /// emitting longwave at the local air temperature.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cloud {
-    /// Level σ.
+    /// Level σ: where the sheet is, or with an
+    /// [`anvil_temperature`](Self::anvil_temperature) where the search for
+    /// its level starts.
     pub sigma: f64,
     /// Share of sunlight reflected (cloud fraction × cloud albedo).
     pub reflectance: f64,
     /// Longwave emissivity (cloud fraction × cloud emissivity).
     pub emissivity: f64,
+    /// Temperature (K) the sheet's top keeps; 0 for none. When positive,
+    /// the radiation places the sheet (its level for the slabs, its layer
+    /// and its temperature) where the column's in-layer temperature profile,
+    /// followed upward from [`sigma`](Self::sigma), reaches this
+    /// temperature: within `sigma`'s layer, or in a capped top layer
+    /// ([`RadiationParams::capped_top_profile`]) above it, no higher than
+    /// where that profile meets the top layer's own temperature; at the top
+    /// of `sigma`'s layer if the profile doesn't reach it there. Never below
+    /// `sigma`, and at `sigma` where the profile there is already no warmer.
+    pub anvil_temperature: f64,
 }
 
 impl Cloud {
@@ -256,6 +283,7 @@ impl Cloud {
         sigma: 0.5,
         reflectance: 0.0,
         emissivity: 0.0,
+        anvil_temperature: 0.0,
     };
 
     /// A deck at `sigma` reflecting `albedo` of sunlight, transparent to
@@ -265,6 +293,7 @@ impl Cloud {
             sigma,
             reflectance: albedo,
             emissivity: 0.0,
+            anvil_temperature: 0.0,
         }
     }
 
@@ -911,6 +940,58 @@ impl<'l> Profile<'l> {
     /// profile there.
     fn interface(&self, j: usize) -> f64 {
         self.at_interface(j, 1)
+    }
+
+    /// The level σₐ of a cloud sheet whose nominal level is `sigma` and
+    /// whose top keeps the temperature `anvil` (K)
+    /// ([`Cloud::anvil_temperature`]): where this profile, followed upward
+    /// from `sigma`, equals `anvil`.
+    ///
+    /// `sigma` itself if `anvil` isn't positive, if the profile at `sigma` is
+    /// no warmer than `anvil`, or if the profile is flat within its layers
+    /// (`β = 0`, no level to find). Otherwise, with `k` the layer of
+    /// `sigma`, `Tₖ` its temperature, `σ̄ₖ` its mean level and
+    /// `σ* = σ̄ₖ (anvil/Tₖ)^{1/β}` where layer `k`'s profile equals `anvil`:
+    ///
+    /// - if `σ*` lies inside layer `k`, `σ*`;
+    /// - with the top layer's profile capped and `k` the layer below the top
+    ///   one (or the top one itself), the profile above `sigma` is layer 1's
+    ///   continued, no colder than the top layer's `T₀`: layer 1's `σ*` if
+    ///   `anvil` is warmer than `T₀`, otherwise `σ̄₁ (T₀/T₁)^{1/β}`, where the
+    ///   continued profile meets `T₀` (the sheet then has `T₀`);
+    /// - otherwise just inside the top of layer `k`: the next number above
+    ///   its top bound, since a level on an interface belongs to the layer
+    ///   above it.
+    ///
+    /// Never below `sigma` (the result is at most `sigma`), and always
+    /// above 0.
+    pub(crate) fn anvil_level(&self, sigma: f64, anvil: f64) -> f64 {
+        if anvil <= 0.0 || self.beta <= 0.0 || self.at(sigma) <= anvil {
+            return sigma;
+        }
+        let k = self.levels.layer_of(sigma);
+        let inverse = 1.0 / self.beta;
+        let level = |j: usize, t: f64| {
+            self.shape.mean_sigma[j] * fms_math::pow(t / self.temperature[j], inverse)
+        };
+        let top = self.levels.interfaces()[k];
+        let found = if self.capped && k <= 1 {
+            let crossing = level(1, anvil);
+            let t0 = self.temperature[0];
+            if (k == 1 && crossing > top) || anvil > t0 {
+                crossing
+            } else {
+                level(1, t0)
+            }
+        } else {
+            let crossing = level(k, anvil);
+            if crossing > top {
+                crossing
+            } else {
+                top.next_up()
+            }
+        };
+        found.min(sigma)
     }
 }
 
@@ -1601,15 +1682,22 @@ fn sky_setup(
     let levels = column.levels;
     let n = levels.count();
     assert!(clouds.len() <= MAX_CLOUDS, "at most {MAX_CLOUDS} clouds");
-    // The clouds, then the clear air's Rayleigh scattering.
+    // The clouds, each at its level (a sheet with an anvil temperature
+    // where the profile reaches it; that level is the sheet's for its
+    // layer, its temperature, the cuts and the elements' order alike), then
+    // the clear air's Rayleigh scattering.
     sky.sheets.clear();
     for &c in clouds {
-        sky.sheets.push(c);
+        sky.sheets.push(Cloud {
+            sigma: profile.anvil_level(c.sigma, c.anvil_temperature),
+            ..c
+        });
     }
     sky.sheets.push(Cloud {
         sigma: RAYLEIGH_SIGMA,
         reflectance: params.rayleigh,
         emissivity: 0.0,
+        anvil_temperature: 0.0,
     });
     let rayleigh = sky.sheets.len() - 1;
     for (c, sheet) in sky.sheets.iter().enumerate() {
@@ -1638,8 +1726,13 @@ fn sky_setup(
             if top == cut {
                 continue;
             }
+            // The layer of the slab's bottom: a slab lies within one layer,
+            // and its bottom, on that layer's lower interface or above it,
+            // belongs to it (a level on an interface is the layer above's)
+            // even for a slab one number thick below an interface, whose
+            // mid-level may round onto the interface.
             sky.slabs.push(Slab {
-                layer: levels.layer_of(0.5 * (top + cut)),
+                layer: levels.layer_of(cut),
                 top,
                 bottom: cut,
                 ..Slab::default()
@@ -1670,7 +1763,7 @@ fn sky_setup(
                     let t = if whole {
                         profile.at_node(slab.layer, g)
                     } else {
-                        profile.at(s)
+                        profile.in_layer(slab.layer, s)
                     };
                     humidity_shape(s) * SaturationTable::get().humidity(t, s * column.ps)
                 }
@@ -2071,6 +2164,7 @@ mod tests {
             sigma: 0.5,
             reflectance: 0.33,
             emissivity: 0.0,
+            anvil_temperature: 0.0,
         },
         Cloud::NONE,
     ];
@@ -2287,6 +2381,7 @@ mod tests {
             sigma,
             reflectance: 1e-300,
             emissivity: 1e-300,
+            anvil_temperature: 0.0,
         };
         let sheets = [faint(0.25), faint(0.8)];
         c.clouds = &sheets;
@@ -2317,11 +2412,13 @@ mod tests {
                 sigma: 0.25,
                 reflectance: 0.2,
                 emissivity: 0.6,
+                anvil_temperature: 0.0,
             },
             Cloud {
                 sigma: 0.8,
                 reflectance: 0.3,
                 emissivity: 0.7,
+                anvil_temperature: 0.0,
             },
         ];
         c.clouds = &sheets;
@@ -2349,11 +2446,13 @@ mod tests {
                 sigma: 0.3,
                 reflectance: 0.2,
                 emissivity: 0.6,
+                anvil_temperature: 0.0,
             },
             Cloud {
                 sigma: 0.85,
                 reflectance: 0.3,
                 emissivity: 0.7,
+                anvil_temperature: 0.0,
             },
         ];
         let column = Column {
@@ -2635,11 +2734,13 @@ mod tests {
                 sigma: 0.2,
                 reflectance: 0.2,
                 emissivity: 0.6,
+                anvil_temperature: 0.0,
             },
             Cloud {
                 sigma: 0.8,
                 reflectance: 0.3,
                 emissivity: 0.7,
+                anvil_temperature: 0.0,
             },
         ];
         let base = earthlike();
@@ -2703,5 +2804,273 @@ mod tests {
             }
             assert_ne!(f.outgoing, uncapped.outgoing);
         }
+    }
+
+    /// Six layers' profile (temperatures top first) with or without the
+    /// capped top profile.
+    fn six_profile<'l>(levels: &'l Levels, t: &'l [f64], capped_top: bool) -> Profile<'l> {
+        let params = if capped_top {
+            capped()
+        } else {
+            RadiationParams::default()
+        };
+        Profile::new(&params, Gas::EARTH_AIR, levels, 1.0e5, 9.81, t)
+    }
+
+    /// The nominal level of the high sheet in the anvil tests.
+    const NOMINAL: f64 = 0.3;
+
+    /// Off by default (0), and then a cloudy column's fluxes are what they
+    /// were before sheets had an anvil temperature, bit for bit (pinned).
+    #[test]
+    fn no_anvil_temperature_by_default_changes_nothing() {
+        assert_eq!(crate::CloudParams::default().anvil_temperature, 0.0);
+        assert_eq!(Cloud::NONE.anvil_temperature, 0.0);
+        assert_eq!(Cloud::deck(0.5, 0.3).anvil_temperature, 0.0);
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let exner = levels.layer_exner(gas, 1.0e5);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
+        let sheets = [
+            Cloud {
+                sigma: NOMINAL,
+                reflectance: 0.2,
+                emissivity: 0.6,
+                anvil_temperature: 0.0,
+            },
+            Cloud {
+                sigma: 0.8,
+                reflectance: 0.3,
+                emissivity: 0.7,
+                anvil_temperature: 0.0,
+            },
+        ];
+        let column = Column {
+            theta: &theta,
+            levels: &levels,
+            humidity: Humidity::Layers(&[1e-5, 2e-4, 1e-3, 3e-3, 6e-3, 9e-3]),
+            clouds: &sheets,
+            ..earthlike()
+        };
+        let pinned: [(bool, f64, [f64; 6]); 2] = [
+            (
+                false,
+                207.26389339296236,
+                [
+                    -20.257729059176025,
+                    -41.53806332874492,
+                    -7.138733648370049,
+                    -3.926675848751428,
+                    -36.628230850470516,
+                    -0.5227248843063871,
+                ],
+            ),
+            (
+                true,
+                207.58827333754854,
+                [
+                    -18.220596176065428,
+                    -43.85132364688188,
+                    -7.181665268315649,
+                    -3.931115856266413,
+                    -36.62907602810874,
+                    -0.5227479010886024,
+                ],
+            ),
+        ];
+        for (capped_top, outgoing, layers) in pinned {
+            let params = RadiationParams {
+                capped_top_profile: capped_top,
+                ..RadiationParams::default()
+            };
+            let mut scratch = RadiationScratch::new();
+            let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+            sky_fluxes_into(&params, gas, &column, &mut scratch, &mut all, &mut clear);
+            assert_eq!(all.absorbed, 215.30007087637972);
+            assert_eq!(all.surface_shortwave, 148.97855672826515);
+            assert_eq!(all.outgoing, outgoing);
+            assert_eq!(all.layers, layers);
+            // With 0 the sheet stays at its level whatever the column.
+            let profile = six_profile(&levels, &t, capped_top);
+            assert_eq!(
+                profile.anvil_level(NOMINAL, 0.0).to_bits(),
+                NOMINAL.to_bits()
+            );
+        }
+    }
+
+    /// The anvil level on six layers, the high sheet nominally at σ = 0.3
+    /// (in layer 1, σ 0.25–0.4), in each of its cases.
+    #[test]
+    fn the_anvil_level_is_where_the_profile_reaches_the_anvil_temperature() {
+        let (levels, t) = six();
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        for capped_top in [false, true] {
+            let profile = six_profile(&levels, &t, capped_top);
+            assert_eq!(levels.layer_of(NOMINAL), 1);
+            let at_nominal = profile.at(NOMINAL);
+            // a. A cold column: the sheet stays, exactly.
+            for anvil in [at_nominal, at_nominal + 5.0] {
+                assert_eq!(
+                    profile.anvil_level(NOMINAL, anvil).to_bits(),
+                    NOMINAL.to_bits()
+                );
+            }
+            // b. The level lies in layer 1, above the nominal one.
+            let layer_top = profile.at_interface(0, 1);
+            let anvil = 0.5 * (layer_top + at_nominal);
+            let s = profile.anvil_level(NOMINAL, anvil);
+            assert!(0.25 < s && s < NOMINAL, "{s}");
+            assert!(close(profile.at(s), anvil), "{} vs {anvil}", profile.at(s));
+        }
+        // c. Capped and warm: the level lies in the top layer, the anvil
+        // temperature above T₀.
+        let capped_profile = six_profile(&levels, &t, true);
+        let layer_top = capped_profile.at_interface(0, 1);
+        assert!(t[0] < layer_top, "the case is the cold top's");
+        let anvil = 0.5 * (t[0] + layer_top);
+        let s = capped_profile.anvil_level(NOMINAL, anvil);
+        assert!(s < 0.25, "{s}");
+        assert_eq!(levels.layer_of(s), 0);
+        assert!(
+            close(capped_profile.at(s), anvil),
+            "{} vs {anvil}",
+            capped_profile.at(s)
+        );
+        // d. Capped, the anvil temperature below T₀: where the continued
+        // profile meets T₀.
+        let gas = Gas::EARTH_AIR;
+        let beta = gas.gas_constant * capped().lapse_rate / 9.81;
+        let meets = mean_sigma(&levels, gas, 1) * fms_math::pow(t[0] / t[1], 1.0 / beta);
+        let s = capped_profile.anvil_level(NOMINAL, t[0] - 5.0);
+        assert_eq!(s, meets);
+        assert!(s < 0.25, "{s}");
+        assert!(
+            close(capped_profile.at(s), t[0]),
+            "{}",
+            capped_profile.at(s)
+        );
+        // e. Uncapped and warm: the sheet stays in layer 1, at its top.
+        let uncapped = six_profile(&levels, &t, false);
+        let s = uncapped.anvil_level(NOMINAL, anvil);
+        assert_eq!(levels.layer_of(s), 1);
+        assert_eq!(s, 0.25f64.next_up());
+        assert!(
+            close(uncapped.at(s), uncapped.at_interface(0, 1)),
+            "{}",
+            uncapped.at(s)
+        );
+        // f. A warmer column (every layer 3 K) puts the sheet higher at the
+        // same temperature, in cases b and c.
+        let warm: Vec<f64> = t.iter().map(|t| t + 3.0).collect();
+        let warm_profile = six_profile(&levels, &warm, true);
+        let case_b = 0.5 * (layer_top + capped_profile.at(NOMINAL));
+        for (anvil, layer) in [(case_b, 1), (0.5 * (t[0] + layer_top), 0)] {
+            let cold = capped_profile.anvil_level(NOMINAL, anvil);
+            let warmer = warm_profile.anvil_level(NOMINAL, anvil);
+            assert_eq!(levels.layer_of(cold), layer);
+            assert!(warmer < cold, "{warmer} vs {cold}");
+            assert!(close(warm_profile.at(warmer), anvil));
+            assert!(close(capped_profile.at(cold), anvil));
+        }
+    }
+
+    /// With the high sheet moved to its anvil level (in layer 1, and in the
+    /// capped top layer), the budgets close all-sky and clear, the model's
+    /// two skies agree with the single sky bit for bit, the clear sky is
+    /// as without the anvil temperature, and the colder cloud top lowers
+    /// the outgoing longwave.
+    #[test]
+    fn the_budget_closes_with_the_sheet_at_its_anvil_level() {
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let exner = levels.layer_exner(gas, 1.0e5);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
+        let profile = six_profile(&levels, &t, true);
+        let layer_top = profile.at_interface(0, 1);
+        let closes = |f: &Fluxes| {
+            let net = f.absorbed - f.outgoing;
+            let heating = f.layers.iter().sum::<f64>() + f.surface();
+            assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
+        };
+        let sheets = |anvil: f64| {
+            [
+                Cloud {
+                    sigma: NOMINAL,
+                    reflectance: 0.2,
+                    emissivity: 0.6,
+                    anvil_temperature: anvil,
+                },
+                Cloud {
+                    sigma: 0.8,
+                    reflectance: 0.3,
+                    emissivity: 0.7,
+                    anvil_temperature: 0.0,
+                },
+            ]
+        };
+        let cases = [
+            (0.5 * (layer_top + profile.at(NOMINAL)), 1),
+            (0.5 * (t[0] + layer_top), 0),
+        ];
+        let fixed = sheets(0.0);
+        let moved = cases.map(|(anvil, _)| sheets(anvil));
+        let column = |clouds| Column {
+            theta: &theta,
+            levels: &levels,
+            humidity: Humidity::Layers(&[1e-5, 2e-4, 1e-3, 3e-3, 6e-3, 9e-3]),
+            clouds,
+            ..earthlike()
+        };
+        let both = |column: &Column| {
+            let mut scratch = RadiationScratch::new();
+            let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+            sky_fluxes_into(&capped(), gas, column, &mut scratch, &mut all, &mut clear);
+            (all, clear)
+        };
+        let (at_nominal, clear_nominal) = both(&column(&fixed));
+        for ((anvil, layer), moved) in cases.iter().zip(&moved) {
+            assert_eq!(
+                levels.layer_of(profile.anvil_level(NOMINAL, *anvil)),
+                *layer
+            );
+            let column = column(moved);
+            let single = column_fluxes(&capped(), gas, &column);
+            closes(&single);
+            let (all, clear) = both(&column);
+            closes(&all);
+            closes(&clear);
+            assert_eq!(all, single);
+            assert_eq!(clear, clear_nominal);
+            assert!(
+                all.outgoing < at_nominal.outgoing,
+                "{} vs {}",
+                all.outgoing,
+                at_nominal.outgoing
+            );
+            let (split_fluxes, _) = clear_sky_split(&capped(), gas, &column);
+            assert_eq!(split_fluxes, clear);
+        }
+        // Uncapped, the sheet held at the top of layer 1 (a slab one number
+        // thick above it): the budgets still close and the slab is layer 1's.
+        let column = column(&moved[1]);
+        let params = RadiationParams::default();
+        let single = column_fluxes(&params, gas, &column);
+        closes(&single);
+        let mut scratch = RadiationScratch::new();
+        let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+        sky_fluxes_into(&params, gas, &column, &mut scratch, &mut all, &mut clear);
+        closes(&all);
+        closes(&clear);
+        assert_eq!(all, single);
+        let sky = &scratch.skies[1];
+        let thin = sky
+            .slabs
+            .iter()
+            .find(|s| s.top == 0.25)
+            .expect("a slab below the interface");
+        assert_eq!(thin.bottom, 0.25f64.next_up());
+        assert_eq!(thin.layer, 1);
+        assert_eq!(sky.sheet_layer[0], 1);
     }
 }

@@ -79,6 +79,13 @@
 //! ~0.63 while still leaving a condensing layer short of overcast). As in
 //! SPEEDY, deep convection adds anvil cloud to the high sheet, growing with
 //! the square root of its rain.
+//!
+//! The cover is always that of the layer of the sheet's own level. With
+//! [`CloudParams::anvil_temperature`] the radiation places the high sheet
+//! not at its own level but where the air, followed upward from it, is at
+//! that temperature ([`crate::radiation`]), so that in a warmer column it
+//! radiates from higher up at the same temperature; the low sheet stays at
+//! its level.
 
 use crate::layered::Gas;
 use crate::levels::{Levels, MAX_LAYERS};
@@ -100,9 +107,11 @@ const DAY: f64 = 86_400.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CloudParams {
     /// Level σ of the high and low cloud sheets; each takes its cover from
-    /// the layer it lies in. Keep them off the layer interfaces: a sheet on
-    /// one belongs to the layer above it, which at the climate's σ = 0.25 is
-    /// the nearly dry stratospheric layer.
+    /// the layer it lies in, and the radiation places it there (the high
+    /// sheet elsewhere with [`anvil_temperature`](Self::anvil_temperature)).
+    /// Keep them off the layer interfaces: a sheet on one belongs to the
+    /// layer above it, which at the climate's σ = 0.25 is the nearly dry
+    /// stratospheric layer.
     pub sigma: [f64; 2],
     /// Albedo of overcast high and low cloud.
     pub albedo: [f64; 2],
@@ -122,6 +131,14 @@ pub struct CloudParams {
     /// Waliser (2008)'s "freeze-dry": cold, dry air can't hold an overcast of
     /// thick cloud however near saturation it is.
     pub freeze_dry_humidity: f64,
+    /// Temperature (K) of the high sheet's top for the radiation; 0 for
+    /// none. When positive, the radiation places the high sheet (its level,
+    /// its layer and its temperature) where the column's in-layer
+    /// temperature profile, followed upward from
+    /// [`sigma`](Self::sigma)`[0]`, reaches this temperature, never below
+    /// that level ([`crate::radiation::Cloud::anvil_temperature`] has the
+    /// details). Its cover is still the layer's at `sigma[0]`.
+    pub anvil_temperature: f64,
 }
 
 /// The least share of its cover that low cloud keeps in very dry air.
@@ -138,6 +155,7 @@ impl Default for CloudParams {
             convective: 0.15,
             max_convective: 0.6,
             freeze_dry_humidity: 3.0e-3,
+            anvil_temperature: 0.0,
         }
     }
 }
@@ -1487,6 +1505,40 @@ mod tests {
         assert_eq!(cover(0.2), 0.0);
         assert!(cover(0.5) < cover(0.7) && cover(0.7) < 1.0);
         assert_eq!(cover(1.2), 1.0);
+    }
+
+    /// The anvil temperature moves the high sheet only for the radiation:
+    /// the moist physics, its cover included, is the same with it on.
+    #[test]
+    fn the_anvil_temperature_leaves_the_cover_alone() {
+        let off = MoistureParams::default();
+        let on = MoistureParams {
+            clouds: CloudParams {
+                anvil_temperature: 220.0,
+                ..CloudParams::default()
+            },
+            ..off
+        };
+        for radiation in [
+            RadiationParams::default(),
+            RadiationParams {
+                capped_top_profile: true,
+                ..RadiationParams::default()
+            },
+        ] {
+            for levels in deep_layer_sets() {
+                let (a, b) = (
+                    setting(&off, &radiation, &levels),
+                    setting(&on, &radiation, &levels),
+                );
+                for c in columns(&a) {
+                    let (without, with) = (moist_physics(&a, &c), moist_physics(&b, &c));
+                    assert!(without.clouds[0] > 0.0, "{:?}", without.clouds);
+                    assert_eq!(with.clouds, without.clouds);
+                    assert_eq!(with, without);
+                }
+            }
+        }
     }
 
     #[test]
