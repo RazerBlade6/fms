@@ -325,3 +325,14 @@ pinned test. Experiments are in
     jets too fast, nothing to re-anchor), or (b) the thin top layer without it (jets
     right in speed and nearly in place, about a day of re-anchoring). The dump of the
     failed run is kept.
+25. **An independent review of `radiation.top_interface_profile` found no defect; two
+    points to know and some gaps in its tests.** Signs, indices, units and the off path
+    are as documented (the review read the code and ran nothing). To know, both by my
+    design: the heat is formed with the Exner function at the interface, which conserves
+    the two layers' enthalpy but moves the top layer's potential temperature 1.29 times,
+    and layer 2's 0.93 times, what a literal swap of the interface value in the dynamics
+    would (the bottom's correction uses the lower layer's own Exner function, a
+    different convention); and with only two layers this correction and the bottom's sit
+    on the same interface and simply add, so neither face value is what the air carries.
+    Not tested: two and three layers, and the steps between moist-physics steps. Nothing
+    changed tonight.
