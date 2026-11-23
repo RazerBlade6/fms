@@ -1,0 +1,153 @@
+{
+ "_comment": "The eight closure constants (the clouds' critical humidity and albedo, both elements, the anvil strength moisture.clouds.convective, land.albedo, radiation.rayleigh, radiation.water_absorption) against the radiation they control: CERES clear-sky absorbed sunlight (global, land, sea), the sunlight absorbed at the surface, the cloud effects (global, land, sea, by latitude) and cloud cover, with a hinge on the lowest interface's jump; net, outgoing and downward longwave, land temperature, humidity, rain, winds, forcing and feedback are not targets. One year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageC2.json.",
+ "parameters": [
+  {
+   "name": "moisture.clouds.critical_humidity[0]",
+   "lower": 0.15,
+   "upper": 0.75,
+   "log": false
+  },
+  {
+   "name": "moisture.clouds.critical_humidity[1]",
+   "lower": 0.2,
+   "upper": 0.85,
+   "log": false
+  },
+  {
+   "name": "moisture.clouds.albedo[0]",
+   "lower": 0.15,
+   "upper": 0.65,
+   "log": false
+  },
+  {
+   "name": "moisture.clouds.albedo[1]",
+   "lower": 0.15,
+   "upper": 0.7,
+   "log": false
+  },
+  {
+   "name": "moisture.clouds.convective",
+   "lower": 0.03,
+   "upper": 0.6,
+   "log": true
+  },
+  {
+   "name": "land.albedo",
+   "lower": 0.14,
+   "upper": 0.3,
+   "log": false
+  },
+  {
+   "name": "radiation.rayleigh",
+   "lower": 0.04,
+   "upper": 0.12,
+   "log": false
+  },
+  {
+   "name": "radiation.water_absorption",
+   "lower": 0.04,
+   "upper": 0.13,
+   "log": false
+  }
+ ],
+ "targets": [
+  {
+   "source": "scorecard:Radiation (CERES)|global clear-sky absorbed sunlight",
+   "target": 287.2,
+   "tolerance": 1.0
+  },
+  {
+   "source": "global_means:rad.clear_absorbed_shortwave:land",
+   "target": 248.1,
+   "tolerance": 1.5
+  },
+  {
+   "source": "global_means:rad.clear_absorbed_shortwave:sea",
+   "target": 303.0,
+   "tolerance": 1.5
+  },
+  {
+   "source": "global_means:rad.surface_shortwave:global",
+   "target": 162,
+   "tolerance": 3
+  },
+  {
+   "source": "scorecard:Radiation (CERES)|global shortwave cloud effect",
+   "target": -45.7,
+   "tolerance": 1.0
+  },
+  {
+   "source": "global_means:rad.shortwave_cloud_effect:land",
+   "target": -33.8,
+   "tolerance": 2
+  },
+  {
+   "source": "global_means:rad.shortwave_cloud_effect:sea",
+   "target": -50.6,
+   "tolerance": 2
+  },
+  {
+   "source": "scorecard:Radiation (CERES)|global longwave cloud effect",
+   "target": 25.5,
+   "tolerance": 1.5
+  },
+  {
+   "source": "scorecard:Radiation (CERES)|global cloud cover",
+   "target": 0.674,
+   "tolerance": 0.03
+  },
+  {
+   "source": "scorecard:Radiation (CERES)|zonal RMS shortwave cloud effect",
+   "target": 0,
+   "tolerance": 12
+  },
+  {
+   "source": "scorecard:Radiation (CERES)|zonal RMS longwave cloud effect",
+   "target": 0,
+   "tolerance": 10
+  },
+  {
+   "source": "scorecard:Health|largest jump across the lowest interface",
+   "target": 58,
+   "tolerance": 2,
+   "hinge": "above"
+  }
+ ],
+ "monitor": [
+  "scorecard:Radiation (CERES)|global net at the top",
+  "scorecard:Radiation (CERES)|global absorbed sunlight",
+  "scorecard:Radiation (CERES)|global outgoing longwave",
+  "scorecard:Radiation (CERES)|global clear-sky outgoing longwave",
+  "scorecard:Surface (NCEP)|global downward longwave",
+  "scorecard:Surface (NCEP)|global clear-sky downward longwave",
+  "scorecard:Temperature (ERA5)|land surface temperature",
+  "scorecard:Water (GPCP)|global precipitation",
+  "scorecard:Water (GPCP)|global precipitable water (NCEP)",
+  "scorecard:Surface (NCEP)|global latent heat",
+  "scorecard:Surface (NCEP)|global sensible heat",
+  "global_means:atm.high_cloud:global",
+  "global_means:atm.low_cloud:global",
+  "scorecard:Layers (NCEP)|layer 1 global temperature",
+  "scorecard:Layers (NCEP)|layer 3 global temperature",
+  "scorecard:Layers (NCEP)|layer 6 global temperature",
+  "scorecard:Layers (NCEP)|layer 2 global specific humidity",
+  "scorecard:Layers (NCEP)|layer 3 global specific humidity",
+  "scorecard:Layers (NCEP)|layer 4 global specific humidity"
+ ],
+ "prior_weight": 0.02,
+ "jacobian_step": 0.15,
+ "rebuild_every": 5,
+ "stop_below": 3.0,
+ "min_improvement": 0.01,
+ "damping": {
+  "start": 0.1,
+  "up": 10,
+  "down": 3,
+  "min": 1e-06,
+  "max": 1000000.0
+ },
+ "max_step": 0.4,
+ "fail_limit": 4,
+ "budget": 48,
+ "timeout_seconds": 1500
+}

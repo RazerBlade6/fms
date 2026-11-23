@@ -1,0 +1,82 @@
+{
+ "_comment": "The three condensation thresholds (moisture.condensation_humidity, fitted element by element) against NCEP's global specific humidity of layers 2 to 6, one year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only; every other constant held at the candidate's value. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageH2.json.",
+ "parameters": [
+  {
+   "name": "moisture.condensation_humidity[0]",
+   "lower": 0.45,
+   "upper": 0.95,
+   "log": false
+  },
+  {
+   "name": "moisture.condensation_humidity[1]",
+   "lower": 0.6,
+   "upper": 0.98,
+   "log": false
+  },
+  {
+   "name": "moisture.condensation_humidity[2]",
+   "lower": 0.8,
+   "upper": 0.99,
+   "log": false
+  }
+ ],
+ "targets": [
+  {
+   "source": "scorecard:Layers (NCEP)|layer 2 global specific humidity",
+   "target": 0.26682,
+   "tolerance": 0.008
+  },
+  {
+   "source": "scorecard:Layers (NCEP)|layer 3 global specific humidity",
+   "target": 1.00935,
+   "tolerance": 0.0303
+  },
+  {
+   "source": "scorecard:Layers (NCEP)|layer 4 global specific humidity",
+   "target": 2.25806,
+   "tolerance": 0.0677
+  },
+  {
+   "source": "scorecard:Layers (NCEP)|layer 5 global specific humidity",
+   "target": 4.40629,
+   "tolerance": 0.1322
+  },
+  {
+   "source": "scorecard:Layers (NCEP)|layer 6 global specific humidity",
+   "target": 7.91049,
+   "tolerance": 0.2373
+  }
+ ],
+ "monitor": [
+  "scorecard:Water (GPCP)|global precipitable water (NCEP)",
+  "scorecard:Water (GPCP)|global precipitation",
+  "scorecard:Radiation (CERES)|global clear-sky outgoing longwave",
+  "scorecard:Surface (NCEP)|global clear-sky downward longwave",
+  "scorecard:Radiation (CERES)|global longwave cloud effect",
+  "scorecard:Radiation (CERES)|global shortwave cloud effect",
+  "scorecard:Radiation (CERES)|global cloud cover",
+  "scorecard:Radiation (CERES)|global net at the top",
+  "scorecard:Temperature (ERA5)|land surface temperature",
+  "scorecard:Surface (NCEP)|global latent heat",
+  "scorecard:Layers (NCEP)|layer 1 global temperature",
+  "scorecard:Layers (NCEP)|layer 3 global temperature",
+  "scorecard:Layers (NCEP)|layer 6 global temperature",
+  "scorecard:Health|largest jump across the lowest interface"
+ ],
+ "prior_weight": 0.02,
+ "jacobian_step": 0.15,
+ "rebuild_every": 5,
+ "stop_below": 1.0,
+ "min_improvement": 0.02,
+ "damping": {
+  "start": 0.1,
+  "up": 10,
+  "down": 3,
+  "min": 1e-06,
+  "max": 1000000.0
+ },
+ "max_step": 0.4,
+ "fail_limit": 4,
+ "budget": 20,
+ "timeout_seconds": 1500
+}
