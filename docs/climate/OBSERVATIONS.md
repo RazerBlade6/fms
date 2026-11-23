@@ -771,6 +771,15 @@ moved from σ 0.3 to 0.261, which keeps its temperature, gives a feedback of 2.0
 2.35 was, so the warming cloud top is about half of the excess over 1.7. The sheet is
 at 300 hPa and 242 K in the tropics, where real anvils are near 200 hPa and 220 K,
 inside the model's top layer.
+`moisture.clouds.anvil_temperature` (off by default) places the high sheet where the
+profile reaches that temperature, into the capped top layer. One test at 220 K with
+nothing refitted (2,562 cells): the longwave cloud effect then falls 2.2 W/m² for the
+sea 4 K warmer where it fell 4.8, but the shortwave one rises only 0.6 where it rose 2.6,
+because the high cloud thins less (0.157 − 0.014 against 0.201 − 0.032), and the feedback
+is 2.20 where it was 2.37. Before any refit layer 2 is 2.2 K warmer (241.1 K, NCEP
+237.2), the high cover 0.157 and the net +3.0 W/m². Not adopted so far. What is left of
+the excess is the clouds' net response: the high cloud thinning and the low cloud
+growing 8% with warming.
 
 ### O-35: The column cases find two gaps at the inversion
 
