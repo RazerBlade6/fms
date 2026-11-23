@@ -979,6 +979,123 @@ fn the_boundary_tops_bound_returns_the_excess_as_heat() {
 }
 
 #[test]
+fn the_top_profile_moves_heat_and_water_between_the_two_lowest_layers_only() {
+    // For a random state on six layers: the forcing's tendency with
+    // `surface_layer.top_profile` less its tendency without. Only θ and q
+    // in the two lowest layers change, and in every column the heat and
+    // water the bottom layer gains the layer above loses.
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let (nc, ne) = (mesh.n_cells(), mesh.n_edges());
+    let land: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|&p| continent_fraction(p))
+        .collect();
+    let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+    let n = levels.count();
+    let (lowest, above) = (n - 1, n - 2);
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        levels,
+        mesh.vertices()
+            .iter()
+            .map(|p| 2.0 * planet.rotation_rate() * p.z)
+            .collect(),
+        vec![0.0; nc],
+    );
+    let ds = model.dsigma().to_vec();
+    let (cp, g) = (model.gas().heat_capacity, model.gravity());
+    let (mut state, ts) = initial_state(&model, &planet, &PhysicsParams::default());
+    for k in 0..n {
+        for (u, x) in state.u[k].iter_mut().zip(noise(ne, 700 + k as u64)) {
+            *u = 15.0 * x;
+        }
+        let ps = &state.ps;
+        for (i, (t, x)) in state.theta_ps[k]
+            .iter_mut()
+            .zip(noise(nc, 750 + k as u64))
+            .enumerate()
+        {
+            *t += 4.0 * x * ps[i];
+        }
+    }
+    let tendency = |top_profile: bool| {
+        let params = PhysicsParams {
+            surface_layer: SurfaceLayerParams {
+                top_profile,
+                air_lapse_rate: 0.0065,
+                ..SurfaceLayerParams::default()
+            },
+            ..PhysicsParams::default()
+        };
+        let mut physics = ColumnPhysics::with_land(
+            &model,
+            &planet,
+            params,
+            0.0,
+            &state,
+            vec![ts; nc],
+            land.clone(),
+        );
+        let mut out = state.clone();
+        out.ps.fill(0.0);
+        for x in out
+            .u
+            .iter_mut()
+            .chain(&mut out.theta_ps)
+            .chain(&mut out.q_ps)
+        {
+            x.fill(0.0);
+        }
+        physics.add_tendency(&state, &mut out);
+        out
+    };
+    let (off, on) = (tendency(false), tendency(true));
+    assert!(
+        on.u == off.u
+            && on.ps == off.ps
+            && on.theta_ps[..above] == off.theta_ps[..above]
+            && on.q_ps[..above] == off.q_ps[..above]
+    );
+    let (mut changed, mut worst_heat, mut worst_water): (usize, f64, f64) = (0, 0.0, 0.0);
+    for i in 0..nc {
+        let exner = model.layer_exner(state.ps[i]);
+        let heat = |x: &LayeredState, k: usize| x.theta_ps[k][i] * ds[k] * cp * exner[k] / g;
+        let water = |x: &LayeredState, k: usize| x.q_ps[k][i] * ds[k];
+        let gained = heat(&on, lowest) - heat(&off, lowest);
+        let lost = heat(&off, above) - heat(&on, above);
+        let scale: f64 = [lowest, above]
+            .iter()
+            .map(|&k| heat(&on, k).abs() + heat(&off, k).abs())
+            .sum();
+        worst_heat = worst_heat.max((gained - lost).abs() / scale);
+        let gained_water = water(&on, lowest) - water(&off, lowest);
+        let lost_water = water(&off, above) - water(&on, above);
+        let scale: f64 = [lowest, above]
+            .iter()
+            .map(|&k| water(&on, k).abs() + water(&off, k).abs())
+            .sum();
+        worst_water = worst_water.max((gained_water - lost_water).abs() / scale);
+        if gained != 0.0 || gained_water != 0.0 {
+            changed += 1;
+        }
+    }
+    eprintln!(
+        "{changed} of {nc} columns change; worst relative imbalance {worst_heat:.1e} in heat, \
+         {worst_water:.1e} in water"
+    );
+    assert!(changed > nc / 2, "{changed} of {nc}");
+    assert!(
+        worst_heat < 1e-12 && worst_water < 1e-12,
+        "{worst_heat:e} {worst_water:e}"
+    );
+}
+
+#[test]
 fn the_oceans_earth_turns_as_the_planets_does() {
     // So that the eddy coefficients are exactly their Earth values on Earth.
     assert_eq!(Planet::earth().rotation_rate(), EARTH_ROTATION);

@@ -1569,8 +1569,9 @@ impl<'a> ColumnPhysics<'a> {
             du_low: vec![0.0; model.operators().mesh().edges().len()],
             du_up: vec![0.0; model.operators().mesh().edges().len()],
             heating: model.kinetic_heating(),
-            top: TopCorrection::new(
-                params.surface_layer.top_excess,
+            top: TopCorrection::from_params(
+                &params.surface_layer,
+                params.radiation.lapse_rate,
                 model.levels(),
                 model.gas(),
                 model.gravity(),
@@ -2270,6 +2271,12 @@ impl<'a> ColumnPhysics<'a> {
                     layer_top.cumulus,
                     layer_top.density,
                 );
+                let exchanged = density_top * w_e
+                    + if cumulus {
+                        sl.cumulus * density_top * w_star
+                    } else {
+                        0.0
+                    };
                 *flux = SurfaceFlux {
                     tiles,
                     skin,
@@ -2291,14 +2298,20 @@ impl<'a> ColumnPhysics<'a> {
                     convective_velocity: w_star,
                     wind: mean.wind,
                     stress: mean.stress,
-                    export: (density_top * w_e
-                        + if cumulus {
-                            sl.cumulus * density_top * w_star
-                        } else {
-                            0.0
-                        })
-                        * (state.q_ps[bottom][i] - state.q_ps[above][i])
-                        / ps,
+                    export: if sl.top_profile {
+                        // What comes down in exchange is the layer above's
+                        // air at the top.
+                        let entrained = this.top.entrained_humidity(
+                            state.theta_ps[above][i] / ps,
+                            state.q_ps[above][i] / ps,
+                            this.moist[i].relative_humidity[above],
+                            interface_exner[above],
+                            top * ps,
+                        );
+                        exchanged * (state.q_ps[bottom][i] / ps - entrained)
+                    } else {
+                        exchanged * (state.q_ps[bottom][i] - state.q_ps[above][i]) / ps
+                    },
                     stress_east: mean.stress_east,
                     stress_north: mean.stress_north,
                 };
@@ -2447,7 +2460,6 @@ impl Forcing for ColumnPhysics<'_> {
             &self.land_temperature,
         );
         let ocean = &self.ocean;
-        let cp = gas.heat_capacity;
         // The heat the transport across the boundary layer's top moves
         // beyond the dynamics', from this state.
         let correcting = self.top.is_active();
@@ -2460,6 +2472,8 @@ impl Forcing for ColumnPhysics<'_> {
                 .for_each(|(i, h)| *h = top.heat(ops, state, i, exner[i * n + lowest]));
         }
         let top_heat = &self.top_heat;
+        let top = &self.top;
+        let sigma_top = levels.interfaces()[lowest];
         for_each_column(&mut out.theta_ps, &mut out.q_ps, &|i, k, dt, dq| {
             let ps = state.ps[i];
             let e = exner[i * n + k];
@@ -2475,10 +2489,16 @@ impl Forcing for ColumnPhysics<'_> {
                 // mixed across the boundary layer's top.
                 let theta = |k: usize| state.theta_ps[k][i] / ps;
                 let q = |k: usize| state.q_ps[k][i] / ps;
-                // At the top: the bottom of the layer above.
-                let exner_top = interface_exner[i * n + above];
-                let heat = s.entrainment * cp * exner_top * (theta(above) - theta(lowest));
-                let moisture = gravity * (s.entrainment + s.cumulus) * (q(above) - q(lowest));
+                // At the top: the bottom of the layer above (the layer's
+                // mean air without `top_profile`).
+                let (heat, moisture) = top.exchange(
+                    (s.entrainment, s.cumulus),
+                    interface_exner[i * n + above],
+                    sigma_top * ps,
+                    (theta(above), q(above)),
+                    (theta(lowest), q(lowest)),
+                    || m.relative_humidity[above],
+                );
                 if k == lowest {
                     heating += s.sensible + heat;
                     // What the land emits beyond what the last radiation
@@ -4273,6 +4293,60 @@ mod tests {
             }
         }
         assert!(flips > 100, "{flips}");
+    }
+
+    #[test]
+    fn the_top_profiles_entrained_air_has_the_entrainments_temperature_at_the_top() {
+        // θ⁺ Π_top is the layer above extrapolated down to the top as the
+        // entrainment velocity's jump takes it, `t_top`, to rounding.
+        let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+        let n = levels.count();
+        let (bottom, above) = (n - 1, n - 2);
+        let (g, lapse) = (9.81, 6.5e-3);
+        let sl = SurfaceLayerParams {
+            top_profile: true,
+            air_lapse_rate: 0.0065,
+            ..SurfaceLayerParams::default()
+        };
+        let correction = TopCorrection::from_params(&sl, lapse, &levels, GAS, g);
+        let top = levels.interfaces()[bottom];
+        let mean = levels.mean_sigma(GAS);
+        let top_factor = boundary_top_factor(GAS, g, lapse, &sl, top, mean[above]);
+        for (ps, theta_above, theta) in [(1e5, 290.0, 285.0), (7e4, 262.0, 268.0)] {
+            let (mut exner, mut interface) = ([0.0; MAX_LAYERS], [0.0; MAX_LAYERS]);
+            levels.exner_into(GAS, ps, &mut exner[..n], &mut interface[..n]);
+            let t_top = theta_above * exner[above] * top_factor;
+            let plus = correction.entrained_theta(theta_above) * interface[above];
+            assert!((plus - t_top).abs() < 1e-13 * t_top, "{plus} {t_top}");
+            // And as `boundary_layer_top` forms it (its density at the top).
+            let air = theta * interface[bottom];
+            let layer_top = boundary_layer_top(
+                &BoundaryColumn {
+                    gas: GAS,
+                    gravity: g,
+                    top_factor,
+                    top,
+                    depth: 1300.0,
+                    ps,
+                    theta,
+                    humidity: 0.0,
+                    layer_humidity: 0.0,
+                    air,
+                    density: ps / (GAS.gas_constant * air),
+                    theta_above,
+                    humidity_above: 0.0,
+                    exner_above: exner[above],
+                    exner_top: interface[above],
+                    sensible: 20.0,
+                    evaporation: 0.0,
+                    cloud_top_cooling: 0.0,
+                    exact_condensation_level: false,
+                },
+                &sl,
+            );
+            let density = top * ps / (GAS.gas_constant * plus);
+            assert!((layer_top.density - density).abs() < 1e-13 * density);
+        }
     }
 
     /// The years among the first 30 that end in a jump.

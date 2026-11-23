@@ -251,7 +251,7 @@ impl ColumnPhysics<'_> {
                 let entrained = s.entrainment
                     * cp
                     * self.interface_exner[i * n + above]
-                    * (theta(above) - theta(lowest));
+                    * (self.top.entrained_theta(theta(above)) - theta(lowest));
                 for k in 0..n {
                     // W m⁻² to K day⁻¹.
                     let per_flux = g / (cp * ds[k] * ps) * DAY;
