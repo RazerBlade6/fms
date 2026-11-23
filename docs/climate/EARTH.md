@@ -186,7 +186,7 @@ The response to doubled CO₂ (sea prescribed, 2,562 cells; coupled for the last
 - The largest jump across the lowest interface is 57 to 59 K in prescribed runs, nearer the 63 K limit than the default's 53 to 58 K.
 - The low cloud's albedo (0.31) is below the high cloud's (0.40), a sign of too much low cloud (O-25).
 - The top layer is 229 K against 236 observed and its humidity 0.15 g/kg (O-60); the rain belt swings 6.1 to 6.9° against 10.0.
-- The coupled run at 10,242 cells was not made.
+- Coupled at 10,242 cells (year 9; `output/m2.16.4/scorecard-fit2.csv` has the column): global 288.35 K, absorbed sunlight 241.8 and outgoing longwave 241.7 W/m², but the Arctic Ocean is 8.4 K too cold (default 3.7), northern sea ice 12.5 M km² annual and 17.2 at its maximum (default 10.4 and 15.8; observed 9.4 and 13.3), the Southern Ocean 7.9 K too warm (default 6.0), land 1.9 K too cold (default 0.9), and the largest jump 58.6 K.
 
 ## Notes on the observed values
 
