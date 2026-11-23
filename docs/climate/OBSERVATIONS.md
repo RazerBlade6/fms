@@ -817,6 +817,16 @@ lapse rate). Being too cold for its air, the layer holds NCEP's humidity at 82% 
 the real one is near 72%, releases 22 W/m² of latent heat inside itself by large-scale
 condensation (0.76 mm/day), carries low cloud over 0.60 of the sky and needs only 8 W/m²
 from the surface.
+`surface_layer.air_lapse_rate` (off by default) takes the surface air from the layer's
+mean along a lapse rate. One test at 6.5 K/km, the radiation's own, with nothing refitted
+(2,562 cells; without → with): sensible heat 8.1 → 14.1 W/m² (land 16.8, sea 13.0),
+latent 98.0 → 95.3, the bottom layer 282.07 → 283.36 K (284.37), the clear-sky downward
+longwave 303.6 → 311.5 W/m² (311.0), the heat condensed in the bottom layer 22.0 → 14.6
+W/m², low cloud 0.598 → 0.532, sea air 0.60 → 1.38 K below the water (1.05), land air
+2.58 → 1.80 K above its skin (about 0), the largest jump 49.6 → 46.9 K. Unrefitted, the
+air is then too moist (layers 2 and 5 at 1.22 and 1.15 of NCEP's, precipitable water
+25.9 kg/m²), the clouds are off (cover 0.612, net +2.4 W/m²), and layers 2 to 4 are a
+further 0.8 to 0.95 K too warm.
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
 
