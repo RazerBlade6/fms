@@ -146,3 +146,53 @@ last, for review. Nothing here changed a default or a pinned test. Experiments a
     0.074). The constants were not refitted for those layers. A nine-year coupled run at
     10,242 cells is the stability check. I ran this before the chain because it bears on
     what the chain's result is worth: a change of layers would mean refitting again.
+14. **The thin top layer is stable coupled too; the choice of layers goes to the user with
+    the evidence.** Nine coupled years at 10,242 cells ran clean. Coupled, the rain map's
+    correlation is 0.57 against 0.49 and the pressure map's error 4.4 hPa against 4.8, and
+    the surface westerlies sit at the observed latitudes; the Southern Ocean stays 8 to 9
+    K too warm and the ocean carries no more heat, so the layers alone do not cure the
+    coupled south. On observed columns the working set's longwave reads 3.3 W/m² lower in
+    outgoing longwave on those layers, so adopting them means redoing the offline anchor,
+    the top layer's temperature, the CO₂ forcing and both fits: about a day with the tools
+    of 2026-11-23. I did not start that: it replaces the layers the user chose.
+15. **An independent review of the three merged mechanisms found one small defect, now
+    fixed, and two points to know.** Fixed: with sun angle on, the beam's unscattered
+    share was not updated across absorbing layers, so the absorbed sunlight depended
+    slightly (about 0.1 W/m²) on where the cloud sheets cut the column. To know, both by
+    my design and left as they are: the entrainment keeps mixed-layer theory's jump (the
+    bottom layer's mean against the air above at the interface) for its speed and for what
+    it exchanges, while the resolved flow uses the in-layer profile on both sides; and the
+    entrained air's humidity uses the layer above's relative humidity from the last
+    moisture step. The review ran no code.
+16. **The thresholds fit ended on a bound, and I took the nearby in-bounds evaluation.**
+    With `surface_layer.top_profile` on, the fit of the three condensation thresholds ran
+    the middle one to its upper bound (0.98) for a small gain in layer 3's humidity. By the
+    rule for fits on a bound I took evaluation 9, in bounds and within the fit's noise of
+    the best: 0.61, 0.93, 0.88 (they were 0.64, 0.76, 0.92). It gives layers 2 to 6 at
+    1.04, 0.92, 0.98, 1.00 and 1.04 of NCEP's humidity; layer 3 stays dry (row 8's limit,
+    there before). The chain resumed from the closures fit.
+17. **`surface_layer.top_profile` is adopted into the working set, with its costs.** The
+    chain finished at 03:38 (`output/m2.16.5/polar/chain-T/report.txt`); the set before it
+    is `reference/earth/anchored.params` at commit a4737bf, and the adoption is one commit,
+    so it reverts alone. Why: it removes a hand-chosen number and an inconsistency rather
+    than adding a constant, it halves the fault it was built for, and rows no fit aims at
+    moved the right way. After the refit, against the set before (2,562 cells, three
+    members; 10,242; coupled 10,242):
+    - gains: the Arctic winter's surface from 7.0 to 3.0 K too cold at 10,242 cells (13.3
+      to 10.3 coupled; the Arctic Ocean's year from 5.4 to 3.4 K too cold); the feedback
+      2.45 to 1.89 W/m² per K (aim 1.7; coupled warming for doubled CO₂ after nine years 2.1
+      to 2.9 K); Hadley cells 55 and 45 to 63 and 48 (coupled 28 and 40 to 40 and 48); rain
+      map correlation 0.57 to 0.64 at 10,242 (0.49 to 0.56 coupled), rain at 20° to 30° 2.95
+      to 2.78 mm/day; layer 5's humidity 1.09 to 0.99 of NCEP's; land back in tolerance with
+      the sea prescribed (282.1 K); the Southern Ocean 7.4 to 6.2 K too warm;
+    - costs: the coupled planet is 0.9 K colder (globe +0.35 to −0.52 K, tropical ocean
+      −0.2 to −1.0, land −1.4 to −2.3); the land map's error at 10,242 cells with the sea
+      prescribed 3.15 to 3.66 K (Siberia 1.7 K warmer, now 2.3 too warm; Antarctica 1.1
+      colder), 4.4 to 4.7 coupled; cloud cover 0.595 to 0.576, just outside its band; the
+      jets 1 to 2 m/s faster; the Antarctic winter's surface 3.8 to 5.4 K too cold;
+    - little changed: sensible heat ends at 15.6 W/m² (14.5 before; 18.2 before the refit,
+      which took back most of the gain), the net at the top −1.5 W/m² and the clear-sky
+      outgoing longwave 268.0 (row 9, both still out), the heat carried poleward (O-70).
+    The coupled cooling is row 9 showing: the planet loses 2.5 W/m² too much with the sea
+    prescribed, and with the feedback nearer the observed that now costs more kelvin, no
+    longer hidden by the warm Southern Ocean. Not tuned away.
