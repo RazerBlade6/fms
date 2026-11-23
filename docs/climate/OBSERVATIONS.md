@@ -66,6 +66,18 @@ conservation does.
 stable strength. ∇⁸ would leave the 2–4 cell scales almost undamped, so we use ∇⁴.
 The TRiSK vector Laplacian also doesn't converge pointwise (~12% RMS rotational).
 Revisit if eddies look too damped: implicit diffusion, or filter the vertex modes.
+M2.16.3 (Held–Suarez, four layers): weaker damping does not strengthen the eddies. With
+the damping time doubled and quadrupled the lowest layer's westerlies fall from 4.3 to
+3.4 and 3.3 m/s at 2,562 cells (∇⁶ 2.9, ∇⁸ 2.3), and at 10,242 cells the quadrupled
+case blows up on day 138. So the default stands, and the weak winds are not its doing (O-50).
+
+### O-62: Eight layers blow up at 10,242 cells in Held–Suarez
+*Parked (found at M2.16.3); before any change of the layers.* With eight equal layers at
+10,242 cells and the default step and hyperdiffusion, a wind in the third layer passed
+the Courant limit on day 509 (139 m/s at 41° S, from 119 m/s a step earlier). The same
+layers ran 1,200 days at 2,562 cells. Cause not looked for; it may be O-56's kind (the
+reference state against a stably stratified column) or O-28's. The dump is kept:
+`output/m2.16.3/hs/c10242-layers8/held_suarez/blowup`.
 
 ### O-28: More than two layers make the vertical modes non-normal
 *Accepted.* The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -201,6 +213,25 @@ equatorial winds matter (M2.16).
 - Ours, four layers at 10,242 cells: Hadley 62–64 at σ 0.5, Ferrel 37–39, edge at 24°.
   Two layers at 2,562 cells: Hadley 23, Ferrel 26–27, edge at 36°.
 - The Hadley-edge assertions rest on the moist four-layer runs of M2.14.4–7.
+- M2.16.3 (1,200 days, statistics after day 200; `output/m2.16.3/hs`): the layers limit
+  the eddies, not the grid or the hyperdiffusion. Lowest-layer westerlies, the upper
+  layers' largest poleward eddy momentum flux, the Hadley edge and the upper jet:
+
+  | | westerlies | u′v′ | Hadley edge | upper jet |
+  | --- | --- | --- | --- | --- |
+  | four layers (0.25, 0.5, 0.85), 2,562 cells | 4.3 m/s | 28 m²/s² | 23.5° | 37 m/s |
+  | the same, 10,242 and 20,252 cells | 4.9, 5.1 | 31, 32 | 24.2°, 24.5° | 41, 43 |
+  | five, the top split (0.125, 0.25, 0.5, 0.85) | 5.5 | 28 | 24.9° | 24 |
+  | five, the middle split (0.25, 0.5, 0.675, 0.85) | 6.3 | 30 | 24.5° | 35 |
+  | six (0.125, 0.25, 0.4, 0.6, 0.85) | 8.0 | 48 | 27.9° | 26 |
+  | six (0.25, 0.4, 0.55, 0.7, 0.85) | 6.8 | 39 | 24.5° | 33 |
+  | eight equal | 8.8 | 54 | 27.7° | 27 |
+
+  The rows from five layers on are at 2,562 cells. Six layers with the top and the middle
+  split recover most of the eight layers' gain and keep the thin bottom layer. On Earth
+  the four-layer model's southern stress is 0.06 to 0.085 N/m² against 0.19 observed and
+  its Hadley edges 25 to 27° against 32 to 33.5° (O-42), so the winds are for a decision
+  on the layers at M2.16.5, not for tuning. Eight layers at 10,242 cells blew up (O-62).
 
 ## Radiation and energy
 

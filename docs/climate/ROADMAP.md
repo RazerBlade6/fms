@@ -177,9 +177,10 @@ a visual check.
     fluxes in the outputs; the NCEP layers and fluxes and the gridded references;
     `scripts/scorecard.py` and `EARTH.md`, with the baseline at 2,562 and 10,242
     cells (O-42)
-  - [ ] 16.3. Defects under the tuning: the parcel lift (O-57), dry-soil
-    buoyancy (O-32), the energy residual (O-48); Held–Suarez surface winds
-    and eddy fluxes against resolution and hyperdiffusion (O-17, O-50)
+  - [x] 16.3. Defects under the tuning: the parcel lift (O-57) and dry-soil
+    buoyancy (O-32) fixed behind parameters that are off until reviewed; the
+    energy residual explained (O-48); Held–Suarez surface winds and eddy
+    fluxes against resolution, hyperdiffusion and layers (O-17, O-50, O-62)
   - [ ] 16.4. Radiation budget, sea prescribed: clear-sky longwave and the
     surface's downward longwave (O-19, O-24), clear-sky shortwave, the cloud
     effects' global sizes (O-25)
