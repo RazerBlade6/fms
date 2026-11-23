@@ -563,6 +563,22 @@ The parameter `radiation.water_weights` is the shares of the water bands taken b
 four parts, four numbers, the strongest part first (a quarter each is the default). It
 is refused unless each is finite and not negative and they sum to 1. For example,
 `--set radiation.water_weights=0.1,0.2,0.3,0.4`.
+The parameter `radiation.capped_top_profile` (true or false, false is the default) sets the
+temperature profile the water sees inside the top layer. Inside each layer the water sees
+a profile along the lapse rate through the layer's own temperature. With this on, the top
+layer instead takes the profile of the layer below it continued upward, no colder than the
+top layer's own temperature. With one layer it changes nothing.
+The parameter `moisture.stratosphere_factor` (a number, 1.0 is the default) scales the
+stratosphere's temperature, the skin temperature of the column's outgoing longwave, where
+that temperature bounds the top layer's convective reference from below. Nothing else uses
+it. The parameter `moisture.convection_below_top_layer` (true or false, false is the
+default) keeps convection out of the top layer when the model has three or more layers.
+Large-scale condensation still acts on the top layer.
+
+`reference/earth/anchored.params` is a parameter file for Earth on six layers
+(`--levels 0.25,0.4,0.55,0.7,0.85`), not the model's default. Its header says which of
+its constants are fixed outside runs and which are fitted in runs.
+`reference/earth/fit2.params` is an older fitted set for four layers.
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
 ice, globally, by latitude and over a few regions), run
