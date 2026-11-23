@@ -16,15 +16,27 @@ the model's cells by nearest cell centre. A measure whose model output or
 reference is missing prints "—". Model cells are weighted equally. Sources and
 caveats: reference/earth/SOURCES.md.
 
-To add a row, add an entry to MEASURES at the bottom: (heading, name, units,
+Layers: there is a row per layer for each of the run's layers. The NCEP rows
+on the model's layers (the "Layers" rows, the upper jet in the NCEP layer, the
+lowest-layer westerlies, the Hadley strength and edges) were built on the layer
+set recorded in reference/earth/circulation_ncep.csv (sigma_interface_1 …,
+hadley_sigma; scripts/build_reference.py). If the run's interior interfaces
+(line 1 of its summary.txt) differ from those by more than 1e-6, or cannot be
+read, these rows show the model's value and "—" for the observed value (and
+"—" for their zonal RMS scores), and a warning naming both layer sets goes to
+stderr; the other rows are unaffected.
+
+To add a row, add an entry to measures() at the bottom: (heading, name, units,
 digits, function), where function(run, ref) returns (model, observed); return
-NaN for observed on a score row."""
+NaN for observed on a score row. Wrap the function in layered() if its
+observed value depends on the layer set."""
 import argparse
 import csv
 import json
 import math
 import os
 import re
+import sys
 
 import numpy as np
 
@@ -36,7 +48,7 @@ YEAR = 365.2422
 EQUINOX_DAY = 79.0
 EARTH_AREA = 4 * math.pi * 6371.0**2 / 1e6  # million km²
 LATENT = 2.501e6  # J/kg, NCEP's latent heat to evaporation
-LAYERS = (1, 2, 3, 4)
+SIGMA_TOLERANCE = 1e-6  # interfaces closer than this are the same layer set
 
 
 def read_csv(path):
@@ -111,6 +123,7 @@ class Run:
         self.inv = read_measures(os.path.join(path, "inversions.csv"))
         s = os.path.join(path, "summary.txt")
         self.summary = open(s, encoding="utf-8").read() if os.path.exists(s) else ""
+        self.sigma = run_interfaces(self.summary)
         g = os.path.join(path, "global_means.csv")
         self.gm = {}
         if os.path.exists(g):
@@ -168,6 +181,17 @@ class Run:
                         self._mc[k] = a
         return self._mc
 
+    @property
+    def layers(self):
+        """The run's layer count: from summary.txt, else from the layer
+        temperatures in annual_cells.csv."""
+        if self.sigma is not None:
+            return len(self.sigma) + 1
+        n = 0
+        while f"dyn.temperature_l{n + 1}" in self.cells:
+            n += 1
+        return n
+
     def bins(self, grid, lat, lon):
         """For each point of a reference grid, its nearest model cell."""
         if grid not in self._bins:
@@ -188,6 +212,23 @@ def _num(x):
         return NAN
 
 
+def run_interfaces(summary):
+    """The interior σ interfaces (top down) stated on line 1 of a run's
+    summary.txt ("… interfaces σ = [0.25, 0.5, 0.85] …"), or None."""
+    found = re.search(r"interfaces σ = \[([^\]]*)\]", summary.split("\n", 1)[0])
+    if not found:
+        return None
+    try:
+        return tuple(float(x) for x in found.group(1).split(",") if x.strip())
+    except ValueError:
+        return None
+
+
+def same_layers(a, b):
+    return (a is not None and b is not None and len(a) == len(b)
+            and all(abs(x - y) <= SIGMA_TOLERANCE for x, y in zip(a, b)))
+
+
 class Reference:
     def __init__(self):
         self.boxes = {k: v for k, v in json.load(open(os.path.join(REF, "regions.json"))).items()
@@ -198,6 +239,11 @@ class Reference:
         self.tables = {}
         self.grids = {}
         self.circ = read_measures(os.path.join(REF, "circulation_ncep.csv"))
+        # The layer set the NCEP layer rows were built on: interior interfaces, top down.
+        sigma = []
+        while f"sigma_interface_{len(sigma) + 1}" in self.circ:
+            sigma.append(self.circ[f"sigma_interface_{len(sigma) + 1}"])
+        self.sigma = tuple(sigma) if sigma and all(map(math.isfinite, sigma)) else None
 
     def table(self, name):
         if name not in self.tables:
@@ -250,6 +296,18 @@ class Reference:
 
 
 # ---- measure builders ----------------------------------------------------------
+
+def layered(fn, score=False):
+    """A row whose observed value depends on the layer set: where the run's
+    layer set is not the reference's, the observed value is NaN, and so is a
+    score (it compares against the observed)."""
+    def f(run, ref):
+        m, o = fn(run, ref)
+        if same_layers(run.sigma, ref.sigma):
+            return m, o
+        return (NAN if score else m), NAN
+    return f
+
 
 def rms_score(model, ref, shares):
     if model is None or ref is None:
@@ -620,127 +678,134 @@ CERES = [("absorbed sunlight", "rad.absorbed_shortwave", "absorbed_shortwave"),
          ("shortwave cloud effect", "rad.shortwave_cloud_effect", "shortwave_cloud_effect"),
          ("longwave cloud effect", "rad.longwave_cloud_effect", "longwave_cloud_effect")]
 
-MEASURES = (
-    # Radiation (CERES EBAF 2001–2020).
-    [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, lambda ref, k=k: ref.region("Global", k)))
-     for n, m, k in CERES[:2]]
-    + [("Radiation (CERES)", "global net at the top", "W/m²", 2, net_top),
-       ("Radiation (CERES)", "planetary albedo", "", 3, albedo)]
-    + [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, ceres_global(k))) for n, m, k in CERES[2:4]]
-    + [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, lambda ref, k=k: ref.region("Global", k)))
-       for n, m, k in CERES[4:]]
-    + [("Radiation (CERES)", "global cloud cover", "0–1", 3,
-        global_cells("atm.cloud_cover", lambda ref: ref.region("Global", "cloud_fraction")))]
-    + [("Radiation (CERES)", f"zonal RMS {n}", "W/m²", 1, zonal_rms(m, "zonal_ceres", k)) for n, m, k in CERES]
-    + [("Radiation (CERES)", "zonal RMS net at the top", "W/m²", 1, zonal_rms_derived(ceres_net, ceres_net_ref)),
-       ("Radiation (CERES)", "zonal RMS cloud cover", "0–1", 3,
-        zonal_rms("atm.cloud_cover", "zonal_ceres", "cloud_fraction"))]
-    + [row for n, m, k in (CERES[1], CERES[0], CERES[4], CERES[5]) for row in (
-        ("Radiation (CERES)", f"map RMSE {n}", "W/m²", 1, map_score(m, "ceres", k, "rmse")),
-        ("Radiation (CERES)", f"map correlation {n}", "", 3, map_score(m, "ceres", k, "corr")))]
-    # Surface (NCEP R1 1991–2020).
-    + [("Surface (NCEP)", "global downward longwave", "W/m²", 1,
-        global_cells("rad.surface_downward_longwave", lambda ref: ref.region("Global", "ncep_downward_longwave_w_m2"))),
-       ("Surface (NCEP)", "global clear-sky downward longwave", "W/m²", 1,
-        global_cells("rad.clear_surface_downward_longwave",
-                     lambda ref: ref.region("Global", "ncep_clear_downward_longwave_w_m2"))),
-       ("Surface (NCEP)", "global sensible heat", "W/m²", 1,
-        global_cells("atm.sensible_heat_flux", lambda ref: ref.region("Global", "ncep_sensible_heat_w_m2"))),
-       ("Surface (NCEP)", "global latent heat", "W/m²", 1,
-        global_cells("atm.latent_heat_flux", lambda ref: ref.region("Global", "ncep_latent_heat_w_m2"))),
-       ("Surface (NCEP)", "global downward longwave (published)", "W/m²", 1,
-        global_cells("rad.surface_downward_longwave", lambda ref: PUBLISHED["downward_longwave"])),
-       ("Surface (NCEP)", "global sensible heat (published)", "W/m²", 1,
-        global_cells("atm.sensible_heat_flux", lambda ref: PUBLISHED["sensible_heat"])),
-       ("Surface (NCEP)", "global latent heat (published)", "W/m²", 1,
-        global_cells("atm.latent_heat_flux", lambda ref: PUBLISHED["latent_heat"])),
-       ("Surface (NCEP)", "zonal RMS latent heat", "W/m²", 1,
-        zonal_rms("atm.latent_heat_flux", "zonal_ncep_fluxes", "latent_heat_w_m2")),
-       ("Surface (NCEP)", "zonal RMS sensible heat", "W/m²", 1,
-        zonal_rms("atm.sensible_heat_flux", "zonal_ncep_fluxes", "sensible_heat_w_m2")),
-       ("Surface (NCEP)", "zonal RMS downward longwave", "W/m²", 1,
-        zonal_rms("rad.surface_downward_longwave", "zonal_ncep_fluxes", "downward_longwave_w_m2")),
-       ("Surface (NCEP)", "map RMSE latent heat", "W/m²", 1,
-        map_score("atm.latent_heat_flux", "ncep_fluxes", "latent_heat_w_m2", "rmse")),
-       ("Surface (NCEP)", "map correlation latent heat", "", 3,
-        map_score("atm.latent_heat_flux", "ncep_fluxes", "latent_heat_w_m2", "corr")),
-       ("Surface (NCEP)", "net heat into the sea", "W/m²", 1, sea_net_heat)]
-    # Temperature (ERA5 1991–2020; layers NCEP).
-    + [("Temperature (ERA5)", "global surface temperature", "K", 2,
-        global_cells("rad.surface_temperature", lambda ref: ref.region("Global", "skin_temperature_k"))),
-       ("Temperature (ERA5)", "land surface temperature", "K", 2, region("rad.surface_temperature",
-                                                                      "skin_temperature_k", "Land")),
-       ("Temperature (ERA5)", "zonal RMS surface temperature", "K", 2,
-        zonal_rms("rad.surface_temperature", "zonal_era5", "skin_temperature_k")),
-       ("Temperature (ERA5)", "map RMSE surface temperature over land", "K", 2,
-        map_score("rad.surface_temperature", "era5", "skin_temperature_k", "rmse", land_cells, ref_land)),
-       ("Temperature (ERA5)", "map RMSE monthly surface temperature over land", "K", 2,
-        map_score("rad.surface_temperature", "era5", "skin_temperature_k", "rmse", land_cells, ref_land,
-                  monthly=True)),
-       ("Temperature (ERA5)", "seasonal range, land 40–70° N", "K", 1, seasonal_range_land)]
-    + region_rows("Temperature by region (ERA5 skin)", "rad.surface_temperature", "skin_temperature_k", "K", 2,
-                  [b for b in BOXES if b not in ("Global", "Land")])
-    + [("Layers (NCEP)", f"layer {k} global temperature", "K", 2, layer_global(k)) for k in LAYERS]
-    + [("Layers (NCEP)", f"layer {k} zonal RMS temperature", "K", 2,
-        zonal_rms(f"dyn.temperature_l{k}", "zonal_ncep_layers", "temperature_k", layer=k)) for k in LAYERS]
-    + [("Layers (NCEP)", f"layer {k} zonal RMS eastward wind", "m/s", 2,
-        zonal_rms(f"dyn.wind_east_l{k}", "zonal_ncep_layers", "wind_east_m_s", layer=k)) for k in LAYERS]
-    + [("Layers (NCEP)", f"layer {k} global specific humidity", "g/kg", 3, layer_humidity(k))
-       for k in LAYERS]
-    # Winds.
-    + [("Winds", "zonal RMS 10 m eastward wind (ERA5)", "m/s", 2,
-        zonal_rms("atm.wind_10m_east", "zonal_era5", "wind_10m_east_m_s"))]
-    + [("Winds", f"{h} surface westerlies {p} (ERA5 10 m)", u, d, westerlies(h, p))
-       for h in ("south", "north") for p, u, d in (("speed", "m/s", 2), ("latitude", "°", 1))]
-    + [("Winds", f"{h} peak eastward surface stress (NCEP)", "N/m²", 3, peak_stress(h)) for h in ("south", "north")]
-    + [("Winds", f"{h} trades, 10 m wind at 10–20° (ERA5)", "m/s", 2, trades(h)) for h in ("south", "north")]
-    + [("Winds", f"{h} upper jet {p} (NCEP layer)", u, d, circ(f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}"))
-       for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
-    + [("Winds", f"{h} upper jet {p} (NCEP 250 hPa)", u, d,
-        circ(f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}", f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}_250hpa"))
-       for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
-    + [("Winds", f"{h} lowest-layer westerlies {p} (NCEP)", u, d,
-        circ(f"westerlies_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}"))
-       for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
-    + [("Winds", f"{h} Hadley strength (NCEP)", "10⁹ kg/s", 1, circ(f"hadley_strength_kg_s_{h}", scale=1e-9))
-       for h in ("south", "north")]
-    + [("Winds", f"{h} Hadley edge (NCEP)", "°", 1, circ(f"hadley_edge_deg_{h}")) for h in ("south", "north")]
-    + [("Winds", "zonal RMS sea-level pressure (ERA5)", "hPa", 2,
-        zonal_rms("atm.sea_level_pressure", "zonal_era5", "sea_level_pressure_hpa")),
-       ("Winds", "map RMSE sea-level pressure, below 1,000 m (ERA5)", "hPa", 2,
-        map_score("atm.sea_level_pressure", "era5", "sea_level_pressure_hpa", "rmse", low_cells))]
-    # Water (GPCP 1991–2020).
-    + [("Water (GPCP)", "global precipitation", "mm/day", 2,
-        global_cells("atm.precipitation", lambda ref: ref.region("Global", "precipitation_mm_day"))),
-       ("Water (GPCP)", "global evaporation (NCEP latent heat)", "mm/day", 2, evaporation),
-       ("Water (GPCP)", "zonal RMS precipitation", "mm/day", 2,
-        zonal_rms("atm.precipitation", "zonal_gpcp", "precipitation_mm_day")),
-       ("Water (GPCP)", "map RMSE precipitation", "mm/day", 2,
-        map_score("atm.precipitation", "gpcp", "precipitation_mm_day", "rmse")),
-       ("Water (GPCP)", "map correlation precipitation", "", 3,
-        map_score("atm.precipitation", "gpcp", "precipitation_mm_day", "corr")),
-       ("Water (GPCP)", "rain within 10° of the equator", "mm/day", 2, rain_band("tropical")),
-       ("Water (GPCP)", "rain at 20–30°", "mm/day", 2, rain_band("subtropical")),
-       ("Water (GPCP)", "convective share of rain", "", 3, convective_share),
-       ("Water (GPCP)", "rain belt, annual centroid", "°", 2, circ("rain_belt_mean_deg")),
-       ("Water (GPCP)", "rain belt, furthest north", "°", 2, circ("rain_belt_north_deg")),
-       ("Water (GPCP)", "rain belt, furthest south", "°", 2, circ("rain_belt_south_deg")),
-       ("Water (GPCP)", "rain belt, swing", "°", 2, circ("rain_belt_swing_deg")),
-       ("Water (GPCP)", "global precipitable water (NCEP)", "kg/m²", 2,
-        global_cells("atm.water_vapour", lambda ref: ref.region("Global", "ncep_precipitable_water_kg_m2"))),
-       ("Water (GPCP)", "zonal RMS precipitable water (NCEP)", "kg/m²", 2,
-        zonal_rms("atm.water_vapour", "zonal_ncep_fluxes", "precipitable_water_kg_m2"))]
-    + region_rows("Rain by region (GPCP)", "atm.precipitation", "precipitation_mm_day", "mm/day", 2,
-                  [b for b in BOXES if b != "Global"])
-    # Sea ice and ocean.
-    + [("Sea ice (NSIDC area) and ocean", f"{h} ice area, {s}", "10⁶ km²", 2, ice(h, s))
-       for h in ("north", "south") for s in ("annual", "max", "min")]
-    + [("Sea ice (NSIDC area) and ocean", "zonal RMS sea temperature (ERA5, sea only)", "K", 2,
-        sea_temperature_rms)]
-    # Health.
-    + [("Health", "energy in at the top (summary)", "W/m²", 3, toa_imbalance),
-       ("Health", "largest jump across the lowest interface", "K", 2, largest_jump)]
-)
+def measures(layers):
+    """The rows, with layer rows for layers 1 … `layers`."""
+    ks = range(1, layers + 1)
+    return (
+        # Radiation (CERES EBAF 2001–2020).
+        [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, lambda ref, k=k: ref.region("Global", k)))
+         for n, m, k in CERES[:2]]
+        + [("Radiation (CERES)", "global net at the top", "W/m²", 2, net_top),
+           ("Radiation (CERES)", "planetary albedo", "", 3, albedo)]
+        + [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, ceres_global(k))) for n, m, k in CERES[2:4]]
+        + [("Radiation (CERES)", f"global {n}", "W/m²", 1, global_cells(m, lambda ref, k=k: ref.region("Global", k)))
+           for n, m, k in CERES[4:]]
+        + [("Radiation (CERES)", "global cloud cover", "0–1", 3,
+            global_cells("atm.cloud_cover", lambda ref: ref.region("Global", "cloud_fraction")))]
+        + [("Radiation (CERES)", f"zonal RMS {n}", "W/m²", 1, zonal_rms(m, "zonal_ceres", k)) for n, m, k in CERES]
+        + [("Radiation (CERES)", "zonal RMS net at the top", "W/m²", 1, zonal_rms_derived(ceres_net, ceres_net_ref)),
+           ("Radiation (CERES)", "zonal RMS cloud cover", "0–1", 3,
+            zonal_rms("atm.cloud_cover", "zonal_ceres", "cloud_fraction"))]
+        + [row for n, m, k in (CERES[1], CERES[0], CERES[4], CERES[5]) for row in (
+            ("Radiation (CERES)", f"map RMSE {n}", "W/m²", 1, map_score(m, "ceres", k, "rmse")),
+            ("Radiation (CERES)", f"map correlation {n}", "", 3, map_score(m, "ceres", k, "corr")))]
+        # Surface (NCEP R1 1991–2020).
+        + [("Surface (NCEP)", "global downward longwave", "W/m²", 1,
+            global_cells("rad.surface_downward_longwave", lambda ref: ref.region("Global", "ncep_downward_longwave_w_m2"))),
+           ("Surface (NCEP)", "global clear-sky downward longwave", "W/m²", 1,
+            global_cells("rad.clear_surface_downward_longwave",
+                         lambda ref: ref.region("Global", "ncep_clear_downward_longwave_w_m2"))),
+           ("Surface (NCEP)", "global sensible heat", "W/m²", 1,
+            global_cells("atm.sensible_heat_flux", lambda ref: ref.region("Global", "ncep_sensible_heat_w_m2"))),
+           ("Surface (NCEP)", "global latent heat", "W/m²", 1,
+            global_cells("atm.latent_heat_flux", lambda ref: ref.region("Global", "ncep_latent_heat_w_m2"))),
+           ("Surface (NCEP)", "global downward longwave (published)", "W/m²", 1,
+            global_cells("rad.surface_downward_longwave", lambda ref: PUBLISHED["downward_longwave"])),
+           ("Surface (NCEP)", "global sensible heat (published)", "W/m²", 1,
+            global_cells("atm.sensible_heat_flux", lambda ref: PUBLISHED["sensible_heat"])),
+           ("Surface (NCEP)", "global latent heat (published)", "W/m²", 1,
+            global_cells("atm.latent_heat_flux", lambda ref: PUBLISHED["latent_heat"])),
+           ("Surface (NCEP)", "zonal RMS latent heat", "W/m²", 1,
+            zonal_rms("atm.latent_heat_flux", "zonal_ncep_fluxes", "latent_heat_w_m2")),
+           ("Surface (NCEP)", "zonal RMS sensible heat", "W/m²", 1,
+            zonal_rms("atm.sensible_heat_flux", "zonal_ncep_fluxes", "sensible_heat_w_m2")),
+           ("Surface (NCEP)", "zonal RMS downward longwave", "W/m²", 1,
+            zonal_rms("rad.surface_downward_longwave", "zonal_ncep_fluxes", "downward_longwave_w_m2")),
+           ("Surface (NCEP)", "map RMSE latent heat", "W/m²", 1,
+            map_score("atm.latent_heat_flux", "ncep_fluxes", "latent_heat_w_m2", "rmse")),
+           ("Surface (NCEP)", "map correlation latent heat", "", 3,
+            map_score("atm.latent_heat_flux", "ncep_fluxes", "latent_heat_w_m2", "corr")),
+           ("Surface (NCEP)", "net heat into the sea", "W/m²", 1, sea_net_heat)]
+        # Temperature (ERA5 1991–2020; layers NCEP).
+        + [("Temperature (ERA5)", "global surface temperature", "K", 2,
+            global_cells("rad.surface_temperature", lambda ref: ref.region("Global", "skin_temperature_k"))),
+           ("Temperature (ERA5)", "land surface temperature", "K", 2, region("rad.surface_temperature",
+                                                                          "skin_temperature_k", "Land")),
+           ("Temperature (ERA5)", "zonal RMS surface temperature", "K", 2,
+            zonal_rms("rad.surface_temperature", "zonal_era5", "skin_temperature_k")),
+           ("Temperature (ERA5)", "map RMSE surface temperature over land", "K", 2,
+            map_score("rad.surface_temperature", "era5", "skin_temperature_k", "rmse", land_cells, ref_land)),
+           ("Temperature (ERA5)", "map RMSE monthly surface temperature over land", "K", 2,
+            map_score("rad.surface_temperature", "era5", "skin_temperature_k", "rmse", land_cells, ref_land,
+                      monthly=True)),
+           ("Temperature (ERA5)", "seasonal range, land 40–70° N", "K", 1, seasonal_range_land)]
+        + region_rows("Temperature by region (ERA5 skin)", "rad.surface_temperature", "skin_temperature_k", "K", 2,
+                      [b for b in BOXES if b not in ("Global", "Land")])
+        + [("Layers (NCEP)", f"layer {k} global temperature", "K", 2, layered(layer_global(k))) for k in ks]
+        + [("Layers (NCEP)", f"layer {k} zonal RMS temperature", "K", 2,
+            layered(zonal_rms(f"dyn.temperature_l{k}", "zonal_ncep_layers", "temperature_k", layer=k), score=True))
+           for k in ks]
+        + [("Layers (NCEP)", f"layer {k} zonal RMS eastward wind", "m/s", 2,
+            layered(zonal_rms(f"dyn.wind_east_l{k}", "zonal_ncep_layers", "wind_east_m_s", layer=k), score=True))
+           for k in ks]
+        + [("Layers (NCEP)", f"layer {k} global specific humidity", "g/kg", 3, layered(layer_humidity(k)))
+           for k in ks]
+        # Winds.
+        + [("Winds", "zonal RMS 10 m eastward wind (ERA5)", "m/s", 2,
+            zonal_rms("atm.wind_10m_east", "zonal_era5", "wind_10m_east_m_s"))]
+        + [("Winds", f"{h} surface westerlies {p} (ERA5 10 m)", u, d, westerlies(h, p))
+           for h in ("south", "north") for p, u, d in (("speed", "m/s", 2), ("latitude", "°", 1))]
+        + [("Winds", f"{h} peak eastward surface stress (NCEP)", "N/m²", 3, peak_stress(h)) for h in ("south", "north")]
+        + [("Winds", f"{h} trades, 10 m wind at 10–20° (ERA5)", "m/s", 2, trades(h)) for h in ("south", "north")]
+        + [("Winds", f"{h} upper jet {p} (NCEP layer)", u, d,
+            layered(circ(f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}")))
+           for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
+        + [("Winds", f"{h} upper jet {p} (NCEP 250 hPa)", u, d,
+            circ(f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}", f"jet_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}_250hpa"))
+           for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
+        + [("Winds", f"{h} lowest-layer westerlies {p} (NCEP)", u, d,
+            layered(circ(f"westerlies_{p}_{'m_s' if p == 'speed' else 'deg'}_{h}")))
+           for h in ("south", "north") for p, u, d in (("speed", "m/s", 1), ("latitude", "°", 1))]
+        + [("Winds", f"{h} Hadley strength (NCEP)", "10⁹ kg/s", 1,
+            layered(circ(f"hadley_strength_kg_s_{h}", scale=1e-9))) for h in ("south", "north")]
+        + [("Winds", f"{h} Hadley edge (NCEP)", "°", 1, layered(circ(f"hadley_edge_deg_{h}")))
+           for h in ("south", "north")]
+        + [("Winds", "zonal RMS sea-level pressure (ERA5)", "hPa", 2,
+            zonal_rms("atm.sea_level_pressure", "zonal_era5", "sea_level_pressure_hpa")),
+           ("Winds", "map RMSE sea-level pressure, below 1,000 m (ERA5)", "hPa", 2,
+            map_score("atm.sea_level_pressure", "era5", "sea_level_pressure_hpa", "rmse", low_cells))]
+        # Water (GPCP 1991–2020).
+        + [("Water (GPCP)", "global precipitation", "mm/day", 2,
+            global_cells("atm.precipitation", lambda ref: ref.region("Global", "precipitation_mm_day"))),
+           ("Water (GPCP)", "global evaporation (NCEP latent heat)", "mm/day", 2, evaporation),
+           ("Water (GPCP)", "zonal RMS precipitation", "mm/day", 2,
+            zonal_rms("atm.precipitation", "zonal_gpcp", "precipitation_mm_day")),
+           ("Water (GPCP)", "map RMSE precipitation", "mm/day", 2,
+            map_score("atm.precipitation", "gpcp", "precipitation_mm_day", "rmse")),
+           ("Water (GPCP)", "map correlation precipitation", "", 3,
+            map_score("atm.precipitation", "gpcp", "precipitation_mm_day", "corr")),
+           ("Water (GPCP)", "rain within 10° of the equator", "mm/day", 2, rain_band("tropical")),
+           ("Water (GPCP)", "rain at 20–30°", "mm/day", 2, rain_band("subtropical")),
+           ("Water (GPCP)", "convective share of rain", "", 3, convective_share),
+           ("Water (GPCP)", "rain belt, annual centroid", "°", 2, circ("rain_belt_mean_deg")),
+           ("Water (GPCP)", "rain belt, furthest north", "°", 2, circ("rain_belt_north_deg")),
+           ("Water (GPCP)", "rain belt, furthest south", "°", 2, circ("rain_belt_south_deg")),
+           ("Water (GPCP)", "rain belt, swing", "°", 2, circ("rain_belt_swing_deg")),
+           ("Water (GPCP)", "global precipitable water (NCEP)", "kg/m²", 2,
+            global_cells("atm.water_vapour", lambda ref: ref.region("Global", "ncep_precipitable_water_kg_m2"))),
+           ("Water (GPCP)", "zonal RMS precipitable water (NCEP)", "kg/m²", 2,
+            zonal_rms("atm.water_vapour", "zonal_ncep_fluxes", "precipitable_water_kg_m2"))]
+        + region_rows("Rain by region (GPCP)", "atm.precipitation", "precipitation_mm_day", "mm/day", 2,
+                      [b for b in BOXES if b != "Global"])
+        # Sea ice and ocean.
+        + [("Sea ice (NSIDC area) and ocean", f"{h} ice area, {s}", "10⁶ km²", 2, ice(h, s))
+           for h in ("north", "south") for s in ("annual", "max", "min")]
+        + [("Sea ice (NSIDC area) and ocean", "zonal RMS sea temperature (ERA5, sea only)", "K", 2,
+            sea_temperature_rms)]
+        # Health.
+        + [("Health", "energy in at the top (summary)", "W/m²", 3, toa_imbalance),
+           ("Health", "largest jump across the lowest interface", "K", 2, largest_jump)]
+    )
 
 
 def evaluate(fn, run, ref):
@@ -761,8 +826,14 @@ def main():
     run = Run(a.run)
     paths = [run.path] + [p for p in (Run(m).path for m in a.members) if p != run.path]
     members = [run] + [Run(p) for p in paths[1:]] if a.members else []
+    if not same_layers(run.sigma, ref.sigma):
+        def show(sigma, where):
+            return f"σ = [{', '.join(f'{x:g}' for x in sigma)}]" if sigma is not None else f"not readable from {where}"
+        print(f"scorecard: the run's layer set ({show(run.sigma, 'its summary.txt')}) is not the reference's "
+              f"({show(ref.sigma, 'reference/earth/circulation_ncep.csv')}): no observed values on the layer rows, "
+              "the NCEP-layer jets, the lowest-layer westerlies and the Hadley rows", file=sys.stderr)
     rows = []
-    for heading, name, units, digits, fn in MEASURES:
+    for heading, name, units, digits, fn in measures(run.layers):
         with np.errstate(all="ignore"):
             m, o = evaluate(fn, run, ref)
             noise = NAN
@@ -774,7 +845,7 @@ def main():
 
     def fmt(x, d):
         return f"{x:.{d}f}" if math.isfinite(x) else "—"
-    print(f"{run.path}: {len(run.cells['latitude_deg'])} cells"
+    print(f"{run.path}: {len(run.cells['latitude_deg'])} cells, {run.layers} layers"
           + (f"; noise from {len(members)} runs" if members else ""))
     width = max(len(r[1]) for r in rows) + 2
     last = None

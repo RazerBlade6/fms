@@ -157,7 +157,13 @@ def write_zonal(path, header, rows, digits):
 # --- NCEP on the model's σ layers ---------------------------------------------
 KAPPA = 2 / 7
 P0 = 1000.0  # hPa
-SIGMA = (0.0, 0.25, 0.5, 0.85, 1.0)  # the model's layer interfaces, top to bottom
+SIGMA = (0.0, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)  # the model's layer interfaces, top to bottom
+LAYERS = len(SIGMA) - 1
+# The Hadley cell is read from the streamfunction at the interior interface
+# nearest σ = 0.5, ties to the upper one, as the model does
+# (crates/atmos/src/circulation.rs, Overturning::nearest_row).
+HADLEY_ROW = min(range(LAYERS - 1), key=lambda i: abs(SIGMA[i + 1] - 0.5))
+HADLEY_SIGMA = SIGMA[HADLEY_ROW + 1]
 EARTH_RADIUS = 6.371e6
 HUMIDITY_TOP = 300.0  # hPa: NCEP has no humidity above; counts as zero
 
@@ -194,7 +200,7 @@ def cumulative(lev, v, p, top):
 def layer_means(lev, v, ps, top):
     """Mass-weighted means over the model's σ layers of a profile linear in
     pressure between levels, levels below the surface left out and the lowest
-    level above it held down to the surface: (4, 12, lat, lon)."""
+    level above it held down to the surface: (layers, 12, lat, lon)."""
     below = np.where(lev[None, :, None, None] <= ps[:, None], np.arange(len(lev))[None, :, None, None], -1).max(1)
     pl = lev[below]
     vl = np.take_along_axis(v, below[:, None], 1)[:, 0]
@@ -208,8 +214,8 @@ def layer_means(lev, v, ps, top):
 
 
 def ncep_layers():
-    """NCEP's monthly fields on the model's four σ layers: lat, lon, surface
-    pressure (12, lat, lon) and {name: (4, 12, lat, lon)}."""
+    """NCEP's monthly fields on the model's σ layers (SIGMA): lat, lon, surface
+    pressure (12, lat, lon) and {name: (layers, 12, lat, lon)}."""
     d = netCDF4.Dataset(f"{RAW}/ncep_pres.nc")
     lat, lon = np.asarray(d["lat"][:], dtype=float), np.asarray(d["lon"][:], dtype=float)
     ps = np.ma.filled(np.ma.asarray(d["pres"][:], dtype=float), np.nan)  # hPa
@@ -326,10 +332,14 @@ def at_model_months(series):
 
 
 def circulation_ncep(lat, ps, layers, glat, gpcp):
-    """measure → value, from NCEP's layer means and GPCP (see SOURCES.md)."""
-    out = {}
-    # Northward mass flux of layers 1–2 per unit length, zonally integrated, summed from the top.
-    flux = sum(layers["wind_north"][k] * (SIGMA[k + 1] - SIGMA[k]) * ps * 100 for k in (0, 1))
+    """measure → value, from NCEP's layer means and GPCP (see SOURCES.md),
+    led by the layer set: sigma_interface_1 … (the interior interfaces, top
+    down) and hadley_sigma."""
+    out = {f"sigma_interface_{i}": s for i, s in enumerate(SIGMA[1:-1], 1)}
+    out["hadley_sigma"] = HADLEY_SIGMA
+    # Northward mass flux of the layers above HADLEY_SIGMA per unit length,
+    # zonally integrated, summed from the top.
+    flux = sum(layers["wind_north"][k] * (SIGMA[k + 1] - SIGMA[k]) * ps * 100 for k in range(HADLEY_ROW + 1))
     psi = (2 * np.pi * EARTH_RADIUS * np.cos(np.radians(lat))[None, :] / GRAVITY
            * np.nanmean(flux, axis=2)).mean(0)
     order = np.argsort(lat)
@@ -344,9 +354,10 @@ def circulation_ncep(lat, ps, layers, glat, gpcp):
             out[f"hadley_strength_kg_s_{hemi}"] = h[2]
             out[f"hadley_latitude_deg_{hemi}"] = h[3]
             out[f"hadley_edge_deg_{hemi}"] = h[0] if sign < 0 else h[1]
-    # Jets: the layer holding 250 hPa at a standard surface pressure (1013.25 hPa).
+    # Jets: the layer holding 250 hPa at a standard surface pressure (1013.25 hPa);
+    # westerlies: the bottom layer.
     jet_layer = int(np.searchsorted(SIGMA, 250 / 1013.25)) - 1
-    for name, layer, floor in (("jet", jet_layer, 2.0), ("westerlies", 3, 1.0)):
+    for name, layer, floor in (("jet", jet_layer, 2.0), ("westerlies", LAYERS - 1, 1.0)):
         u = np.nanmean(layers["wind_east"][layer], axis=2).mean(0)
         for hemi, sign in (("south", -1), ("north", 1)):
             side = np.sign(lat) == sign
@@ -455,7 +466,7 @@ def main():
              ("wind_north", "wind_north_m_s", 4), ("specific_humidity", "specific_humidity_g_kg", 4),
              ("relative_humidity", "relative_humidity", 4),
              ("temperature_mass_mean", "temperature_mass_mean_k", 3)]
-    per_layer = [list(zonal_rows(llat, [layers[k][layer] for k, _, _ in lkeys])) for layer in range(4)]
+    per_layer = [list(zonal_rows(llat, [layers[k][layer] for k, _, _ in lkeys])) for layer in range(LAYERS)]
     with open(f"{OUT}/zonal_ncep_layers.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["month", "latitude_deg", "area_share", "layer"] + [h for _, h, _ in lkeys])
@@ -472,7 +483,7 @@ def main():
     gm = band_shares(llat)
     for k in ("temperature", "wind_east", "specific_humidity"):
         print(k, "global means by layer:",
-              [round(float((np.nanmean(layers[k][i].mean(0), axis=1) * gm).sum()), 3) for i in range(4)])
+              [round(float((np.nanmean(layers[k][i].mean(0), axis=1) * gm).sum()), 3) for i in range(LAYERS)])
 
     ew, nw, gw, cw = weights(elat, elon), weights(nlat, nlon), weights(glat, glon), weights(clat, clon)
     pww = weights(wlat, wlon)
