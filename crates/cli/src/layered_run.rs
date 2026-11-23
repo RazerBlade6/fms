@@ -79,6 +79,21 @@ pub struct Setup<'w> {
     pub day: f64,
 }
 
+/// Checks interior layer interfaces as `--levels` takes them: strictly
+/// increasing within (0, 1), at most [`fms_atmos::levels::MAX_LAYERS`] layers.
+pub fn check_levels(interior: &[f64]) -> Result<(), String> {
+    if interior.len() + 1 > fms_atmos::levels::MAX_LAYERS
+        || !interior.windows(2).all(|w| w[0] < w[1])
+        || interior.iter().any(|&s| !(s > 0.0 && s < 1.0))
+    {
+        return Err(format!(
+            "--levels must increase strictly within (0, 1), at most {} layers",
+            fms_atmos::levels::MAX_LAYERS
+        ));
+    }
+    Ok(())
+}
+
 /// The model and step for `args`, with `max_wind` as the design wind and
 /// `levels` as the interior interfaces unless the user gave others.
 pub fn build_model<'w>(
@@ -92,15 +107,7 @@ pub fn build_model<'w>(
     let (mesh, geometry) = (&world.climate.mesh, &world.climate.geometry);
     let omega = world.planet.rotation_rate();
     let interior = args.levels.as_deref().unwrap_or(levels);
-    if interior.len() + 1 > fms_atmos::levels::MAX_LAYERS
-        || !interior.windows(2).all(|w| w[0] < w[1])
-        || interior.iter().any(|&s| s <= 0.0 || s >= 1.0)
-    {
-        return Err(format!(
-            "--levels must increase strictly within (0, 1), at most {} layers",
-            fms_atmos::levels::MAX_LAYERS
-        ));
-    }
+    check_levels(interior)?;
     let mut model = LayeredModel::new(
         Operators::new(mesh, geometry, params.radius),
         params.gravity,

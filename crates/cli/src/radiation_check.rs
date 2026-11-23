@@ -3,8 +3,14 @@
 //! clear-sky fluxes: CERES's outgoing longwave and NCEP's downward longwave
 //! at the surface.
 //!
+//! The columns are on a set of σ layers, any the model supports: those of
+//! `--levels`, the climate's by default. A columns file states the interior
+//! interfaces it was built on in its first line, `# sigma_interfaces 0.25
+//! 0.5 0.85` (σ, top down, space-separated; nothing after the name for a
+//! single layer), and is refused if they are not the check's.
+//!
 //! Each row becomes a [`Column`] as the model's radiation builds one from its
-//! state: the four σ layers' temperatures (as potential temperatures over
+//! state: the σ layers' temperatures (as potential temperatures over
 //! the layers' mean Exner functions at the row's surface pressure) and mean
 //! specific humidities, a black surface at the skin temperature, the run's
 //! CO₂, Earth's gravity and air, and no clouds. Everything else is the
@@ -25,17 +31,25 @@ use fms_atmos::radiation::{
 use fms_atmos::{Gas, Levels, PhysicsParams, settable};
 use rayon::prelude::*;
 
-/// Layers of the observed columns.
-const LAYERS: usize = 4;
 /// Width of the latitude bands (degrees).
 const BAND: f64 = 10.0;
+/// What a columns file's first line starts with: its interior interfaces follow.
+const INTERFACES: &str = "# sigma_interfaces";
+/// Interfaces closer than this are the same layer set (as scripts/scorecard.py).
+const SIGMA_TOLERANCE: f64 = 1e-6;
 
 #[derive(Args)]
 pub struct RadiationCheckArgs {
     /// Observed columns: `data/reference/columns.csv` from
-    /// `scripts/build_columns.py`.
+    /// `scripts/build_columns.py` (or a run's, from
+    /// `scripts/build_model_columns.py`), built on the layers of `--levels`.
     #[arg(long)]
     columns: PathBuf,
+    /// Interior layer interfaces in σ = p/p_s, top down, comma-separated, as
+    /// `run --levels`. Default: the climate's layers. The columns file must
+    /// state the same ones.
+    #[arg(long, value_delimiter = ',', num_args = 1..)]
+    levels: Option<Vec<f64>>,
     /// Set a physics parameter by name (repeatable; as `run --set`).
     #[arg(long = "set", value_name = "NAME=VALUE")]
     set: Vec<String>,
@@ -48,7 +62,7 @@ pub struct RadiationCheckArgs {
     /// Layer 1's temperature: `mass`, its plain mass-weighted mean, or
     /// `theta`, its mean potential temperature times its mean Exner function
     /// (21 K warmer: it takes in the stratosphere's high potential
-    /// temperature). Layers 2–4 always take the latter, the model's
+    /// temperature). The other layers always take the latter, the model's
     /// definition.
     #[arg(long, value_enum, default_value_t = TopTemperature::Mass)]
     top_temperature: TopTemperature,
@@ -88,7 +102,8 @@ fn parse_top_humidity(s: &str) -> Result<TopHumidity, String> {
     }
 }
 
-/// One observed column and the fluxes to compare with.
+/// One observed column and the fluxes to compare with; the layered values
+/// top first.
 #[derive(Clone, Debug, PartialEq)]
 struct Observed {
     month: u32,
@@ -97,21 +112,62 @@ struct Observed {
     ps: f64,
     t_skin: f64,
     t_2m: f64,
-    t_theta: [f64; LAYERS],
-    t_mass: [f64; LAYERS],
-    q: [f64; LAYERS],
+    t_theta: Vec<f64>,
+    t_mass: Vec<f64>,
+    q: Vec<f64>,
     q_l1_extended: f64,
     clear_olr: f64,
     clear_dlw: f64,
 }
 
-/// The columns of the CSV text `text` (from `source`), by header name.
-fn parse_columns(text: &str, source: &str) -> Result<Vec<Observed>, String> {
+/// σ interfaces as a list for messages: `[0.25, 0.5, 0.85]`.
+fn show(interior: &[f64]) -> String {
+    format!("{interior:?}")
+}
+
+/// The interior interfaces stated by a columns file's first line, `line`.
+fn parse_interfaces(line: &str, source: &str) -> Result<Vec<f64>, String> {
+    let rest = line
+        .trim()
+        .strip_prefix(INTERFACES)
+        .filter(|r| r.is_empty() || r.starts_with(char::is_whitespace))
+        .ok_or(format!(
+            "{source}: the first line must state the layers' interior interfaces, \
+             \"{INTERFACES} 0.25 0.5 0.85\" (scripts/build_columns.py); found \"{line}\""
+        ))?;
+    let interior = rest
+        .split_whitespace()
+        .map(|x| x.parse::<f64>().ok().filter(|s| s.is_finite()))
+        .collect::<Option<Vec<f64>>>()
+        .ok_or(format!("{source}: interfaces not numbers: {}", rest.trim()))?;
+    Ok(interior)
+}
+
+/// The rows of the columns CSV text `text` (from `source`), by header name,
+/// after its first line has been checked to state the interior interfaces
+/// `interior` (to within [`SIGMA_TOLERANCE`]).
+fn parse_columns(text: &str, source: &str, interior: &[f64]) -> Result<Vec<Observed>, String> {
     let mut lines = text
         .lines()
         .enumerate()
         .filter(|(_, l)| !l.trim().is_empty());
-    let (_, header) = lines.next().ok_or(format!("{source}: empty"))?;
+    let (_, first) = lines.next().ok_or(format!("{source}: empty"))?;
+    let stated = parse_interfaces(first, source)?;
+    if stated.len() != interior.len()
+        || stated
+            .iter()
+            .zip(interior)
+            .any(|(a, b)| (a - b).abs() > SIGMA_TOLERANCE)
+    {
+        return Err(format!(
+            "{source} was built on the interfaces σ = {}, not those of the check, σ = {} \
+             (--levels)",
+            show(&stated),
+            show(interior)
+        ));
+    }
+    let layers = interior.len() + 1;
+    let (_, header) = lines.next().ok_or(format!("{source}: no header"))?;
     let names: Vec<&str> = header.split(',').map(str::trim).collect();
     let find = |name: &str| {
         names
@@ -119,12 +175,14 @@ fn parse_columns(text: &str, source: &str) -> Result<Vec<Observed>, String> {
             .position(|&n| n == name)
             .ok_or(format!("{source}: no column {name}"))
     };
-    let layered = |stem: &str| -> Result<[usize; LAYERS], String> {
-        let mut out = [0; LAYERS];
-        for (k, o) in out.iter_mut().enumerate() {
-            *o = find(&format!("{stem}{}", k + 1))?;
+    let layered = |stem: &str| -> Result<Vec<usize>, String> {
+        let beyond = format!("{stem}{}", layers + 1);
+        if names.contains(&beyond.as_str()) {
+            return Err(format!(
+                "{source}: a column {beyond}, beyond the {layers} layers of its first line"
+            ));
         }
-        Ok(out)
+        (1..=layers).map(|k| find(&format!("{stem}{k}"))).collect()
     };
     let (month, latitude, weight) = (find("month")?, find("latitude_deg")?, find("area_weight")?);
     let (ps, t_skin, t_2m) = (find("ps_pa")?, find("t_skin")?, find("t_2m")?);
@@ -154,12 +212,8 @@ fn parse_columns(text: &str, source: &str) -> Result<Vec<Observed>, String> {
                         fields[i]
                     ))
             };
-            let each = |idx: [usize; LAYERS]| -> Result<[f64; LAYERS], String> {
-                let mut out = [0.0; LAYERS];
-                for (o, i) in out.iter_mut().zip(idx) {
-                    *o = get(i)?;
-                }
-                Ok(out)
+            let each = |idx: &[usize]| -> Result<Vec<f64>, String> {
+                idx.iter().map(|&i| get(i)).collect()
             };
             let m = get(month)?;
             if !(1.0..=12.0).contains(&m) || m.fract() != 0.0 {
@@ -172,9 +226,9 @@ fn parse_columns(text: &str, source: &str) -> Result<Vec<Observed>, String> {
                 ps: get(ps)?,
                 t_skin: get(t_skin)?,
                 t_2m: get(t_2m)?,
-                t_theta: each(t_theta)?,
-                t_mass: each(t_mass)?,
-                q: each(q)?,
+                t_theta: each(&t_theta)?,
+                t_mass: each(&t_mass)?,
+                q: each(&q)?,
                 q_l1_extended: get(q_l1_extended)?,
                 clear_olr: get(clear_olr)?,
                 clear_dlw: get(clear_dlw)?,
@@ -216,9 +270,9 @@ struct Result1 {
 
 impl Setup {
     /// Layer temperatures and humidities of `row`, top first.
-    fn layers(&self, row: &Observed) -> ([f64; LAYERS], [f64; LAYERS]) {
-        let mut t = row.t_theta;
-        let mut q = row.q;
+    fn layers(&self, row: &Observed) -> (Vec<f64>, Vec<f64>) {
+        let mut t = row.t_theta.clone();
+        let mut q = row.q.clone();
         if self.top_temperature == TopTemperature::Mass {
             t[0] = row.t_mass[0];
         }
@@ -235,13 +289,13 @@ impl Setup {
     fn fluxes(
         &self,
         ps: f64,
-        t: &[f64; LAYERS],
-        q: &[f64; LAYERS],
+        t: &[f64],
+        q: &[f64],
         skin: f64,
         co2: f64,
     ) -> (Fluxes, LongwaveSplit) {
         let exner = self.levels.layer_exner(self.gas, ps);
-        let theta: [f64; LAYERS] = std::array::from_fn(|k| t[k] / exner[k]);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
         let column = Column {
             ps,
             surface_temperature: skin,
@@ -266,8 +320,8 @@ impl Setup {
         // 1 K warmer at unchanged relative humidity: each layer's water
         // scaled by its saturation along the profile the radiation spreads
         // it with, so the profile's relative humidity is unchanged.
-        let warm: [f64; LAYERS] = std::array::from_fn(|k| t[k] + 1.0);
-        let sat = |t: &[f64; LAYERS]| {
+        let warm: Vec<f64> = t.iter().map(|t| t + 1.0).collect();
+        let sat = |t: &[f64]| {
             layer_saturation(
                 &self.params,
                 self.gas,
@@ -278,16 +332,17 @@ impl Setup {
             )
         };
         let (cold, hot) = (sat(&t), sat(&warm));
-        let moist: [f64; LAYERS] = std::array::from_fn(|k| {
-            if cold[k].shaped > 0.0 {
-                q[k] * hot[k].shaped / cold[k].shaped
-            } else {
-                q[k]
-            }
-        });
-        let olr = |t: &[f64; LAYERS], q: &[f64; LAYERS], skin: f64| {
-            self.fluxes(row.ps, t, q, skin, self.co2).0.outgoing
-        };
+        let moist: Vec<f64> = (0..q.len())
+            .map(|k| {
+                if cold[k].shaped > 0.0 {
+                    q[k] * hot[k].shaped / cold[k].shaped
+                } else {
+                    q[k]
+                }
+            })
+            .collect();
+        let olr =
+            |t: &[f64], q: &[f64], skin: f64| self.fluxes(row.ps, t, q, skin, self.co2).0.outgoing;
         Result1 {
             doubled,
             warmer: olr(&warm, &moist, row.t_skin + 1.0),
@@ -497,8 +552,11 @@ fn csv(lines: &[Line]) -> String {
 }
 
 /// The setup the options ask for: the physics parameters after the
-/// overrides, Earth's gravity and air, the run's layers.
+/// overrides, Earth's gravity and air, the layers of `--levels` (the
+/// climate's by default).
 fn setup(args: &RadiationCheckArgs) -> Result<(Setup, String), String> {
+    let interior = args.levels.as_deref().unwrap_or(&CLIMATE_LEVELS);
+    crate::layered_run::check_levels(interior)?;
     let co2 = args
         .co2
         .unwrap_or(fms_sim::WorldConfig::default().planet.co2_ppm);
@@ -514,7 +572,7 @@ fn setup(args: &RadiationCheckArgs) -> Result<(Setup, String), String> {
             co2: params.co2,
             gas: Gas::EARTH_AIR,
             gravity: fms_planet::PlanetParams::default().gravity,
-            levels: Levels::new(&CLIMATE_LEVELS),
+            levels: Levels::new(interior),
             top_temperature: args.top_temperature,
             top_humidity: args.top_humidity,
         },
@@ -527,10 +585,10 @@ fn check(setup: &Setup, rows: &[Observed]) -> Vec<Line> {
     summarize(rows, &results, setup.levels.count())
 }
 
-fn read(path: &Path) -> Result<Vec<Observed>, String> {
+fn read(path: &Path, interior: &[f64]) -> Result<Vec<Observed>, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("--columns: cannot read {}: {e}", path.display()))?;
-    let rows = parse_columns(&text, &path.display().to_string())?;
+    let rows = parse_columns(&text, &path.display().to_string(), interior)?;
     if rows.is_empty() {
         return Err(format!("{}: no rows", path.display()));
     }
@@ -538,11 +596,8 @@ fn read(path: &Path) -> Result<Vec<Observed>, String> {
 }
 
 pub fn run(args: RadiationCheckArgs) -> Result<(), String> {
-    if CLIMATE_LEVELS.len() + 1 != LAYERS {
-        return Err(format!("the observed columns have {LAYERS} layers"));
-    }
     let (setup, overrides) = setup(&args)?;
-    let rows = read(&args.columns)?;
+    let rows = read(&args.columns, setup.levels.interior())?;
     let lines = check(&setup, &rows);
     println!(
         "radiation-check: {} columns, CO₂ {} ppm, layer 1 at {:?} temperature, humidity {:?}{overrides}",
@@ -564,6 +619,8 @@ pub fn run(args: RadiationCheckArgs) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The four layers the tiny file is built on.
+    const FOUR: [f64; 3] = [0.25, 0.5, 0.85];
     const HEADER: &str = "month,latitude_deg,longitude_deg,area_weight,land_fraction,ps_pa,t_skin,t_2m,\
         t_theta_l1,t_theta_l2,t_theta_l3,t_theta_l4,t_mass_l1,t_mass_l2,t_mass_l3,t_mass_l4,\
         q_l1,q_l2,q_l3,q_l4,q_l1_extended,ceres_clear_olr,ceres_olr,ncep_clear_dlw,ncep_dlw";
@@ -571,15 +628,30 @@ mod tests {
     /// Two columns, a tropical and a polar one, in two months.
     fn tiny() -> String {
         format!(
-            "{HEADER}\n\
+            "# sigma_interfaces 0.25 0.5 0.85\n\
+             {HEADER}\n\
              1,1.25,0,0.75,0,101000,300,299,240,250,280,295,210,249,279,294,0,4e-4,5e-3,1.5e-2,3e-5,290,260,400,420\n\
              7,-71.25,90,0.25,1,70000,240,242,232,222,236,244,212,221,235,243,0,1e-4,4e-4,9e-4,1e-5,190,180,150,180\n"
         )
     }
 
+    /// The options of a check on the layers `levels`, all else default.
+    fn args(levels: &[f64]) -> RadiationCheckArgs {
+        RadiationCheckArgs {
+            columns: PathBuf::new(),
+            levels: Some(levels.to_vec()),
+            set: vec![],
+            params_file: None,
+            co2: None,
+            top_temperature: TopTemperature::Mass,
+            top_humidity: TopHumidity::Extended,
+            out: None,
+        }
+    }
+
     #[test]
     fn the_reader_takes_columns_by_name_and_refuses_bad_rows() {
-        let rows = parse_columns(&tiny(), "tiny").unwrap();
+        let rows = parse_columns(&tiny(), "tiny", &FOUR).unwrap();
         assert_eq!(rows.len(), 2);
         let r = &rows[1];
         assert_eq!(
@@ -594,44 +666,143 @@ mod tests {
             (1e-5, 190.0, 150.0)
         );
         // Columns in another order read the same.
-        let mut names: Vec<&str> = HEADER.split(',').collect();
-        names.swap(0, 5);
         let swapped: String = tiny()
             .lines()
-            .map(|l| {
+            .enumerate()
+            .map(|(n, l)| {
                 let mut f: Vec<&str> = l.split(',').collect();
-                f.swap(0, 5);
+                if n > 0 {
+                    f.swap(0, 5);
+                }
                 f.join(",") + "\n"
             })
             .collect();
-        assert_eq!(parse_columns(&swapped, "s").unwrap(), rows);
+        assert_eq!(parse_columns(&swapped, "s", &FOUR).unwrap(), rows);
         let missing = tiny().replace("q_l1_extended", "q_l1_ext");
         assert!(
-            parse_columns(&missing, "m")
+            parse_columns(&missing, "m", &FOUR)
                 .unwrap_err()
                 .contains("no column q_l1_extended")
         );
-        let short = format!("{HEADER}\n1,2,3\n");
-        assert!(parse_columns(&short, "s").unwrap_err().contains("3 fields"));
+        let short = format!("# sigma_interfaces 0.25 0.5 0.85\n{HEADER}\n1,2,3\n");
+        assert!(
+            parse_columns(&short, "s", &FOUR)
+                .unwrap_err()
+                .contains("3 fields")
+        );
         let bad = tiny().replace("101000", "x");
-        assert!(parse_columns(&bad, "b").unwrap_err().contains("ps_pa"));
+        assert!(
+            parse_columns(&bad, "b", &FOUR)
+                .unwrap_err()
+                .contains("ps_pa")
+        );
         let month = tiny().replace("\n7,", "\n13,");
-        assert!(parse_columns(&month, "b").unwrap_err().contains("month 13"));
+        assert!(
+            parse_columns(&month, "b", &FOUR)
+                .unwrap_err()
+                .contains("month 13")
+        );
+    }
+
+    #[test]
+    fn a_file_on_other_layers_is_refused_naming_both() {
+        // Another layer set, by count or by place, is refused, with both sets named.
+        for other in [&[0.25, 0.4, 0.55, 0.7, 0.85][..], &[0.25, 0.45, 0.85]] {
+            let e = parse_columns(&tiny(), "tiny", other).unwrap_err();
+            assert!(
+                e.contains("[0.25, 0.5, 0.85]") && e.contains(&show(other)),
+                "{e}"
+            );
+        }
+        // Within the tolerance it is the same set.
+        assert!(parse_columns(&tiny(), "t", &[0.25, 0.5 + 1e-9, 0.85]).is_ok());
+        // A file without the line, or with a broken one, is refused.
+        let none = tiny().replace("# sigma_interfaces 0.25 0.5 0.85\n", "");
+        assert!(
+            parse_columns(&none, "n", &FOUR)
+                .unwrap_err()
+                .contains("first line must state")
+        );
+        let broken = tiny().replace("0.25 0.5 0.85", "0.25 half 0.85");
+        assert!(
+            parse_columns(&broken, "b", &FOUR)
+                .unwrap_err()
+                .contains("not numbers")
+        );
+        let glued = tiny().replace("# sigma_interfaces 0.25", "# sigma_interfaces0.25");
+        assert!(parse_columns(&glued, "g", &FOUR).is_err());
+        // A layer column beyond the stated layers is refused.
+        let extra = tiny().replace("ncep_dlw\n", "t_theta_l5\n");
+        assert!(
+            parse_columns(&extra, "e", &FOUR)
+                .unwrap_err()
+                .contains("t_theta_l5, beyond the 4 layers")
+        );
+        // A single layer states no interfaces.
+        assert_eq!(parse_interfaces("# sigma_interfaces", "s"), Ok(vec![]));
+        // Bad --levels are refused as by `run`.
+        assert!(setup(&args(&[0.5, 0.25])).is_err());
+        assert!(setup(&args(&[f64::NAN])).is_err());
+    }
+
+    /// The tiny file's columns on six layers: each four-layer column's layers
+    /// 1, 2, 2, 3, 3, 4 (the top and bottom kept, the middle two each split).
+    fn tiny_six() -> String {
+        "# sigma_interfaces 0.25 0.4 0.55 0.7 0.85\n\
+         month,latitude_deg,longitude_deg,area_weight,land_fraction,ps_pa,t_skin,t_2m,\
+         t_theta_l1,t_theta_l2,t_theta_l3,t_theta_l4,t_theta_l5,t_theta_l6,\
+         t_mass_l1,t_mass_l2,t_mass_l3,t_mass_l4,t_mass_l5,t_mass_l6,\
+         q_l1,q_l2,q_l3,q_l4,q_l5,q_l6,q_l1_extended,ceres_clear_olr,ceres_olr,ncep_clear_dlw,ncep_dlw\n\
+         1,1.25,0,0.75,0,101000,300,299,240,250,250,280,280,295,210,249,249,279,279,294,\
+         0,4e-4,4e-4,5e-3,5e-3,1.5e-2,3e-5,290,260,400,420\n\
+         7,-71.25,90,0.25,1,70000,240,242,232,222,222,236,236,244,212,221,221,235,235,243,\
+         0,1e-4,1e-4,4e-4,4e-4,9e-4,1e-5,190,180,150,180\n"
+            .into()
+    }
+
+    #[test]
+    fn six_layers_read_and_check_as_six() {
+        const SIX: [f64; 5] = [0.25, 0.4, 0.55, 0.7, 0.85];
+        let text = tiny_six();
+        let rows = parse_columns(&text, "six", &SIX).unwrap();
+        assert_eq!(rows[1].t_theta, [232.0, 222.0, 222.0, 236.0, 236.0, 244.0]);
+        assert_eq!(rows[1].q, [0.0, 1e-4, 1e-4, 4e-4, 4e-4, 9e-4]);
+        assert!(parse_columns(&text, "six", &FOUR).is_err());
+        let (setup, _) = setup(&args(&SIX)).unwrap();
+        assert_eq!(setup.levels.count(), 6);
+        let lines = check(&setup, &rows);
+        let get = |name: &str| get_model(&lines, name);
+        let olr = get("clear_olr");
+        // The sources add up over the six layers and the surface, and every
+        // interface has its edge temperature.
+        let sources: f64 = (1..=6)
+            .map(|k| get(&format!("clear_olr_from_layer{k}")))
+            .sum::<f64>()
+            + get("clear_olr_from_surface");
+        assert!((sources - olr).abs() < 1e-9);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.measure == "edge_temperature_interface5")
+        );
+        assert!(!lines.iter().any(|l| l.measure == "clear_olr_from_layer7"));
+        // Much the same column on finer layers radiates much the same.
+        let (four, _) = setup_four();
+        let four_olr = get_model(
+            &check(&four, &parse_columns(&tiny(), "t", &FOUR).unwrap()),
+            "clear_olr",
+        );
+        assert!((olr - four_olr).abs() < 10.0, "{olr} against {four_olr}");
+    }
+
+    fn setup_four() -> (Setup, String) {
+        setup(&args(&FOUR)).unwrap()
     }
 
     #[test]
     fn the_check_of_a_tiny_file_is_pinned() {
-        let rows = parse_columns(&tiny(), "tiny").unwrap();
-        let args = RadiationCheckArgs {
-            columns: PathBuf::new(),
-            set: vec![],
-            params_file: None,
-            co2: None,
-            top_temperature: TopTemperature::Mass,
-            top_humidity: TopHumidity::Extended,
-            out: None,
-        };
-        let (setup, overrides) = setup(&args).unwrap();
+        let rows = parse_columns(&tiny(), "tiny", &FOUR).unwrap();
+        let (setup, overrides) = setup_four();
         assert!(overrides.is_empty());
         let lines = check(&setup, &rows);
         let get = |name: &str| {

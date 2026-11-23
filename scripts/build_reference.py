@@ -207,15 +207,16 @@ def cumulative(lev, v, p, top):
     return np.where(p < lev[0], above, g)
 
 
-def layer_means(lev, v, ps, top):
-    """Mass-weighted means over the model's σ layers of a profile linear in
-    pressure between levels, levels below the surface left out and the lowest
-    level above it held down to the surface: (layers, 12, lat, lon)."""
+def layer_means(lev, v, ps, top, sigma=SIGMA):
+    """Mass-weighted means over the σ layers with interfaces `sigma` (0 to 1,
+    top down; the model's, SIGMA, by default) of a profile linear in pressure
+    between levels, levels below the surface left out and the lowest level
+    above it held down to the surface: (layers, 12, lat, lon)."""
     below = np.where(lev[None, :, None, None] <= ps[:, None], np.arange(len(lev))[None, :, None, None], -1).max(1)
     pl = lev[below]
     vl = np.take_along_axis(v, below[:, None], 1)[:, 0]
     out = []
-    for st, sb in zip(SIGMA[:-1], SIGMA[1:]):
+    for st, sb in zip(sigma[:-1], sigma[1:]):
         a, b = st * ps, sb * ps
         integral = cumulative(lev, v, np.minimum(b, pl), top) - cumulative(lev, v, np.minimum(a, pl), top) \
             + vl * (np.maximum(b, pl) - np.maximum(a, pl))
