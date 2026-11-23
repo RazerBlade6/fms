@@ -365,10 +365,33 @@ value.
   absorption 17% up +1.03 K; no other constant more than 1 K.
 - Experiments: ozone 0.026 gives 225.27 K and a forcing of 3.98 W/m²; the working set
   (O-64) gives 223.64 K and a clear-sky outgoing longwave of 271.2 against 266 aimed at.
-- Open, its humidity: 0.115 to 0.144 g/kg where about 0.03 is real (an estimate; NCEP has
-  none above 300 hPa), and it rises as the layer cools. Convection moistens the layer
-  towards `moisture.convection_humidity` 0.7 (a reading of the scheme; suspected, not
-  yet tested).
+- Open, its humidity: 0.115 to 0.144 g/kg, and it rises as the layer cools. The observed
+  columns' estimate is 0.032 g/kg (the 300 hPa relative humidity carried up to 100 hPa
+  through NCEP's temperatures; too high outside the tropics, where those levels are
+  stratosphere).
+- The cause (read from the code and checked against the working-set run; no fix yet):
+  inside every layer the water sees a temperature profile along the lapse rate (6.5 K/km)
+  through the layer's temperature at the level whose Exner function is the layer's mean.
+  For the top layer that level is σ 0.104, so its base at σ 0.25 is taken as 1.18 times
+  its temperature: 267 K in the tropics, where layer 2's profile puts the same level at
+  234 K. So the layer's capacity for water is 1.80 g/kg in the global mean (0.52 if it
+  were isothermal at its own temperature), its relative humidity 5 to 11% from 50° S to
+  50° N while it holds 0.144 g/kg, it never condenses, and convection's reference
+  humidity for it is 0.24 g/kg (0.015 isothermal).
+- Drying it does not cool it. Offline on the working-set run's columns (longwave only),
+  0.020 g/kg instead of 0.144 raises the clear-sky outgoing longwave from 268.85 to
+  272.56 W/m² and cuts the layer's longwave cooling from 41.4 to 33.4 W/m² (layer 2's
+  rises from 7.3 to 14.4); the sunlight its water absorbs would fall by about as much
+  (an estimate from the square-root law: about 12 to 4.5 W/m²).
+- The working set's heat budget of the layer at 223.63 K: sunlight +26.7, longwave −41.5,
+  convection +8.2 W/m², the dynamics the remaining +6.6. By band, convection heats it
+  0.25 to 0.33 K/day from 60° S to 60° N. Its longwave cooling changes by only about
+  0.5 W/m² per kelvin (−29.1 on the observed columns at 215 K, about −33 here once dry),
+  so 8.6 K is 4 to 5 W/m² of heating. A reading, not yet tested: where convection
+  reaches the layer it holds it at its reference, the parcel's temperature averaged over
+  the layer and no colder than the skin temperature of the column's own outgoing
+  longwave, about 224 K in the tropics by hand, where the layer is 225.6 to 226.4 K and
+  NCEP's mass mean 212.6 K.
 - When the sea warms 4 K it warmed 1.7 K by default and cooled with the fitted sets on
   four layers (feedback 1.79 and 1.45 W/m² per K, about 1.7 wanted). On six layers at
   2,562 cells it warms 0.15 K with the fitted set (feedback 1.65), 1.39 K with ozone at
@@ -484,8 +507,9 @@ equal shares.
   itself be off; not checked). The 310 K bin is 13 to 20 W/m² too high in outgoing
   longwave in every set (a guess: desert surfaces are not black; not checked). The top
   layer's longwave heating on the columns is −29.1 W/m² where −23 was aimed at (O-60).
-- For now the files are `output/m2.16.5/runs/a1.params` and `output/m2.16.5/lw/` (not in
-  git; to be saved under `reference/earth`).
+- The set is `reference/earth/anchored.params` (the same constants as
+  `output/m2.16.5/runs/a1.params`; it gives 266.617 and 310.599 on the observed columns).
+  The fit's script and results are in `output/m2.16.5/lw/`, not in git.
 
 ### O-65: Outgoing longwave of hot columns levels off early, then climbs
 
