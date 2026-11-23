@@ -384,7 +384,10 @@ are not written.
   is centred `(s + ½)/nslices` of the year after the northern vernal equinox; the
   model interpolates linearly in time between slice centres, and each cell takes the
   area-weighted mean of the file's points inside it. `scripts/build_prescribed_sea.py`
-  builds the Earth's from ERA5 (1° grid, twelve slices). The ice is
+  builds the Earth's from ERA5 (1° grid, twelve slices): it writes the committed
+  compact copy `reference/earth/prescribed_sea.npz` and, from that copy, the file the
+  model reads (`--out FILE`, default `data/reference/prescribed_sea.bin`);
+  `--from-reference` rebuilds the file from the committed copy alone, with no raw data. The ice is
   `--prescribed-ice-thickness` thick, and keeps the model's own surface temperature
   and snow. Land runs as in a coupled run. The energy budget's surface term is the
   land's uptake plus the prescribed sea's. Restarts work. `summary.txt` gains a line
@@ -556,6 +559,10 @@ the option that sets each. Each override in force is a line
 `parameter override: NAME = VALUE (default D)` in the description and at the top of
 `summary.txt`. The parameter `radiation.water_spread` is the ratio between the water
 bands' four successive absorption strengths (10, a decade apart, is the default).
+The parameter `radiation.water_weights` is the shares of the water bands taken by those
+four parts, four numbers, the strongest part first (a quarter each is the default). It
+is refused unless each is finite and not negative and they sum to 1. For example,
+`--set radiation.water_weights=0.1,0.2,0.3,0.4`.
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
 ice, globally, by latitude and over a few regions), run
@@ -564,7 +571,13 @@ ice, globally, by latitude and over a few regions), run
 measure (temperature, radiation, winds, water, sea ice and the run's health)
 against the same references, run
 `.venv/bin/python scripts/scorecard.py output/<run>`; each row gives the model's value,
-the observed value and the difference. `--members output/<run2> …` adds the
+the observed value and the difference. The scorecard reads the run's layers from
+line 1 of its `climate/summary.txt`. The rows that depend on the layers (the layer
+rows, the upper jet, the lowest-layer westerlies, the Hadley strength and edges) are
+compared with observations only when the reference
+(`reference/earth/circulation_ncep.csv`, rows `sigma_interface_k` and `hadley_sigma`)
+is on the same layers; otherwise the observed value is "—" and a warning names both
+layer sets. `--members output/<run2> …` adds the
 standard deviation across the runs as the noise to read a difference against, and
 `--csv FILE` writes the table.
 
@@ -593,14 +606,40 @@ at unchanged relative humidity. It runs no model.
 
 The columns come from one of two scripts, both run from the repository root:
 
-- `.venv/bin/python -I scripts/build_columns.py` builds observed columns (NCEP layers,
-  ERA5 skin temperature) and writes `data/reference/columns.csv`;
+- `.venv/bin/python -I scripts/build_columns.py [--sigma LIST] [--out FILE]` builds
+  observed columns (NCEP layers, ERA5 skin temperature) and writes
+  `data/reference/columns.csv` unless `--out` names another file. The layers are the
+  model's (`SIGMA` in `scripts/build_reference.py`) unless `--sigma` gives other interior
+  interfaces (σ, top down, comma-separated, as `run --levels`);
 - `.venv/bin/python -I scripts/build_model_columns.py RUN OUT.csv` builds a model run's
-  own annual-mean columns from its `climate/annual_cells.csv`.
+  own annual-mean columns from its `climate/annual_cells.csv`, on the layers stated on
+  line 1 of the run's `climate/summary.txt`. It also reads the gridded references in
+  `reference/earth/grids`.
+
+The first line of a columns file states its interior interfaces, for example
+`# sigma_interfaces 0.25 0.4 0.55 0.7 0.85`. The tool refuses a file whose interfaces
+are not those of `--levels`, and the message names both. The observed gridded
+references (`reference/earth/grids/*.npz`, read through `scripts/reference_grids.py`)
+are written by `scripts/build_reference.py` and read by it, by `scripts/scorecard.py`
+and by `scripts/build_model_columns.py`; see
+[reference/earth/SOURCES.md](../../reference/earth/SOURCES.md).
+
+The output has one row per measure and band. The rows are the clear-sky outgoing
+longwave and downward longwave at the surface (global and by 10° band, each with its
+root-mean-square difference from the observed value over the bands and months, and over
+the file's rows themselves); the spectral groups
+(CO₂ band, window, water cores, water edges) of each; the outgoing longwave by source
+(`clear_olr_from_layer1` … `clear_olr_from_layerN`, `clear_olr_from_surface`); the drop
+in outgoing longwave for doubled CO₂ and its rise for 1 K of warming (whole, skin only,
+air only); the temperature at each layer edge (`edge_temperature_*`); the observed 2 m
+and skin temperature; and the clear-sky longwave heating of each layer and of the
+surface (`clear_lw_heating_layer1` … `clear_lw_heating_layerN`,
+`clear_lw_heating_surface`, W/m², negative for a loss).
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--columns FILE` | required | The columns file |
+| `--levels σ,σ,…` | the climate's layers | Interior layer interfaces, as for `run`; the columns file must be built on the same layers |
 | `--set NAME=VALUE`, `--params FILE` | none | Physics parameters, as for `run` (the file first) |
 | `--co2 PPM` | 420 | CO₂ |
 | `--top-temperature` | `mass` | Layer 1's temperature: `mass` (plain mass-weighted mean) or `theta` (mean potential temperature times mean Exner function; 21 K warmer) |
