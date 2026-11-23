@@ -21,6 +21,7 @@ use crate::layered::Gas;
 use crate::levels::{Levels, MAX_LAYERS};
 use crate::moisture::{LATENT_HEAT, MoistColumn, Setting, moist_physics, stratiform_cover};
 use crate::radiation::saturation_humidity;
+use crate::surface_layer::surface_air;
 use crate::williamson::GRAVITY;
 
 /// Sub-intervals of a layer in its height averages.
@@ -137,6 +138,7 @@ pub fn run_case(case: &ColumnCase, params: &PhysicsParams) -> CaseResult {
     let surface_exner = gas.exner(ps);
     let mut exner = [0.0; MAX_LAYERS];
     levels.layer_exner_into(gas, ps, &mut exner[..n]);
+    let mean_sigma = levels.mean_sigma(gas)[bottom];
     let exner_top = gas.exner(top * ps);
     let top_factor = boundary_top_factor(
         gas,
@@ -157,7 +159,15 @@ pub fn run_case(case: &ColumnCase, params: &PhysicsParams) -> CaseResult {
     let mut result = CaseResult::default();
     for step in 0..steps {
         let temperature: Vec<f64> = (0..n).map(|k| theta[k] * exner[k]).collect();
-        let air = theta[bottom] * surface_exner;
+        let (air, _) = surface_air(
+            sl,
+            gas,
+            g,
+            theta[bottom],
+            exner[bottom],
+            mean_sigma,
+            surface_exner,
+        );
         let moist = moist_physics(
             &setting,
             &MoistColumn {

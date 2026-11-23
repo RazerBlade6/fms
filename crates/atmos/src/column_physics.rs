@@ -40,9 +40,13 @@
 //!   counts it as a deficit, `−L_f × snow`. Land fully covered for a whole
 //!   year is an ice sheet, brighter and smoother than seasonal snow; land
 //!   starting cold enough starts as one, under a thick pack.
-//! - **Boundary layer**: the bottom layer is a well-mixed boundary layer
-//!   ([`crate::surface_layer`]): surface air has its potential temperature
-//!   and specific humidity. Bulk formulas with stability-dependent
+//! - **Boundary layer**: the bottom layer is the boundary layer
+//!   ([`crate::surface_layer`]): surface air has the layer's specific
+//!   humidity, and the layer's mean temperature brought down to the surface
+//!   along the surface layer's lapse rate
+//!   ([`crate::surface_layer::surface_air`]; by default the dry adiabat, so
+//!   the layer's potential temperature too, the layer well mixed). Bulk
+//!   formulas with stability-dependent
 //!   coefficients and an ocean roughness give the surface's sensible heat,
 //!   evaporation and drag on the bottom layer's wind; the layer above is
 //!   entrained at mixed-layer theory's rate, exchanging dry static energy,
@@ -140,7 +144,7 @@ use crate::radiation::{
 };
 use crate::surface_layer::{
     RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
-    entrainment_velocity, exchange, exchange_over, supply,
+    entrainment_velocity, exchange, exchange_over, supply, surface_air,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -1143,7 +1147,8 @@ struct SurfaceFlux {
     skin: f64,
     /// The ice tile's surface temperature they were computed at (K).
     ice_skin: f64,
-    /// The bottom layer's air brought dry-adiabatically to the surface (K).
+    /// The surface air's temperature (K), from the bottom layer
+    /// ([`surface_air`]).
     air: f64,
     /// Sensible heat (W m⁻², upward).
     sensible: f64,
@@ -1877,6 +1882,8 @@ impl<'a> ColumnPhysics<'a> {
         let mut interface_exner = std::mem::take(&mut self.interface_exner);
         let this = &*self;
         let setting = this.setting();
+        let (sl, gas, gravity) = (&this.params.surface_layer, this.gas, this.gravity);
+        let mean_sigma = this.levels.mean_sigma(gas)[n - 1];
         moist
             .par_chunks_mut(LANES)
             .zip(exner.par_chunks_mut(n * LANES))
@@ -1899,8 +1906,16 @@ impl<'a> ColumnPhysics<'a> {
                         temperature[lane][k] = theta * exner[k];
                         humidity[lane][k] = state.q_ps[k][i] / ps;
                     }
-                    // The well-mixed boundary layer reaches the surface.
-                    let air = state.theta_ps[n - 1][i] / ps * bottom[n - 1];
+                    // The surface air, from the bottom layer.
+                    let (air, _) = surface_air(
+                        sl,
+                        gas,
+                        gravity,
+                        state.theta_ps[n - 1][i] / ps,
+                        exner[n - 1],
+                        mean_sigma,
+                        bottom[n - 1],
+                    );
                     surface[lane] = (ps, air, SaturationTable::get().humidity(air, ps));
                 }
                 let columns: [ColumnView; LANES] = std::array::from_fn(|lane| {
@@ -2035,7 +2050,16 @@ impl<'a> ColumnPhysics<'a> {
                 let theta = state.theta_ps[bottom][i] / ps;
                 let q = (state.q_ps[bottom][i] / ps).max(0.0);
                 let surface_exner = interface_exner[bottom];
-                let air = theta * surface_exner;
+                // The surface air's temperature and potential temperature.
+                let (air, air_theta) = surface_air(
+                    sl,
+                    gas,
+                    g,
+                    theta,
+                    exner[bottom],
+                    mean_sigma[bottom],
+                    surface_exner,
+                );
                 // Heights of the layer's mean level and top (hypsometric).
                 let t = theta * exner[bottom];
                 let scale = rd * t / g;
@@ -2047,7 +2071,7 @@ impl<'a> ColumnPhysics<'a> {
                 let air_over = |ts: f64, wetness: f64| SurfaceAir {
                     wind,
                     height,
-                    theta,
+                    theta: air_theta,
                     humidity: q,
                     surface_temperature: ts,
                     ps,
@@ -3473,7 +3497,7 @@ impl Forcing for ColumnPhysics<'_> {
             ),
             field(
                 "atm.surface_air_temperature",
-                "The bottom layer's air brought dry-adiabatically to the surface",
+                "The bottom layer's air brought down to the surface",
                 "K",
                 self.surface.iter().map(|s| s.air).collect(),
             ),

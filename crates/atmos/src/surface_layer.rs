@@ -2,14 +2,19 @@
 //! and the bottom model layer, the 10 m wind, and entrainment at the top of
 //! the boundary layer.
 //!
-//! The bottom layer is treated as a well-mixed boundary layer: its wind,
-//! potential temperature and specific humidity hold from the top of a thin
-//! surface layer up to its top. Below, the wind follows the neutral log
-//! profile `V(z) ∝ ln(z/z₀)`, so the 10 m wind is the layer's wind times
-//! `ln(10/z₀)/ln(z_b/z₀)`, with `z_b` the height of the layer's mean level.
-//! Fluxes use bulk formulas at 10 m:
+//! The bottom layer is treated as a boundary layer whose wind and specific
+//! humidity hold from the top of a thin surface layer up to its top. The
+//! surface air's temperature is the layer's mean temperature brought down
+//! to the surface along [`SurfaceLayerParams::air_lapse_rate`]
+//! ([`surface_air`]): by default along the dry adiabat, so that the layer's
+//! potential temperature too holds down to the surface, the layer well
+//! mixed. Below, the wind follows the neutral log profile `V(z) ∝ ln(z/z₀)`,
+//! so the 10 m wind is the layer's wind times `ln(10/z₀)/ln(z_b/z₀)`, with
+//! `z_b` the height of the layer's mean level. Fluxes use bulk formulas at
+//! 10 m, with `ρ` the surface air's density:
 //!
-//! - stress `τ = ρ C_D V V₁₀`, sensible heat `ρ c_p C_H V (θ_s − θ_b) Π_s` and
+//! - stress `τ = ρ C_D V V₁₀`, sensible heat `ρ c_p C_H V (θ_s − θ_a) Π_s`
+//!   with `θ_a` the surface air's potential temperature, and
 //!   evaporation `ρ C_E V (q*(T_s) − q_b)`, with `V` the 10 m wind plus a
 //!   gust from the boundary layer's convective velocity `w*` (Beljaars 1995)
 //!   and a calm-air minimum, both in quadrature;
@@ -85,6 +90,10 @@ pub struct SurfaceLayerParams {
     /// (false: saturated at the surface's temperature whatever it holds,
     /// the model before; O-32).
     pub wetness_in_buoyancy: bool,
+    /// The lapse rate `Γ` (K m⁻¹) along which the bottom layer's mean
+    /// temperature is brought down to the surface air ([`surface_air`]);
+    /// 0 for the dry adiabat, the layer well mixed down to the surface (0).
+    pub air_lapse_rate: f64,
 }
 
 impl Default for SurfaceLayerParams {
@@ -100,6 +109,7 @@ impl Default for SurfaceLayerParams {
             top_lapse_factor: 1.0,
             top_excess: 0.04,
             wetness_in_buoyancy: false,
+            air_lapse_rate: 0.0,
         }
     }
 }
@@ -233,6 +243,40 @@ pub enum Surface {
     Rough(f64),
 }
 
+/// The surface air's temperature and potential temperature (K), `(T_a, θ_a)`,
+/// under a bottom layer of potential temperature `theta` (`θ_L`) whose mean
+/// Exner function is `layer_exner` (`Π̄_L`) and whose mean level is
+/// `mean_sigma` (`p̄_L / p_s`, [`Levels::mean_sigma`]), over a surface whose
+/// Exner function is `surface_exner` (`Π_s`), for gas `gas` and gravity
+/// `gravity` (m s⁻²). Every use of the surface air in the 3-D physics takes
+/// it from here.
+///
+/// With [`SurfaceLayerParams::air_lapse_rate`] `Γ` at 0 the layer is well
+/// mixed down to the surface: `T_a = θ_L Π_s` and `θ_a = θ_L`. Otherwise the
+/// layer's mean temperature `T_L = θ_L Π̄_L` is brought down to the surface
+/// along `Γ`, `T_a = T_L (p_s / p̄_L)^{RΓ/g}`, and `θ_a = T_a / Π_s`, below
+/// `θ_L` where `Γ` is below the dry adiabat's `g/c_p` (with which it is the
+/// dry adiabat again). With `Γ` the radiation's lapse rate,
+/// [`crate::radiation::RadiationParams::lapse_rate`], `T_a` is the
+/// radiation's temperature at the layer's bottom edge. The air's specific
+/// humidity is the layer's either way.
+pub fn surface_air(
+    params: &SurfaceLayerParams,
+    gas: Gas,
+    gravity: f64,
+    theta: f64,
+    layer_exner: f64,
+    mean_sigma: f64,
+    surface_exner: f64,
+) -> (f64, f64) {
+    if params.air_lapse_rate == 0.0 {
+        return (theta * surface_exner, theta);
+    }
+    let beta = gas.gas_constant * params.air_lapse_rate / gravity;
+    let air = theta * layer_exner * fms_math::pow(1.0 / mean_sigma, beta);
+    (air, air / surface_exner)
+}
+
 /// The air at the bottom model layer and the surface under it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceAir {
@@ -240,7 +284,9 @@ pub struct SurfaceAir {
     pub wind: f64,
     /// Height of the bottom layer's mean level above the surface (m).
     pub height: f64,
-    /// The bottom layer's potential temperature (K).
+    /// The surface air's potential temperature (K), `θ_a` of
+    /// [`surface_air`]: the bottom layer's where it is well mixed down to
+    /// the surface.
     pub theta: f64,
     /// The bottom layer's specific humidity.
     pub humidity: f64,
@@ -657,6 +703,109 @@ mod tests {
             binding > 200 && free_columns > 200,
             "{binding} {free_columns}"
         );
+    }
+
+    /// The six layers and the climate's four, with gravity.
+    fn surface_air_levels() -> [Levels; 2] {
+        [
+            Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),
+            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
+        ]
+    }
+
+    /// `surface_air` for the bottom layer of `levels` at surface pressure
+    /// `ps` under `theta`, with its Exner functions.
+    fn bottom_air(p: &SurfaceLayerParams, levels: &Levels, ps: f64, theta: f64) -> (f64, f64) {
+        let gas = Gas::EARTH_AIR;
+        let n = levels.count();
+        let (mut layer, mut bottom) = ([0.0; MAX_LAYERS], [0.0; MAX_LAYERS]);
+        levels.exner_into(gas, ps, &mut layer[..n], &mut bottom[..n]);
+        surface_air(
+            p,
+            gas,
+            crate::williamson::GRAVITY,
+            theta,
+            layer[n - 1],
+            levels.mean_sigma(gas)[n - 1],
+            bottom[n - 1],
+        )
+    }
+
+    #[test]
+    fn by_default_the_surface_air_is_the_bottom_layer_on_the_dry_adiabat() {
+        let p = SurfaceLayerParams::default();
+        assert_eq!(p.air_lapse_rate, 0.0);
+        let gas = Gas::EARTH_AIR;
+        for levels in surface_air_levels() {
+            for ps in [1.0e5, 9.0e4, 6.5e4] {
+                let surface_exner = gas.exner(ps);
+                for theta in [250.0, 288.3, 310.0] {
+                    let (t, th) = bottom_air(&p, &levels, ps, theta);
+                    assert_eq!(t, theta * surface_exner);
+                    assert_eq!(th, theta);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_surface_air_on_the_dry_adiabats_lapse_rate_is_the_dry_adiabat() {
+        let gas = Gas::EARTH_AIR;
+        let p = SurfaceLayerParams {
+            air_lapse_rate: crate::williamson::GRAVITY / gas.heat_capacity,
+            ..SurfaceLayerParams::default()
+        };
+        let dry = SurfaceLayerParams::default();
+        for levels in surface_air_levels() {
+            for ps in [1.0e5, 9.0e4, 6.5e4] {
+                for theta in [250.0, 288.3, 310.0] {
+                    let (t, th) = bottom_air(&p, &levels, ps, theta);
+                    let (t0, th0) = bottom_air(&dry, &levels, ps, theta);
+                    assert!((t / t0 - 1.0).abs() < 1e-12, "{t} {t0}");
+                    assert!((th / th0 - 1.0).abs() < 1e-12, "{th} {th0}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_surface_air_on_the_radiations_lapse_rate_is_its_bottom_edge() {
+        use crate::radiation::{Profile, RadiationParams};
+        let radiation = RadiationParams::default();
+        assert_eq!(radiation.lapse_rate, 6.5e-3);
+        let p = SurfaceLayerParams {
+            air_lapse_rate: radiation.lapse_rate,
+            ..SurfaceLayerParams::default()
+        };
+        let dry = SurfaceLayerParams::default();
+        let (gas, g) = (Gas::EARTH_AIR, crate::williamson::GRAVITY);
+        let exponent = gas.gas_constant * radiation.lapse_rate / g - gas.kappa();
+        for levels in surface_air_levels() {
+            let n = levels.count();
+            let mean_sigma = levels.mean_sigma(gas)[n - 1];
+            for ps in [1.0e5, 9.0e4, 6.5e4] {
+                let exner = levels.layer_exner(gas, ps);
+                // A column cooling upward, its bottom layer at 282.07 K.
+                let temperature: Vec<f64> =
+                    (0..n).map(|k| 282.07 - 12.0 * (n - 1 - k) as f64).collect();
+                let theta = temperature[n - 1] / exner[n - 1];
+                let (t, th) = bottom_air(&p, &levels, ps, theta);
+                let (t0, _) = bottom_air(&dry, &levels, ps, theta);
+                let profile = Profile::new(&radiation, gas, &levels, ps, g, &temperature);
+                let edge = profile.in_layer(n - 1, 1.0);
+                assert!((t / edge - 1.0).abs() < 1e-12, "{t} {edge}");
+                // Colder than the dry adiabat by (p_s/p̄_L)^(RΓ/g − κ).
+                let factor = fms_math::pow(1.0 / mean_sigma, exponent);
+                assert!(t < t0 && th < theta, "{t} {t0}");
+                assert!((t / t0 / factor - 1.0).abs() < 1e-12, "{t} {t0} {factor}");
+                assert!((th * gas.exner(ps) / t - 1.0).abs() < 1e-12);
+                if ps == 1.0e5 {
+                    eprintln!(
+                        "{n} layers, T_L 282.07 K at 1000 hPa: surface air {t0:.4} K on the dry adiabat, {t:.4} K on 6.5 K/km"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

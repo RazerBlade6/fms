@@ -182,9 +182,35 @@ fn the_planets_energy_and_water_budgets_close_with_land_tiles() {
     budgets_close(16, 90.0, continent_fraction, FLAT, |_, _, _| ());
 }
 
+#[test]
+fn the_planets_energy_and_water_budgets_close_with_the_surface_air_on_a_lapse_rate() {
+    // With land tiles, the surface air brought down from the bottom layer
+    // along 6.5 K/km instead of the dry adiabat.
+    let params = PhysicsParams {
+        surface_layer: SurfaceLayerParams {
+            air_lapse_rate: 6.5e-3,
+            ..SurfaceLayerParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    budgets_close_with(params, 16, 90.0, continent_fraction, FLAT, |_, _, _| ());
+}
+
 /// Run `days` at frequency `k`, calling `each` after every step, and check
 /// the planet's budgets over the run.
 fn budgets_close(
+    k: u32,
+    days: f64,
+    land: impl Fn(glam::DVec3) -> f64,
+    relief: impl Fn(glam::DVec3) -> (f64, f64),
+    each: impl FnMut(&LayeredSemiImplicit, &MeshGeometry, f64),
+) {
+    budgets_close_with(PhysicsParams::default(), k, days, land, relief, each);
+}
+
+/// [`budgets_close`] with any physics.
+fn budgets_close_with(
+    params: PhysicsParams,
     k: u32,
     days: f64,
     land: impl Fn(glam::DVec3) -> f64,
@@ -205,7 +231,7 @@ fn budgets_close(
     let mut first = None;
     let mut last = None;
     let levels = Levels::new(&CLIMATE_LEVELS);
-    run_with(k, days, levels, land, relief, |si, geometry, dt| {
+    run_over(params, k, days, levels, land, relief, |si, geometry, dt| {
         each(si, geometry, dt);
         let budget = si.model().forcing().unwrap().budget().unwrap();
         let row = (
@@ -598,6 +624,167 @@ fn energy_and_water_close_with_the_boundary_top_bounded() {
         run.energy
     );
     assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+}
+
+#[test]
+fn energy_and_water_close_with_the_surface_air_on_a_lapse_rate() {
+    // As with the boundary top bounded, with the surface air brought down
+    // from the bottom layer along 6.5 K/km instead of the dry adiabat: the
+    // surface fluxes change, but what the surface gives the air the air
+    // takes, so the budgets close as tightly.
+    let params = PhysicsParams {
+        surface_layer: SurfaceLayerParams {
+            air_lapse_rate: 6.5e-3,
+            ..SurfaceLayerParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let run = budget_run(&Planet::earth(), params, 45.0, continent_fraction);
+    eprintln!(
+        "energy residual {:+.5} W/m², water residual {:+.1e}",
+        run.energy, run.water
+    );
+    assert!(
+        run.energy.abs() < ENERGY_LIMIT,
+        "energy residual {} W/m²",
+        run.energy
+    );
+    assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+}
+
+#[test]
+fn surface_air_on_a_lapse_rate_is_colder_and_takes_more_heat_and_water() {
+    // The same state and surface, the surface warmer than the air: brought
+    // down along 6.5 K/km the surface air is colder than on the dry
+    // adiabat, so the surface gives it more sensible heat. Its specific
+    // humidity is the bottom layer's either way, so the surface's humidity
+    // deficit is the same; the denser, less stable air takes more latent
+    // heat too where water evaporates.
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let n_cells = mesh.n_cells();
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        Levels::new(&CLIMATE_LEVELS),
+        mesh.vertices()
+            .iter()
+            .map(|p| 2.0 * planet.rotation_rate() * p.z)
+            .collect(),
+        vec![0.0; n_cells],
+    );
+    let (mut state, ts) = initial_state(&model, &planet, &PhysicsParams::default());
+    let dt = LayeredSemiImplicit::stable_dt(&model, 120.0, 0.6);
+    let dt = DAY / (DAY / dt).ceil();
+    // Winds for the exchange.
+    let layers = state.u.len();
+    for (k, u) in state.u.iter_mut().enumerate() {
+        for (e, u) in u.iter_mut().enumerate() {
+            *u = 8.0 * fms_math::sin(0.37 * e as f64) * (layers - k) as f64 / layers as f64;
+        }
+    }
+    let land: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|&p| continent_fraction(p))
+        .collect();
+    // Warmer than the single column's surface air (5 K above its surface),
+    // more so in the tropics.
+    let start: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|p| ts + 8.0 + 6.0 * (1.0 - p.z * p.z))
+        .collect();
+    let fields = |air_lapse_rate: f64| {
+        let params = PhysicsParams {
+            surface_layer: SurfaceLayerParams {
+                air_lapse_rate,
+                ..SurfaceLayerParams::default()
+            },
+            ..PhysicsParams::default()
+        };
+        let physics = ColumnPhysics::with_land(
+            &model,
+            &planet,
+            params.with_step(dt, planet.solar_day()),
+            0.0,
+            &state,
+            start.clone(),
+            land.clone(),
+        );
+        let fields = physics.cell_fields();
+        let get = |name: &str| {
+            fields
+                .iter()
+                .find(|f| f.name == name)
+                .unwrap_or_else(|| panic!("no field {name}"))
+                .values
+                .clone()
+        };
+        (
+            get("atm.surface_air_temperature"),
+            get("atm.sensible_heat_flux"),
+            get("atm.latent_heat_flux"),
+        )
+    };
+    let (air_off, sensible_off, latent_off) = fields(0.0);
+    let (air_on, sensible_on, latent_on) = fields(6.5e-3);
+    let mut evaporating = 0;
+    for i in 0..n_cells {
+        assert!(start[i] > air_off[i], "{i}: the surface is warmer");
+        assert!(air_on[i] < air_off[i], "{i}: {} {}", air_on[i], air_off[i]);
+        assert!(
+            sensible_off[i] > 0.0 && sensible_on[i] > sensible_off[i],
+            "{i}: {} {}",
+            sensible_on[i],
+            sensible_off[i]
+        );
+        if latent_off[i] > 0.0 {
+            evaporating += 1;
+            assert!(
+                latent_on[i] > latent_off[i],
+                "{i}: {} {}",
+                latent_on[i],
+                latent_off[i]
+            );
+        }
+    }
+    assert_eq!(evaporating, n_cells, "the surface evaporates everywhere");
+}
+
+#[test]
+fn six_layers_run_with_the_surface_air_on_a_lapse_rate() {
+    // Ten days on the six layers with land, the surface air brought down
+    // along 6.5 K/km: no blow-up, and every field finite.
+    let params = PhysicsParams {
+        surface_layer: SurfaceLayerParams {
+            air_lapse_rate: 6.5e-3,
+            ..SurfaceLayerParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+    let mut finite = false;
+    run_over(
+        params,
+        8,
+        10.0,
+        levels,
+        continent_fraction,
+        FLAT,
+        |si, _, _| {
+            finite = si
+                .model()
+                .forcing()
+                .unwrap()
+                .cell_fields()
+                .iter()
+                .all(|f| f.values.iter().all(|v| v.is_finite()));
+        },
+    );
+    assert!(finite, "a field is not finite");
 }
 
 /// Uniform noise in −1 to 1, seeded by `seed`.
