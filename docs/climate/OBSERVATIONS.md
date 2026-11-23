@@ -392,12 +392,35 @@ value.
   0.267), rain 3.59 → 3.79 mm/day, land 282.37 → 281.17 K, Hadley cells 44 → 52 and
   44 → 49 (80 and 72), forcing 3.95 → 3.68 W/m², feedback 2.50 → 2.76 W/m² per K (two
   years of the same set differ by 0.16 and 0.05).
-- Open, its temperature: 11 K above NCEP's mass mean, 12 to 15 K too warm from 31° S to
-  37° N and 2 to 9 K too cold poleward of 53°. Its longwave cooling changes by only about
-  0.5 W/m² per kelvin, so the 11 K is about 6 W/m² of heating out of 34. A reading, not
-  yet tested: where convection reaches the layer it holds it at its reference, the
-  parcel's temperature averaged over the layer and no colder than the skin temperature
-  of the column's own outgoing longwave (217 to 220 K in the tropics).
+- Its temperature: 11 K above NCEP's mass mean, 12 to 15 K too warm from 31° S to 37° N
+  and 2 to 9 K too cold poleward of 53°. Convection holds it there: its reference in the
+  top layer is the parcel's temperature, no colder than the skin temperature of the
+  column's own outgoing longwave (214 to 220 K). Two experiments on top of the humidity
+  fix, both parameters off by default (2,562 cells, working set):
+
+  |                                              | aim   | as it is | factor 0.95 | factor 0.90 | no convection in the layer |
+  | -------------------------------------------- | ----- | -------- | ----------- | ----------- | -------------------------- |
+  | temperature (K)                              | 215.1 | 226.16   | 215.86      | 207.52      | 202.19                     |
+  | minus NCEP's mass mean, 30° S to 30° N       | 0     | +17.1    | +6.3        | −2.5        | −7.4                       |
+  | minus NCEP's mass mean, polar caps           | 0     | −4.3     | −12.4       | −19.3       | −23.9                      |
+  | convection, dynamics (W/m²)                  |       | 7.8, 5.7 | 4.0, 3.1    | 1.3, 1.4    | 0.0, 0.2                   |
+  | clear-sky outgoing longwave (W/m²)           | 266.0 | 277.2    | 272.0       | 268.1       | 266.1                      |
+  | net at the top (W/m²)                        | 1.0   | −10.29   | −6.59       | −3.79       | −3.36                      |
+  | longwave, shortwave cloud effect (W/m²)      | 27.9, −45.7 | 32.8, −49.4 | 28.8, −46.9 | 25.7, −45.3 | 23.3, −44.2      |
+  | layer 2 humidity (g/kg)                      | 0.267 | 0.210    | 0.191       | 0.176       | 0.169                      |
+  | forcing of doubled CO₂ (W/m²)                | 3.9   | 3.68     | 5.02        | 4.79        | 5.41                       |
+  | feedback (W/m² per K)                        | 1.7   | 2.76     | 2.61        | 2.69        | 2.52                       |
+
+  "Factor" is `moisture.stratosphere_factor` on that skin temperature; the last column is
+  `moisture.convection_below_top_layer`. The layer follows the floor nearly one for one
+  (215.07 K would need about 0.946); without convection it is at its radiative
+  equilibrium, 13 K too cold, so the real layer needs about 7 W/m² that is not radiation.
+  The equator-to-pole shape is wrong whatever the factor.
+- With the layer colder the forcing of doubled CO₂ rises to 4.8 to 5.4 W/m²: the
+  clear-sky outgoing longwave falls 5.1 to 6.4 W/m² (4.1 before) and the layer cools 1.8
+  to 4.2 K (1.45). The working set's CO₂ constants were fitted to an offline drop that
+  went with a run's forcing while the layer was warm and held (O-64), so they need a new
+  anchor once the layer is settled.
 - When the sea warms 4 K it warmed 1.7 K by default and cooled with the fitted sets on
   four layers (feedback 1.79 and 1.45 W/m² per K, about 1.7 wanted). On six layers at
   2,562 cells it warms 0.15 K with the fitted set (feedback 1.65), 1.39 K with ozone at
@@ -528,6 +551,10 @@ equal shares.
   aimed at), clear-sky longwave response to a sea 4 K warmer 2.13 W/m² per K (2.2; the
   fitted set 1.44), downward longwave all sky 342.5 (341.5), land 282.44 K (282.41), net
   −3.48 W/m².
+- Caveat, the CO₂ anchor: the fit's aim for the outgoing-longwave drop under doubled CO₂
+  (4.41 ± 0.3) was the offline value that went with a forcing of 3.98 W/m² in a run whose
+  top layer was 225 K and held by convection. It came from a run, not from outside. With
+  the top layer near 215 K the same constants give 4.8 to 5.0 W/m² in a run (O-60).
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
