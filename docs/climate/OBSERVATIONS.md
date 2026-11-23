@@ -641,6 +641,28 @@ _Scheduled: M2.16._ The aquaplanet evaporates ~4.7 mm/day (Earth ~2.7–3). Down
 longwave at the surface rises ~8 W/m²/K (models ~6), mostly the window continuum.
 Options: a radiation sublayer in the boundary layer, or recalibrating the continuum. M2.16.4 found that on Earth the excess (3.5 to 3.7 mm/day against 2.7) follows the atmosphere's radiative cooling and the split between latent and sensible heat (O-61), not the radiation at the top: the fit does not lower it.
 
+### O-68: The middle troposphere is too dry: the condensation thresholds were set for thick layers
+
+_Open; M2.16.5._ With the working set (O-64) on six layers the humidity of layers 2 to 6
+is 0.71, 0.69, 0.80, 0.92 and 0.94 of NCEP's in the global mean (2,562 cells), and 0.52
+to 0.63 in layers 2 and 3 at 30° to 60°; precipitable water 21.6 kg/m² against 24.2.
+The wet top layer had hidden it in layer 2 (O-60). It costs about 5 W/m² of clear-sky
+outgoing longwave (O-63). At 10,242 cells with the default constants layers 3 to 5 are
+0.70, 0.84 and 0.91 of NCEP's, so it is not the grid.
+
+- The cause, by one-year sensitivity runs with existing parameters: the thresholds of
+  large-scale condensation (`moisture.condensation_humidity` 0.45, 0.7, 0.9 at σ ¼, ¾ and
+  the boundary layer, set when the upper layer was half the atmosphere) cap layers 2 to 4
+  at 49, 56 and 64% of their capacity. With 0.7, 0.8, 0.9 the humidities are 0.99, 0.86,
+  0.92, 0.97 and 0.99 of NCEP's, precipitable water 23.4, the clear-sky outgoing longwave
+  269.2 W/m² (271.6), the downward 301.6 (297.0), rain 3.46 mm/day (3.73), latent heat
+  99 W/m² (107) and land 282.65 K (281.6; 282.41 observed).
+- Not the cause: convection's reference humidity (0.85 for 0.7 moves only layer 5, from
+  0.92 to 0.98, and cuts the convective share of rain from 0.47 to 0.35) and the
+  re-evaporation of rain (1.0 for 0.5 changes nothing).
+- With the higher thresholds the clouds over-respond (cover 0.756, effects 43.4 and −58.6
+  W/m²): their humidity bounds were fitted to the dry state (O-25).
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
