@@ -1160,7 +1160,8 @@ fn layer_flux(ops: &Operators, ds: &[f64], state: &LayeredState, k: usize, e: us
 /// and summed in [`compute_tendency`]'s order, so it is the core's `W` to
 /// round-off. For [`LayeredModel::bottom_layer_advection`] and the column
 /// physics' bound on the transport across the boundary layer's top
-/// ([`crate::surface_layer::TopCorrection`]).
+/// ([`crate::surface_layer::TopCorrection`]). [`interface_mass_flux`] at
+/// the lowest interface, bit for bit.
 pub(crate) fn bottom_interface_mass_flux(
     ops: &Operators,
     ds: &[f64],
@@ -1168,13 +1169,38 @@ pub(crate) fn bottom_interface_mass_flux(
     state: &LayeredState,
     cell: usize,
 ) -> f64 {
-    let lowest = ds.len() - 1;
+    interface_mass_flux(ops, ds, sigma, state, ds.len() - 2, cell)
+}
+
+/// The mass flux across interface `j` (below layer `j`, at `sigma`) at
+/// `cell`, `Wⱼ = p_s σ̇ = σⱼ Σ_{k>j} Dₖ − (1 − σⱼ) Σ_{k≤j} Dₖ` (Pa s⁻¹,
+/// downward positive), from that cell's neighbourhood alone: the layers'
+/// thicknesses `ds`, with each divergence `Dₖ = ∇·Fₖ` formed and summed in
+/// [`compute_tendency`]'s order, so it is the core's `Wⱼ` to round-off.
+/// For [`bottom_interface_mass_flux`] and the transport across the top
+/// layer's base ([`crate::radiation::TopInterface`]).
+///
+/// # Panics
+/// If `j` is not an interior interface (`j + 1 < ds.len()`).
+pub(crate) fn interface_mass_flux(
+    ops: &Operators,
+    ds: &[f64],
+    sigma: f64,
+    state: &LayeredState,
+    j: usize,
+    cell: usize,
+) -> f64 {
+    let n = ds.len();
+    assert!(j + 1 < n, "interface {j} is not between two of {n} layers");
     let divergence = |k: usize| ops.divergence_at(cell, |e| layer_flux(ops, ds, state, k, e));
     let mut above = divergence(0);
-    for k in 1..lowest {
+    for k in 1..=j {
         above += divergence(k);
     }
-    let below = divergence(lowest);
+    let mut below = divergence(j + 1);
+    for k in j + 2..n {
+        below += divergence(k);
+    }
     sigma * below - (1.0 - sigma) * above
 }
 
@@ -1558,4 +1584,96 @@ fn compute_tendency(
                     - vertical / (2.0 * l.dp_edge[e]);
             });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use fms_grid::{LloydOptions, MeshGeometry, SphereMesh};
+
+    use super::*;
+    use crate::williamson::{GRAVITY, OMEGA, RADIUS};
+
+    /// Uniform noise in [−1, 1) (xorshift, seeded by `seed`).
+    fn noise(n: usize, seed: u64) -> Vec<f64> {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        (0..n)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_interfaces_mass_flux_is_the_cores() {
+        // For a random state over random terrain on two, three, five and six
+        // layers: at the lowest interface the general mass flux is the
+        // bottom one's, bit for bit; and at every interface it is the core's
+        // `Wⱼ`, recovered from each layer's θ tendency from the top down,
+        // `Wⱼ θ̂ⱼ = −∇·(Fⱼ θⱼ,ₑ) + W_{j−1} θ̂_{j−1} − δσⱼ ∂Θⱼ/∂t`.
+        let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+        let geometry = MeshGeometry::new(&mesh);
+        let (nc, ne) = (mesh.n_cells(), mesh.n_edges());
+        for levels in [
+            Levels::two(0.5),
+            Levels::new(&[0.4, 0.85]),
+            Levels::equal_mass(5),
+            Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),
+        ] {
+            let n = levels.count();
+            let phi_s = noise(nc, 4).iter().map(|x| 1.0e4 * (1.0 + x)).collect();
+            let coriolis = mesh.vertices().iter().map(|p| 2.0 * OMEGA * p.z).collect();
+            let mut model = LayeredModel::new(
+                Operators::new(&mesh, &geometry, RADIUS),
+                GRAVITY,
+                Gas::EARTH_AIR,
+                levels,
+                coriolis,
+                phi_s,
+            );
+            let ps = noise(nc, 5).iter().map(|x| 9.5e4 + 5.0e3 * x).collect();
+            let u = (0..n)
+                .map(|k| noise(ne, 30 + k as u64).iter().map(|x| 25.0 * x).collect())
+                .collect();
+            let theta = (0..n)
+                .map(|k| {
+                    let mean = 400.0 - 100.0 * k as f64 / n as f64;
+                    noise(nc, 60 + k as u64)
+                        .iter()
+                        .map(|x| mean + 10.0 * x)
+                        .collect()
+                })
+                .collect();
+            let state = LayeredState::new(ps, u, theta);
+            let mut d = state.clone();
+            model.tendency(&state, &mut d);
+            let (ops, ds) = (&model.ops, model.levels.dsigma());
+            let sigma = model.levels.interior();
+            let theta = |k: usize, c: usize| state.theta_ps[k][c] / state.ps[c];
+            let mut worst: f64 = 0.0;
+            for i in 0..nc {
+                assert_eq!(
+                    interface_mass_flux(ops, ds, sigma[n - 2], &state, n - 2, i).to_bits(),
+                    bottom_interface_mass_flux(ops, ds, sigma[n - 2], &state, i).to_bits()
+                );
+                // What comes in from above, `W_{j−1} θ̂_{j−1}`.
+                let mut from_above = 0.0;
+                for j in 0..n - 1 {
+                    let advected = ops.divergence_at(i, |e| {
+                        layer_flux(ops, ds, &state, j, e) * ops.cell_to_edge_at(e, |c| theta(j, c))
+                    });
+                    let stored = ds[j] * d.theta_ps[j][i];
+                    let hat = 0.5 * (theta(j, i) + theta(j + 1, i));
+                    let core = (-advected + from_above - stored) / hat;
+                    let w = interface_mass_flux(ops, ds, sigma[j], &state, j, i);
+                    let scale = (advected.abs() + from_above.abs() + stored.abs()) / hat;
+                    worst = worst.max((w - core).abs() / scale);
+                    from_above = w * hat;
+                }
+            }
+            assert!(worst < 1e-12, "{n} layers: relative error {worst:e}");
+        }
+    }
 }

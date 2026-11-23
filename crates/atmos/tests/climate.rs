@@ -7,6 +7,7 @@ use fms_atmos::column_physics::{
     ApeSst, CLIMATE_LEVELS, LATENT_HEAT, LandParams, OceanSpinUp, fixed_humidity, initial_state,
     initial_surface_temperature_by_latitude,
 };
+use fms_atmos::radiation::{RadiationParams, TopInterface};
 use fms_atmos::surface_layer::{SurfaceLayerParams, TopCorrection};
 use fms_atmos::williamson::{GRAVITY, RADIUS};
 use fms_atmos::{
@@ -159,17 +160,47 @@ fn state_hash(s: &fms_atmos::LayeredState) -> u64 {
     h
 }
 
+/// The aquaplanet's state after [`run`]`(8, 5.0)`. Pinned from the
+/// aquaplanet before land tiles existed (M2 step 10.2.2). If a test of it
+/// fails, first ask whether the change was meant to alter the ocean-only
+/// climate; only then paste in the new value. Last changed at M2.15.6: the
+/// Helmholtz operator from a precomputed per-cell stencil (rounding-level).
+const AQUAPLANET_GOLDEN: u64 = 0x8686_9ffc_515b_37af;
+
 #[test]
 fn a_world_without_land_is_the_aquaplanet_bit_for_bit() {
-    // Pinned from the aquaplanet before land tiles existed (M2 step 10.2.2).
-    // If this fails, first ask whether the change was meant to alter the
-    // ocean-only climate; only then paste in the new value. Last changed at
-    // M2.15.6: the Helmholtz operator from a precomputed per-cell stencil
-    // (rounding-level).
-    const GOLDEN: u64 = 0x8686_9ffc_515b_37af;
     let mut hash = 0;
     run(8, 5.0, |si, _, _| hash = state_hash(si.state()));
-    assert_eq!(hash, GOLDEN, "new hash: {hash:#018x}");
+    assert_eq!(hash, AQUAPLANET_GOLDEN, "new hash: {hash:#018x}");
+}
+
+#[test]
+fn the_top_interface_profile_off_is_the_aquaplanet_bit_for_bit() {
+    // [`run`] with `radiation.top_interface_profile` set to its default,
+    // false, is the pinned aquaplanet bit for bit; set to true it runs and
+    // differs.
+    let hash_with = |on: &str| {
+        let mut params = PhysicsParams {
+            ocean: OceanParams::slab(10.0),
+            ..PhysicsParams::default()
+        };
+        fms_atmos::settable::set(&mut params, "radiation.top_interface_profile", on).unwrap();
+        let mut hash = 0;
+        let levels = Levels::new(&CLIMATE_LEVELS);
+        run_over(
+            params,
+            8,
+            5.0,
+            levels,
+            |_| 0.0,
+            FLAT,
+            |si, _, _| hash = state_hash(si.state()),
+        );
+        hash
+    };
+    let off = hash_with("false");
+    assert_eq!(off, AQUAPLANET_GOLDEN, "new hash: {off:#018x}");
+    assert_ne!(hash_with("true"), AQUAPLANET_GOLDEN);
 }
 
 #[test]
@@ -1093,6 +1124,171 @@ fn the_top_profile_moves_heat_and_water_between_the_two_lowest_layers_only() {
         worst_heat < 1e-12 && worst_water < 1e-12,
         "{worst_heat:e} {worst_water:e}"
     );
+}
+
+#[test]
+fn the_top_interface_profile_moves_heat_between_the_top_two_layers_only() {
+    // For a random state on six layers, with the top layer's profile capped
+    // and not: the forcing's tendency with `radiation.top_interface_profile`
+    // less its tendency without. Only θ in the top two layers changes; in
+    // every column the heat layer 1 gains the top layer loses, and it is
+    // `TopInterface::heat` of the core's mass flux across their interface
+    // (recovered from the top layer's θ tendency,
+    // `W₀ θ̂₀ = −∇·(F₀ θ₀,ₑ) − δσ₀ ∂Θ₀/∂t`); the heating by process reports
+    // it under `top_bound`.
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let (nc, ne) = (mesh.n_cells(), mesh.n_edges());
+    let land: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|&p| continent_fraction(p))
+        .collect();
+    let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+    let n = levels.count();
+    let mut model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        levels.clone(),
+        mesh.vertices()
+            .iter()
+            .map(|p| 2.0 * planet.rotation_rate() * p.z)
+            .collect(),
+        vec![0.0; nc],
+    );
+    let ds = model.dsigma().to_vec();
+    let (gas, g) = (model.gas(), model.gravity());
+    let cp = gas.heat_capacity;
+    let (mut state, ts) = initial_state(&model, &planet, &PhysicsParams::default());
+    for k in 0..n {
+        for (u, x) in state.u[k].iter_mut().zip(noise(ne, 800 + k as u64)) {
+            *u = 15.0 * x;
+        }
+        let ps = &state.ps;
+        for (i, (t, x)) in state.theta_ps[k]
+            .iter_mut()
+            .zip(noise(nc, 850 + k as u64))
+            .enumerate()
+        {
+            *t += 4.0 * x * ps[i];
+        }
+    }
+    let mut dynamics = state.clone();
+    model.tendency(&state, &mut dynamics);
+    let ops = model.operators();
+    for capped_top_profile in [false, true] {
+        let radiation = |top_interface_profile: bool| RadiationParams {
+            capped_top_profile,
+            top_interface_profile,
+            ..RadiationParams::default()
+        };
+        let tendency = |top_interface_profile: bool| {
+            let params = PhysicsParams {
+                radiation: radiation(top_interface_profile),
+                ..PhysicsParams::default()
+            };
+            let mut physics = ColumnPhysics::with_land(
+                &model,
+                &planet,
+                params,
+                0.0,
+                &state,
+                vec![ts; nc],
+                land.clone(),
+            );
+            let mut out = state.clone();
+            out.ps.fill(0.0);
+            for x in out
+                .u
+                .iter_mut()
+                .chain(&mut out.theta_ps)
+                .chain(&mut out.q_ps)
+            {
+                x.fill(0.0);
+            }
+            physics.add_tendency(&state, &mut out);
+            let heating = physics.layer_heating(&state).unwrap();
+            (out, heating)
+        };
+        let ((off, off_heating), (on, on_heating)) = (tendency(false), tendency(true));
+        assert!(
+            on.u == off.u
+                && on.ps == off.ps
+                && on.q_ps == off.q_ps
+                && on.theta_ps[2..] == off.theta_ps[2..],
+            "capped {capped_top_profile}"
+        );
+        let params = radiation(true);
+        let interface = TopInterface::new(&params, gas, &levels, g);
+        let top_bound = on_heating
+            .names
+            .iter()
+            .position(|&name| name == "top_bound")
+            .unwrap();
+        let (mut changed, mut rising, mut sinking) = (0, 0, 0);
+        let (mut worst_balance, mut worst_heat, mut worst_report): (f64, f64, f64) =
+            (0.0, 0.0, 0.0);
+        for i in 0..nc {
+            let ps = state.ps[i];
+            let (mut exner, mut bottom) = (vec![0.0; n], vec![0.0; n]);
+            levels.exner_into(gas, ps, &mut exner, &mut bottom);
+            let heat = |x: &LayeredState, k: usize| x.theta_ps[k][i] * ds[k] * cp * exner[k] / g;
+            let gained = heat(&on, 1) - heat(&off, 1);
+            let lost = heat(&off, 0) - heat(&on, 0);
+            let scale: f64 = [0, 1]
+                .iter()
+                .map(|&k| heat(&on, k).abs() + heat(&off, k).abs())
+                .sum();
+            worst_balance = worst_balance.max((gained - lost).abs() / scale);
+            if gained != 0.0 {
+                changed += 1;
+            }
+            // The core's mass flux across interface 0.
+            let theta: Vec<f64> = (0..n).map(|k| state.theta_ps[k][i] / ps).collect();
+            let advected = ops.divergence_at(i, |e| {
+                let flux = ds[0] * ops.cell_to_edge_at(e, |c| state.ps[c]) * state.u[0][e];
+                flux * ops.cell_to_edge_at(e, |c| state.theta_ps[0][c] / state.ps[c])
+            });
+            let stored = ds[0] * dynamics.theta_ps[0][i];
+            let hat = 0.5 * (theta[0] + theta[1]);
+            let w = (-advected - stored) / hat;
+            let w_scale = (advected.abs() + stored.abs()) / hat;
+            if w.abs() < 1e-9 * w_scale {
+                continue;
+            }
+            if w < 0.0 {
+                rising += 1;
+            } else {
+                sinking += 1;
+            }
+            let expected = interface.heat(ps, (&theta, &exner), bottom[0], w);
+            // `θ_face − θ̂`, and the heat's scale from the flux's.
+            let jump = expected / (cp * bottom[0] * w / g);
+            let heat_scale = cp * bottom[0] * w_scale * jump.abs() / g + expected.abs();
+            worst_heat = worst_heat.max((gained - expected).abs() / heat_scale);
+            // Reported in K/day: zero in these layers without it.
+            let per_flux = g / (cp * ps) * 86_400.0;
+            for (k, sign) in [(0, -1.0), (1, 1.0)] {
+                assert_eq!(off_heating.value(top_bound, k, i), 0.0);
+                let reported = on_heating.value(top_bound, k, i);
+                let expected = sign * gained * per_flux / ds[k];
+                worst_report = worst_report
+                    .max((reported - expected).abs() / (reported.abs() + scale * per_flux / ds[k]));
+            }
+        }
+        eprintln!(
+            "capped {capped_top_profile}: {changed} of {nc} columns change ({rising} rising, \
+             {sinking} sinking); worst relative error {worst_balance:.1e} in the balance, \
+             {worst_heat:.1e} in the heat, {worst_report:.1e} in the report"
+        );
+        assert!(changed > nc / 2, "{changed} of {nc}");
+        assert!(rising > nc / 10 && sinking > nc / 10, "{rising} {sinking}");
+        assert!(worst_balance < 1e-12, "{worst_balance:e}");
+        assert!(worst_heat < 1e-12, "{worst_heat:e}");
+        assert!(worst_report < 1e-12, "{worst_report:e}");
+    }
 }
 
 #[test]

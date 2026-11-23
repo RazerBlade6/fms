@@ -130,7 +130,7 @@ use rayon::prelude::*;
 
 use crate::dissipation::KineticHeating;
 use crate::forcing::{CellField, Forcing, ForcingBudget};
-use crate::layered::{Gas, LayeredModel, LayeredState, REFERENCE_PRESSURE};
+use crate::layered::{Gas, LayeredModel, LayeredState, REFERENCE_PRESSURE, interface_mass_flux};
 use crate::levels::{Levels, MAX_LAYERS};
 use crate::moisture::{
     ColumnView, FUSION_HEAT, LANES, MoistTendency, MoistureParams, Setting, VAPOUR_GAS_CONSTANT,
@@ -139,7 +139,7 @@ use crate::moisture::{
 use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
     Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
-    STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, VISIBLE, column_fluxes,
+    STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, TopInterface, VISIBLE, column_fluxes,
     open_water_direct_albedo, saturation_pressure, sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
@@ -793,6 +793,29 @@ const PHYSICS_COLUMNS: usize = 8;
 /// measured, 128 to a whole grid's worth beat 32 by 10%.
 const TENDENCY_COLUMNS: usize = 128;
 
+/// [`TopInterface::heat`] at `cell` of `state`, whose layers' mean Exner
+/// functions and those at their bottom interfaces are `exner` and
+/// `interface_exner` (that column's, one per layer): `θₖ = Θₖ/p_s` as the
+/// dynamics take it, and `W` the dynamics' mass flux across interface 0
+/// ([`interface_mass_flux`]).
+fn top_interface_heat(
+    interface: &TopInterface,
+    ops: &Operators,
+    state: &LayeredState,
+    (exner, interface_exner): (&[f64], &[f64]),
+    cell: usize,
+) -> f64 {
+    let levels = interface.levels();
+    let n = levels.count();
+    let ps = state.ps[cell];
+    let mut theta = [0.0; MAX_LAYERS];
+    for (t, column) in theta.iter_mut().zip(&state.theta_ps[..n]) {
+        *t = column[cell] / ps;
+    }
+    let w = interface_mass_flux(ops, levels.dsigma(), levels.interior()[0], state, 0, cell);
+    interface.heat(ps, (&theta[..n], exner), interface_exner[0], w)
+}
+
 /// Per-layer slices of one chunk of columns.
 type LayerSlices<'a> = [&'a mut [f64]; MAX_LAYERS];
 
@@ -1439,6 +1462,11 @@ pub struct ColumnPhysics<'a> {
     /// (W m⁻²; untouched while the bound is infinite).
     top: TopCorrection,
     top_heat: Vec<f64>,
+    /// Scratch, with [`RadiationParams::top_interface_profile`]: the heat
+    /// the transport across the top layer's base moves into each column's
+    /// layer 1 (out of its top layer) beyond the dynamics', in the last
+    /// tendency evaluation (W m⁻²; [`TopInterface`]). Empty while off.
+    top_interface_heat: Vec<f64>,
     /// Whether the sea's temperature is held or prescribed (an infinite heat
     /// reservoir) instead of evolving.
     prescribed: bool,
@@ -1577,6 +1605,11 @@ impl<'a> ColumnPhysics<'a> {
                 model.gravity(),
             ),
             top_heat: vec![0.0; n],
+            top_interface_heat: if params.radiation.top_interface_profile {
+                vec![0.0; n]
+            } else {
+                Vec::new()
+            },
             prescribed: false,
             sea: None,
             uptake: 0.0,
@@ -2471,7 +2504,29 @@ impl Forcing for ColumnPhysics<'_> {
                 .enumerate()
                 .for_each(|(i, h)| *h = top.heat(ops, state, i, exner[i * n + lowest]));
         }
+        // And, with `radiation.top_interface_profile`, the heat the
+        // transport across the top layer's base moves beyond the dynamics'.
+        let interfacing = self.params.radiation.top_interface_profile;
+        if interfacing {
+            let interface = TopInterface::new(&self.params.radiation, gas, levels, gravity);
+            let ops = &self.ops;
+            self.top_interface_heat
+                .par_iter_mut()
+                .with_min_len(TENDENCY_COLUMNS)
+                .enumerate()
+                .for_each(|(i, h)| {
+                    let column = i * n..(i + 1) * n;
+                    *h = top_interface_heat(
+                        &interface,
+                        ops,
+                        state,
+                        (&exner[column.clone()], &interface_exner[column]),
+                        i,
+                    );
+                });
+        }
         let top_heat = &self.top_heat;
+        let top_interface_heat = &self.top_interface_heat;
         let top = &self.top;
         let sigma_top = levels.interfaces()[lowest];
         for_each_column(&mut out.theta_ps, &mut out.q_ps, &|i, k, dt, dq| {
@@ -2520,6 +2575,16 @@ impl Forcing for ColumnPhysics<'_> {
                         heating -= top_heat[i];
                     }
                     water -= moisture / ds[k];
+                }
+            }
+            if interfacing {
+                // Into layer 1, out of the top layer. With two or three
+                // layers one of them is also one the bound above heats: the
+                // two heats just add.
+                if k == 1 {
+                    heating += top_interface_heat[i];
+                } else if k == 0 {
+                    heating -= top_interface_heat[i];
                 }
             }
             *dt += theta_tendency(gas, gravity, ds[k], e, heating) + held_ps * m.temperature[k] / e;
@@ -2860,6 +2925,7 @@ impl Forcing for ColumnPhysics<'_> {
             heating: _,
             // Recomputed from the state in every tendency evaluation.
             top_heat: _,
+            top_interface_heat: _,
             exner: _,
             interface_exner: _,
             // Rebuilt from `moist_ps` on loading.

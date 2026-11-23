@@ -171,6 +171,16 @@ pub struct RadiationParams {
     /// way: the top edge is the top layer's own temperature and each
     /// interface the layer below's profile.
     pub capped_top_profile: bool,
+    /// Whether the heat the dynamics carry across the top layer's base
+    /// (interface 0) at the centred `θ̂ = (θ₀ + θ₁)/2` is replaced by the
+    /// in-layer profile's value there, for the layer the air leaves
+    /// ([`TopInterface`]; docs/climate/OBSERVATIONS.md O-73): the column
+    /// physics moves the difference between the top layer and layer 1 as
+    /// heat, every tendency evaluation. It follows [`lapse_rate`](Self::lapse_rate)
+    /// and [`capped_top_profile`](Self::capped_top_profile) as the
+    /// radiation's profile does. With one layer it changes nothing. Off,
+    /// nothing changes, bit for bit.
+    pub top_interface_profile: bool,
     /// Effective cosine of the solar zenith angle for the downward beam.
     pub mu: f64,
     /// Whether the shortwave knows how high the sun is (O-70 in
@@ -222,6 +232,7 @@ impl Default for RadiationParams {
             near_infrared: 0.35,
             lapse_rate: 6.5e-3,
             capped_top_profile: false,
+            top_interface_profile: false,
             mu: 0.5,
             sun_angle: false,
             albedo: [0.08; 2],
@@ -976,7 +987,7 @@ impl<'l> Profile<'l> {
 
     /// At interface `j`, the profile of the layer above it (`side` 0) or
     /// below it (1).
-    fn at_interface(&self, j: usize, side: usize) -> f64 {
+    pub(crate) fn at_interface(&self, j: usize, side: usize) -> f64 {
         if self.capped && j == 0 && side == 0 {
             return self.top(self.temperature[1] * self.shape.interfaces[0][1]);
         }
@@ -1039,6 +1050,127 @@ impl<'l> Profile<'l> {
             }
         };
         found.min(sigma)
+    }
+}
+
+/// The transport across the top layer's base at the in-layer profile's
+/// value ([`RadiationParams::top_interface_profile`];
+/// docs/climate/OBSERVATIONS.md O-73), for one model's layers: the
+/// arithmetic of one column.
+///
+/// The dynamics carry θ across interface 0, between the top layer (0) and
+/// layer 1, at the centred `θ̂ = (θ₀ + θ₁)/2` ([`crate::layered`]). The top
+/// layer's mean holds the stratosphere, so `θ̂` lies far above what the air
+/// at the interface has. In its place the air carries the potential
+/// temperature, at the interface, of the in-layer profile ([`Profile`],
+/// the radiation's own, with [`RadiationParams::lapse_rate`] and
+/// [`RadiationParams::capped_top_profile`]) of the layer it leaves, from
+/// the layers' temperatures `Tₖ = θₖ Πₖ`. With `W = p_s σ̇` the mass flux
+/// across the interface (Pa s⁻¹, downward positive):
+///
+/// - rising air (`W < 0`) leaves layer 1: `T_face` is layer 1's profile at
+///   the interface;
+/// - sinking air (`W > 0`) leaves the top layer: `T_face` is the top
+///   layer's profile at its base (with the capped profile,
+///   `max(layer 1's continued, T₀)`, the rising value unless the top layer
+///   is the warmer);
+/// - `W = 0`: no correction.
+///
+/// `θ_face = T_face / Π_i`, with `Π_i` the Exner function at the
+/// interface's pressure `σ₀ p_s`, and the heat
+/// `H = c_p Π_i W (θ_face − θ̂) / g` (W m⁻²) goes into layer 1 and comes
+/// out of the top layer: heat only, the two layers' enthalpy conserved. It
+/// replaces `θ̂` whether `θ_face` lies nearer to the leaving layer's mean or
+/// further from it; it is not a bound. With two or three layers layer 1
+/// (or the top layer) is also one of the two the bound on the boundary
+/// layer's top touches ([`crate::surface_layer::TopCorrection`]); the two
+/// heats then just add.
+#[derive(Clone, Copy, Debug)]
+pub struct TopInterface<'l> {
+    params: &'l RadiationParams,
+    gas: Gas,
+    levels: &'l Levels,
+    gravity: f64,
+}
+
+impl<'l> TopInterface<'l> {
+    /// The correction for a model on `levels` with gas `gas` and gravity
+    /// `gravity` (m s⁻²) under the radiation's `params` (whose
+    /// [`RadiationParams::top_interface_profile`] it does not read).
+    ///
+    /// # Panics
+    /// With fewer than two layers.
+    pub fn new(params: &'l RadiationParams, gas: Gas, levels: &'l Levels, gravity: f64) -> Self {
+        assert!(
+            levels.count() >= 2,
+            "the top layer's base is an interior interface"
+        );
+        Self {
+            params,
+            gas,
+            levels,
+            gravity,
+        }
+    }
+
+    /// The levels it is for.
+    pub fn levels(&self) -> &'l Levels {
+        self.levels
+    }
+
+    /// `T_face` (K): the temperature at interface 0 of the in-layer profile
+    /// of the layer the air crossing it leaves, for a column of surface
+    /// pressure `ps` (Pa) whose layers' temperatures are `temperature` (top
+    /// first, one per layer) and a mass flux `mass_flux` across the
+    /// interface (Pa s⁻¹, downward positive): layer 1's where it rises, the
+    /// top layer's where it sinks; `None` where it is 0.
+    pub fn face_temperature(&self, ps: f64, temperature: &[f64], mass_flux: f64) -> Option<f64> {
+        if mass_flux == 0.0 {
+            return None;
+        }
+        let profile = Profile::new(
+            self.params,
+            self.gas,
+            self.levels,
+            ps,
+            self.gravity,
+            temperature,
+        );
+        let side = if mass_flux < 0.0 { 1 } else { 0 };
+        Some(profile.at_interface(0, side))
+    }
+
+    /// The heat `H = c_p Π_i W (θ_face − θ̂) / g` (W m⁻²) into layer 1 (and
+    /// out of the top layer) for a column of surface pressure `ps` (Pa)
+    /// whose layers' potential temperatures and mean Exner functions are
+    /// `theta` and `exner` (top first, one per layer), whose Exner function
+    /// at interface 0 is `interface_exner` (`Π_i`), and a mass flux
+    /// `mass_flux` across that interface (`W`, Pa s⁻¹, downward positive):
+    /// `θ_face = T_face / Π_i` from
+    /// [`face_temperature`](Self::face_temperature) with `Tₖ = θₖ Πₖ`, and
+    /// `θ̂ = (θ₀ + θ₁)/2` as the dynamics form it. Exactly 0 for `W = 0`.
+    pub fn heat(
+        &self,
+        ps: f64,
+        (theta, exner): (&[f64], &[f64]),
+        interface_exner: f64,
+        mass_flux: f64,
+    ) -> f64 {
+        let n = self.levels.count();
+        let mut temperature = [0.0; MAX_LAYERS];
+        for k in 0..n {
+            temperature[k] = theta[k] * exner[k];
+        }
+        match self.face_temperature(ps, &temperature[..n], mass_flux) {
+            None => 0.0,
+            Some(face) => {
+                // As the dynamics form it.
+                let centred = 0.5 * (theta[0] + theta[1]);
+                let face = face / interface_exner;
+                self.gas.heat_capacity * interface_exner * mass_flux * (face - centred)
+                    / self.gravity
+            }
+        }
     }
 }
 
@@ -2926,6 +3058,114 @@ mod tests {
             }
             assert_eq!(on.at_interface(0, 0), t0);
             assert_eq!(on.at(0.25), t0);
+        }
+    }
+
+    /// The transport across the top layer's base carries the profile of the
+    /// layer it leaves at the interface (docs/climate/OBSERVATIONS.md
+    /// O-73), against a longhand column: capped, a top layer colder than
+    /// layer 1's continued profile gives layer 1's either way and a warmer
+    /// one its own `T₀` to sinking air; uncapped, sinking air has the top
+    /// layer's own profile at its base; and no flux, no face.
+    #[test]
+    fn the_top_interface_face_is_the_leaving_layers_profile() {
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let g0 = 9.81;
+        for ps in [1.0e5, 7.5e4] {
+            for lapse_rate in [6.5e-3, 4.0e-3, 0.0] {
+                let beta = gas.gas_constant * lapse_rate / g0;
+                let at =
+                    |k: usize, t: f64| t * fms_math::pow(0.25 / mean_sigma(&levels, gas, k), beta);
+                let close = |a: f64, b: f64| (a - b).abs() <= 1e-13 * b;
+                let uncapped = RadiationParams {
+                    lapse_rate,
+                    ..RadiationParams::default()
+                };
+                let capped = RadiationParams {
+                    capped_top_profile: true,
+                    ..uncapped
+                };
+                let below = at(1, t[1]);
+                assert!(t[0] < below, "the case is the cold top's");
+                let warm = {
+                    let mut warm = t;
+                    warm[0] = below + 10.0;
+                    warm
+                };
+                let face = |params: &RadiationParams, t: &[f64], w: f64| {
+                    TopInterface::new(params, gas, &levels, g0).face_temperature(ps, t, w)
+                };
+                for w in [-0.3, 0.3] {
+                    let rising = w < 0.0;
+                    // Capped, cold top: layer 1's continued profile.
+                    let f = face(&capped, &t, w).unwrap();
+                    assert!(close(f, below), "{ps} {lapse_rate} {w}: {f} {below}");
+                    // Capped, warm top: rising air still layer 1's, sinking T₀.
+                    let f = face(&capped, &warm, w).unwrap();
+                    if rising {
+                        assert!(close(f, below), "{f} {below}");
+                    } else {
+                        assert_eq!(f, warm[0]);
+                    }
+                    // Uncapped: sinking air the top layer's own profile.
+                    let f = face(&uncapped, &t, w).unwrap();
+                    let expected = if rising { below } else { at(0, t[0]) };
+                    assert!(close(f, expected), "{f} {expected}");
+                }
+                for params in [&capped, &uncapped] {
+                    assert_eq!(face(params, &t, 0.0), None);
+                }
+                if lapse_rate == 0.0 {
+                    // Isothermal layers: each layer's own temperature.
+                    assert_eq!(face(&uncapped, &t, -0.3), Some(t[1]));
+                    assert_eq!(face(&uncapped, &t, 0.3), Some(t[0]));
+                }
+            }
+        }
+    }
+
+    /// The heat across the top layer's base is
+    /// `c_p Π_i W (T_face/Π_i − θ̂)/g`, zero without a flux, with the sign of
+    /// `W (θ_face − θ̂)`: with the capped profile, on a column whose top
+    /// layer holds the stratosphere, out of layer 1 where the air sinks (the
+    /// centred value brings it too much heat) and into it where the air
+    /// rises.
+    #[test]
+    fn the_top_interface_heat_is_the_face_values_difference_from_the_centred() {
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let n = levels.count();
+        let g0 = 9.81;
+        let ps = 9.8e4;
+        let (mut exner, mut bottom) = ([0.0; 6], [0.0; 6]);
+        levels.exner_into(gas, ps, &mut exner, &mut bottom);
+        let theta: Vec<f64> = (0..n).map(|k| t[k] / exner[k]).collect();
+        let temperature: Vec<f64> = (0..n).map(|k| theta[k] * exner[k]).collect();
+        let centred = 0.5 * (theta[0] + theta[1]);
+        for params in [capped(), RadiationParams::default()] {
+            let interface = TopInterface::new(&params, gas, &levels, g0);
+            assert_eq!(
+                interface.heat(ps, (&theta, &exner[..n]), bottom[0], 0.0),
+                0.0
+            );
+            for w in [-0.5, -0.01, 0.01, 0.5] {
+                let face = interface.face_temperature(ps, &temperature, w).unwrap();
+                let face_theta = face / bottom[0];
+                let h = interface.heat(ps, (&theta, &exner[..n]), bottom[0], w);
+                let longhand = gas.heat_capacity * bottom[0] * w * (face_theta - centred) / g0;
+                assert!(
+                    (h - longhand).abs() <= 1e-13 * longhand.abs(),
+                    "{h} {longhand}"
+                );
+                assert_eq!(h.signum(), (w * (face_theta - centred)).signum());
+                if params.capped_top_profile {
+                    // Layer 1's profile at the interface, below the centred
+                    // value either way.
+                    assert!(face_theta < centred);
+                    assert_eq!(h.signum(), -w.signum());
+                }
+            }
         }
     }
 
