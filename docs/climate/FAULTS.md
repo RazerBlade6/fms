@@ -27,7 +27,7 @@ running on the evening of 2026-11-23 changes rows 2, 6, 9 and 12.
 | 9   | Clear-sky downward longwave too low     | 303.7 W/m²                             | 311.0             | The cold bottom layer (row 6)                                        | Follows row 6                    | O-66       |
 | 10  | Top layer's shape                       | tropics +5 K, polar caps −13 K         | 0                 | One layer above σ 0.25 without the stratosphere's circulation        | Limit, accepted                  | O-60       |
 | 11  | Feedback to warming too strong          | 2.37 W/m² per K; 2.25 K per CO₂ doubling | 1.7             | High cloud thins and low cloud grows with warming                    | Limit, accepted 2026-11-23       | O-25       |
-| 12  | Too much low cloud, too dim             | cover 0.60, albedo 0.30                | about 0.4 (an estimate) | The bottom layer too near saturation (row 6)                         | Follows row 6                    | O-25       |
+| 12  | Clouds send too much longwave down      | 39.5 W/m² added by cloud at the surface | 27 to 30          | Two sheets aimed at the total cover: the low one (0.60) stands for low and middle cloud | Closures refit under way         | O-25       |
 | 13  | Hot columns lose too much heat          | 350 W/m² at 330 K                      | flat near 280–300 (theory, unchecked) | The single top layer warms with the surface; matters for hot worlds  | Watching                         | O-65       |
 
 ## On target, to be kept
