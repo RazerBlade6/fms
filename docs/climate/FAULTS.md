@@ -311,3 +311,17 @@ pinned test. Experiments are in
     `convection-entrainment` (commit 12c3a67, 584 tests pass), not in `dev`: the three
     mechanisms merged tonight were right in themselves and waiting on something else;
     this one did not do what it was built for. Row 9's loss is still without a cause.
+24. **On the thin-top layers the working set does well and O-73's switch blows up; the
+    two are alternatives.** While the chain ran I checked both of tonight's interface
+    mechanisms on the layers the user may choose (three years from a cold start at 2,562
+    cells, constants not refitted for those layers). With `surface_layer.top_profile` the
+    thin-top set runs clean: jets 28.6 m/s at 47° S and 25.4 at 43° N (observed 28.0 at
+    49.5° S, 24.7 at 37° N), pressure map error 4.37 hPa, the bottom layer within 1.8 K
+    of NCEP in every band. With `radiation.top_interface_profile` on as well it blows up
+    on day 157, the day of O-62's old blow-up: the switch assumes the layer under the top
+    one is troposphere up to the interface, which a layer from σ 0.125 to 0.25 is not. So
+    there are two ways to better winds, not to be combined as built: (a) the working
+    layers with O-73's switch (northern jet's latitude and the surface stress mended, the
+    jets too fast, nothing to re-anchor), or (b) the thin top layer without it (jets
+    right in speed and nearly in place, about a day of re-anchoring). The dump of the
+    failed run is kept.

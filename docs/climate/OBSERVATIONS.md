@@ -118,6 +118,15 @@ prescribed and nine years coupled at 10,242 cells without blowing up (it blew up
 σ 0.25 the centred value there is near the interface's own (the layer below is 2.8 to
 2.9 K too warm at 30° to 60° instead of 6.2 to 6.9).
 
+2026-11-24: the thin-top set with the working set of that day (`surface_layer.top_profile`
+on; O-72), three years from a cold start at 2,562 cells, constants still not refitted for
+those layers: southern jet 28.6 m/s at 47.0° S and northern 25.4 m/s at 42.8° N (observed
+28.0 at 49.5° S, 24.7 at 36.9° N), surface stress 0.117 and 0.056 N/m² (0.187, 0.074),
+pressure map error 4.37 hPa, land map error 3.57 K, rain map correlation 0.70, the net
+at the top +0.36 W/m² and the clear-sky outgoing longwave 265.0 (unanchored on these
+layers, so not evidence), the bottom layer within 1.8 K of NCEP in every band. With
+`radiation.top_interface_profile` on as well it blows up on day 156.9 (O-73).
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -1252,6 +1261,15 @@ The heat carried poleward is implied by the top's and the surface's budgets.
   Whether it enters the working set is the user's decision, together with the choice of
   layers.
 
+
+- 2026-11-24, on the thin-top layers (O-62): with the switch on, three years from a cold
+  start at 2,562 cells blow up on day 156.9 (layer 3's potential temperature at one
+  cell), the day the thin-top set blew up before the top-layer physics of 2026-11-23;
+  without the switch the same run is clean. The switch takes the layer below the top one
+  to follow 6.5 K/km up to the interface, which holds below σ 0.25 but not below σ
+  0.125, where that layer is partly stratosphere. So the switch is for a thick top
+  layer: it and the thin top layer are two ways to the same end, not to be combined as
+  built. The dump is kept in `output/m2.16.5/polar/l6thin-TI/climate/blowup`.
 
 ### O-74: Observed tropical air is colder aloft than the adiabat convection relaxes to; diluting the parcel does not cool the model
 
