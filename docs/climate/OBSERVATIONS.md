@@ -10,13 +10,15 @@ shrinks to one line.
 ## Grid and numerics
 
 ### O-1: Operator errors peak at the 12 pentagons
-*Accepted.* TRiSK reconstruction, Perot, vorticity, divergence, Laplacian
+
+_Accepted._ TRiSK reconstruction, Perot, vorticity, divergence, Laplacian
 and kinetic energy converge in RMS, but their maxima (1–6%) stay fixed at or next
 to the pentagons, as in Peixoto 2016. Williamson 2 shows ±1.5 m dipoles on a 3 km
 depth after 5 days. The risk is grid imprinting in long runs. If visible:
 Heikes–Randall optimization or Peixoto's corrected weights.
 
 Held–Suarez, pattern with the grid's symmetry that two halves of the run share (M2.14.2):
+
 - 2,562 cells, four layers, 6,000 days: surface pressure 0.13 hPa (peaks 0.5; weather's
   s.d. 4.1), lowest-layer temperature 0.07 K (peaks 0.24; s.d. 3.4). A wavenumber-2
   pattern in mid-latitudes, not marks on the pentagons.
@@ -30,6 +32,7 @@ Held–Suarez, pattern with the grid's symmetry that two halves of the run share
   `run`.
 
 No-tilt aquaplanet, same measure (M2.14.5):
+
 - 2,562 cells, coupled ocean, 9 years: rain 0.08 mm/day (worst cells 0.6, where the
   rain is 4–5; weather's s.d. 9.6). A wavenumber-2 row of dry and wet spots along the
   equator, the dry ones at or just west of the four equatorial pentagons. Evaporation
@@ -47,22 +50,26 @@ worst cells, far below what land does; no fix. Revisit if a default grid coarser
 2,562 cells or aquaplanet rain maps come to matter.
 
 ### O-2: Cell sizes vary by up to 1.76×
-*Watching.* Largest over smallest is 1.46 at 20k cells and 1.76 at 1.6M, costing
+
+_Watching._ Largest over smallest is 1.46 at 20k cells and 1.76 at 1.6M, costing
 ~17% of the maximum `dt`. Revisit if `dt` is the bottleneck: density-weighted Lloyd
 or spring dynamics.
 
 ### O-3: Grid frequencies need small prime factors
-*Accepted.* Multilevel Lloyd refines by primes ≤ 7; others fall back to plain
+
+_Accepted._ Multilevel Lloyd refines by primes ≤ 7; others fall back to plain
 Lloyd, O(f²) iterations. We choose the frequencies, and the UI should only offer
 good ones.
 
 ### O-4: Terrain cells are assigned whole to climate cells
-*Accepted.* A climate cell's child area is within ±25% of its own. Global sums
+
+_Accepted._ A climate cell's child area is within ±25% of its own. Global sums
 stay exact and smooth means are accurate. Exact overlap only matters if per-cell
 conservation does.
 
 ### O-17: Zig-zag vertex modes limit explicit hyperdiffusion
-*Accepted.* The vertex Laplacian reaches 3.7× the cell one, so those modes set the
+
+_Accepted._ The vertex Laplacian reaches 3.7× the cell one, so those modes set the
 stable strength. ∇⁸ would leave the 2–4 cell scales almost undamped, so we use ∇⁴.
 The TRiSK vector Laplacian also doesn't converge pointwise (~12% RMS rotational).
 Revisit if eddies look too damped: implicit diffusion, or filter the vertex modes.
@@ -72,7 +79,8 @@ the damping time doubled and quadrupled the lowest layer's westerlies fall from 
 case blows up on day 138. So the default stands, and the weak winds are not its doing (O-50).
 
 ### O-62: Eight layers, and six with a thin top layer, blow up at 10,242 cells
-*Parked (found at M2.16.3); before any change of the layers.* With eight equal layers at
+
+_Parked (found at M2.16.3); before any change of the layers._ With eight equal layers at
 10,242 cells and the default step and hyperdiffusion, a wind in the third layer passed
 the Courant limit on day 509 (139 m/s at 41° S, from 119 m/s a step earlier). The same
 layers ran 1,200 days at 2,562 cells. Cause not looked for; it may be O-56's kind (the
@@ -86,79 +94,101 @@ ran two years at 2,562 cells, and six layers with the top layer as it is ran thr
 at 10,242 (O-50). So a thin top layer needs work before it is used (with O-60).
 
 ### O-28: More than two layers make the vertical modes non-normal
-*Accepted.* The arithmetic interface θ makes the gravity-wave matrix non-symmetric
+
+_Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
 (0.4% for three layers, 2% for five), so the solver decomposes the general matrix.
 Eigenvalues stay real and energy is conserved. Revisit if modes misbehave with many
 layers: Arakawa & Suarez's weighted interface θ.
 
 ### O-40: The pinned climate hash doesn't see convection's reference
-*Accepted.* `a_world_without_land_is_the_aquaplanet_bit_for_bit` (5 days, 642 cells)
+
+_Accepted._ `a_world_without_land_is_the_aquaplanet_bit_for_bit` (5 days, 642 cells)
 is unchanged by adding 1 mK to every `lift` result. It guards dynamics, radiation
 and the in-layer profile. Changes to `lift` need their own check.
 
 ### O-41: `KineticHeating::rate` uses a parallel float sum
-*Scheduled: M4.1.* Above 4,096 edges its result can depend on how rayon splits. It
+
+_Scheduled: M4.1._ Above 4,096 edges its result can depend on how rayon splits. It
 only feeds the `dissipation` diagnostic.
 
 ## Planet and tooling
 
 ### O-5: Kepler's third law is not enforced
-*Accepted.* Year length and semi-major axis are independent, for fantasy worlds. If
+
+_Accepted._ Year length and semi-major axis are independent, for fantasy worlds. If
 realism is wanted: an optional star mass.
 
 ### O-6: The equation of time is ignored
-*Accepted.* Irrelevant for climate (about ±16 min on Earth).
+
+_Accepted._ Irrelevant for climate (about ±16 min on Earth).
 
 ### O-7: Daily-mean insolation uses one orbital state per day
-*Accepted.* Negligible for any year of at least 20 days.
+
+_Accepted._ Negligible for any year of at least 20 days.
 
 ### O-9: Vector fields render as arrows only
-*Watching.* Streamlines read better for large-scale circulation. Revisit if
+
+_Watching._ Streamlines read better for large-scale circulation. Revisit if
 general-circulation images are hard to read.
 
 ### O-10: Field names must be `'static` strings
-*Scheduled: M4.2.* Switch `FieldSpec::name` to `Cow<'static, str>` so saves can keep
+
+_Scheduled: M4.2._ Switch `FieldSpec::name` to `Cow<'static, str>` so saves can keep
 unknown fields.
 
 ## Performance
 
 ### O-8: Scheduler overhead is ~119 µs per step
-*Parked.* 20 trivial systems in 2 stages. `fms-climate run` steps the model directly,
+
+_Parked._ 20 trivial systems in 2 stages. `fms-climate run` steps the model directly,
 not through the scheduler, so this is no part of its step (checked at M2.15); it
 matters once the model's systems run through the scheduler. Options: cache stage
 plans, or run tiny stages serially.
 
 ### O-12: Shallow-water steps are overhead-bound
-*Resolved at M2.15.3 and M2.15.5* for the layered core: one parallel region per phase
+
+_Resolved at M2.15.3 and M2.15.5_ for the layered core: one parallel region per phase
 with the layers as tasks, and operators fused into fewer passes
 ([BENCHMARKS.md](BENCHMARKS.md)).
 
 ### O-13: Semi-implicit steps are long but expensive
-*Partly resolved at M2.15.6; the rest parked.* An iteration costs less than half what
+
+_Partly resolved at M2.15.6; the rest parked._ An iteration costs less than half what
 it did (4 passes instead of 9, the operator from a stencil), and the solves are 10% of
 a step at 2,562 cells and 14% at 20,252 (1.99 of 14.09 ms). The iteration count is unchanged: 22 a solve
 in the external mode, which runs on one thread and sets the solves' wall time. An
 extrapolated first guess raised it. Left: multigrid or Chebyshev preconditioning (a
 large change for a tenth of a step), a looser tolerance (changes results). Size the
 step from a design maximum wind: flows accelerate, and Williamson 5 blew up otherwise.
-*2026-11-20 (M2.15.14):* a tolerance of 1e-6 was tried and is now the default of
+_2026-11-20 (M2.15.14):_ a tolerance of 1e-6 was tried and is now the default of
 `fms-climate run`, `baroclinic` and `held-suarez` (`--solver-tolerance`; the library's
 stays 1e-8). Solves take 7.0 iterations instead of 10.5 at 2,562 cells, the Helmholtz
 phase 28.9 s instead of 40.8 s of a nine-year run (3.1%), and two yardstick trials
 stand out on 2 of 42 scalars and 0 of 91 patterns together, within the members' own
-([BENCHMARKS.md](BENCHMARKS.md)). It was judged on the climate run only. *Decided
-2026-11-22:* 1e-6 stays the default of `baroclinic` and `held-suarez` too, and their
+([BENCHMARKS.md](BENCHMARKS.md)). It was judged on the climate run only. _Decided
+2026-11-22:_ 1e-6 stays the default of `baroclinic` and `held-suarez` too, and their
 results at it are the reference from now on; revisit if a tighter tolerance is wanted.
 
 ### O-29: The layered core is ~12% slower than the two-layer one
-*Resolved at M2.15.4:* nothing is allocated in a step. Allocation was 1.5% of the CPU
+
+_Resolved at M2.15.4:_ nothing is allocated in a step. Allocation was 1.5% of the CPU
 time and removing it was worth 1 to 2%.
 
 ### O-49: Ocean transport is about 5% of a step
-*Recorded at M2.13.3.* Earth at 2,562 cells, 4 threads, background priority: transport 4.8% of run time, surface heat and ice 0.8%; advection needs 1 sub-step per call. 90-day runs (3,780 steps): 94.0 s and 102.5 s with transport every step, 97.9 s and 97.3 s every 5 steps, 91.8 s daily. The expected saving of about 4% is within the run-to-run noise; surface temperature after 90 days is 285.52, 285.53, 285.54 K. Longer intervals than the radiation's buy almost nothing. At 20,252 cells after M2.15 it is 1.25 ms of a 14.09 ms step (9%): the gyres' solve is 94% of it, half of that the ILU preconditioner on one thread. A parallel preconditioner would change the iteration counts.
+
+_Recorded at M2.13.3._ Earth at 2,562 cells, 4 threads, background priority: transport
+4.8% of run time, surface heat and ice 0.8%; advection needs 1 sub-step per call.
+90-day runs (3,780 steps): 94.0 s and 102.5 s with transport every step, 97.9 s and
+97.3 s every 5 steps, 91.8 s daily. The expected saving of about 4% is within the
+run-to-run noise; surface temperature after 90 days is 285.52, 285.53, 285.54 K.
+Longer intervals than the radiation's buy almost nothing. At 20,252 cells after
+M2.15 it is 1.25 ms of a 14.09 ms step (9%): the gyres' solve is 94% of it, half
+of that the ILU preconditioner on one thread. A parallel preconditioner would change
+the iteration counts.
 
 ### O-54: `fms-climate run` spends 40–45% of its CPU time in the kernel
-*Resolved at M2.15* ([BENCHMARKS.md](BENCHMARKS.md)). The kernel time was the thread
+
+_Resolved at M2.15_ ([BENCHMARKS.md](BENCHMARKS.md)). The kernel time was the thread
 pool's idle workers yielding, sleeping and being woken between a step's many short
 parallel regions (72% of the CPU time on 15 threads at 2,562 cells, 35% at 20,252).
 The step has fewer regions, a small grid takes 10 threads, and on a large grid the
@@ -169,11 +199,13 @@ higher quality-of-service class for the thread that runs the loop brings those
 stretches back to one-thread speed but is worth 1% of a step (M2.15.10): not adopted.
 
 ### O-55: The default grid runs at 0.57 of speed 1
-*Parked.* After the trades of M2.15.12 to 15.17 the default grid runs at 0.88 of speed 1
+
+_Parked._ After the trades of M2.15.12 to 15.17 the default grid runs at 0.88 of speed 1
 (109 steps/s, 2026-11-22). Before them: 71 steps/s at 20,252 cells against 124 for speed 1 ([BENCHMARKS.md](BENCHMARKS.md)). One thread needs 78 ms a step and 15 cores are worth 5.9 threads (the dynamics' phases gain 3 to 5 times, the column physics 10); speed 3 at 2,562 cells is out of reach for the same reason (10.3 ms on one thread against 0.79). Options: the rounding-level solver changes listed in BENCHMARKS.md (2 to 5%), a parallel preconditioner for the gyres, and trading accuracy (a longer radiation interval, lagged physics), which this pass did not do. A higher thread priority for the loop's thread was measured at 1% (M2.15.10) and not adopted.
 
 ### O-56: A time step sized for 100 m/s blows up at 10,242 cells
-*Resolved at M2.16.1 for the default step; watching.* The semi-implicit split is
+
+_Resolved at M2.16.1 for the default step; watching._ The semi-implicit split is
 stable only while the reference state is at least about half as stably stratified as the
 column. With the reference isothermal at 300 K the step is neutral up to a jump in
 potential temperature of about 63 K across the lowest interface and grows beyond it. The
@@ -186,27 +218,34 @@ run now reports its largest jump and sawtooth (`inversions.csv`). Revisit if a r
 retried. The decision of 2026-11-21 stands: no change to the dynamics.
 
 ### O-14: The undamped core collapses to the grid scale
-*Resolved at M2.6* by ∇⁴ hyperdiffusion and blow-up detection.
+
+_Resolved at M2.6_ by ∇⁴ hyperdiffusion and blow-up detection.
 
 ### O-15: Baroclinic growth is ~75% of local theory
-*Accepted.* 0.78–0.83 /day against 1.10 from local QG theory, which is an upper bound
+
+_Accepted._ 0.78–0.83 /day against 1.10 from local QG theory, which is an upper bound
 that ignores meridional structure (a factor of about 0.73). Tests check 0.6–1.0 of it.
 A sharper check needs the spherical eigenvalue problem.
 
 ### O-16: No sponge layer
-*Accepted.* There was no room for one on two layers, and the four-layer climate
+
+_Accepted._ There was no room for one on two layers, and the four-layer climate
 hasn't been checked for a need. Revisit with more levels.
 
 ### O-18: Two layers have no surface wind
-*Resolved at M2.10.1* by the thin bottom layer and a diagnosed 10 m wind.
+
+_Resolved at M2.10.1_ by the thin bottom layer and a diagnosed 10 m wind.
 
 ### O-26: Strong easterlies aloft at the equator
-*Watching.* About 26 m/s on the two-layer aquaplanet (Earth ~5), likely from no
+
+_Watching._ About 26 m/s on the two-layer aquaplanet (Earth ~5), likely from no
 convective momentum transport. Doesn't visibly affect rain or temperature. Revisit if
 equatorial winds matter (M2.16).
 
 ### O-50: Held–Suarez overturning depends on the layers
-*Watching; M2.14.* On 2,562 cells, days 200–500, streamfunction at σ 0.5 (10⁹ kg/s):
+
+_Watching; M2.14._ On 2,562 cells, days 200–500, streamfunction at σ 0.5 (10⁹ kg/s):
+
 - Two layers: Hadley cells 24, edges at 36°; Ferrel cells 27, as strong as the Hadley
   cells; jets at 50°.
 - Four layers (σ 0.25/0.5/0.85): Hadley 51–58, edges at 23–24°; Ferrel 31; jets at
@@ -223,21 +262,22 @@ equatorial winds matter (M2.16).
   the eddies, not the grid or the hyperdiffusion. Lowest-layer westerlies, the upper
   layers' largest poleward eddy momentum flux, the Hadley edge and the upper jet:
 
-  | | westerlies | u′v′ | Hadley edge | upper jet |
-  | --- | --- | --- | --- | --- |
-  | four layers (0.25, 0.5, 0.85), 2,562 cells | 4.3 m/s | 28 m²/s² | 23.5° | 37 m/s |
-  | the same, 10,242 and 20,252 cells | 4.9, 5.1 | 31, 32 | 24.2°, 24.5° | 41, 43 |
-  | five, the top split (0.125, 0.25, 0.5, 0.85) | 5.5 | 28 | 24.9° | 24 |
-  | five, the middle split (0.25, 0.5, 0.675, 0.85) | 6.3 | 30 | 24.5° | 35 |
-  | six (0.125, 0.25, 0.4, 0.6, 0.85) | 8.0 | 48 | 27.9° | 26 |
-  | six (0.25, 0.4, 0.55, 0.7, 0.85) | 6.8 | 39 | 24.5° | 33 |
-  | eight equal | 8.8 | 54 | 27.7° | 27 |
+  |                                                 | westerlies | u′v′     | Hadley edge  | upper jet |
+  | ----------------------------------------------- | ---------- | -------- | ------------ | --------- |
+  | four layers (0.25, 0.5, 0.85), 2,562 cells      | 4.3 m/s    | 28 m²/s² | 23.5°        | 37 m/s    |
+  | the same, 10,242 and 20,252 cells               | 4.9, 5.1   | 31, 32   | 24.2°, 24.5° | 41, 43    |
+  | five, the top split (0.125, 0.25, 0.5, 0.85)    | 5.5        | 28       | 24.9°        | 24        |
+  | five, the middle split (0.25, 0.5, 0.675, 0.85) | 6.3        | 30       | 24.5°        | 35        |
+  | six (0.125, 0.25, 0.4, 0.6, 0.85)               | 8.0        | 48       | 27.9°        | 26        |
+  | six (0.25, 0.4, 0.55, 0.7, 0.85)                | 6.8        | 39       | 24.5°        | 33        |
+  | eight equal                                     | 8.8        | 54       | 27.7°        | 27        |
 
   The rows from five layers on are at 2,562 cells. Six layers with the top and the middle
   split recover most of the eight layers' gain and keep the thin bottom layer. On Earth
   the four-layer model's southern stress is 0.06 to 0.085 N/m² against 0.19 observed and
   its Hadley edges 25 to 27° against 32 to 33.5° (O-42), so the winds are for a decision
   on the layers at M2.16.5, not for tuning. Eight layers at 10,242 cells blew up (O-62).
+
 - On Earth the same six layers run as they are (sea prescribed, 2,562 cells, two years,
   the default constants; `output/m2.16.3/layers6`). Against four layers: southern stress
   0.138 N/m² against 0.064 (observed 0.187), northern 0.068 against 0.018 (0.074), 10 m
@@ -260,7 +300,8 @@ equatorial winds matter (M2.16).
 ## Radiation and energy
 
 ### O-19: Radiation is calibrated, not resolved
-*Accepted.* Effective values set against Earth's global-mean column: CO₂ band growth 30
+
+_Accepted._ Effective values set against Earth's global-mean column: CO₂ band growth 30
 cm⁻¹ (spectroscopic ~10), in-layer lapse rate 6.5 K/km, the single column's 4.4 K/km,
 a two-region k-distribution, a Rayleigh sheet that doesn't scale with column mass, and
 vapour pressure capped at a quarter of air pressure. Gives 3.6 W/m² and 2.4 K per CO₂
@@ -275,35 +316,42 @@ decade apart cannot hold the top and the surface together was true only for equa
 (O-64). The constants are now anchored outside runs.
 
 ### O-20: No cloud or ice feedbacks yet
-*Resolved:* clouds at M2.9, land snow at M2.10.2.5, sea-ice albedo at M2.11.5.
+
+_Resolved:_ clouds at M2.9, land snow at M2.10.2.5, sea-ice albedo at M2.11.5.
 
 ### O-21: Dissipated kinetic energy leaks out of the planet
-*Resolved at M2.10.1:* it returns as heat, and the top of the atmosphere balances.
+
+_Resolved at M2.10.1:_ it returns as heat, and the top of the atmosphere balances.
 
 ### O-27: Shortwave water absorption depends on the layering
-*Resolved at M2.10.1* by the two-band adding method on the cumulative path.
+
+_Resolved at M2.10.1_ by the two-band adding method on the cumulative path.
 At M2.16.5 the top layer takes about 11 W/m² through water vapour (it is too moist, and
 the square-root law takes most from the first water the light meets); see O-60.
 
 ### O-48: Budget-test energy residual moves with the radiation interval
-*Explained at M2.16.3; a change to the tests awaits review.* The dependence on the radiation interval is noise (six realizations per interval, sd 0.009 to 0.016). About 90% of the tests' residual is how the test measures: it reads the atmosphere's energy on one leapfrog level while the budget adds up to the mean of the two; measured on the mean the residual at 45 days is −0.005 W/m², shrinking with length. The true residual grows to a steady leak of about −0.05 W/m² from day 180 at 642 cells: the RAW time filter's, proportional to its strength and about the square of the step. Proposed: an `energy()` on the stepper (the two levels' mean) for both test helpers, and the 45-day limit from 0.15 to 0.03. Not established: the leak at 2,562 cells and more, and the first step's heating of −149 W/m². See `output/m2.16.3/o48/README.txt`.
+
+_Explained at M2.16.3; a change to the tests awaits review._ The dependence on the radiation interval is noise (six realizations per interval, sd 0.009 to 0.016). About 90% of the tests' residual is how the test measures: it reads the atmosphere's energy on one leapfrog level while the budget adds up to the mean of the two; measured on the mean the residual at 45 days is −0.005 W/m², shrinking with length. The true residual grows to a steady leak of about −0.05 W/m² from day 180 at 642 cells: the RAW time filter's, proportional to its strength and about the square of the step. Proposed: an `energy()` on the stepper (the two levels' mean) for both test helpers, and the 45-day limit from 0.15 to 0.03. Not established: the leak at 2,562 cells and more, and the first step's heating of −149 W/m². See `output/m2.16.3/o48/README.txt`.
 
 ### O-60: The top layer does not follow the surface
-*Being fixed at M2.16.5; its humidity is open.* The layer above σ 0.25 holds the upper
+
+_Being fixed at M2.16.5; its humidity is open._ The layer above σ 0.25 holds the upper
 troposphere and the stratosphere in one. NCEP's layer 1 is 236 K as the model defines a
 layer's temperature and 215 K as a plain mass mean; the radiation emits at the model's
 value.
+
 - Its heat budget (`climate/heating_zonal.csv`, global means, K/day; 1 K/day of the layer
   is 29.2 W/m²):
 
-  | | sunlight | longwave | convection | temperature |
-  | --- | --- | --- | --- | --- |
-  | unfitted, four layers, 10,242 cells | +1.151 | −2.128 | +0.982 | 219.2 K |
-  | unfitted, six layers, 10,242 cells | +1.137 | −2.042 | +0.927 | 219.6 K |
-  | fitted, six layers (2,562 cells) | +1.160 | −1.305 | +0.072 | 230.5 K |
+  |                                     | sunlight | longwave | convection | temperature |
+  | ----------------------------------- | -------- | -------- | ---------- | ----------- |
+  | unfitted, four layers, 10,242 cells | +1.151   | −2.128   | +0.982     | 219.2 K     |
+  | unfitted, six layers, 10,242 cells  | +1.137   | −2.042   | +0.927     | 219.6 K     |
+  | fitted, six layers (2,562 cells)    | +1.160   | −1.305   | +0.072     | 230.5 K     |
 
   The real figures are an estimate from memory, not from a paper: about +0.5, −0.5 to
   −0.8, small, 215 K.
+
 - Sunlight: the layer absorbs about 34 W/m². The ozone term is 22.7 W/m² at 0.046, where
   Kiehl & Trenberth (1997, Table 4) give ozone 14 (clear) and 15 (cloudy) W/m²; water
   vapour takes about 11 W/m² (O-27).
@@ -332,18 +380,19 @@ value.
   four layers, 28 observed). Splitting the layer blew up (O-62).
 
 ### O-63: Constants fitted in runs compensate for the model's state
-*Rule adopted at M2.16.5.* The radiation alone on observed columns (126,144 columns, every
+
+_Rule adopted at M2.16.5._ The radiation alone on observed columns (126,144 columns, every
 NCEP grid point and month, `fms-climate radiation-check`; CERES clear-sky outgoing
 longwave 268.3, like for like about 266.0 because CERES samples cloud-free scenes; NCEP
 clear-sky downward longwave 311.0). The fit never saw these columns and was made on four
 layers:
 
-| | clear-sky outgoing longwave | bias | RMS | clear-sky downward longwave | bias |
-| --- | --- | --- | --- | --- | --- |
-| unfitted, four layers | 243.378 | −24.947 | 25.786 | 320.270 | +9.302 |
-| fitted, four layers | 258.876 | −9.449 | 10.715 | 322.393 | +11.425 |
-| unfitted, six layers | 250.206 | −18.119 | 18.784 | 320.629 | +9.661 |
-| fitted, six layers | 268.591 | +0.266 | 2.832 | 322.814 | +11.846 |
+|                       | clear-sky outgoing longwave | bias    | RMS    | clear-sky downward longwave | bias    |
+| --------------------- | --------------------------- | ------- | ------ | --------------------------- | ------- |
+| unfitted, four layers | 243.378                     | −24.947 | 25.786 | 320.270                     | +9.302  |
+| fitted, four layers   | 258.876                     | −9.449  | 10.715 | 322.393                     | +11.425 |
+| unfitted, six layers  | 250.206                     | −18.119 | 18.784 | 320.629                     | +9.661  |
+| fitted, six layers    | 268.591                     | +0.266  | 2.832  | 322.814                     | +11.846 |
 
 - In runs the same fitted constants give a clear-sky outgoing longwave of 265.1 on four
   layers (10,242 cells) and 276.9 on six, net −8.95 W/m². With the unfitted constants six
@@ -366,11 +415,13 @@ layers:
   geography; the land albedo (0.23) is Earth's own.
 
 ### O-64: The water bands' four parts need unequal shares
-*The working set, approved 2026-11-23; not yet the default.* The four parts each covered
+
+_The working set, approved 2026-11-23; not yet the default._ The four parts each covered
 a quarter of the bands. With the default strengths (600, 60, 6, 0.6 m²/kg) and only the
 shares changed to 0.1, 0.2, 0.3, 0.4, the observed columns (six layers) give 265.056 and
 311.381 W/m² (clear-sky outgoing and downward longwave) against 250.206 and 320.629 with
 equal shares.
+
 - The fit, outside runs (`lw/anchor.py`, a damped least-squares fit; each evaluation is
   three `radiation-check` calls, 1.5 s): clear-sky outgoing longwave per 10 K bin against
   CERES − 2.3 (tolerance 1.5); clear-sky downward longwave per bin against NCEP + 3.0
@@ -404,24 +455,25 @@ equal shares.
   CERES − 2.3; downward: model and error against NCEP; W/m²):
 
   | bin (K) | area share | outgoing | error | downward | error |
-  | --- | --- | --- | --- | --- | --- |
-  | 210 | 0.0009 | 109.1 | +3.0 | 39.4 | −6.5 |
-  | 220 | 0.0041 | 124.7 | +4.4 | 49.0 | −5.6 |
-  | 230 | 0.0045 | 146.6 | +2.2 | 63.2 | −8.2 |
-  | 240 | 0.0118 | 168.5 | +1.2 | 106.7 | −1.1 |
-  | 250 | 0.0260 | 187.6 | +3.8 | 146.0 | +8.9 |
-  | 260 | 0.0361 | 208.5 | +5.5 | 180.4 | +13.0 |
-  | 270 | 0.0873 | 231.4 | +3.8 | 221.1 | +9.7 |
-  | 280 | 0.1571 | 249.4 | −0.9 | 259.9 | +2.6 |
-  | 290 | 0.2413 | 276.2 | −0.6 | 312.1 | −3.2 |
-  | 300 | 0.4229 | 289.3 | +0.2 | 378.4 | −3.7 |
-  | 310 | 0.0080 | 326.0 | +15.5 | 381.8 | +8.9 |
+  | ------- | ---------- | -------- | ----- | -------- | ----- |
+  | 210     | 0.0009     | 109.1    | +3.0  | 39.4     | −6.5  |
+  | 220     | 0.0041     | 124.7    | +4.4  | 49.0     | −5.6  |
+  | 230     | 0.0045     | 146.6    | +2.2  | 63.2     | −8.2  |
+  | 240     | 0.0118     | 168.5    | +1.2  | 106.7    | −1.1  |
+  | 250     | 0.0260     | 187.6    | +3.8  | 146.0    | +8.9  |
+  | 260     | 0.0361     | 208.5    | +5.5  | 180.4    | +13.0 |
+  | 270     | 0.0873     | 231.4    | +3.8  | 221.1    | +9.7  |
+  | 280     | 0.1571     | 249.4    | −0.9  | 259.9    | +2.6  |
+  | 290     | 0.2413     | 276.2    | −0.6  | 312.1    | −3.2  |
+  | 300     | 0.4229     | 289.3    | +0.2  | 378.4    | −3.7  |
+  | 310     | 0.0080     | 326.0    | +15.5 | 381.8    | +8.9  |
 
   The other two sets, against CERES as it is (not CERES − 2.3), six layers: the fitted
   set's outgoing longwave is within 6.2 W/m² of CERES in every bin from 210 to 300 K, and
   its downward longwave 12 to 14 too low below 235 K and 12 to 19 too high at 250–260 K
   and 300 K; the unfitted set's outgoing longwave is 9 to 22 too low from 250 K up and
   its downward longwave 13 to 23 too high below 265 K.
+
 - In a run at 2,562 cells with nothing retuned: forcing of doubled CO₂ 3.79 W/m² (3.9
   aimed at), clear-sky longwave response to a sea 4 K warmer 2.13 W/m² per K (2.2; the
   fitted set 1.44), downward longwave all sky 342.5 (341.5), land 282.44 K (282.41), net
@@ -436,7 +488,8 @@ equal shares.
   git; to be saved under `reference/earth`).
 
 ### O-65: Outgoing longwave of hot columns levels off early, then climbs
-*Watching.* On the idealised column (a moist adiabat from the surface at 1000 hPa, 80%
+
+_Watching._ On the idealised column (a moist adiabat from the surface at 1000 hPa, 80%
 humidity, 200 K cap, 420 ppm) every set (unfitted and fitted, four and six layers) levels
 off between 290 and 305 K at 230 to 261 W/m² and then climbs again above 310 K to about
 350 W/m² at 330 K, where the real limit is flat near 280 to 300 W/m² (Goldblatt et al.
@@ -452,7 +505,8 @@ unfitted (means over 230–300 K: 2.06 and 1.81); above 285 K the fitted set's s
 300 K. The paper has 2.2, nearly constant to 300 K.
 
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
-*Open; M2.16.6.* In every run the clear-sky downward longwave at the surface is 12 to 15
+
+_Open; M2.16.6._ In every run the clear-sky downward longwave at the surface is 12 to 15
 W/m² below what the same constants give on observed columns (working set: 298.4 in the
 run, 310.6 on the columns; fitted set: 308.1, 322.8). The model's bottom layer is 2.5 to
 2.9 K colder than NCEP's (281.5–281.9 against 284.4) and the column drier (21.8–22.2
@@ -460,7 +514,8 @@ against 24.2 kg/m²). All sky the surface gets the right amount (342.5), so clou
 about 44 W/m² where about 27 is observed (341.5 − 314). See O-61.
 
 ### O-67: No methane, nitrous oxide or ozone in the longwave
-*Accepted.* By Kiehl & Trenberth's Table 3 (clear-sky greenhouse effect 125 W/m² by gas,
+
+_Accepted._ By Kiehl & Trenberth's Table 3 (clear-sky greenhouse effect 125 W/m² by gas,
 alone / with overlap) ozone is 8 / 10 and methane with nitrous oxide 8 / 8: 16 to 18 W/m²
 of Earth's clear-sky greenhouse effect, which the water and CO₂ constants carry. A world
 without them would come out a little too warm.
@@ -468,19 +523,22 @@ without them would come out a little too warm.
 ## Moisture and clouds
 
 ### O-22: The subtropics rain out their own evaporation
-*Improved at M2.10.1; rest at M2.16.* At fixed APE CONTROL SSTs, 25° rains 2.5–2.9
+
+_Improved at M2.10.1; rest at M2.16._ At fixed APE CONTROL SSTs, 25° rains 2.5–2.9
 mm/day (Earth ~2). The circulation sets it, not the boundary layer: evaporation minus
 rain stays 1.2–1.4 mm/day in every experiment, the Hadley cell ends near 25°, and eddies
 carry water poleward across 15° at ¾ of the cell's return flow. Independent of
 resolution. Start with Hadley width and the tropical eddy moisture flux.
 
 ### O-24: The water cycle is too strong
-*Scheduled: M2.16.* The aquaplanet evaporates ~4.7 mm/day (Earth ~2.7–3). Downward
+
+_Scheduled: M2.16._ The aquaplanet evaporates ~4.7 mm/day (Earth ~2.7–3). Downward
 longwave at the surface rises ~8 W/m²/K (models ~6), mostly the window continuum.
 Options: a radiation sublayer in the boundary layer, or recalibrating the continuum. M2.16.4 found that on Earth the excess (3.5 to 3.7 mm/day against 2.7) follows the atmosphere's radiative cooling and the split between latent and sensible heat (O-61), not the radiation at the top: the fit does not lower it.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
-*Accepted.* Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
+
+_Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
 cloud effects (−70, +19 W/m²); the longwave effect is below Earth's +28. Cover is very
 sensitive to the formula, so cloud feedback isn't a prediction. Revisit if the response
 to CO₂ matters or M2.16 shows the pattern off; low stratocumulus would come first.
@@ -493,7 +551,8 @@ effect falls 4.41 W/m² (high cloud thins), which makes the total feedback 2.45 
 against 1.7 aimed at. The clouds are retuned after the top layer (O-60).
 
 ### O-35: The column cases find two gaps at the inversion
-*Accepted; kept as ignored tests (`cargo gaps`).* BOMEX rains 11.8 mm/day (observed
+
+_Accepted; kept as ignored tests (`cargo gaps`)._ BOMEX rains 11.8 mm/day (observed
 none) because Betts–Miller has no inhibition; this may be part of O-22. DYCOMS entrains
 41 mm/s against 3.8–5.9 from large-eddy runs, and has cover 0.31 instead of overcast,
 because extrapolating the layer above leaves 0.36 K of the real 8.5 K jump. BOMEX
@@ -501,7 +560,8 @@ cover with deep convection off is 0.80 (large-eddy 0.13). Candidates at M2.16: a
 inhibition trigger, and an inversion diagnosed from the column.
 
 ### O-61: Surface air is too warm for its surface, and sensible heat a quarter of observed
-*Scheduled: M2.16.6.* The bottom layer is well mixed over about 1.4 km, so the air
+
+_Scheduled: M2.16.6._ The bottom layer is well mixed over about 1.4 km, so the air
 brought down to the surface is, over the sea, only 0.2 K colder than the water (about
 1.05 K observed) and, over land, 2.6 K warmer than the skin (about 0 observed). At 2,562
 cells, sea prescribed: surface air 290.26 K over 290.46 K sea, and 285.72 K over 283.08 K
@@ -514,10 +574,12 @@ layers at 10,242 cells; observed 15.2 by NCEP, 20.7 by Wild et al. 2015), and th
 layer is 2.5 to 2.9 K colder than NCEP's (O-66).
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
-*Fixed at M2.16.3 behind `moisture.exact_condensation_level`; off by default until reviewed.* The step that crosses saturation was taken dry and left the parcel supersaturated, and the next step clipped q without releasing that vapour's latent heat. The parcel's largest temperature error at the model's step (0.05 in ln p), from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa: 1.26, 3.21 and 4.11 K at relative humidity 0.3, 0.6 and 0.9, and 0.012, 0.016 and 0.046 K with the fix. In prescribed-sea runs it moves global rain from 3.49 to 3.53 mm/day, rain within 10° of the equator from 4.88 to 5.08, and cools the Amazon by 1.5 K; nothing else moves beyond four times the noise. A floor of about 0.04 K remains for saturated parcels (probably the ice and water switch at 0 °C). The convective reference costs about 20% more a call. See `output/m2.16.3/README.txt`.
+
+_Fixed at M2.16.3 behind `moisture.exact_condensation_level`; off by default until reviewed._ The step that crosses saturation was taken dry and left the parcel supersaturated, and the next step clipped q without releasing that vapour's latent heat. The parcel's largest temperature error at the model's step (0.05 in ln p), from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa: 1.26, 3.21 and 4.11 K at relative humidity 0.3, 0.6 and 0.9, and 0.012, 0.016 and 0.046 K with the fix. In prescribed-sea runs it moves global rain from 3.49 to 3.53 mm/day, rain within 10° of the equator from 4.88 to 5.08, and cools the Amazon by 1.5 K; nothing else moves beyond four times the noise. A floor of about 0.04 K remains for saturated parcels (probably the ice and water switch at 0 °C). The convective reference costs about 20% more a call. See `output/m2.16.3/README.txt`.
 
 ### O-59: The physics' half-hour step warms the 10,242-cell climate slightly
-*Accepted 2026-11-22: the half-hour step stays the default.* Three nine-year
+
+_Accepted 2026-11-22: the half-hour step stays the default._ Three nine-year
 runs of the final defaults at 10,242 cells (`trades-10242`, `closeout-10242`,
 `closeout-10242-b`), taken together, stand beyond the members' own: global surface
 temperature +0.16 K, northern sea ice cover −5.5%, summer ice near 86° N thinner, and
@@ -544,7 +606,8 @@ See [BENCHMARKS.md](BENCHMARKS.md) (the 15.17 close-out). The yardstick for pres
 ## Climate and terrain
 
 ### O-11: Land below sea level counts as ocean
-*Resolved at M2.12.5* by the sea mask: below-sea-level terrain is sea only in the
+
+_Resolved at M2.12.5_ by the sea mask: below-sea-level terrain is sea only in the
 world ocean or a body of at least 0.005% of the sphere. Left open: inlets cut off
 by straits narrower than a terrain cell become land if small (Sea of Marmara, Lake
 Maracaibo, the Gulf of Ob at coarse terrain), which moves at most a quarter of one
@@ -552,33 +615,39 @@ climate cell; lake beds below sea level (Superior, Baikal) are land at height 0
 until lakes arrive (M3.6); and Lake Superior's bed is within 5% of the threshold.
 
 ### O-23: An ice-free aquaplanet runs warmer than Earth
-*Scheduled: M2.16.* The ice-free four-layer slab settles at 290.7 K. Ice and
+
+_Scheduled: M2.16._ The ice-free four-layer slab settles at 290.7 K. Ice and
 ocean transport cool it further; M2.16 sets the final temperature. With currents
 the tilted aquaplanet is heading for about 294 K.
 
 ### O-30: Terrain is smoothed, and spreads over coastal ocean
-*Watching.* Ten passes cut the persistent σ-coordinate wind error on Earth at 10k cells
+
+_Watching._ Ten passes cut the persistent σ-coordinate wind error on Earth at 10k cells
 from 5.7 to 0.87 m/s, and it doesn't grow with resolution. Terrain spreads onto all-ocean
 coastal cells (at 2.5k cells 92 above 100 m, at 10k 184), which run ~0.9 K colder. Pinning
 them at sea level is worse (1.18 m/s, and loses conservation). Fewer passes (M2.11.8, at
 2.5k): 3 give 1.39 m/s against 0.70, 1 gives 3.23 m/s, and none blows up over Tibet.
 
 ### O-31: Land has one soil layer
-*Watching.* No deep-ground store carries summer heat into winter. Revisit at M2.16 if
+
+_Watching._ No deep-ground store carries summer heat into winter. Revisit at M2.16 if
 continental interiors are too extreme or too early. The 10.2.8 close-out wrote annual
 means only, so that comparison hasn't been made.
 
 ### O-32: Too little rain over the Amazon
-*Scheduled: M2.16.* About 3.4 mm/day at 10k cells (Earth 6 or more), and Borneo 4.4 (8 or
+
+_Scheduled: M2.16._ About 3.4 mm/day at 10k cells (Earth 6 or more), and Borneo 4.4 (8 or
 more). Going from 2.5k to 10k cells doesn't fix it. Dry-soil surface air is also still
 buoyant as if saturated, in `exchange`. That is fixed behind `surface_layer.wetness_in_buoyancy` (off by default until reviewed; M2.16.3): it moves nothing beyond the noise but the equatorial rain. At 10,242 cells (prescribed sea) the Amazon's rain is 2.20 mm/day with the default and 5.37 with the fitted set (EARTH.md; observed 6.35), its temperature 306.0 and 298.4 K (observed 298.0).
 
 ### O-33: The snow pack is simple
-*Watching; M2.16, M4.* No heat capacity or insulation, frost lands as liquid in the
+
+_Watching; M2.16, M4._ No heat capacity or insulation, frost lands as liquid in the
 bucket, rain passes through, and nothing limits the pack on ice sheets (1627 kg/m² mean
 after six years, 3013 at most). Antarctic land south of 75° is 236.9 K, still ~13 K above
 the ~224 K noted from memory. M2.11.7 tested one cause at a time, against twin-run noise
 of 0.01 K (annual), ~1 K (seasonal) and 1.6 K over Greenland:
+
 - clear skies over ice sheets, a bound: −11.9 K;
 - freeze-dry low cloud, adopted: −7.1 K from 244.0 K, and the 60–80°N winter −4.4 K;
 - stability across the whole bottom layer: +0.7 K, the planet +2.4 K. The 1.2 km layer
@@ -592,13 +661,15 @@ South Pole (2,835 m), while this mean includes the warmer ice shelves. Against E
 the "13 K" was the point comparison.
 
 ### O-34: More rain on the lee of a ridge than the windward side
-*Scheduled: M2.16.* In idealized 2.5k-cell runs the lee gets more (3.5 against 2.5–2.9
+
+_Scheduled: M2.16._ In idealized 2.5k-cell runs the lee gets more (3.5 against 2.5–2.9
 mm/day): low-level westerlies are only 1–3 m/s, so rain follows storms and stationary
 waves. The scheme responds correctly to the wind it's given. At 10k cells on Earth the
 contrast has the right sign in the Pacific Northwest and Himalaya, none in Patagonia.
 
 ### O-58: The bottom layer is far too cold under polar inversions
-*Resolved at M2.16.1; the rest watching.* Where warm air overran cold air over snow or sea
+
+_Resolved at M2.16.1; the rest watching._ Where warm air overran cold air over snow or sea
 ice in early winter, the bottom layer became far colder than the layer above: a jump in
 potential temperature of up to 75 to 79 K across the lowest interface in nine-year runs at
 10,242 cells. The dynamics carried potential temperature across the interface at the mean
@@ -616,7 +687,8 @@ removes; the bound is a number chosen at 10,242 cells; the margin below 63 K is 
 the least in those three runs) and one nine-year run at 20,252 cells reached 56.2 K (none passed 63 K); the prescribed-sea runs reach 52.8 to 58.8 K. See [BENCHMARKS.md](BENCHMARKS.md) (16.1).
 
 ### O-36: Too much sea ice is expected until M2 step 12
-*Resolved at M2.12.8.* Only diffusion moves heat until then. Tests must not require Earth's
+
+_Resolved at M2.12.8._ Only diffusion moves heat until then. Tests must not require Earth's
 ice extent or SSTs, and excess ice isn't a reason to retune. On aquaplanets the
 comparison with Bhatnagar et al.'s no-transport and diffusion-only cases holds in sign
 and rough size, with no hemispheric lock-in. On Earth (2.5k cells, year 20) the seasons
@@ -629,7 +701,8 @@ to NSIDC: annual mean 10.7 against 9.4 M km² (13.4 before), winter peak 15.3 ag
 almost gone; see O-47.
 
 ### O-37: The ocean jump barely speeds up the ice
-*Resolved at M2.11.8:* default kept. Against year 20 of true time at 2.5k
+
+_Resolved at M2.11.8:_ default kept. Against year 20 of true time at 2.5k
 cells, with freeze-dry: on the tilted aquaplanet the default (three 3-year jumps) is
 −0.26 K with southern ice 6.8 million km² (target 4.6), and three 6-year jumps −0.03 K
 and 6.2. On Earth the default is +0.44 K, 6-year jumps +0.66 K, and plain true time at
@@ -637,14 +710,17 @@ year 6 +0.24 K. Jumps always bring the deep ocean closer. No schedule helps with
 tilt. Earth hasn't settled at year 20 either (−0.68 W/m² at the top).
 
 ### O-38: Perennial ice has no equilibrium in 20 years
-*Watching; revisit at M2.12.* On a no-tilt aquaplanet the poles never melt: snow piles
+
+_Watching; revisit at M2.12._ On a no-tilt aquaplanet the poles never melt: snow piles
 up and floods into ice past the 10 m limit, as in the authors' code, and the top of the
 atmosphere stays near −1 W/m². Energy still closes, and the ice edge is set by the much
-thinner ice. A long-lived perennial world would need a snow limit or a thinner start. With currents (M2.12.4) the polar ice thins over six years where it
-used to pile up, but the cap hasn't opened.
+thinner ice. A long-lived perennial world would need a snow limit or a thinner start.
+With currents (M2.12.4) the polar ice thins over six years where it used to pile up, but
+the cap hasn't opened.
 
 ### O-39: Ice sheets are seeded from the start temperature
-*Watching; M2.11.7, M2.11.8, M2.16, M4.* A year of full snow cover alone made almost no
+
+_Watching; M2.11.7, M2.11.8, M2.16, M4._ A year of full snow cover alone made almost no
 sheets, because Antarctica's pack melts out under seasonal albedo. So land starting below
 267 K starts as a sheet. Earth at 2.5k cells: Antarctica −11.4 K, Greenland −7.3 K, the
 planet −1.12 K, and snow-free land −0.64 K (noise ~0.1 K). The threshold was chosen on
@@ -654,9 +730,11 @@ Ellesmere Island are lost; at 269 K the Antarctic Peninsula and Svalbard are gai
 so is interior Alaska (M2.11.8).
 
 ### O-42: Earth against observations
-*Watching; M2.12, M2.16.* First comparison with observations (`scripts/compare_earth.py`;
+
+_Watching; M2.12, M2.16._ First comparison with observations (`scripts/compare_earth.py`;
 year 20 of true time at 2.5k cells; ERA5 temperature and wind, GPCP rain, NSIDC ice,
 CERES radiation and cloud):
+
 - Global −1.7 K and rain +25% (3.37 against 2.69 mm/day). RMS over latitude and month:
   T 3.5 K, rain 1.1 mm/day, absorbed sunlight 26 W/m², outgoing longwave 18 W/m².
 - **Clouds are the largest error.** Albedo 0.338 against 0.291, so 225 W/m² absorbed
@@ -678,6 +756,7 @@ CERES radiation and cloud):
 Heat transport (M2.12) should warm the north and shrink the ice. Clouds, the subtropics'
 rain and the winds belong to M2.16's tuning pass; the bright clouds are likely the main
 reason the planet is cold.
+
 - After M2.12 (currents on, year 9 of the preset, so not the same spin-up as the year-20
   figures above): global 287.89 K against 288.28 observed; RMS temperature 4.09 K (3.46
   for the same-length run without currents), absorbed sunlight 27.5 W/m², rain still
@@ -721,7 +800,8 @@ reason the planet is cold.
 - After M2.16.5: see O-60 and O-63 to O-67.
 
 ### O-43: The ocean carries about a quarter of the paper's heat
-*Scheduled: M2.16.* On the tilted aquaplanet (642 cells, 20–40 years) the ocean's
+
+_Scheduled: M2.16._ On the tilted aquaplanet (642 cells, 20–40 years) the ocean's
 transport peaks at 0.7–0.8 PW against Bhatnagar et al.'s 2.25–3.25. Eddies (0.5–0.65
 PW against ~0.7) and diffusion (under 0.2) are close; Ekman transport is ~0.4 PW. The
 wind stress is 4–5× weaker than Earth's (trades −0.011 to −0.014 N/m², westerlies
@@ -731,7 +811,8 @@ edge moving from 57° to 67°. Same at 2,562 cells. Not tuned here: fix the wind
 (O-42).
 
 ### O-44: With currents the ocean takes decades to settle
-*Watching; M2.13.5, M2.16, M4.5.* The deep layer adjusts with an e-folding time of
+
+_Watching; M2.13.5, M2.16, M4.5._ The deep layer adjusts with an e-folding time of
 about 15–20 years: on the tilted aquaplanet in true time the top of the atmosphere is
 still +2 W/m² at year 20 and +0.8 at year 40. Jumping both layers overshoots the
 surface, because it extrapolates the mixed layer's fast response. The default with
@@ -748,7 +829,8 @@ A true-time run of ~40 years to check the preset on Earth is deferred to M2.16, 
 restart files (M2.13.5) and the performance pass (M2.15).
 
 ### O-45: Marginal seas are too small to be basins
-*Watching; M2.12.6.* A basin needs 12 interior vertices. Earth at 2,562 cells is
+
+_Watching; M2.12.6._ A basin needs 12 interior vertices. Earth at 2,562 cells is
 one basin (the Mediterranean has 8 and is dropped); at 10,242 the Mediterranean
 and Hudson Bay join it. The Black Sea, Baltic, Red Sea and Caspian never have
 enough: they get Ekman, eddy and diffusive transport but no gyre. The world ocean
@@ -757,7 +839,8 @@ when the gyre solver shows how small a gyre it resolves (O-46); an area rule wou
 move with resolution.
 
 ### O-46: Gyres: straits, the circumpolar current and weak winds
-*Watching; winds and gyre depth are for the Earth tuning step (M2.16).* Resolved in
+
+_Watching; winds and gyre depth are for the Earth tuning step (M2.16)._ Resolved in
 M2.12.7: the island rule replaced Ψ = 0 on every coast, removing the spurious closed
 Southern Ocean gyre (27-31 Sv). With the analytic Earth-like wind, at 2,562 and 10,242
 cells: Drake Passage 36.9 and 40.9 Sv eastward (observed 130-170; limited by friction and
@@ -779,7 +862,8 @@ south; global mean surface temperature changes by -0.05 K and southern sea ice f
 to 1.14 M km2. Run time +1%.
 
 ### O-47: Currents overwarm the Southern Ocean
-*Scheduled: M2.16.* Earth at 2,562 cells, year 9, against the 6-year pre-transport run
+
+_Scheduled: M2.16._ Earth at 2,562 cells, year 9, against the 6-year pre-transport run
 (`output/e_default`, older code and not settled, so differences under ~1 K are noise).
 With Ekman and eddy transport 50-80°S goes from +1-2 K to +6-9 K against ERA5, and
 Antarctic sea ice from a 19.7 M km² winter peak to 2.5-3.0 (observed 14.5), summer
@@ -793,8 +877,10 @@ mixing, the deep-layer jump, and cloud brightness over the Southern Ocean. Tune 
 winds (O-43) at M2.16.
 
 ### O-51: The coupled aquaplanet's tropics are flat
-*Scheduled: M2.16.* The tilted aquaplanet with the coupled ocean, 2,562 cells, year 10
+
+_Scheduled: M2.16._ The tilted aquaplanet with the coupled ocean, 2,562 cells, year 10
 (M2.14.4):
+
 - Rain is 4.3 mm/day within 10° of the equator, 3.3 at 20°–30° and 4.3 again near
   40°, with twin peaks at ±8°. At fixed APE sea temperatures it is about 6 at 5° and
   2.7 at 25°.
@@ -810,6 +896,7 @@ winds (O-43) at M2.16.
   the belt flips between about 1.4°S and 2°N instead of swinging smoothly.
 
 From M2.14.5 (no tilt, 2,562 cells):
+
 - With sea temperatures prescribed (APE CONTROL) the same atmosphere gives 5.7 mm/day
   within 10° of the equator and 2.7 at 20°–30°, Hadley cells of 92–103 (10⁹ kg/s) with
   edges at 24–25°, and jets of 62–65 m/s at 30–31°. So the flat tropics come from the
@@ -821,7 +908,9 @@ From M2.14.5 (no tilt, 2,562 cells):
   ±4–7°, with an 11% dip on the equator.
 
 ### O-52: The no-tilt aquaplanet
-*Recorded at M2.14.5.* Coupled ocean, no tilt, circular orbit, 2,562 cells, year 9:
+
+_Recorded at M2.14.5._ Coupled ocean, no tilt, circular orbit, 2,562 cells, year 9:
+
 - No seasons: the largest seasonal range of surface temperature within 60° is 0.5 K;
   the rain belt stays within 0.2°N to 0.5°S (annual mean 0.07°S). With sea
   temperatures prescribed it still moves 0.7–1.0° month to month, which is weather.
@@ -835,10 +924,12 @@ From M2.14.5 (no tilt, 2,562 cells):
   to 0.17 K within 60°.
 
 ### O-53: The aquaplanet at other rotation rates
-*Recorded at M2.14.6 and M2.14.7.* The reference aquaplanet (O-51) with only the
+
+_Recorded at M2.14.6 and M2.14.7._ The reference aquaplanet (O-51) with only the
 day's length changed and the year kept the same in seconds; 2,562 cells, year 9.
 
 A 48-hour day:
+
 - Hadley cells 79 and 84 (10⁹ kg/s) against 36–38, with edges at 33.9° and −34.3°
   against 25–26°. The trades end at 29–30° against 26.5°.
 - Upper-layer jets 44–45 m/s at 39° against 31 m/s at 32–33°. The mid-latitude rain
@@ -852,6 +943,7 @@ A 48-hour day:
   against 30°, contrast 15.8 K against 16.3 K.
 
 A 12-hour day:
+
 - Hadley cells 17 (10⁹ kg/s) against 36–38, with edges at 21.2° and −20.7° against
   25–26°. The trades end at 23° against 26.5°.
 - Upper-layer jets 22 m/s at 25.5° against 31 m/s at 32–33°.
