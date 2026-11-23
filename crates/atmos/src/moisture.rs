@@ -131,6 +131,16 @@ pub struct CloudParams {
     /// Waliser (2008)'s "freeze-dry": cold, dry air can't hold an overcast of
     /// thick cloud however near saturation it is.
     pub freeze_dry_humidity: f64,
+    /// Whether the low sheet's cover also follows the inversion above the
+    /// boundary layer (docs/climate/OBSERVATIONS.md O-71): its humidity's
+    /// cover times `L = clamp(0.14 + 0.06 EIS, 0, 1)`, Wood & Bretherton's
+    /// (2006) regression of low cloud on the column's
+    /// [`estimated_inversion_strength`] (K), so that a weak lid (the
+    /// tropics) holds less low cloud than a strong one (the middle and high
+    /// latitudes, the cold eastern oceans) at the same humidity. `L = 1` for
+    /// layers whose mean levels don't bracket σ = 0.7. False: humidity
+    /// alone.
+    pub inversion_cover: bool,
     /// Temperature (K) of the high sheet's top for the radiation; 0 for
     /// none. When positive, the radiation places the high sheet (its level,
     /// its layer and its temperature) where the column's in-layer
@@ -155,6 +165,7 @@ impl Default for CloudParams {
             convective: 0.15,
             max_convective: 0.6,
             freeze_dry_humidity: 3.0e-3,
+            inversion_cover: false,
             anvil_temperature: 0.0,
         }
     }
@@ -686,46 +697,7 @@ impl Lift {
         // (q* falls) from below zero at 0 to above it at h.
         let excess =
             |x: f64| q - saturation_humidity(t * fms_math::exp(-kappa * x), p * fms_math::exp(-x));
-        // Illinois (a bracketed secant). Each trial keeps half the tolerance
-        // from either end, so that once the estimate is that close the next
-        // trial closes the bracket; a bisection whenever four trials have
-        // not halved it.
-        let tolerance = CONDENSATION_LEVEL_TOLERANCE;
-        let (mut a, mut fa, mut b, mut fb) = (0.0, q - qs, h, q - qs_end);
-        let mut kept = 0i8;
-        let (mut trials, mut width) = (0u32, b - a);
-        while b - a > tolerance {
-            let x = if trials == 4 {
-                (trials, width) = (0, b - a);
-                0.5 * (a + b)
-            } else {
-                trials += 1;
-                let secant = (a * fb - b * fa) / (fb - fa);
-                secant.clamp(a + 0.5 * tolerance, b - 0.5 * tolerance)
-            };
-            let fx = excess(x);
-            if fx == 0.0 {
-                (a, b) = (x, x);
-                break;
-            }
-            if fx < 0.0 {
-                (a, fa) = (x, fx);
-                if kept < 0 {
-                    fb *= 0.5;
-                }
-                kept = -1;
-            } else {
-                (b, fb) = (x, fx);
-                if kept > 0 {
-                    fa *= 0.5;
-                }
-                kept = 1;
-            }
-            if b - a <= 0.5 * width {
-                (trials, width) = (0, b - a);
-            }
-        }
-        let x = 0.5 * (a + b);
+        let x = saturation_point(excess, q - qs, h, q - qs_end);
         let (t_lcl, p_lcl) = (t * fms_math::exp(-kappa * x), p * fms_math::exp(-x));
         let qs_lcl = saturation_humidity(t_lcl, p_lcl);
         // The rest of the step, moist.
@@ -744,6 +716,177 @@ impl Lift {
     fn end(self) -> (f64, f64, Option<f64>) {
         (self.t, self.q, self.known)
     }
+}
+
+/// Where in `[0, b]` (in `ln p` above a dry parcel's start) the parcel
+/// saturates: the root of `excess`, its `q − q*` along the dry adiabat,
+/// which is `fa < 0` at 0 and `fb > 0` at `b`, found to
+/// [`CONDENSATION_LEVEL_TOLERANCE`] ([`lift_exact`]'s search).
+fn saturation_point(excess: impl Fn(f64) -> f64, fa: f64, b: f64, fb: f64) -> f64 {
+    // Illinois (a bracketed secant). Each trial keeps half the tolerance
+    // from either end, so that once the estimate is that close the next
+    // trial closes the bracket; a bisection whenever four trials have
+    // not halved it.
+    let tolerance = CONDENSATION_LEVEL_TOLERANCE;
+    let (mut a, mut fa, mut b, mut fb) = (0.0, fa, b, fb);
+    let mut kept = 0i8;
+    let (mut trials, mut width) = (0u32, b - a);
+    while b - a > tolerance {
+        let x = if trials == 4 {
+            (trials, width) = (0, b - a);
+            0.5 * (a + b)
+        } else {
+            trials += 1;
+            let secant = (a * fb - b * fa) / (fb - fa);
+            secant.clamp(a + 0.5 * tolerance, b - 0.5 * tolerance)
+        };
+        let fx = excess(x);
+        if fx == 0.0 {
+            (a, b) = (x, x);
+            break;
+        }
+        if fx < 0.0 {
+            (a, fa) = (x, fx);
+            if kept < 0 {
+                fb *= 0.5;
+            }
+            kept = -1;
+        } else {
+            (b, fb) = (x, fx);
+            if kept > 0 {
+                fa *= 0.5;
+            }
+            kept = 1;
+        }
+        if b - a <= 0.5 * width {
+            (trials, width) = (0, b - a);
+        }
+    }
+    0.5 * (a + b)
+}
+
+/// The pressure (Pa) of the lifting condensation level of air at
+/// temperature `t` (K), specific humidity `q` and pressure `p`, no higher
+/// than `p_top`: the convective parcel's, found as [`lift_exact`] finds it
+/// (the dry adiabat `T e^{−κx}` at `p e^{−x}` until `q = q*`, by the
+/// saturation table). `p` itself if the air is saturated, and `p_top` if it
+/// is still unsaturated there.
+pub fn condensation_pressure(gas: Gas, t: f64, q: f64, p: f64, p_top: f64) -> f64 {
+    let table = SaturationTable::get();
+    let kappa = gas.kappa();
+    let excess = |x: f64| q - table.humidity(t * fms_math::exp(-kappa * x), p * fms_math::exp(-x));
+    let fa = q - table.humidity(t, p);
+    if fa >= 0.0 {
+        return p;
+    }
+    let b = fms_math::ln(p / p_top);
+    let fb = excess(b);
+    if b <= 0.0 || fb <= 0.0 {
+        return p_top.min(p);
+    }
+    p * fms_math::exp(-saturation_point(excess, fa, b, fb))
+}
+
+/// The moist adiabat's potential-temperature gradient `Γ_m` (K m⁻¹) at
+/// temperature `t` (K) and pressure `p` (Pa), `(g/c_p) [1 − (1 + L q*/(R T))
+/// / (1 + L² q*/(c_p R_v T²))]`, with `q*` from the saturation table (Wood
+/// & Bretherton 2006).
+pub fn moist_potential_temperature_gradient(gas: Gas, gravity: f64, t: f64, p: f64) -> f64 {
+    let (r, cp, l) = (gas.gas_constant, gas.heat_capacity, LATENT_HEAT);
+    let qs = SaturationTable::get().humidity(t, p);
+    gravity / cp
+        * (1.0 - (1.0 + l * qs / (r * t)) / (1.0 + l * l * qs / (cp * VAPOUR_GAS_CONSTANT * t * t)))
+}
+
+/// The level σ (fraction of the surface pressure) at which
+/// [`estimated_inversion_strength`] takes the free troposphere's
+/// temperature (700 hPa over a 1000 hPa surface).
+pub const INVERSION_SIGMA: f64 = 0.7;
+
+/// The estimated inversion strength (K) of Wood & Bretherton (2006,
+/// J. Climate 19, 6425): `EIS = LTS − Γ_m (z₀.₇ − z_LCL)`,
+/// clipped below at no depth, where
+///
+/// - `LTS = T₀.₇ (1/0.7)^κ − T_a` is the lower-tropospheric stability, the
+///   potential temperature at σ = 0.7 (`t_07`, K) less the surface air's
+///   (`surface_air`, K), both referred to the surface pressure `ps` (Pa);
+/// - `Γ_m` is [`moist_potential_temperature_gradient`] at
+///   `(T_a + T₀.₇)/2` and `0.85 ps`;
+/// - `z₀.₇ = (R T_a/g) ln(1/0.7)` and `z_LCL = (R T_a/g) ln(ps/p_lcl)`
+///   are the heights of σ = 0.7 and of the surface air's lifting
+///   condensation level (`p_lcl`, Pa; [`condensation_pressure`]).
+pub fn estimated_inversion_strength(
+    gas: Gas,
+    gravity: f64,
+    ps: f64,
+    surface_air: f64,
+    t_07: f64,
+    p_lcl: f64,
+) -> f64 {
+    let kappa = gas.kappa();
+    let lts = t_07 * fms_math::pow(1.0 / INVERSION_SIGMA, kappa) - surface_air;
+    let t_85 = 0.5 * (surface_air + t_07);
+    let gradient = moist_potential_temperature_gradient(gas, gravity, t_85, 0.85 * ps);
+    let scale_height = gas.gas_constant * surface_air / gravity;
+    let z_07 = scale_height * fms_math::ln(1.0 / INVERSION_SIGMA);
+    let z_lcl = scale_height * fms_math::ln(ps / p_lcl);
+    lts - gradient * (z_07 - z_lcl).max(0.0)
+}
+
+/// Low cloud fraction at no inversion in Wood & Bretherton's (2006,
+/// J. Climate 19, 6425) regression of low cloud on the estimated inversion
+/// strength, `0.14 + 0.06 EIS`.
+pub const LOW_CLOUD_AT_NO_INVERSION: f64 = 0.14;
+/// Low cloud fraction per kelvin of estimated inversion strength (K⁻¹) in
+/// Wood & Bretherton's (2006, J. Climate 19, 6425) regression,
+/// `0.14 + 0.06 EIS`.
+pub const LOW_CLOUD_PER_INVERSION: f64 = 0.06;
+
+/// The share of its humidity's cover the low sheet keeps under an
+/// inversion of strength `eis` (K) ([`CloudParams::inversion_cover`]):
+/// Wood & Bretherton's regression clamped to [0, 1].
+pub fn inversion_share(eis: f64) -> f64 {
+    (LOW_CLOUD_AT_NO_INVERSION + LOW_CLOUD_PER_INVERSION * eis).clamp(0.0, 1.0)
+}
+
+/// The temperature (K) at σ = [`INVERSION_SIGMA`] of a column with layer
+/// temperatures `t` (top first): the layers' potential temperatures
+/// interpolated linearly in σ between the two layers whose mean levels
+/// ([`Levels::mean_sigma`], the level whose Exner function is the layer's
+/// mean) bracket it. `None` if no two do.
+pub fn inversion_level_temperature(gas: Gas, levels: &Levels, t: &[f64]) -> Option<f64> {
+    let kappa = gas.kappa();
+    let mean = levels.mean_sigma(gas);
+    let n = levels.count();
+    let j = (0..n.saturating_sub(1))
+        .find(|&j| mean[j] <= INVERSION_SIGMA && INVERSION_SIGMA <= mean[j + 1])?;
+    // Potential temperatures referred to the surface pressure, `T σ̄^{−κ}`.
+    let theta = |k: usize| t[k] / fms_math::pow(mean[k], kappa);
+    let x = (INVERSION_SIGMA - mean[j]) / (mean[j + 1] - mean[j]);
+    let theta_07 = theta(j) + (theta(j + 1) - theta(j)) * x;
+    Some(theta_07 * fms_math::pow(INVERSION_SIGMA, kappa))
+}
+
+/// The share of the low sheet's cover the inversion leaves a column
+/// ([`CloudParams::inversion_cover`]): [`inversion_share`] of its
+/// [`estimated_inversion_strength`], from its layer temperatures `t`, its
+/// surface air and the convective parcel's humidity; 1 if its layers'
+/// mean levels don't bracket σ = 0.7.
+pub(crate) fn column_inversion_share(setting: &Setting, column: &ColumnView, t: &[f64]) -> f64 {
+    let gas = setting.gas;
+    let Some(t_07) = inversion_level_temperature(gas, setting.levels, t) else {
+        return 1.0;
+    };
+    let (ps, t_a) = (column.ps, column.surface_air);
+    let p_lcl = condensation_pressure(gas, t_a, column.parcel_humidity(), ps, INVERSION_SIGMA * ps);
+    inversion_share(estimated_inversion_strength(
+        gas,
+        setting.gravity,
+        ps,
+        t_a,
+        t_07,
+        p_lcl,
+    ))
 }
 
 /// Columns whose convective parcels [`convective_references`] lifts side
@@ -1068,7 +1211,12 @@ pub(crate) fn moist_physics_with(
         )
     };
     let low_share = freeze_dry_share(q[levels.layer_of(c.sigma[1])], c.freeze_dry_humidity);
-    out.clouds = [1.0 - (1.0 - cover(0)) * (1.0 - anvil), cover(1) * low_share];
+    let low = if c.inversion_cover {
+        cover(1) * column_inversion_share(setting, column, t) * low_share
+    } else {
+        cover(1) * low_share
+    };
+    out.clouds = [1.0 - (1.0 - cover(0)) * (1.0 - anvil), low];
 }
 
 /// The surface humidity (kg kg⁻¹) of the lowest layer's profile for surface
@@ -1548,6 +1696,184 @@ mod tests {
         assert_eq!(freeze_dry_share(4e-3, 3e-3), 1.0);
         assert!((freeze_dry_share(1.5e-3, 3e-3) - 0.5).abs() < 1e-12);
         assert_eq!(freeze_dry_share(1e-5, 3e-3), FREEZE_DRY_FLOOR);
+    }
+
+    fn inversion_on() -> MoistureParams {
+        MoistureParams {
+            clouds: CloudParams {
+                inversion_cover: true,
+                ..CloudParams::default()
+            },
+            ..MoistureParams::default()
+        }
+    }
+
+    /// Surface air at `t` (K) and 1000 hPa, 80% saturated, and its
+    /// condensation level's pressure (Pa) up to σ = 0.7.
+    fn humid_surface_air(t: f64) -> (f64, f64) {
+        let gas = Gas::EARTH_AIR;
+        let q = 0.8 * SaturationTable::get().humidity(t, 1e5);
+        (q, condensation_pressure(gas, t, q, 1e5, 0.7e5))
+    }
+
+    #[test]
+    fn the_estimated_inversion_strength_of_a_standard_lapse_rate() {
+        let gas = Gas::EARTH_AIR;
+        let g = 9.81;
+        let (ps, t_a) = (1e5, 288.0);
+        let (r, cp) = (gas.gas_constant, gas.heat_capacity);
+        let t_07 = t_a * fms_math::pow(0.7, r * 0.0065 / g);
+        let (_, p_lcl) = humid_surface_air(t_a);
+        assert!(p_lcl < ps && p_lcl > 0.7 * ps, "{p_lcl}");
+        // Longhand.
+        let kappa = r / cp;
+        let lts = t_07 * fms_math::pow(1.0 / 0.7, kappa) - t_a;
+        let t_85 = 0.5 * (t_a + t_07);
+        let qs = SaturationTable::get().humidity(t_85, 0.85 * ps);
+        let numerator = 1.0 + LATENT_HEAT * qs / (r * t_85);
+        let denominator =
+            1.0 + LATENT_HEAT * LATENT_HEAT * qs / (cp * VAPOUR_GAS_CONSTANT * t_85 * t_85);
+        let gamma = g / cp * (1.0 - numerator / denominator);
+        let z_07 = r * t_a / g * fms_math::ln(1.0 / 0.7);
+        let z_lcl = r * t_a / g * fms_math::ln(ps / p_lcl);
+        let expected = lts - gamma * (z_07 - z_lcl).max(0.0);
+        let eis = estimated_inversion_strength(gas, g, ps, t_a, t_07, p_lcl);
+        assert!(
+            ((eis - expected) / expected).abs() < 1e-9,
+            "{eis} {expected}"
+        );
+        assert!(-2.0 < eis && eis < 6.0, "{eis}");
+    }
+
+    #[test]
+    fn the_condensation_level_is_where_the_dry_adiabat_saturates() {
+        let gas = Gas::EARTH_AIR;
+        let table = SaturationTable::get();
+        let (t, ps) = (288.0, 1e5);
+        let (q, p_lcl) = humid_surface_air(t);
+        // The dry adiabat a little below and above it.
+        let excess = |p: f64| q - table.humidity(t * fms_math::pow(p / ps, gas.kappa()), p);
+        assert!(excess(p_lcl * (1.0 + 1e-6)) < 0.0 && excess(p_lcl * (1.0 - 1e-6)) > 0.0);
+        // Saturated air condenses where it is; air too dry to saturate
+        // below the top stops there.
+        let qs = table.humidity(t, ps);
+        assert_eq!(condensation_pressure(gas, t, qs, ps, 0.7e5), ps);
+        assert_eq!(condensation_pressure(gas, t, 1e-4, ps, 0.7e5), 0.7e5);
+    }
+
+    #[test]
+    fn the_inversion_strength_follows_the_air_above_and_below() {
+        let (gas, g) = (Gas::EARTH_AIR, 9.81);
+        let (ps, t_a, t_07, d) = (1e5, 288.0, 270.0, 0.1);
+        let (_, p_lcl) = humid_surface_air(t_a);
+        let eis = |t_a: f64, t_07: f64| estimated_inversion_strength(gas, g, ps, t_a, t_07, p_lcl);
+        // Raising T₀.₇ raises EIS by its potential temperature's rise, once
+        // the moist gradient's own change (at T₈₅ up by half as much) is
+        // put back.
+        let rise = eis(t_a, t_07 + d) - eis(t_a, t_07);
+        let depth = gas.gas_constant * t_a / g * fms_math::ln(1e5 / 0.7e5)
+            - gas.gas_constant * t_a / g * fms_math::ln(ps / p_lcl);
+        let gradient = |t: f64| moist_potential_temperature_gradient(gas, g, t, 0.85 * ps);
+        let t_85 = 0.5 * (t_a + t_07);
+        let held = rise + (gradient(t_85 + 0.5 * d) - gradient(t_85)) * depth;
+        let theta_rise = d * fms_math::pow(1.0 / 0.7, gas.kappa());
+        assert!(
+            ((held - theta_rise) / theta_rise).abs() < 1e-9,
+            "{held} {theta_rise}"
+        );
+        assert!(rise > 0.0);
+        assert!(eis(t_a + d, t_07) < eis(t_a, t_07));
+    }
+
+    #[test]
+    fn a_strong_lid_holds_more_low_cloud_than_a_weak_one() {
+        assert_eq!(inversion_share(-10.0), 0.0);
+        assert_eq!(inversion_share(50.0), 1.0);
+        assert!((inversion_share(5.0) - 0.44).abs() < 1e-15);
+        let (radiation, levels) = (
+            RadiationParams::default(),
+            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
+        );
+        let (on, off) = (inversion_on(), MoistureParams::default());
+        let (s_on, s_off) = (
+            setting(&on, &radiation, &levels),
+            setting(&off, &radiation, &levels),
+        );
+        // The same bottom layer and surface air, with warm or cold air in
+        // the layer at σ 0.7.
+        let rh = [0.5, 0.8];
+        let lid = |above: f64| column(vec![220.0, 245.0, above, 284.0], rh, 288.0, &s_on);
+        let (strong, weak) = (lid(275.0), lid(268.0));
+        let cover = |s: &Setting, c: &MoistColumn| moist_physics(s, c).clouds[1];
+        let (low_strong, low_weak) = (cover(&s_on, &strong), cover(&s_on, &weak));
+        assert!(low_strong > low_weak, "{low_strong} {low_weak}");
+        for c in [&strong, &weak] {
+            let share = column_inversion_share(&s_on, &c.view(), &c.temperature);
+            assert!(share > 0.0 && share < 1.0, "{share}");
+            let (with, without) = (cover(&s_on, c), cover(&s_off, c));
+            assert!(without > 0.0 && without < 1.0, "{without}");
+            assert!((with - without * share).abs() < 1e-15, "{with} {without}");
+        }
+        // Clamped: a deep inversion keeps all the cover, a column cooling
+        // fast with height none.
+        let share = |c: &MoistColumn| column_inversion_share(&s_on, &c.view(), &c.temperature);
+        assert_eq!(share(&lid(300.0)), 1.0);
+        assert_eq!(share(&lid(240.0)), 0.0);
+    }
+
+    #[test]
+    fn without_the_inversion_the_low_cover_is_as_before() {
+        let radiation = RadiationParams::default();
+        let p = MoistureParams::default();
+        let c = p.clouds;
+        for levels in layer_sets().into_iter().chain(deep_layer_sets()) {
+            let s = setting(&p, &radiation, &levels);
+            for column in columns(&s) {
+                let out = moist_physics(&s, &column);
+                let (high, low) = (levels.layer_of(c.sigma[0]), levels.layer_of(c.sigma[1]));
+                let rh = &out.relative_humidity;
+                let anvil = (c.convective * (out.convective * DAY).sqrt()).min(c.max_convective);
+                let expected = [
+                    1.0 - (1.0
+                        - stratiform_cover(
+                            rh[high],
+                            c.critical_humidity[0],
+                            c.overcast_humidity[0],
+                        ))
+                        * (1.0 - anvil),
+                    stratiform_cover(rh[low], c.critical_humidity[1], c.overcast_humidity[1])
+                        * freeze_dry_share(column.humidity[low].max(0.0), c.freeze_dry_humidity),
+                ];
+                assert_eq!(out.clouds.map(f64::to_bits), expected.map(f64::to_bits));
+            }
+        }
+    }
+
+    #[test]
+    fn layers_that_do_not_bracket_the_lid_keep_their_cover() {
+        let radiation = RadiationParams::default();
+        let (on, off) = (inversion_on(), MoistureParams::default());
+        for levels in [Levels::new(&[]), Levels::new(&[0.2])] {
+            assert_eq!(
+                inversion_level_temperature(Gas::EARTH_AIR, &levels, &[250.0, 280.0]),
+                None
+            );
+            let (s_on, s_off) = (
+                setting(&on, &radiation, &levels),
+                setting(&off, &radiation, &levels),
+            );
+            for c in columns(&s_on) {
+                assert_eq!(
+                    column_inversion_share(&s_on, &c.view(), &c.temperature),
+                    1.0
+                );
+                let (with, without) = (moist_physics(&s_on, &c), moist_physics(&s_off, &c));
+                assert_eq!(
+                    with.clouds.map(f64::to_bits),
+                    without.clouds.map(f64::to_bits)
+                );
+            }
+        }
     }
 
     /// The largest temperature error (K) of parcels from 1000 hPa at
