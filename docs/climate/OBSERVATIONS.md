@@ -492,6 +492,25 @@ layers:
   matches is no evidence.
 - Earth-specific by construction: no target is a place, so little is keyed to Earth's
   geography; the land albedo (0.23) is Earth's own.
+- The anchor was not like for like with a run, by 2.1 W/m² of outgoing longwave. The
+  offline tool takes the radiation of averaged columns; a run averages the radiation of
+  changing ones, and the longwave is not linear in the water. With the state fixed
+  (O-60, O-68) the run's columns moved to the observed means change the offline value by
+  −0.14 W/m², yet the run gave 268.4 against 266.0. A run's clear-sky outgoing longwave
+  exceeds the radiation of its own annual-mean columns by 2.3 to 3.0 W/m² in every run
+  (2.88 with the last set; 1.8 to 4.1 by 10 K bin of surface temperature, largest at 260
+  to 290 K); 0.79 of that is the seasons, which the observed monthly columns already
+  hold (266.560 on them, 265.766 on their annual means). The downward longwave differs
+  by −0.35 (seasons −0.20), left alone. So the offline aim is CERES − 2.3 (sampling) −
+  2.1 (averaging), 263.9 W/m² globally. The 2.1 is the model's own weather at 2,562
+  cells; the real figure is not known.
+- What is fitted in runs after all (O-60, O-64, O-68, O-25), each against what it
+  controls: the stratosphere factor (the top layer's temperature), CO₂'s wing (the
+  forcing), the three condensation thresholds (NCEP's humidity by layer), the two
+  clear-sky sunlight constants and the land's albedo (clear-sky absorbed sunlight and
+  the sunlight at the surface), and five cloud constants (cloud effects and cover):
+  13 constants. Not aimed at by any: the net at the top, outgoing and downward longwave,
+  land temperature, rain, the winds, the feedback.
 
 ### O-64: The water bands' four parts need unequal shares
 
@@ -576,12 +595,31 @@ equal shares.
   (three; the working set). The feedback is steady, 2.64 ± 0.04 W/m² per K against 1.7:
   clear-sky longwave 2.30, the longwave cloud effect falling 0.89 per kelvin (3.5 W/m²
   for 4 K), clear-sky sunlight −0.6, shortwave cloud effect +0.06 (O-25).
-- With the working set at 2,562 cells (three members): net at the top −6.0 W/m²,
-  clear-sky outgoing longwave 271.5, absorbed sunlight 236.8 (241.4 observed; clear sky
-  283.6 against 287.2), cloud effects 28.7 and −46.8 (27.9 and −45.7), cloud cover 0.675
-  (0.674), land 281.6 K (282.4), rain 3.74 mm/day (2.69). What is left of the longwave
-  error is the state below the top layer: layers 2 to 6 too dry (5 W/m² of outgoing
+- With that set at 2,562 cells (three members): net at the top −6.0 W/m², clear-sky
+  outgoing longwave 271.5, absorbed sunlight 236.8 (241.4 observed; clear sky 283.6
+  against 287.2), cloud effects 28.7 and −46.8 (27.9 and −45.7), cloud cover 0.675
+  (0.674), land 281.6 K (282.4), rain 3.74 mm/day (2.69). What was left of the longwave
+  error was the state below the top layer: layers 2 to 6 too dry (5 W/m² of outgoing
   longwave) and the bottom layer 2.7 K too cold (10.6 W/m² of downward longwave); O-63.
+- The set as it stands at the end of 2026-11-23 (`reference/earth/anchored.params`),
+  after the condensation thresholds (O-68), the clouds, land albedo and clear-sky
+  sunlight (O-25) and the corrected offline aim (O-63). Only four longwave constants
+  moved for that aim, the smallest change that meets it: `water_opacity` 60.8289,
+  `continuum_opacity` 0.013642, `co2_width` 193.378, `co2_wing` 17.5098 (fuller refits
+  ran to extreme shares or to a bound and made the cold columns worse; not taken). On
+  the observed columns: 264.365 and 311.667 W/m² (aims 263.9 and 311.0), drop for
+  doubled CO₂ 3.804, rise per kelvin 2.143, CO₂'s share 31.38 W/m².
+- That set in runs (2,562 cells, three members a year apart; observed or aim in
+  brackets): net at the top +0.40 ± 0.01 W/m² (1.0), clear-sky outgoing longwave 266.6
+  (266.0), outgoing longwave 241.1 (240.4), absorbed sunlight 241.5 (241.4), cloud
+  effects 25.5 and −45.9 (25.5 like for like, −45.7), cover 0.671 (0.674), downward
+  longwave 343.3 (341.5), clear sky 303.7 (311.0), top layer 215.11 ± 0.04 K (215.07),
+  land 282.46 K (282.41), precipitable water 23.95 kg/m² (24.16), humidity of layers 2
+  to 6 at 1.06, 0.93, 0.96, 0.99 and 1.00 of NCEP's, forcing 3.82 ± 0.08 W/m² (3.9).
+  Not right: feedback 2.37 ± 0.01 W/m² per K (1.7; O-25), rain 3.43 mm/day (2.69),
+  latent and sensible heat 98 and 8 W/m² (82 and 21; O-61), the bottom layer 2.3 K too
+  cold and layer 2 1.7 K too warm, Hadley cells 53 and 50 (80 and 72), the southern
+  upper jet 39 m/s (28) and the northern one at 52° (37°).
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
@@ -693,6 +731,18 @@ cover to 0.675 with no retuning, but for a sea 4 K warmer the longwave cloud eff
 falls 3.5 W/m² (cover of high cloud 0.01 to 0.02 lower) and the feedback is 2.64 ± 0.04.
 A reading, not tested: the high sheet sits at a fixed σ (0.3), so it warms with the air
 (layer 2 warms 6.5 K), where real cloud tops rise and keep their temperature.
+Retuned after the condensation thresholds (O-68), which had put the cover at 0.78 and the
+effects at 45 and −61 W/m² (`output/m2.16.5/tune/stageC`, 48 one-year evaluations, 2,562
+cells; five cloud constants with the land's albedo and the two clear-sky sunlight
+constants, against clear-sky absorbed sunlight, the sunlight at the surface, the cloud
+effects and the cover; cost 546 → 3.3): humidity bounds 0.6074 and 0.4946 (0.2535 and
+0.35), albedos 0.4936 and 0.2978, anvil 0.1212 (0.3593; the weakest direction of the
+fit), land albedo 0.2366, `rayleigh` 0.08028, `water_absorption` 0.1125 (0.08156: the dry
+top layer absorbs less, and the atmosphere then takes 79 W/m² of sunlight, 80 in Wild et
+al. 2015). The low cloud's albedo is still below the high cloud's, with low cover 0.60.
+The feedback with this set is 2.37 ± 0.01 W/m² per K: clear-sky longwave 2.39, the
+longwave cloud effect falling 1.20 per kelvin, the shortwave one rising 0.64, clear-sky
+sunlight about −0.6.
 
 ### O-35: The column cases find two gaps at the inversion
 
