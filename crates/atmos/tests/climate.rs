@@ -4,7 +4,7 @@
 //! an ice-free, Earth-like aquaplanet.
 
 use fms_atmos::column_physics::{
-    ApeSst, CLIMATE_LEVELS, LATENT_HEAT, LandParams, OceanSpinUp, initial_state,
+    ApeSst, CLIMATE_LEVELS, LATENT_HEAT, LandParams, OceanSpinUp, fixed_humidity, initial_state,
     initial_surface_temperature_by_latitude,
 };
 use fms_atmos::surface_layer::{SurfaceLayerParams, TopCorrection};
@@ -979,6 +979,41 @@ fn the_latitude_start_keeps_the_mean_and_warms_the_equator() {
     };
     assert!((295.0..301.0).contains(&at(0.0)), "equator {}", at(0.0));
     assert!((262.0..275.0).contains(&at(1.0)), "pole {}", at(1.0));
+}
+
+/// The start (over a ridge, so the columns at height are built too) is the
+/// same bit for bit whether or not the top layer's in-layer profile is
+/// capped, though the cap changes the fixed humidity it would give.
+#[test]
+fn the_start_does_not_depend_on_the_capped_top_profile() {
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        levels.clone(),
+        vec![0.0; mesh.n_vertices()],
+        mesh.cell_centers()
+            .iter()
+            .map(|&p| GRAVITY * ridge(p).1)
+            .collect(),
+    );
+    let off = PhysicsParams::default();
+    let mut on = off;
+    on.radiation.capped_top_profile = true;
+    let (a, ts_a) = initial_state(&model, &planet, &off);
+    let (b, ts_b) = initial_state(&model, &planet, &on);
+    assert_eq!(state_hash(&a), state_hash(&b));
+    assert_eq!(ts_a.to_bits(), ts_b.to_bits());
+    let theta: Vec<f64> = (0..levels.count())
+        .map(|k| a.theta_ps[k][0] / a.ps[0])
+        .collect();
+    let q =
+        |p: &PhysicsParams| fixed_humidity(p, Gas::EARTH_AIR, &levels, GRAVITY, a.ps[0], &theta);
+    assert_ne!(q(&off)[0], q(&on)[0]);
 }
 
 #[test]

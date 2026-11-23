@@ -329,6 +329,7 @@ settable!(RadiationParams {
     water_absorption,
     near_infrared,
     lapse_rate,
+    capped_top_profile,
     mu,
     albedo,
     cloud_albedo,
@@ -692,6 +693,14 @@ mod tests {
         assert_eq!(p.ocean.ice.unwrap().freezing, 271.0);
         set(&mut p, "ocean.ekman.sverdrup", "false").unwrap();
         assert!(!p.ocean.ekman.unwrap().sverdrup);
+        assert!(!p.radiation.capped_top_profile);
+        set(&mut p, "radiation.capped_top_profile", "true").unwrap();
+        assert!(p.radiation.capped_top_profile);
+        assert_eq!(
+            get(&p, "radiation.capped_top_profile").as_deref(),
+            Some("true")
+        );
+        assert!(set(&mut p, "radiation.capped_top_profile", "1").is_err());
         set(&mut p, "ocean.eddies.max_slope", "0.003").unwrap();
         set(&mut p, "ocean.gyres.depth", "800").unwrap();
         assert_eq!(p.ocean.gyres.unwrap().depth, 800.0);
@@ -822,6 +831,7 @@ mod tests {
         set(&mut p, "surface_layer.top_excess", "inf").unwrap();
         set(&mut p, "orography.max_drag_rate", "9.259259259259259e-5").unwrap();
         set(&mut p, "ocean.ice.fusion", "333999.99999999994").unwrap();
+        set(&mut p, "radiation.capped_top_profile", "true").unwrap();
         for params in [PhysicsParams::default(), p] {
             let text = list_text(&params);
             let mut back = PhysicsParams {
@@ -850,7 +860,7 @@ mod tests {
         // Each top-level struct's own field count (the destructuring in
         // `settable!` already makes a missing field a compile error).
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
-        assert_eq!(count("radiation."), 18);
+        assert_eq!(count("radiation."), 19);
         assert_eq!(count("moisture.clouds."), 8);
         assert_eq!(count("moisture."), 8 + 8);
         assert_eq!(count("surface_layer."), 10);
@@ -861,7 +871,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 18 + 16 + 10 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 19 + 16 + 10 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

@@ -3625,7 +3625,8 @@ const YEAR_START: &str = "physics.year_start.";
 ///
 /// The single column has two equal-mass layers; other layers take the mean
 /// temperature of its profile over their range (each layer's lapse rate
-/// through its mean, isothermal above the upper layer's mean level).
+/// through its mean, isothermal above the upper layer's mean level). The
+/// start doesn't depend on [`RadiationParams::capped_top_profile`].
 ///
 /// Over terrain (the model's surface geopotential) the same temperatures
 /// hold on pressure surfaces, so the column is hydrostatic and at rest: the
@@ -3636,6 +3637,17 @@ pub fn initial_state(
     planet: &Planet,
     params: &PhysicsParams,
 ) -> (LayeredState, f64) {
+    // The start is the same whether or not the top layer's in-layer profile
+    // is capped (`radiation.capped_top_profile`): the profile that spreads
+    // the two-layer equilibrium over the layers, and the fixed humidity,
+    // are both built with it off.
+    let params = &PhysicsParams {
+        radiation: RadiationParams {
+            capped_top_profile: false,
+            ..params.radiation
+        },
+        ..*params
+    };
     let mut column = SingleColumn::earth(planet.mean_flux());
     column.params.co2 = params.co2;
     column.ps = planet.params().surface_pressure;

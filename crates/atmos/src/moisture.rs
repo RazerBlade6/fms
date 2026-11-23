@@ -8,8 +8,11 @@
 //! Each layer carries its mean specific humidity `qₖ`. Within the layer,
 //! relative humidity follows the Manabe–Wetherald shape (moistest at the
 //! bottom) scaled to hold `qₖ`, and temperature follows the radiation's
-//! in-layer lapse rate ([`crate::radiation::layer_saturation`]). The layer's
-//! relative humidity is `qₖ / q̄*ₖ`, its water over its saturation capacity.
+//! in-layer lapse rate ([`crate::radiation::layer_saturation`]; in the top
+//! layer, with [`RadiationParams::capped_top_profile`], the profile of the
+//! layer below continued upward, no colder than the top layer's own
+//! temperature). The layer's relative humidity is `qₖ / q̄*ₖ`, its water
+//! over its saturation capacity.
 //!
 //! # Convection: Betts–Miller relaxation
 //!
@@ -1143,8 +1146,15 @@ mod tests {
     // Layers index the masses and both tendencies together.
     #[allow(clippy::needless_range_loop)]
     fn columns_conserve_energy_and_water() {
-        let (p, r) = (MoistureParams::default(), RadiationParams::default());
-        for levels in layer_sets() {
+        let p = MoistureParams::default();
+        let capped = RadiationParams {
+            capped_top_profile: true,
+            ..RadiationParams::default()
+        };
+        for (r, levels) in [RadiationParams::default(), capped]
+            .into_iter()
+            .flat_map(|r| layer_sets().into_iter().map(move |l| (r, l)))
+        {
             let s = setting(&p, &r, &levels);
             let cp = s.gas.heat_capacity;
             for c in columns(&s) {

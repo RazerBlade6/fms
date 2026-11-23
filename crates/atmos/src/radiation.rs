@@ -54,7 +54,10 @@
 //! water above freezing and over ice below. Within a layer, temperature
 //! follows the convective lapse rate Γ through the layer's mean temperature,
 //! `T(p) = Tₖ (p/pₖ)^{RΓ/g}` (pₖ: the pressure whose Exner function is the
-//! layer mean); columns are integrated by Gauss–Legendre quadrature.
+//! layer mean). With [`RadiationParams::capped_top_profile`] the top layer
+//! instead continues the profile of the layer below it upward, no colder
+//! than its own mean temperature: `T(p) = max(T₁ (p/p₁)^{RΓ/g}, T₀)`.
+//! Columns are integrated by Gauss–Legendre quadrature.
 //!
 //! # Shortwave
 //!
@@ -139,6 +142,20 @@ pub struct RadiationParams {
     /// Lapse rate assumed within a layer for the water-vapour profile
     /// (K m⁻¹).
     pub lapse_rate: f64,
+    /// Whether the top layer's in-layer temperature profile is the profile
+    /// of the layer below it continued upward, no colder than the top
+    /// layer's own temperature: `T(σ) = max(T₁ (σ/σ̄₁)^β, T₀)` (`σ̄₁` the
+    /// level whose Exner function is layer 1's mean, `β = RΓ/g` with Γ the
+    /// [`lapse_rate`](Self::lapse_rate)), a troposphere up to where it meets
+    /// `T₀` and isothermal above. Every use of the in-layer profile follows
+    /// it: the water's saturation ([`layer_saturation`],
+    /// [`interface_humidity_ratios`]), the longwave's water and the cloud
+    /// sheets' temperature. Otherwise the top layer follows the lapse rate
+    /// through its own mean, as every other layer does. With one layer it
+    /// changes nothing. The longwave's edge temperatures are the same either
+    /// way: the top edge is the top layer's own temperature and each
+    /// interface the layer below's profile.
+    pub capped_top_profile: bool,
     /// Effective cosine of the solar zenith angle for the downward beam.
     pub mu: f64,
     /// Surface albedo in each band of sunlight ([`VISIBLE`],
@@ -176,6 +193,7 @@ impl Default for RadiationParams {
             water_absorption: 0.062,
             near_infrared: 0.35,
             lapse_rate: 6.5e-3,
+            capped_top_profile: false,
             mu: 0.5,
             albedo: [0.08; 2],
             cloud_albedo: 0.33,
@@ -757,6 +775,10 @@ pub(crate) struct ProfileShape {
     nodes: Vec<[f64; 4]>,
     /// At each interface, for the layer above it and the one below.
     interfaces: Vec<[f64; 2]>,
+    /// Layer 1's at the top layer's Gauss nodes (for
+    /// [`RadiationParams::capped_top_profile`]; unused, and 0, with one
+    /// layer).
+    top_nodes: [f64; 4],
 }
 
 impl ProfileShape {
@@ -768,11 +790,12 @@ impl ProfileShape {
             .map(|e| fms_math::pow(e, 1.0 / kappa))
             .collect();
         let factor = |k: usize, s: f64| fms_math::pow(s / mean_sigma[k], beta);
+        let node = |k: usize, x: f64| {
+            let (a, b) = levels.bounds(k);
+            0.5 * (a + b) + 0.5 * (b - a) * x
+        };
         let nodes = (0..levels.count())
-            .map(|k| {
-                let (a, b) = levels.bounds(k);
-                GAUSS.map(|(x, _)| factor(k, 0.5 * (a + b) + 0.5 * (b - a) * x))
-            })
+            .map(|k| GAUSS.map(|(x, _)| factor(k, node(k, x))))
             .collect();
         let interfaces = levels
             .interior()
@@ -780,12 +803,18 @@ impl ProfileShape {
             .enumerate()
             .map(|(j, &s)| [factor(j, s), factor(j + 1, s)])
             .collect();
+        let top_nodes = if levels.count() >= 2 {
+            GAUSS.map(|(x, _)| factor(1, node(0, x)))
+        } else {
+            [0.0; 4]
+        };
         Self {
             kappa,
             beta,
             mean_sigma,
             nodes,
             interfaces,
+            top_nodes,
         }
     }
 
@@ -803,7 +832,12 @@ impl ProfileShape {
 
 /// The temperature profile within the layers: each follows the lapse rate
 /// `Γ` through its mean temperature `Tₖ` at `pₖ` (the pressure whose Exner
-/// function is the layer mean): `T(p) = Tₖ (p/pₖ)^{RΓ/g}`.
+/// function is the layer mean): `T(p) = Tₖ (p/pₖ)^{RΓ/g}`. With
+/// [`RadiationParams::capped_top_profile`] and at least two layers, the top
+/// layer's is instead layer 1's continued upward and no colder than the top
+/// layer's own temperature, `T(p) = max(T₁ (p/p₁)^{RΓ/g}, T₀)`: continuous
+/// with layer 1's at their interface while `T₀` is colder than that, and
+/// isothermal at `T₀` above where they meet.
 #[derive(Clone, Debug)]
 pub(crate) struct Profile<'l> {
     temperature: &'l [f64],
@@ -811,6 +845,9 @@ pub(crate) struct Profile<'l> {
     beta: f64,
     ps: f64,
     levels: &'l Levels,
+    /// Whether the top layer's profile is capped (the parameter, with at
+    /// least two layers).
+    capped: bool,
 }
 
 impl<'l> Profile<'l> {
@@ -829,6 +866,7 @@ impl<'l> Profile<'l> {
             beta,
             ps,
             levels,
+            capped: params.capped_top_profile && levels.count() >= 2,
         }
     }
 
@@ -838,18 +876,34 @@ impl<'l> Profile<'l> {
 
     /// Layer `k`'s profile at `s` (extended beyond the layer if need be).
     pub(crate) fn in_layer(&self, k: usize, s: f64) -> f64 {
+        if self.capped && k == 0 {
+            return self
+                .top(self.temperature[1] * fms_math::pow(s / self.shape.mean_sigma[1], self.beta));
+        }
         self.temperature[k] * fms_math::pow(s / self.shape.mean_sigma[k], self.beta)
+    }
+
+    /// The capped top layer's temperature where layer 1's profile is
+    /// `below`.
+    fn top(&self, below: f64) -> f64 {
+        below.max(self.temperature[0])
     }
 
     /// Layer `k`'s profile at its Gauss node `g`: [`at`](Self::at) that
     /// node, from the memoized constants.
     fn at_node(&self, k: usize, g: usize) -> f64 {
+        if self.capped && k == 0 {
+            return self.top(self.temperature[1] * self.shape.top_nodes[g]);
+        }
         self.temperature[k] * self.shape.nodes[k][g]
     }
 
     /// At interface `j`, the profile of the layer above it (`side` 0) or
     /// below it (1).
     fn at_interface(&self, j: usize, side: usize) -> f64 {
+        if self.capped && j == 0 && side == 0 {
+            return self.top(self.temperature[1] * self.shape.interfaces[0][1]);
+        }
         self.temperature[j + side] * self.shape.interfaces[j][side]
     }
 
@@ -998,8 +1052,8 @@ fn saturation_into(profile: &Profile, out: &mut [LayerSaturation]) {
 }
 
 /// Per interface, specific humidity there relative to each adjacent layer's
-/// mean, along each layer's own profile: `[upper layer at its bottom, lower
-/// layer at its top]`. Water is concentrated low in each layer, so the lower
+/// mean, along each layer's in-layer profile (that of [`layer_saturation`]):
+/// `[upper layer at its bottom, lower layer at its top]`. Water is concentrated low in each layer, so the lower
 /// layer's air at the interface holds far less than its mean, and the upper
 /// layer's far more. The dynamics carries humidity across the interfaces at
 /// these values.
@@ -1490,7 +1544,8 @@ fn shared_values(
     // Edge temperatures: each interface that of the layer below it, along
     // the convective lapse rate through its mean; the lowest layer's bottom
     // the surface air; the top layer's top its own mean temperature (an
-    // isothermal, stratosphere-like cap).
+    // isothermal, stratosphere-like cap). The same whether or not the top
+    // layer's in-layer profile is capped: neither uses it.
     let mut edge_temperature = [0.0; MAX_LAYERS + 1];
     edge_temperature[0] = temperature[0];
     for j in 0..n_layers - 1 {
@@ -2419,5 +2474,234 @@ mod tests {
         let strong = olr([0.4, 0.3, 0.2, 0.1]);
         let weak = olr([0.1, 0.2, 0.3, 0.4]);
         assert!(strong < equal && equal < weak, "{strong} {equal} {weak}");
+    }
+
+    /// Six layers and a column's temperatures on them, top first (K).
+    fn six() -> (Levels, [f64; 6]) {
+        (
+            Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),
+            [225.7, 245.2, 258.0, 268.0, 276.0, 283.0],
+        )
+    }
+
+    fn capped() -> RadiationParams {
+        RadiationParams {
+            capped_top_profile: true,
+            ..RadiationParams::default()
+        }
+    }
+
+    /// The level whose Exner function is layer `k`'s mean, as the profile
+    /// computes it.
+    fn mean_sigma(levels: &Levels, gas: Gas, k: usize) -> f64 {
+        let e = levels.layer_exner(gas, REFERENCE_PRESSURE)[k];
+        fms_math::pow(e, 1.0 / gas.kappa())
+    }
+
+    /// σ of layer `k`'s Gauss node `g`.
+    fn node(levels: &Levels, k: usize, g: usize) -> f64 {
+        let (a, b) = levels.bounds(k);
+        0.5 * (a + b) + 0.5 * (b - a) * GAUSS[g].0
+    }
+
+    /// Off by default, and then the top layer follows the lapse rate
+    /// through its own mean, bit for bit.
+    #[test]
+    fn the_top_profile_is_uncapped_by_default() {
+        let params = RadiationParams::default();
+        assert!(!params.capped_top_profile);
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let (ps, g0) = (1.0e5, 9.81);
+        let profile = Profile::new(&params, gas, &levels, ps, g0, &t);
+        let beta = gas.gas_constant * params.lapse_rate / g0;
+        let own = |s: f64| t[0] * fms_math::pow(s / mean_sigma(&levels, gas, 0), beta);
+        for g in 0..4 {
+            let s = node(&levels, 0, g);
+            assert_eq!(profile.in_layer(0, s), own(s));
+            assert_eq!(profile.at(s), own(s));
+            assert_eq!(profile.at_node(0, g), own(s));
+        }
+        assert_eq!(profile.at_interface(0, 0), own(0.25));
+        assert_eq!(profile.at(0.25), own(0.25));
+    }
+
+    /// Capped, with the top layer colder than layer 1's profile at their
+    /// interface: continuous there, never below `T₀`, and isothermal near
+    /// the top; every other layer and every interface's lower side as
+    /// without the cap.
+    #[test]
+    fn the_capped_top_profile_continues_the_layer_below() {
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let (ps, g0) = (1.0e5, 9.81);
+        let params = capped();
+        let on = Profile::new(&params, gas, &levels, ps, g0, &t);
+        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        let beta = gas.gas_constant * params.lapse_rate / g0;
+        let s1 = mean_sigma(&levels, gas, 1);
+        let formula = |s: f64| (t[1] * fms_math::pow(s / s1, beta)).max(t[0]);
+        assert!(t[0] < off.at_interface(0, 1), "the case is the cold top's");
+        assert_eq!(on.at_interface(0, 0), on.at_interface(0, 1));
+        assert_eq!(on.at_interface(0, 0), off.at_interface(0, 1));
+        assert_eq!(on.at(0.25), on.at_interface(0, 0));
+        for g in 0..4 {
+            let s = node(&levels, 0, g);
+            assert_eq!(on.at_node(0, g), formula(s));
+            assert_eq!(on.in_layer(0, s), formula(s));
+            assert_eq!(on.at(s), formula(s));
+        }
+        let mut isothermal = false;
+        for i in 0..=1000 {
+            let s = 0.25 * f64::from(i) / 1000.0;
+            let at = on.in_layer(0, s);
+            assert!(at >= t[0], "{s}: {at}");
+            isothermal |= at == t[0];
+        }
+        assert!(isothermal, "the cap meets T₀ within the layer");
+        // Nothing else changes.
+        for k in 1..levels.count() {
+            for g in 0..4 {
+                assert_eq!(on.at_node(k, g), off.at_node(k, g));
+                let s = node(&levels, k, g);
+                assert_eq!(on.in_layer(k, s), off.in_layer(k, s));
+                assert_eq!(on.at(s), off.at(s));
+            }
+        }
+        for j in 0..levels.count() - 1 {
+            assert_eq!(on.at_interface(j, 1), off.at_interface(j, 1));
+            assert_eq!(on.interface(j), off.interface(j));
+            if j > 0 {
+                assert_eq!(on.at_interface(j, 0), off.at_interface(j, 0));
+            }
+        }
+    }
+
+    /// Capped, with the top layer at or above layer 1's profile at their
+    /// interface: isothermal at `T₀` throughout.
+    #[test]
+    fn a_warm_capped_top_is_isothermal() {
+        let gas = Gas::EARTH_AIR;
+        let (levels, t) = six();
+        let (ps, g0) = (1.0e5, 9.81);
+        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        let meets = off.at_interface(0, 1);
+        for t0 in [meets, meets + 10.0] {
+            let mut warm = t;
+            warm[0] = t0;
+            let on = Profile::new(&capped(), gas, &levels, ps, g0, &warm);
+            for g in 0..4 {
+                assert_eq!(on.at_node(0, g), t0);
+                assert_eq!(on.in_layer(0, node(&levels, 0, g)), t0);
+            }
+            assert_eq!(on.at_interface(0, 0), t0);
+            assert_eq!(on.at(0.25), t0);
+        }
+    }
+
+    /// With one layer the cap changes nothing.
+    #[test]
+    fn one_layer_is_not_capped() {
+        let gas = Gas::EARTH_AIR;
+        let levels = Levels::new(&[]);
+        let t = [255.0];
+        let (ps, g0) = (1.0e5, 9.81);
+        let on = Profile::new(&capped(), gas, &levels, ps, g0, &t);
+        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        for g in 0..4 {
+            assert_eq!(on.at_node(0, g), off.at_node(0, g));
+            let s = node(&levels, 0, g);
+            assert_eq!(on.in_layer(0, s), off.in_layer(0, s));
+        }
+        assert_eq!(
+            layer_saturation(&capped(), gas, &levels, ps, g0, &t),
+            layer_saturation(&RadiationParams::default(), gas, &levels, ps, g0, &t)
+        );
+    }
+
+    /// Capped, the budgets still close (the model's skies and the single
+    /// column's, clear and cloudy, two to six layers), the top layer's
+    /// water changes, and the longwave's edge temperatures don't.
+    #[test]
+    fn the_budget_closes_with_the_capped_top_profile() {
+        let gas = Gas::EARTH_AIR;
+        let (six_levels, six_t) = six();
+        let six_exner = six_levels.layer_exner(gas, 1.0e5);
+        let six_theta: Vec<f64> = six_t.iter().zip(&six_exner).map(|(t, e)| t / e).collect();
+        let four = Levels::new(&[0.25, 0.5, 0.85]);
+        let three = Levels::new(&[0.2, 0.5, 0.8]);
+        let sheets = [
+            Cloud {
+                sigma: 0.2,
+                reflectance: 0.2,
+                emissivity: 0.6,
+            },
+            Cloud {
+                sigma: 0.8,
+                reflectance: 0.3,
+                emissivity: 0.7,
+            },
+        ];
+        let base = earthlike();
+        let columns = [
+            base,
+            Column {
+                humidity: Humidity::Layers(&[3e-4, 6e-3]),
+                clouds: &sheets,
+                ..base
+            },
+            Column {
+                theta: &[340.0, 310.0, 295.0, 290.0],
+                levels: &three,
+                clouds: &sheets,
+                ..base
+            },
+            Column {
+                ps: 98_000.0,
+                theta: &[340.0, 300.0, 290.0, 287.0],
+                levels: &four,
+                humidity: Humidity::Layers(&[3e-5, 5e-4, 3e-3, 8e-3]),
+                clouds: &sheets,
+                ..base
+            },
+            Column {
+                theta: &six_theta,
+                levels: &six_levels,
+                humidity: Humidity::Layers(&[1e-5, 2e-4, 1e-3, 3e-3, 6e-3, 9e-3]),
+                clouds: &sheets,
+                ..base
+            },
+        ];
+        let closes = |f: &Fluxes| {
+            let net = f.absorbed - f.outgoing;
+            let heating = f.layers.iter().sum::<f64>() + f.surface();
+            assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
+        };
+        for column in &columns {
+            let n = column.levels.count();
+            let f = column_fluxes(&capped(), gas, column);
+            closes(&f);
+            let mut scratch = RadiationScratch::new();
+            let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+            sky_fluxes_into(&capped(), gas, column, &mut scratch, &mut all, &mut clear);
+            closes(&all);
+            closes(&clear);
+            assert_eq!(all, f);
+            let (_, on) = clear_sky_split(&capped(), gas, column);
+            let (_, off) = clear_sky_split(&RadiationParams::default(), gas, column);
+            assert_eq!(on.edges, off.edges);
+            let uncapped = column_fluxes(&RadiationParams::default(), gas, column);
+            if let Humidity::Layers(q) = column.humidity {
+                // Each layer holds exactly the water it was given.
+                let ds = column.levels.dsigma();
+                for k in 0..n {
+                    let given = q[k] * ds[k] * column.ps / column.gravity;
+                    assert!((f.water[k] - given).abs() < 1e-9, "{k}");
+                }
+            } else {
+                assert_ne!(f.water[0], uncapped.water[0]);
+            }
+            assert_ne!(f.outgoing, uncapped.outgoing);
+        }
     }
 }
