@@ -62,6 +62,26 @@ Out of tolerance, and rows above: the net at the top and the clear-sky outgoing 
 Not agreed yet: which rows must be within which tolerance, and which stay as limits, for
 M2.16 to close.
 
+A draft to react to (mine, 2026-11-24; nothing in it is agreed). M2.16 closes when, at
+10,242 cells with the working set made the default:
+
+1. With the sea prescribed, the rows under "On target, to be kept" are inside the
+   tolerances `scripts/earth_chain.py` already checks, and the net at the top is within
+   1.5 W/m² of +1.0 (today −1.6: row 9 must be found or accepted).
+2. Coupled, year 9: the globe within 1 K, land and the tropical ocean within 1.5 K, the
+   land map's error at most 4.5 K, the rain map's correlation at least 0.55, and no
+   season of the Arctic or of northern land more than 6 K off (today: the globe −0.5,
+   land −2.3, tropical ocean −1.0, map error 4.7, correlation 0.56, Arctic winter −10).
+3. Accepted as limits and written up, not mended in M2.16: the Southern Ocean and its ice
+   (row 1; it goes to the ocean's stage), the top layer's shape and the jets' speed (rows
+   10 and 5, unless the layers change), cloud cover (row 12), hot columns (row 13), the
+   Hadley cells' strength (row 4).
+4. The rechecks pass: the aquaplanets, two other rotation rates, and doubled CO₂ with a
+   coupled warming between 2 and 4.5 K.
+5. At the deadline (2026-11-30), whatever is still outside 1 and 2 is listed in EARTH.md
+   as a known fault, mechanisms not adopted stay off, and the defaults switch to the
+   working set with the one test re-baseline.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
