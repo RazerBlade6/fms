@@ -93,6 +93,27 @@ wind reached 298 m/s (`output/m2.16.3/layers6/l6-10242/climate/blowup`). The sam
 ran two years at 2,562 cells, and six layers with the top layer as it is ran three years
 at 10,242 (O-50). So a thin top layer needs work before it is used (with O-60).
 
+2026-11-24: tried again, as a test only, with the top-layer physics of 2026-11-23
+(FAULTS.md, overnight log, decisions 11, 13 and 14). Six layers with a thin top layer
+(`--levels 0.125,0.25,0.4,0.6,0.85`) ran two years at 10,242 cells with the sea
+prescribed and nine years coupled at 10,242 cells without blowing up (it blew up on day
+156 before). The constants were not refitted for those layers.
+
+- At 2,562 cells the southern jet is 27.6 m/s at 47° S (observed 28.0 at 49.5°; 37 m/s
+  on the working layers) and the rain map is correlated 0.72 with GPCP (0.60).
+- Two years at 10,242 cells, sea prescribed: southern jet 28.5 m/s (observed 28.0; 38.5
+  on the working layers), sea-level pressure map error 4.0 hPa (5.2), rain map
+  correlation 0.72 (0.57), northern stress 0.071 N/m² (0.055; observed 0.074).
+- Nine coupled years at 10,242 cells: the rain map's correlation is 0.57 against 0.49,
+  the pressure map's error 4.4 hPa against 4.8, and the surface westerlies sit at the
+  observed latitudes. The Southern Ocean stays 8 to 9 K too warm and the ocean carries
+  no more heat, so the layers alone do not cure the coupled south.
+- On observed columns (`data/reference/columns6thin.csv`) the working set's longwave
+  reads 3.3 W/m² lower in clear-sky outgoing longwave on those layers (261.03 against
+  264.37). Adopting them would mean redoing the offline anchor, the top layer's
+  temperature, the CO₂ forcing and both fits.
+- The choice of layers is the user's and is not made.
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -296,6 +317,11 @@ _Watching; M2.14._ On 2,562 cells, days 200–500, streamfunction at σ 0.5 (10�
   per K (1.45 on four) and a forcing of 4.42 (4.14). Correction: the six-layer Hadley rows
   compared the run at σ 0.55 with NCEP at 0.5; rebuilt at 0.55, NCEP's Hadley strength is
   −79.7 / 72.2 (was −81.2 / 73.8) and its edges −31.9° / 33.9°.
+- 2026-11-24: six layers with a thin top layer (`--levels 0.125,0.25,0.4,0.6,0.85`) now
+  run stably at 10,242 cells, two years with the sea prescribed and nine years coupled,
+  with the constants not refitted for them. Southern jet 28.5 m/s with the sea
+  prescribed (observed 28.0), against 38.5 on the working layers. The account and the
+  cost of adopting them are in O-62; the choice of layers is the user's.
 
 ## Radiation and energy
 
@@ -778,14 +804,21 @@ outgoing longwave (O-63). At 10,242 cells with the default constants layers 3 to
   tropics. It was there before the surface-air change, which added about 0.9 K to layers
   2 to 4 at every latitude.
 
+2026-11-24: with `surface_layer.top_profile` (O-72) the thresholds were refitted again:
+`moisture.condensation_humidity = 0.61,0.93,0.88` (they were 0.64, 0.76, 0.92). The fit
+ran the middle one to its upper bound (0.98), so by the rule for fits on a bound an
+in-bounds evaluation was taken. Layers 2 to 6 then hold 1.04, 0.92, 0.98, 0.99 and 1.04
+of NCEP's humidity (global line, the three members' mean, 2,562 cells); layer 3 stays
+dry.
+
 ### O-69: Polar winter is too cold, and the annual mean hid it
 
-_Open; cause not traced._ The coupled Arctic Ocean's annual mean was within 1 K of
-ERA5's (262.83 K against 261.95) before the surface-air change (O-61), but that was a
-warm autumn cancelling a cold late winter. By month (skin temperature, 70° to 90° N, K;
-the model's months start at the March equinox, so the observations are interpolated to
-the model's mid-months, as `scripts/scorecard.py` does; all at 10,242 cells, the coupled
-rows year 9):
+_Open; cause found in part (2026-11-24, O-72, O-70)._ The coupled Arctic Ocean's annual
+mean was within 1 K of ERA5's (262.83 K against 261.95) before the surface-air change
+(O-61), but that was a warm autumn cancelling a cold late winter. By month (skin
+temperature, 70° to 90° N, K; the model's months start at the March equinox, so the
+observations are interpolated to the model's mid-months, as `scripts/scorecard.py` does;
+all at 10,242 cells, the coupled rows year 9):
 
 |                                        | Oct   | Nov   | Dec   | Jan   | Feb   | Mar   | Apr   |
 | -------------------------------------- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
@@ -817,6 +850,18 @@ rows year 9):
   heat is carried in from lower latitudes at that level.
 - A lesson for the scorecard: an annual-mean row can be right by cancellation; polar rows
   need a winter and a summer figure.
+
+2026-11-24: the cause is found in part. What crosses the bottom layer's top was carried
+at the wrong values (O-72), and putting that right accounts for about half of the error
+with the sea prescribed: at 10,242 cells the Arctic winter's surface (70° to 90° N) goes
+from −7.0 to −3.0 K against ERA5 and the bottom layer from −9.8 to −4.6 K against NCEP,
+the clear-sky downward longwave from −15.5 to −0.4 W/m² and the bottom layer's humidity
+from 0.61 to 0.79 of NCEP's. The rest, and most of the coupled error, is too little heat
+and moisture arriving (O-70). Coupled at 10,242 cells the Arctic winter's surface goes
+from −13.3 to −10.3 K and the bottom layer from −15.3 to −11.2 K; the cap's surface
+error in the month from 20 March goes from −10.3 to −1.9 K, but January to March stay
+11.5 to 12.9 K too cold (they were 13.8 to 16.9), and the bottom layer's humidity there
+is 0.41 of NCEP's (it was 0.29).
 
 ### O-70: The top of the atmosphere is too flat from equator to pole, and too little heat is carried poleward
 
@@ -921,6 +966,139 @@ what is left of the shortwave cloud effect's pattern error in O-70.
   latitudes of the coupled model, so it also waits for the transport (O-70). Its effect
   on the feedback to warming (O-25) has not been measured.
 
+### O-72: What crosses the boundary layer's top was carried at the wrong values
+
+_Adopted into the working set 2026-11-24, unattended, for the user's review (FAULTS.md,
+overnight log, decision 17); the polar winter is still too cold (O-69, O-70)._ Two
+things at the bottom layer's top, the interface between the lowest two layers, were
+wrong.
+
+- The resolved flow across it carries a potential temperature bounded to within a share
+  of the leaving layer's own (O-58). The share, 0.04, was chosen by hand at 10,242
+  cells.
+- The entrainment's speed is computed from the temperature jump at the boundary layer's
+  top (the temperature of the layer above brought down to the interface along the
+  in-layer profile), but the heat and the water it exchanged were the two layers' means.
+  So the entrained air carried two to four times the heat its own theory gives it, and
+  it dried the bottom layer too much.
+- The mechanism, `surface_layer.top_profile` (off by default; with it off the model is
+  bit for bit as before): what crosses the interface carries the leaving layer's value
+  at the interface, along the in-layer profile the model already assumes (the
+  radiation's, and the surface air's 6.5 K/km), so no number is chosen. The shares are
+  derived, one for each direction. Sinking air leaves the layer above at `θ·f_s`, `f_s =
+  (σ_top/σ̄)^(β−κ)` with `β = R·Γ·top_lapse_factor/g` and `σ̄` that layer's mean level.
+  Rising air leaves the bottom layer at `θ·f_r`, `f_r = (σ_top/σ̄_bottom)^(β_a−κ)` with
+  `β_a = R·Γ_a/g` from `surface_layer.air_lapse_rate`. On the six working layers the
+  shares are 0.0089 (sinking) and 0.0080 (rising), against the 0.04 chosen by hand.
+  Entrained air brings down `θ⁺ = θ_above·f_s` and the humidity `q⁺ = RH_above ×` the
+  saturation humidity at `(T⁺, p_top)`, capped at saturation.
+- The steps that led there (nothing refitted; one year each, the sea prescribed). The
+  bound alone, at a derived 0.0085 at 10,242 cells, took the Arctic winter's surface
+  error from −7.0 to −2.8 K and the largest jump across the interface from 54 to 36 K,
+  but it cost sensible heat (14.4 to 10.1 W/m²). That cost came from the entrainment's
+  inflated heat, which is why the two were made one mechanism.
+- The mechanism's own test, against the set before, nothing refitted. At 2,562 cells:
+  sensible heat 14.5 to 18.2 W/m² (observed 20.7), latent 94.6 to 93.9, rain 3.32 to
+  3.28 mm/day and at 20° to 30° 2.95 to 2.77, net at the top −1.20 to −2.73 W/m², cloud
+  cover 0.593 to 0.641, downward longwave 342.6 to 345.8 W/m², layer 6 283.24 to 282.97
+  K, convection's share of the rain 0.437 to 0.534, Hadley cells 59 and 47 to 65 and 48,
+  the largest jump across the interface about 49 to 39 K; in the Arctic winter (70° to
+  90° N) the surface goes from −3.2 to +0.4 K against ERA5 and the bottom layer from
+  −5.4 to −1.7 K against NCEP. At 10,242 cells: sensible heat 14.4 to 17.3, net −1.99 to
+  −3.47, cloud cover 0.611 to 0.647, downward longwave 344.3 to 347.5, layer 5's
+  humidity 1.10 to 0.99 of NCEP's, the largest jump 54.3 to 37.6 K, the rain map's
+  correlation 0.574 to 0.609, the Arctic winter's surface −7.0 to −3.8 K and the bottom
+  layer −9.8 to −5.2 K. Coupled at 2,562 cells: the globe +1.07 to −1.10 K, land −0.43
+  to −2.97, the Arctic Ocean −1.72 to −5.29, rain 3.40 to 3.13, sensible heat 11.8 to
+  18.8. That is more low cloud with the closures not refitted, so it could not be judged
+  coupled before the refit.
+- After the refit (the chain of 2026-11-24, `output/m2.16.5/polar/chain-T/report.txt`;
+  not in git). The thresholds fit ran the middle threshold to its upper bound (0.98); by
+  the rule for fits on a bound an in-bounds evaluation was taken:
+  `moisture.condensation_humidity` 0.61, 0.93, 0.88 (it was 0.64, 0.76, 0.92). Closures
+  refitted: cloud critical humidities 0.4189 and 0.605 (were 0.4351 and 0.5387), cloud
+  albedos 0.5582 and 0.3296 (0.5338 and 0.3147), convective cloud 0.5555 (0.4298), land
+  albedo 0.2469 (0.238), Rayleigh 0.08008 (0.07998), water absorption 0.1129 (0.1118).
+  Before and after, with the set before in the left column of each pair (2,562 cells:
+  the three members' mean, sea prescribed; 10,242 cells: sea prescribed; coupled: year 9
+  at 10,242 cells):
+
+|                                    | 2,562 before | 2,562 after | 10,242 before | 10,242 after | Coupled before | Coupled after |
+| ---------------------------------- | ------------ | ----------- | ------------- | ------------ | -------------- | ------------- |
+| Net at the top (W/m²)              | −1.23        | −1.46       | −1.99         | −1.60        | +0.22          | −0.21         |
+| Clear-sky outgoing longwave (W/m²) | 267.9        | 268.0       | 267.0         | 266.9        | 268.0          | 265.8         |
+| Downward longwave (W/m²)           | 343.0        | 342.8       | 344.3         | 344.1        | 344.0          | 339.0         |
+| Cloud cover                        | 0.595        | 0.576       | 0.611         | 0.582        | 0.575          | 0.588         |
+| Land temperature (K)               | 281.90       | 282.14      | 281.81        | 282.05       | 281.01         | 280.15        |
+| Precipitable water (kg/m²)         | 24.81        | 24.42       | 25.30         | 25.08        | 24.75          | 23.04         |
+| Forcing of doubled CO₂ (W/m²)      | 3.81         | 3.97        | 3.87          | 4.15         | –              | –             |
+| Feedback (W/m² per K)              | 2.45         | 1.89        | 2.31          | 1.80         | –              | –             |
+| Sensible heat (W/m²)               | 14.5         | 15.6        | 14.4          | 14.6         | 11.8           | 15.2          |
+| Latent heat (W/m²)                 | 94.8         | 93.5        | 95.0          | 94.4         | 95.8           | 90.3          |
+| Rain (mm/day)                      | 3.32         | 3.27        | 3.29          | 3.27         | 3.32           | 3.12          |
+| Rain at 20° to 30° (mm/day)        | 2.95         | 2.78        | 3.11          | 2.89         | 3.12           | 2.77          |
+| Rain map correlation               | 0.608        | 0.628       | 0.574         | 0.643        | 0.488          | 0.556         |
+| Convective share of rain           | 0.435        | 0.580       | 0.394         | 0.540        | 0.355          | 0.500         |
+| South Hadley strength (10⁹ kg/s)   | −55.2        | −62.6       | −46.0         | −56.9        | −28.2          | −39.5         |
+| North Hadley strength (10⁹ kg/s)   | 45.4         | 48.1        | 38.6          | 47.6         | 40.1           | 48.4          |
+| South upper jet speed (m/s)        | 37.4         | 39.0        | 38.5          | 39.8         | 31.6           | 32.9          |
+| North upper jet speed (m/s)        | 28.4         | 29.4        | 27.8          | 26.6         | 27.5           | 26.4          |
+| Layer 5 temperature (K)            | 277.01       | 276.36      | 277.16        | 276.15       | 276.69         | 274.93        |
+| Layer 6 temperature (K)            | 283.27       | 283.37      | 283.18        | 283.41       | 283.92         | 282.75        |
+| Largest jump, lowest interface (K) | 48.5         | 37.2        | 54.3          | 41.5         | 54.4           | 40.5          |
+
+| Humidity, layers 2 to 6, over NCEP's (global) | Before                       | After                        |
+| --------------------------------------------- | ---------------------------- | ---------------------------- |
+| 2,562 cells (members' mean)                   | 1.07, 0.91, 0.96, 1.09, 1.02 | 1.04, 0.92, 0.98, 0.99, 1.04 |
+| 10,242 cells                                  | 1.09, 0.92, 0.99, 1.10, 1.04 | 1.07, 0.92, 1.02, 1.02, 1.06 |
+| Coupled, 10,242 cells                         | 0.92, 0.80, 0.93, 1.12, 1.02 | 0.78, 0.74, 0.88, 0.96, 1.00 |
+
+| Coupled, 10,242 cells, year 9, less the aim (K) | Before | After |
+| ----------------------------------------------- | ------ | ----- |
+| Globe                                           | +0.35  | −0.52 |
+| Land                                            | −1.40  | −2.26 |
+| Tropical ocean                                  | −0.18  | −0.97 |
+| Southern Ocean                                  | +7.35  | +6.19 |
+| Arctic Ocean                                    | −5.37  | −3.39 |
+
+- By season, from the runs' monthly output. The Arctic winter (70° to 90° N, 10,242
+  cells, sea prescribed): the surface from −7.0 to −3.0 K, the bottom layer from −9.8 to −4.6 K,
+  the clear-sky downward longwave from −15.5 to −0.4 W/m² against NCEP, and the bottom
+  layer's humidity from 0.61 to 0.79 of NCEP's. At 50° to 70° N: the surface from −1.1
+  to +1.7 K, the bottom layer from −5.8 to −2.9 K. The Antarctic winter (south of 70°
+  S): the surface from −3.8 to −5.4 K, the bottom layer from −4.6 to −4.1 K, layer 5
+  from +5.6 to −0.8 K.
+- Coupled at 10,242 cells, the Arctic winter: the surface from −13.3 to −10.3 K and the
+  bottom layer from −15.3 to −11.2 K. By month, the cap's surface error in the month
+  from 20 March went from −10.3 to −1.9 K, and January to March stay 11.5 to 12.9 K too
+  cold (they were 13.8 to 16.9). The bottom layer's humidity there is 0.41 of NCEP's (it
+  was 0.29).
+- The land map's error against ERA5 at 10,242 cells with the sea prescribed rose from
+  3.15 to 3.66 K (Siberia +0.6 to +2.3 K, Antarctica south of 60° S −2.6 to −3.7 K,
+  India −5.0 to −2.7 K, the Sahara +1.2 to −0.2 K); coupled from 4.36 to 4.67 K. The
+  sea-level pressure map's error fell from 5.23 to 4.93 hPa. The coupled warming for
+  doubled CO₂ after nine years at 2,562 cells went from 2.13 to 2.92 K.
+- The heat carried poleward is unchanged (coupled at 10,242 cells the atmosphere's 3.70
+  to 3.62 PW at 40° N), so O-70 stands.
+- Sensible heat: the refit took back most of the gain. It was 18.2 W/m² unrefitted, 16.6
+  after the thresholds and 15.8 after the closures (member a), against 14.5 before.
+- The reading. The mechanism is adopted into the working set (2026-11-24, unattended,
+  for the user's review; FAULTS.md decision 17). It halves the polar-winter error it was
+  built for with the sea prescribed, and it moves rows no fit aims at the right way (the
+  feedback, the Hadley cells, the rain pattern, layer 5's humidity). Its costs: the
+  coupled planet is 0.9 K colder, because with the sea prescribed the model still loses
+  about 2.5 W/m² too much at the top (O-63, O-68) and the feedback is now nearer the
+  observed, so the same loss costs more kelvin; the land map's error rose; and cloud
+  cover fell just outside its band (0.576 against 0.674 ± 0.08). The coupled polar
+  winter stays 10 K too cold: the air there is too dry and too little heat arrives
+  (O-70).
+- Left as designed, to know (FAULTS.md decision 15). The entrainment keeps mixed-layer
+  theory's jump (the bottom layer's mean against the air above at the interface) for its
+  speed and for what it exchanges, while the resolved flow uses the in-layer profile on
+  both sides. The entrained air's humidity uses the layer above's relative humidity from
+  the last moisture step, a lag of one step. With the switch on, the run's description
+  line still prints the old "within 0.04" wording.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
@@ -979,6 +1157,14 @@ longwave the clouds send down. Result: cover 0.595 (observed 0.674), downward lo
 0.5338,0.3147`, `moisture.clouds.convective = 0.4298`, `land.albedo = 0.238`,
 `radiation.rayleigh = 0.07998` and `radiation.water_absorption = 0.1118`. The feedback
 with this set is 2.45 ± 0.02 W/m² per K.
+
+2026-11-24: with `surface_layer.top_profile` and the refit (O-72) the feedback is 1.89
+W/m² per K (three members, 2,562 cells; 1.80 at 10,242 cells, where it was 2.31),
+against 2.45 before and 1.7 aimed at. The change is in the shortwave cloud term: the
+sunlight the cloud reflects falls 1.05 W/m² per kelvin of warming, where it fell 0.40.
+The clear-sky longwave (2.41) and the longwave cloud term (−1.08) are about as they
+were. The coupled warming for doubled CO₂ after nine years at 2,562 cells went from 2.13
+to 2.92 K.
 
 ### O-35: The column cases find two gaps at the inversion
 
@@ -1046,6 +1232,11 @@ colder because it gives the air more heat, and in stable polar winter air the he
 down to the surface fell (70° to 90° N, December to March, 10,242 cells: from 10 to 15
 W/m² to 2 to 6, against NCEP's 13.5; O-69). What is left of the sensible heat's shortfall
 (14.5 against 20.7) is not investigated.
+
+2026-11-24: with `surface_layer.top_profile` and the refit (O-72) the sensible heat is
+15.6 W/m² (the three members' mean, 2,562 cells), against 14.5 before and 20.7 observed.
+Unrefitted it was 18.2; the refit of the thresholds and the closures took most of that
+gain back. Latent heat went from 94.8 to 93.5 W/m².
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
 
@@ -1159,6 +1350,11 @@ Still open: the Arctic Ocean is 3.7 K too cold and its seasons too wide (O-42); 
 layers aloft are top-heavy by up to 17 to 20 K, which nothing above the boundary layer
 removes; the bound is a number chosen at 10,242 cells; the margin below 63 K is thin (2.4 K at
 the least in those three runs) and one nine-year run at 20,252 cells reached 56.2 K (none passed 63 K); the prescribed-sea runs reach 52.8 to 58.8 K. See [BENCHMARKS.md](BENCHMARKS.md) (16.1).
+
+2026-11-24: the hand-chosen 0.04 has a derived replacement, 0.0089 for sinking air and
+0.0080 for rising air, with `surface_layer.top_profile` (O-72). With it, after the
+refit, the largest jump across the lowest interface falls from about 48 to 37 K (2,562
+cells) and from 54.3 to 41.5 K (10,242 cells, sea prescribed).
 
 ### O-36: Too much sea ice is expected until M2 step 12
 
