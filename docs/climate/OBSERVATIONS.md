@@ -252,6 +252,10 @@ equatorial winds matter (M2.16).
   (0.074), Hadley edges −29.8° and 30.8° against −25.1° and 27.4° (−31.9°, 33.5°), the
   largest jump 50.1 K against 52.8. The southern upper jet stays at 39 m/s (28; O-60).
   A step costs about a third more (130 against 171 steps/s, one run each).
+- M2.16.5: the fitted constants on six layers at 2,562 cells give a feedback of 1.65 W/m²
+  per K (1.45 on four) and a forcing of 4.42 (4.14). Correction: the six-layer Hadley rows
+  compared the run at σ 0.55 with NCEP at 0.5; rebuilt at 0.55, NCEP's Hadley strength is
+  −79.7 / 72.2 (was −81.2 / 73.8) and its edges −31.9° / 33.9°.
 
 ## Radiation and energy
 
@@ -263,13 +267,12 @@ vapour pressure capped at a quarter of air pressure. Gives 3.6 W/m² and 2.4 K p
 doubling. Revisit if worlds far from Earth must be quantitatively right: correlated-k
 from line-by-line spectra, and Rayleigh scaled with mass.
 
-M2.16.4: the clear-sky outgoing longwave of 245 W/m² was calibrated to Earth's all-sky
-figure. Fed observed columns (`fms-climate radiation-check`) the radiation gives 243
-against 268, so the constants are the cause, not the model's state. The water bands' four
-strengths, a decade apart, cannot hold both the top's and the surface's longwave on four
-layers (`radiation.water_spread`). Constants fitted one group at a time do not hold in a
-run, so they are fitted together (`scripts/tune_earth.py`; [EARTH.md](EARTH.md)). The
-fitted set awaits review.
+At M2.16.4 the radiation fed observed columns (`fms-climate radiation-check`) gave 243
+against 268 W/m², so the constants were the cause, not the model's state; a joint fit in
+runs followed (`scripts/tune_earth.py`, `reference/earth/fit2.params`). At M2.16.5 that fit
+was found to compensate for the model's state (O-63), and its finding that strengths a
+decade apart cannot hold the top and the surface together was true only for equal shares
+(O-64). The constants are now anchored outside runs.
 
 ### O-20: No cloud or ice feedbacks yet
 *Resolved:* clouds at M2.9, land snow at M2.10.2.5, sea-ice albedo at M2.11.5.
@@ -279,20 +282,188 @@ fitted set awaits review.
 
 ### O-27: Shortwave water absorption depends on the layering
 *Resolved at M2.10.1* by the two-band adding method on the cumulative path.
+At M2.16.5 the top layer takes about 11 W/m² through water vapour (it is too moist, and
+the square-root law takes most from the first water the light meets); see O-60.
 
 ### O-48: Budget-test energy residual moves with the radiation interval
 *Explained at M2.16.3; a change to the tests awaits review.* The dependence on the radiation interval is noise (six realizations per interval, sd 0.009 to 0.016). About 90% of the tests' residual is how the test measures: it reads the atmosphere's energy on one leapfrog level while the budget adds up to the mean of the two; measured on the mean the residual at 45 days is −0.005 W/m², shrinking with length. The true residual grows to a steady leak of about −0.05 W/m² from day 180 at 642 cells: the RAW time filter's, proportional to its strength and about the square of the step. Proposed: an `energy()` on the stepper (the two levels' mean) for both test helpers, and the 45-day limit from 0.15 to 0.03. Not established: the leak at 2,562 cells and more, and the first step's heating of −149 W/m². See `output/m2.16.3/o48/README.txt`.
 
 ### O-60: The top layer does not follow the surface
-*Watching; M2.16.5.* The layer above σ 0.25 holds the upper troposphere and the
-stratosphere in one. Its temperature is set by radiation: 219 K by default against a
-mass-mean of 215 K observed, 229 K with the fitted set. Its humidity is 0.13 to 0.15
-g/kg where about 0.03 is observed. Under doubled CO₂ at a fixed sea it cools 1.6 to
-3.6 K, which is part of the model's forcing. When the sea warms 4 K it warms 1.7 K by
-default and cools with the fitted sets, so the feedback is weak (1.79 W/m² per K by
-default, 1.45 with the fitted set, about 1.7 wanted). The upper jets sit in it (the
-southern one 42 m/s by default, 33 with the fitted set, 28 observed). Options: split the
-top layer, or let convection reach it.
+*Being fixed at M2.16.5; its humidity is open.* The layer above σ 0.25 holds the upper
+troposphere and the stratosphere in one. NCEP's layer 1 is 236 K as the model defines a
+layer's temperature and 215 K as a plain mass mean; the radiation emits at the model's
+value.
+- Its heat budget (`climate/heating_zonal.csv`, global means, K/day; 1 K/day of the layer
+  is 29.2 W/m²):
+
+  | | sunlight | longwave | convection | temperature |
+  | --- | --- | --- | --- | --- |
+  | unfitted, four layers, 10,242 cells | +1.151 | −2.128 | +0.982 | 219.2 K |
+  | unfitted, six layers, 10,242 cells | +1.137 | −2.042 | +0.927 | 219.6 K |
+  | fitted, six layers (2,562 cells) | +1.160 | −1.305 | +0.072 | 230.5 K |
+
+  The real figures are an estimate from memory, not from a paper: about +0.5, −0.5 to
+  −0.8, small, 215 K.
+- Sunlight: the layer absorbs about 34 W/m². The ozone term is 22.7 W/m² at 0.046, where
+  Kiehl & Trenberth (1997, Table 4) give ozone 14 (clear) and 15 (cloudy) W/m²; water
+  vapour takes about 11 W/m² (O-27).
+- With the fitted set the layer cannot cool and sits at 230.5 K, which is the run's
+  excess clear-sky outgoing longwave: 276.9 W/m² against 266.0 aimed at. Offline on the
+  run's own annual-mean columns (274.26 there against 276.94 in the run), the top layer
+  at 215.0 K instead of 230.5 gives −8.6, its humidity at 0.030 instead of 0.115 g/kg
+  gives +2.7, and both give −5.1 W/m².
+- What moves it (one constant at a time, one year, six layers, fitted set): doubling the
+  water opacity −4.58 K; the CO₂ band 16.5 cm⁻¹ narrower +2.41 K; the shortwave water
+  absorption 17% up +1.03 K; no other constant more than 1 K.
+- Experiments: ozone 0.026 gives 225.27 K and a forcing of 3.98 W/m²; the working set
+  (O-64) gives 223.64 K and a clear-sky outgoing longwave of 271.2 against 266 aimed at.
+- Open, its humidity: 0.115 to 0.144 g/kg where about 0.03 is real (an estimate; NCEP has
+  none above 300 hPa), and it rises as the layer cools. Convection moistens the layer
+  towards `moisture.convection_humidity` 0.7 (a reading of the scheme; suspected, not
+  yet tested).
+- When the sea warms 4 K it warmed 1.7 K by default and cooled with the fitted sets on
+  four layers (feedback 1.79 and 1.45 W/m² per K, about 1.7 wanted). On six layers at
+  2,562 cells it warms 0.15 K with the fitted set (feedback 1.65), 1.39 K with ozone at
+  0.026 (2.06) and 2.12 K with the working set (2.45, of which the clear sky's longwave is
+  2.13; O-25).
+- Under doubled CO₂ at a fixed sea it cools 1.6 to 3.6 K (four layers), which is part of
+  the model's forcing; 2.51 K with the fitted set on six layers, 1.42 K with the working
+  set. The upper jets sit in it (southern 42 m/s by default, 33 with the fitted set on
+  four layers, 28 observed). Splitting the layer blew up (O-62).
+
+### O-63: Constants fitted in runs compensate for the model's state
+*Rule adopted at M2.16.5.* The radiation alone on observed columns (126,144 columns, every
+NCEP grid point and month, `fms-climate radiation-check`; CERES clear-sky outgoing
+longwave 268.3, like for like about 266.0 because CERES samples cloud-free scenes; NCEP
+clear-sky downward longwave 311.0). The fit never saw these columns and was made on four
+layers:
+
+| | clear-sky outgoing longwave | bias | RMS | clear-sky downward longwave | bias |
+| --- | --- | --- | --- | --- | --- |
+| unfitted, four layers | 243.378 | −24.947 | 25.786 | 320.270 | +9.302 |
+| fitted, four layers | 258.876 | −9.449 | 10.715 | 322.393 | +11.425 |
+| unfitted, six layers | 250.206 | −18.119 | 18.784 | 320.629 | +9.661 |
+| fitted, six layers | 268.591 | +0.266 | 2.832 | 322.814 | +11.846 |
+
+- In runs the same fitted constants give a clear-sky outgoing longwave of 265.1 on four
+  layers (10,242 cells) and 276.9 on six, net −8.95 W/m². With the unfitted constants six
+  layers raise it from 245.2 to 251.7. The difference between the run and the columns is
+  the top layer (O-60).
+- Other signs of compensation: the first joint fit of M2.16.4 matched every present-day number
+  and doubled the warming per CO₂ doubling (2.9 to 5.8 K); and the near-grey water
+  (O-64).
+- The rule: gas constants are fixed against physics or observed columns outside any run;
+  only closures (clouds, land albedo) are tuned in runs; an error left in a run is
+  traced to the model's state and fixed there. A refit of all 14 constants in runs on
+  six layers was stopped after 21 evaluations for this reason; its first 14 are kept as
+  sensitivities (`output/m2.16.5/tune/stage3`).
+- Held out so far (default → fitted set, four layers, 10,242 cells): Amazon 306.0 →
+  298.4 K (better), rain map correlation 0.507 → 0.668 (better), global rain 3.51 → 3.69
+  mm/day (worse), northern Hadley edge 27.4 → 25.0 (worse), coupled Arctic Ocean −3.7 →
+  −8.4 K (worse). With 14 constants against 24 overlapping targets a fitted row that
+  matches is no evidence.
+- Earth-specific by construction: no target is a place, so little is keyed to Earth's
+  geography; the land albedo (0.23) is Earth's own.
+
+### O-64: The water bands' four parts need unequal shares
+*The working set, approved 2026-11-23; not yet the default.* The four parts each covered
+a quarter of the bands. With the default strengths (600, 60, 6, 0.6 m²/kg) and only the
+shares changed to 0.1, 0.2, 0.3, 0.4, the observed columns (six layers) give 265.056 and
+311.381 W/m² (clear-sky outgoing and downward longwave) against 250.206 and 320.629 with
+equal shares.
+- The fit, outside runs (`lw/anchor.py`, a damped least-squares fit; each evaluation is
+  three `radiation-check` calls, 1.5 s): clear-sky outgoing longwave per 10 K bin against
+  CERES − 2.3 (tolerance 1.5); clear-sky downward longwave per bin against NCEP + 3.0
+  (tolerance 4); the top layer's longwave heating on the columns −23 ± 4 W/m² (an
+  estimate of what its real heating can balance); CO₂'s share 30.5 ± 2; the outgoing-longwave drop for doubled CO₂ 4.41 ± 0.3;
+  the idealised column's slope 2.2 ± 0.2 over 230–250, 250–270, 270–290 and 290–300 K.
+- The working set (`output/m2.16.5/runs/a1.params` is fit2.params with these replaced;
+  `output/m2.16.5/lw/a1.params` has the longwave part; defaults, and the fitted set where
+  it differs, in brackets):
+  - `radiation.water_opacity` 53.6126 (default 60, fitted 0.6163; the strongest part is ten
+    times this: 536, 600 and 6.2 m²/kg)
+  - `radiation.water_spread` 9.34552 (default 10, fitted 2.223)
+  - `radiation.water_weights` 0.0260684499, 0.0769300909, 0.2270268820, 0.6699745773
+    (ratio 2.9511 between successive shares, strongest first; default a quarter each)
+  - `radiation.water_edge` 0.3 (on the bound set for the fit; default 0.02, fitted 0.1269)
+  - `radiation.continuum_opacity` 0.0137441 (default 0.03, fitted 0.02598)
+  - `radiation.co2_width` 189.951 (default 160, fitted 177.2)
+  - `radiation.co2_wing` 20.1014 (default 30, fitted 16.97)
+  - `radiation.ozone_absorption` 0.030 (default 0.046; not in the fitted set)
+  - From the fitted set unchanged: both fixes on, cloud emissivity 1,1, rayleigh 0.08427,
+    water_absorption 0.08156, land.albedo 0.2299, clouds.convective 0.3593,
+    clouds.albedo 0.4036,0.3079, critical_humidity 0.2535,0.35.
+- On the observed columns: clear-sky outgoing longwave 266.62 (CERES 268.32, like for like
+  266.02), downward at the surface 310.60 (NCEP 310.97); drop for doubled CO₂ 4.46, rise
+  per kelvin 2.144. CO₂'s share of the greenhouse effect is 31.60 W/m² (unfitted 27.7,
+  fitted set 34.3; Kiehl & Trenberth 29 alone, 32 with overlap). The idealised column's
+  slopes over 230–250, 250–270, 270–290 and 290–300 K are 2.12, 2.22, 2.11 and 1.78
+  against Koll & Cronin's 2.2 (O-65). The free fit keeps the strengths about a decade
+  apart (9.3) once the shares may differ.
+- Per bin on the observed columns, the working set (outgoing: model and error against
+  CERES − 2.3; downward: model and error against NCEP; W/m²):
+
+  | bin (K) | area share | outgoing | error | downward | error |
+  | --- | --- | --- | --- | --- | --- |
+  | 210 | 0.0009 | 109.1 | +3.0 | 39.4 | −6.5 |
+  | 220 | 0.0041 | 124.7 | +4.4 | 49.0 | −5.6 |
+  | 230 | 0.0045 | 146.6 | +2.2 | 63.2 | −8.2 |
+  | 240 | 0.0118 | 168.5 | +1.2 | 106.7 | −1.1 |
+  | 250 | 0.0260 | 187.6 | +3.8 | 146.0 | +8.9 |
+  | 260 | 0.0361 | 208.5 | +5.5 | 180.4 | +13.0 |
+  | 270 | 0.0873 | 231.4 | +3.8 | 221.1 | +9.7 |
+  | 280 | 0.1571 | 249.4 | −0.9 | 259.9 | +2.6 |
+  | 290 | 0.2413 | 276.2 | −0.6 | 312.1 | −3.2 |
+  | 300 | 0.4229 | 289.3 | +0.2 | 378.4 | −3.7 |
+  | 310 | 0.0080 | 326.0 | +15.5 | 381.8 | +8.9 |
+
+  The other two sets, against CERES as it is (not CERES − 2.3), six layers: the fitted
+  set's outgoing longwave is within 6.2 W/m² of CERES in every bin from 210 to 300 K, and
+  its downward longwave 12 to 14 too low below 235 K and 12 to 19 too high at 250–260 K
+  and 300 K; the unfitted set's outgoing longwave is 9 to 22 too low from 250 K up and
+  its downward longwave 13 to 23 too high below 265 K.
+- In a run at 2,562 cells with nothing retuned: forcing of doubled CO₂ 3.79 W/m² (3.9
+  aimed at), clear-sky longwave response to a sea 4 K warmer 2.13 W/m² per K (2.2; the
+  fitted set 1.44), downward longwave all sky 342.5 (341.5), land 282.44 K (282.41), net
+  −3.48 W/m².
+- Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
+  takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
+  downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
+  itself be off; not checked). The 310 K bin is 13 to 20 W/m² too high in outgoing
+  longwave in every set (a guess: desert surfaces are not black; not checked). The top
+  layer's longwave heating on the columns is −29.1 W/m² where −23 was aimed at (O-60).
+- For now the files are `output/m2.16.5/runs/a1.params` and `output/m2.16.5/lw/` (not in
+  git; to be saved under `reference/earth`).
+
+### O-65: Outgoing longwave of hot columns levels off early, then climbs
+*Watching.* On the idealised column (a moist adiabat from the surface at 1000 hPa, 80%
+humidity, 200 K cap, 420 ppm) every set (unfitted and fitted, four and six layers) levels
+off between 290 and 305 K at 230 to 261 W/m² and then climbs again above 310 K to about
+350 W/m² at 330 K, where the real limit is flat near 280 to 300 W/m² (Goldblatt et al.
+2013, from memory, not checked; the paper is not in hand). The climb is the single layer
+above σ 0.25 warming with the surface: a limit of the model for hot worlds, whatever the
+constants.
+
+Koll & Cronin's less idealised column (50% humidity, 150 K cap, 400 ppm), six layers:
+over the 5 K steps starting at 220, 230, … 280 K the slope is 1.93, 2.13, 2.24, 2.25, 2.21,
+2.16, 2.10 W/m² per K for the fitted set and 1.61, 1.72, 1.82, 1.91, 2.01, 2.06, 2.11 for the
+unfitted (means over 230–300 K: 2.06 and 1.81); above 285 K the fitted set's slope falls to 1.66 at 290–295 K and 0.07 at
+300–305 K, the unfitted set's to 1.32 and 0.76. The working set's is 1.78 at 290 to
+300 K. The paper has 2.2, nearly constant to 300 K.
+
+### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
+*Open; M2.16.6.* In every run the clear-sky downward longwave at the surface is 12 to 15
+W/m² below what the same constants give on observed columns (working set: 298.4 in the
+run, 310.6 on the columns; fitted set: 308.1, 322.8). The model's bottom layer is 2.5 to
+2.9 K colder than NCEP's (281.5–281.9 against 284.4) and the column drier (21.8–22.2
+against 24.2 kg/m²). All sky the surface gets the right amount (342.5), so cloud adds
+about 44 W/m² where about 27 is observed (341.5 − 314). See O-61.
+
+### O-67: No methane, nitrous oxide or ozone in the longwave
+*Accepted.* By Kiehl & Trenberth's Table 3 (clear-sky greenhouse effect 125 W/m² by gas,
+alone / with overlap) ozone is 8 / 10 and methane with nitrous oxide 8 / 8: 16 to 18 W/m²
+of Earth's clear-sky greenhouse effect, which the water and CO₂ constants carry. A world
+without them would come out a little too warm.
 
 ## Moisture and clouds
 
@@ -316,6 +487,10 @@ to CO₂ matters or M2.16 shows the pattern off; low stratocumulus would come fi
 M2.16.4: albedos and humidity bounds fitted to the observed cloud effects cut the zonal RMS
 errors at 10,242 cells from 26.0 to 16.6 W/m² (shortwave) and from 16.3 to 10.2 (longwave),
 but leave the low cloud's albedo (0.31) below the high cloud's (0.40), a sign of too much low cloud.
+M2.16.5: with the working set on six layers (O-64) the longwave cloud effect is 33.4 W/m²
+(25.5 aimed at) and the shortwave −50.1 (−45.7). For a sea 4 K warmer the longwave cloud
+effect falls 4.41 W/m² (high cloud thins), which makes the total feedback 2.45 W/m² per K
+against 1.7 aimed at. The clouds are retuned after the top layer (O-60).
 
 ### O-35: The column cases find two gaps at the inversion
 *Accepted; kept as ignored tests (`cargo gaps`).* BOMEX rains 11.8 mm/day (observed
@@ -334,6 +509,9 @@ land; ERA5 has 289.62 over 290.67 and 282.34 over 282.41. Sensible heat is 4 to 
 against 15 to 21 and latent heat 101 to 106 against 82; the layer's mean temperature is
 1.9 K below NCEP's. Rain (3.5 to 3.7 mm/day against 2.7) follows from the atmosphere's
 radiative cooling and this split, so the radiation fit does not lower it (O-24).
+M2.16.5: on six layers at 2,562 cells the sensible heat is 10.8 to 12.9 W/m² (4.3 on four
+layers at 10,242 cells; observed 15.2 by NCEP, 20.7 by Wild et al. 2015), and the bottom
+layer is 2.5 to 2.9 K colder than NCEP's (O-66).
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
 *Fixed at M2.16.3 behind `moisture.exact_condensation_level`; off by default until reviewed.* The step that crosses saturation was taken dry and left the parcel supersaturated, and the next step clipped q without releasing that vapour's latent heat. The parcel's largest temperature error at the model's step (0.05 in ln p), from 1000 hPa, 250 to 310 K, lifted to 900 to 200 hPa: 1.26, 3.21 and 4.11 K at relative humidity 0.3, 0.6 and 0.9, and 0.012, 0.016 and 0.046 K with the fix. In prescribed-sea runs it moves global rain from 3.49 to 3.53 mm/day, rain within 10° of the equator from 4.88 to 5.08, and cools the Amazon by 1.5 K; nothing else moves beyond four times the noise. A floor of about 0.04 K remains for saturated parcels (probably the ice and water switch at 0 °C). The convective reference costs about 20% more a call. See `output/m2.16.3/README.txt`.
@@ -540,6 +718,7 @@ reason the planet is cold.
     −60.1 (−79.2) and north 65.3 (45.4) against −81.2 and 73.8, edges −25.1 and 27.4
     against −31.9 and 33.5°.
   - The Amazon at 10,242 cells 306.0 K against 298.0 (rain 2.21 against 6.35 mm/day).
+- After M2.16.5: see O-60 and O-63 to O-67.
 
 ### O-43: The ocean carries about a quarter of the paper's heat
 *Scheduled: M2.16.* On the tilted aquaplanet (642 cells, 20–40 years) the ocean's

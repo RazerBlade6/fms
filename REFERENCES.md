@@ -121,6 +121,17 @@ These are currently only for the `fms-climate` module.
   601–609.
   [doi:10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2](<https://doi.org/10.1175/1520-0450(1996)035%3C0601:IMFAOS%3E2.0.CO;2>)
   — the saturation vapour pressure over water and ice.
+- **Koll, D. D. B. & Cronin, T. W. (2018).** Earth's outgoing longwave radiation
+  linear due to H₂O greenhouse effect. _Proc. Natl. Acad. Sci._ 115 (41),
+  10293–10298.
+  [doi:10.1073/pnas.1809868115](https://doi.org/10.1073/pnas.1809868115)
+  — the near-linear clear-sky outgoing longwave against surface temperature
+  (about 2.2 W/m² per K) that the longwave constants are anchored to.
+- **Kiehl, J. T. & Trenberth, K. E. (1997).** Earth's annual global mean energy
+  budget. _Bull. Amer. Meteor. Soc._ 78 (2), 197–208.
+  [doi:10.1175/1520-0477(1997)078<0197:EAGMEB>2.0.CO;2](<https://doi.org/10.1175/1520-0477(1997)078%3C0197:EAGMEB%3E2.0.CO;2>)
+  — shortwave absorbed in the atmosphere by gas (Table 4) and the clear-sky
+  greenhouse effect by gas (Table 3), for the ozone and CO₂ constants.
 
 ## Moisture, convection and clouds
 
