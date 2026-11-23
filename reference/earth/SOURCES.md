@@ -18,10 +18,19 @@ Full citations are in [REFERENCES.md](../../REFERENCES.md).
 | `regions.csv` | Annual means over the boxes in `regions.json`: all of the above, ERA5's terrain height, NCEP's skin temperature, the albedo and the area share; then ERA5's sea-level pressure and precipitation, NCEP's surface fluxes and precipitable water | All of these, with ERA5's land mask (NCEP's own for its fluxes) |
 | `sea_ice.csv` | Monthly sea-ice area and extent per hemisphere (million km²) | NSIDC Sea Ice Index v4, G02135, 1991–2020 (Fetterer et al.) |
 | `regions.json` | The region boxes, shared by the build and compare scripts | — |
+| `grids/*.npz` | Gridded monthly climatologies (calendar months) for the scorecard's maps and `scripts/build_model_columns.py`, only the fields those read: `era5` (1°: skin temperature, sea-level pressure), `ceres` (absorbed sunlight, outgoing and clear-sky outgoing longwave, shortwave and longwave cloud effects), `gpcp` (precipitation), `ncep_fluxes` (latent heat, downward and clear-sky downward longwave); each with its grid's `lat`, `lon` and `land` mask. Stored as 16-bit steps (`scripts/reference_grids.py` reads them): 0.01 K, 0.01 hPa, 0.02 W/m², 0.002 mm/day | ERA5, CERES, GPCP, NCEP R1 as above |
+| `prescribed_sea.npz` | The model's prescribed sea, from which `scripts/build_prescribed_sea.py` writes the `.bin` that `--prescribed-sea` reads: 12 slices of the model year on a 1° grid, sea temperature in steps of 0.01 K and ice cover in steps of 0.0001 | ERA5, 1991–2020 |
 
 ## Rebuilding
 
-Rarely needed. `scripts/fetch-reference.sh` downloads NCEP, GPCP and NSIDC into
+A fresh clone needs no downloads to score a run or to run with the prescribed
+sea: the scorecard reads the committed grids, and
+
+    .venv/bin/python -I scripts/build_prescribed_sea.py --from-reference
+
+writes `data/reference/prescribed_sea.bin` (gitignored) from
+`prescribed_sea.npz` alone. The rest is rarely needed.
+`scripts/fetch-reference.sh` downloads NCEP, GPCP and NSIDC into
 `data/reference/raw` (gitignored). Two files need a free account and are
 downloaded by hand into the same folder:
 
@@ -36,12 +45,12 @@ downloaded by hand into the same folder:
   clear-sky shortwave and longwave, and total cloud area.
 
 Then run `.venv/bin/python -I scripts/build_prescribed_sea.py` (the model's
-prescribed sea, `data/reference/prescribed_sea.bin`; it also caches ERA5's
+prescribed sea: `prescribed_sea.npz`, and from it
+`data/reference/prescribed_sea.bin`, never from the raw data directly, so a
+run's sea depends on the committed file alone; it also caches ERA5's
 climatology in `data/reference/cache`) and `.venv/bin/python -I
-scripts/build_reference.py`. The project virtualenv needs numpy, netCDF4 and
-eccodes. The second also writes gridded monthly climatologies (calendar
-months) to `data/reference/grids` (gitignored) for the scorecard's maps: ERA5 at
-1°, CERES, GPCP and NCEP's fluxes on their own grids.
+scripts/build_reference.py` (the tables and `grids/`). The project virtualenv
+needs numpy, netCDF4 and eccodes.
 
 ## Caveats
 
@@ -85,6 +94,9 @@ months) to `data/reference/grids` (gitignored) for the scorecard's maps: ERA5 at
   southern westerlies); the tables give its negative, the stress on the surface.
 - **Upper jet.** Layer 1's mean wind takes in the stratosphere's: its northern
   jet is 17 m/s at 39°, against 25 m/s at 37° on the 250 hPa level.
+- **16-bit grids.** A value in `grids/` or `prescribed_sea.npz` is within half
+  a step of the float32 value it was built from (0.005 K, 0.01 W/m²). Against
+  the earlier float32 grids, two runs' scorecards printed the same.
 - **Not yet included:** ERA5 cloud cover, and ERA5 pressure levels.
 - **CO₂.** The reference period's mean is about 380 ppm; the model's default is
   420 ppm, which is worth a few tenths of a kelvin.

@@ -14,17 +14,23 @@ cell, month 1 (the annual mean), equal area weights:
 - `ceres_clear_olr`, `ceres_olr`: CERES's annual means, `ncep_clear_dlw`,
   `ncep_dlw`: NCEP's, each averaged over the reference grid's points within
   half a cell spacing of the cell's centre (area-weighted), from the gridded
-  references in data/reference/grids (scripts/build_reference.py);
+  references in reference/earth/grids (scripts/build_reference.py, read with
+  scripts/reference_grids.py);
 - `model_clear_olr`, `model_clear_dlw`: the run's own `rad.clear_outgoing_longwave`
   and `rad.clear_surface_downward_longwave` (ignored by the tool's reader).
 
 Prints the global means (equal weights) of every column as a check."""
 import csv
+import os
 import sys
 
 import numpy as np
 
-GRIDS = "data/reference/grids"
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reference_grids  # noqa: E402
+
+GRIDS = "reference/earth/grids"
 
 
 def unit(lat, lon):
@@ -63,10 +69,10 @@ def main():
     lat, lon = col("latitude_deg"), col("longitude_deg")
     n = len(rows)
     spacing = np.sqrt(4 * np.pi / n)  # a cell's width (radians)
-    c = np.load(f"{GRIDS}/ceres.npz")
+    c = reference_grids.load(f"{GRIDS}/ceres.npz")
     ceres = cap_means(lat, lon, c["lat"], c["lon"],
                       [c["clear_outgoing_longwave"].mean(0), c["outgoing_longwave"].mean(0)], spacing / 2)
-    g = np.load(f"{GRIDS}/ncep_fluxes.npz")
+    g = reference_grids.load(f"{GRIDS}/ncep_fluxes.npz")
     ncep = cap_means(lat, lon, g["lat"], g["lon"],
                      [g["clear_downward_longwave_w_m2"].mean(0), g["downward_longwave_w_m2"].mean(0)], spacing / 2)
     skin = col("rad.surface_temperature")

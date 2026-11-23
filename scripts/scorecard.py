@@ -11,8 +11,8 @@ runs: the weather noise to read a difference against.
 Annual means are over the model's final year. Zonal RMS is area-weighted over
 latitude bands and model months, against the reference interpolated to the
 model's mid-months, as scripts/compare_earth.py does. Map measures bin the
-reference grid (data/reference/grids, built by scripts/build_reference.py) onto
-the model's cells by nearest cell centre. A measure whose model output or
+reference grid (reference/earth/grids, built by scripts/build_reference.py and
+read with scripts/reference_grids.py) onto the model's cells by nearest cell centre. A measure whose model output or
 reference is missing prints "—". Model cells are weighted equally. Sources and
 caveats: reference/earth/SOURCES.md.
 
@@ -40,9 +40,13 @@ import sys
 
 import numpy as np
 
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import reference_grids  # noqa: E402
+
 REF = os.path.join(HERE, "..", "reference", "earth")
-GRIDS = os.path.join(HERE, "..", "data", "reference", "grids")
+GRIDS = os.path.join(REF, "grids")
 NAN = float("nan")
 YEAR = 365.2422
 EQUINOX_DAY = 79.0
@@ -256,7 +260,7 @@ class Reference:
     def grid(self, name):
         if name not in self.grids:
             p = os.path.join(GRIDS, f"{name}.npz")
-            self.grids[name] = dict(np.load(p)) if os.path.exists(p) else None
+            self.grids[name] = reference_grids.load(p) if os.path.exists(p) else None
         return self.grids[name]
 
     def bands(self, table, key, edges, layer=None):

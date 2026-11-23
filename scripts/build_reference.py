@@ -5,7 +5,11 @@ era5.grib and CERES_EBAF-4.nc. From the repository root, with the project
 virtualenv (numpy, netCDF4, eccodes):
     .venv/bin/python scripts/build_reference.py
 Reading ERA5 takes a few minutes. All tables use calendar months; ERA5, GPCP,
-NCEP and NSIDC cover 1991–2020 and CERES 2001–2020."""
+NCEP and NSIDC cover 1991–2020 and CERES 2001–2020.
+
+It also writes the gridded monthly climatologies the scripts read (the
+scorecard's maps, scripts/build_model_columns.py) to reference/earth/grids, in
+the compact 16-bit form of scripts/reference_grids.py."""
 import csv
 import json
 import os
@@ -17,10 +21,16 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_prescribed_sea import FREEZING, coarsen, coarsening, era5_climatology, under_ice  # noqa: E402
+import reference_grids  # noqa: E402
 
 RAW = "data/reference/raw"
 OUT = "reference/earth"
-GRIDS = "data/reference/grids"
+GRIDS = "reference/earth/grids"
+# Steps of the committed grids' 16-bit codes (scripts/reference_grids.py).
+STEP_TEMPERATURE = 0.01  # K
+STEP_PRESSURE = 0.01  # hPa
+STEP_FLUX = 0.02  # W/m²
+STEP_PRECIPITATION = 0.002  # mm/day
 YEARS = range(1991, 2021)
 CERES_YEARS = range(2001, 2021)
 GRAVITY = 9.80665  # ERA5's geopotential to height
@@ -395,9 +405,8 @@ def circulation_ncep(lat, ps, layers, glat, gpcp):
 
 
 def save_grid(name, lat, lon, land, **fields):
-    os.makedirs(GRIDS, exist_ok=True)
-    np.savez_compressed(f"{GRIDS}/{name}.npz", lat=lat, lon=lon, land=land,
-                        **{k: np.asarray(v, dtype=np.float32) for k, v in fields.items()})
+    """A compact gridded reference: fields given as name=(values, step)."""
+    reference_grids.save(f"{GRIDS}/{name}.npz", {"lat": lat, "lon": lon, "land": land}, fields)
 
 
 def main():
@@ -531,28 +540,24 @@ def main():
         for m in range(1, 13):
             w.writerow([m] + [f"{v:.2f}" for h in "NS" for v in ice[h, m]])
 
-    # Gridded monthly climatologies (calendar months) for map comparisons.
+    # Gridded monthly climatologies (calendar months), only the fields some
+    # script reads: the scorecard's maps (scripts/scorecard.py) and the
+    # reference longwave of scripts/build_model_columns.py.
     print("grids ...", flush=True)
     wl, wo = coarsening(elat, elon)
     g1lat, g1lon = -90 + np.arange(180) + 0.5, -180 + np.arange(360) + 0.5
     allpts = np.ones_like(eland, dtype=bool)
-    one = {k: coarsen(wl, wo, e[k], allpts)[0] for k in ("skt", "2t", "msl", "10u", "10v", "tp")}
+    one = {k: coarsen(wl, wo, e[k], allpts)[0] for k in ("skt", "msl")}
     land1 = coarsen(wl, wo, eland, allpts)[0]
-    ice1 = coarsen(wl, wo, np.nan_to_num(e["ci"]), esea & np.isfinite(e["ci"]))[0]
-    seat1 = coarsen(wl, wo, e["sea_t"], esea)[0]
-    save_grid("era5", g1lat, g1lon, land1 > 0.5, land_fraction=land1,
-              skin_temperature_k=one["skt"], air_2m_k=one["2t"], sea_level_pressure_hpa=one["msl"] / 100,
-              wind_10m_east_m_s=one["10u"], wind_10m_north_m_s=one["10v"],
-              precipitation_mm_day=one["tp"] * 1000, ice_cover=ice1, sea_temperature_k=seat1,
-              height_m=coarsen(wl, wo, eheight, allpts)[0])
+    save_grid("era5", g1lat, g1lon, land1 > 0.5, skin_temperature_k=(one["skt"], STEP_TEMPERATURE),
+              sea_level_pressure_hpa=(one["msl"] / 100, STEP_PRESSURE))
     save_grid("ceres", clat, clon, c_land > 0.5,
-              **{k: c[k] for k in ("solar", "absorbed_shortwave", "outgoing_longwave", "clear_outgoing_longwave",
-                                   "clear_absorbed_shortwave", "shortwave_cloud_effect",
-                                   "longwave_cloud_effect", "cloud_fraction")})
-    save_grid("gpcp", glat, glon, g_land > 0.5, precipitation_mm_day=pr)
+              **{k: (c[k], STEP_FLUX) for k in ("absorbed_shortwave", "outgoing_longwave", "clear_outgoing_longwave",
+                                                "shortwave_cloud_effect", "longwave_cloud_effect")})
+    save_grid("gpcp", glat, glon, g_land > 0.5, precipitation_mm_day=(pr, STEP_PRECIPITATION))
     save_grid("ncep_fluxes", nlat, nlon, nland > 0.5,
-              **{f"{k}_n_m2" if "stress" in k else f"{k}_w_m2": v for k, v in flux.items()})
-    save_grid("ncep_pr_wtr", wlat, wlon, w_land > 0.5, precipitable_water_kg_m2=pw)
+              **{f"{k}_w_m2": (flux[k], STEP_FLUX)
+                 for k in ("latent_heat", "downward_longwave", "clear_downward_longwave")})
     print("wrote", ", ".join(f"{OUT}/{n}" for n in
                              ["zonal_era5.csv", "zonal_gpcp.csv", "zonal_ceres.csv", "regions.csv", "sea_ice.csv",
                               "zonal_ncep_fluxes.csv", "zonal_ncep_layers.csv", "circulation_ncep.csv"]),

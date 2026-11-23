@@ -1,7 +1,15 @@
-"""Build the prescribed sea for the model, data/reference/prescribed_sea.bin
-(gitignored), from ERA5's monthly means in data/reference/raw/era5.grib. From
-the repository root, with the project virtualenv (numpy, eccodes):
-    .venv/bin/python -I scripts/build_prescribed_sea.py
+"""Build the prescribed sea for the model from ERA5's monthly means in
+data/reference/raw/era5.grib: the committed compact copy,
+reference/earth/prescribed_sea.npz, and from it the file the model reads,
+data/reference/prescribed_sea.bin (gitignored). From the repository root,
+with the project virtualenv (numpy, eccodes):
+    .venv/bin/python -I scripts/build_prescribed_sea.py [--out FILE]
+    .venv/bin/python -I scripts/build_prescribed_sea.py --from-reference [--out FILE]
+The second rebuilds the .bin from the committed copy alone, with no raw data.
+The .bin is always written from the compact copy, never from the raw data
+directly, so the model's sea is a function of the committed file only; both
+ways give the same bytes. --out (default data/reference/prescribed_sea.bin)
+names the .bin.
 
 Sea temperature starts as max(skin temperature, 271.35 K) at ERA5's sea points
 (land–sea mask < 0.5): skin temperature over open water is the SST to a few
@@ -21,20 +29,34 @@ then those whose cyclic linear interpolation has those slice means (slice mean
 = 1/8 previous + 3/4 own + 1/8 next). Finally clipped to temperature ≥ 271.35 K
 and ice 0…1.
 
+Compact copy (scripts/reference_grids.py): `sea_temperature_k` as 16-bit codes
+in steps of 0.01 K and `ice_cover` in steps of 0.0001, (slice, lat, lon), with
+the grid's `lat` and `lon`. The .bin holds its decoded values, clipped again
+to temperature ≥ 271.35 K and ice 0…1 against rounding, as float32.
+
 File: one ASCII line "FMSSEA 1 180 360 12\\n", then little-endian float32 sea
 temperature (K) as slice × lat × lon in C order (lat_j = −90 + (j + 0.5), south
 to north; lon_i = −180 + (i + 0.5)), then the ice cover (0–1) likewise.
 
 The one pass over the GRIB also caches every ERA5 field's 0.25° monthly
 climatology in data/reference/cache/ for scripts/build_reference.py."""
+import argparse
 import csv
 import os
+import sys
 
 import numpy as np
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reference_grids  # noqa: E402
 
 RAW = "data/reference/raw"
 CACHE = "data/reference/cache"
 OUT = "data/reference/prescribed_sea.bin"
+COMPACT = "reference/earth/prescribed_sea.npz"
+STEP_TEMPERATURE = 0.01  # K
+STEP_ICE = 0.0001
 YEARS = range(1991, 2021)
 FREEZING = 271.35  # K, sea water
 MONTHLY = ("skt", "2t", "msl", "10u", "10v", "tp", "ci")
@@ -199,7 +221,36 @@ def calendar_to_slices():
     return slice_means, np.linalg.solve(c, slice_means)
 
 
+def write_bin(out):
+    """The model's file from the compact copy: (sea temperature, ice cover) as written."""
+    c = reference_grids.load(COMPACT)
+    lat, lon, t, ice = c["lat"], c["lon"], c["sea_temperature_k"], c["ice_cover"]
+    slices, nj, ni = t.shape
+    if ice.shape != t.shape or len(lat) != nj or len(lon) != ni \
+            or np.abs(lat - (-90 + (np.arange(nj) + 0.5) * 180 / nj)).max() > 1e-9 \
+            or np.abs(lon - (-180 + (np.arange(ni) + 0.5) * 360 / ni)).max() > 1e-9:
+        raise SystemExit(f"{COMPACT}: not a cell-centred grid south to north from −180°")
+    t, ice = np.maximum(t, FREEZING).astype("<f4"), np.clip(ice, 0.0, 1.0).astype("<f4")
+    if not (np.isfinite(t).all() and np.isfinite(ice).all()):
+        raise SystemExit(f"{COMPACT}: missing values")
+    with open(out + ".tmp", "wb") as f:  # renamed into place: a reader never sees half a file
+        f.write(f"FMSSEA 1 {nj} {ni} {slices}\n".encode())
+        f.write(t.tobytes(order="C"))
+        f.write(ice.tobytes(order="C"))
+    os.replace(out + ".tmp", out)
+    print(f"wrote {out} ({os.path.getsize(out)} bytes) from {COMPACT}")
+    return t.astype(float), ice.astype(float)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--from-reference", action="store_true",
+                        help=f"rebuild the .bin from {COMPACT} alone, with no raw data")
+    parser.add_argument("--out", default=OUT, help=f"the .bin to write (default {OUT})")
+    args = parser.parse_args()
+    if args.from_reference:
+        write_bin(args.out)
+        return
     lat, lon, clim, fixed = era5_climatology()
     sea = fixed["lsm"] < 0.5
     wlat, wlon = coarsening(lat, lon)
@@ -228,12 +279,10 @@ def main():
     t_out, i_out = np.maximum(t_c, FREEZING), np.clip(i_c, 0.0, 1.0)
     if not (np.isfinite(t_out).all() and np.isfinite(i_out).all()):
         raise SystemExit("non-finite values left")
-    with open(OUT + ".tmp", "wb") as f:  # renamed into place: a reader never sees half a file
-        f.write(b"FMSSEA 1 180 360 12\n")
-        f.write(t_out.astype("<f4").tobytes(order="C"))
-        f.write(i_out.astype("<f4").tobytes(order="C"))
-    os.replace(OUT + ".tmp", OUT)
-    print(f"wrote {OUT} ({os.path.getsize(OUT)} bytes)")
+    reference_grids.save(COMPACT, {"lat": clat, "lon": clon},
+                         {"sea_temperature_k": (t_out, STEP_TEMPERATURE), "ice_cover": (i_out, STEP_ICE)})
+    print(f"wrote {COMPACT} ({os.path.getsize(COMPACT)} bytes)")
+    written_t, written_i = write_bin(args.out)
 
     # Checks.
     area = (np.sin(np.radians(clat + 0.5)) - np.sin(np.radians(clat - 0.5)))[:, None] / 2 / 360 * np.ones(360)
@@ -245,6 +294,9 @@ def main():
           f"sea-area mean {(change * w_month).sum() / w_month.sum():.4f} K")
     print(f"largest change made by clipping: temperature {np.abs(t_out - t_c).max():.3f} K, "
           f"ice {np.abs(i_out - i_c).max():.4f}")
+    print(f"largest change made by the 16-bit steps: temperature {np.abs(written_t - t_out).max():.5f} K, "
+          f"ice {np.abs(written_i - i_out).max():.6f}")
+    t_out, i_out = written_t, written_i  # the checks below are of the file as written
     # Mean preserved by the linear interpolation of the clipped centres (before clipping it is exact).
     def interp_mean(x):
         return 0.125 * np.roll(x, 1, 0) + 0.75 * x + 0.125 * np.roll(x, -1, 0)
