@@ -315,6 +315,18 @@ fn describe_top_excess(excess: f64) -> String {
     }
 }
 
+/// The corrections to the heat the dynamics carry across interfaces, for the
+/// run's description: the bound on the boundary layer's top
+/// ([`describe_top_excess`]), and with `radiation.top_interface_profile` the
+/// transport across the top layer's base at the in-layer profile's value.
+fn describe_interfaces(params: &PhysicsParams) -> String {
+    let mut text = describe_top_excess(params.surface_layer.top_excess);
+    if params.radiation.top_interface_profile {
+        text.push_str("; heat across the top layer's base at the in-layer profile's value");
+    }
+    text
+}
+
 /// The default spin-up and run length (years) for an ocean with or without
 /// currents.
 fn preset(currents: bool) -> (OceanSpinUp, f64) {
@@ -1054,7 +1066,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             sea.thickness(),
             params.land.soil_depth,
             params.co2,
-            describe_top_excess(params.surface_layer.top_excess),
+            describe_interfaces(&params),
         )
     } else if fixed {
         format!(
@@ -1068,7 +1080,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             physics_steps,
             f64::from(physics_steps) * setup.dt / 3600.0,
             params.co2,
-            describe_top_excess(params.surface_layer.top_excess),
+            describe_interfaces(&params),
         )
     } else {
         format!(
@@ -1086,7 +1098,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             currents(&params.ocean),
             params.land.soil_depth,
             params.co2,
-            describe_top_excess(params.surface_layer.top_excess),
+            describe_interfaces(&params),
             describe_spin_up(&params.spin_up)
         )
     };
@@ -2206,6 +2218,18 @@ mod tests {
         );
         assert!(describe_top_excess(0.04).contains("within 0.04"));
         assert!(describe_top_excess(f64::INFINITY).contains("no bound"));
+        // `radiation.top_interface_profile` adds its clause, and only it.
+        let mut params = PhysicsParams::default();
+        assert_eq!(
+            describe_interfaces(&params),
+            describe_top_excess(params.surface_layer.top_excess)
+        );
+        params.radiation.top_interface_profile = true;
+        assert_eq!(
+            describe_interfaces(&params),
+            describe_top_excess(params.surface_layer.top_excess)
+                + "; heat across the top layer's base at the in-layer profile's value"
+        );
     }
 
     #[test]

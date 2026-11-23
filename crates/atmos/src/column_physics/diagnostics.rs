@@ -210,7 +210,12 @@ impl ColumnPhysics<'_> {
     /// last radiation call's; and the kinetic energy the drag and mixing
     /// remove; and `top_bound`, the heat of the bound on the transport
     /// across the bottom layer's top
-    /// ([`SurfaceLayerParams::top_excess`](crate::surface_layer::SurfaceLayerParams::top_excess)).
+    /// ([`SurfaceLayerParams::top_excess`](crate::surface_layer::SurfaceLayerParams::top_excess)),
+    /// and with
+    /// [`RadiationParams::top_interface_profile`](crate::radiation::RadiationParams::top_interface_profile)
+    /// also the heat of the transport across the top layer's base at the
+    /// in-layer profile's value, into layer 1 and out of the top layer
+    /// ([`TopInterface`](crate::radiation::TopInterface)).
     pub(super) fn heating_by_process(&self, state: &LayeredState) -> LayerHeating {
         let n = self.levels.count();
         let lowest = n - 1;
@@ -236,6 +241,13 @@ impl ColumnPhysics<'_> {
             lowest,
             &mut dissipation,
         );
+        // The transport across the top layer's base, with
+        // `radiation.top_interface_profile`.
+        let interface = self
+            .params
+            .radiation
+            .top_interface_profile
+            .then(|| TopInterface::new(&self.params.radiation, self.gas, &self.levels, g));
         // Cell by cell, side by side.
         let per_cell = n * TERMS;
         values
@@ -252,6 +264,16 @@ impl ColumnPhysics<'_> {
                     * cp
                     * self.interface_exner[i * n + above]
                     * (self.top.entrained_theta(theta(above)) - theta(lowest));
+                let interface_heat = interface.as_ref().map(|interface| {
+                    let column = i * n..(i + 1) * n;
+                    top_interface_heat(
+                        interface,
+                        &self.ops,
+                        state,
+                        (&self.exner[column.clone()], &self.interface_exner[column]),
+                        i,
+                    )
+                });
                 for k in 0..n {
                     // W m⁻² to K day⁻¹.
                     let per_flux = g / (cp * ds[k] * ps) * DAY;
@@ -292,7 +314,7 @@ impl ColumnPhysics<'_> {
                     // The bound on the transport across the bottom layer's
                     // top: its heat into the bottom layer, out of the one
                     // above.
-                    let top_bound = if self.top.is_active() && (k == lowest || k == above) {
+                    let mut top_bound = if self.top.is_active() && (k == lowest || k == above) {
                         let heat = self
                             .top
                             .heat(&self.ops, state, i, self.exner[i * n + lowest])
@@ -301,6 +323,15 @@ impl ColumnPhysics<'_> {
                     } else {
                         0.0
                     };
+                    // And the transport across the top layer's base: its
+                    // heat into layer 1, out of the top layer.
+                    if let Some(heat) = interface_heat {
+                        if k == 1 {
+                            top_bound += heat * per_flux;
+                        } else if k == 0 {
+                            top_bound -= heat * per_flux;
+                        }
+                    }
                     let total = shortwave
                         + longwave
                         + convection
