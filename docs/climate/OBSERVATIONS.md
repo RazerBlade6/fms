@@ -762,6 +762,15 @@ al. 2015). The low cloud's albedo is still below the high cloud's, with low cove
 The feedback with this set is 2.37 ± 0.01 W/m² per K: clear-sky longwave 2.39, the
 longwave cloud effect falling 1.20 per kelvin, the shortwave one rising 0.64, clear-sky
 sunlight about −0.6.
+Why the longwave cloud effect falls (a sea 4 K warmer, the surface +4.58 K): the high
+cloud's cover drops from 0.201 to 0.169 for a fall of 0.018 in layer 2's relative
+humidity (the cover goes from none to overcast between 0.607 and 0.85, so it is steep),
+the low cloud grows from 0.598 to 0.645, and the high sheet, at a fixed σ, warms 6.4 K
+with layer 2. Tested with an existing parameter: the warmer year rerun with the sheet
+moved from σ 0.3 to 0.261, which keeps its temperature, gives a feedback of 2.01 where
+2.35 was, so the warming cloud top is about half of the excess over 1.7. The sheet is
+at 300 hPa and 242 K in the tropics, where real anvils are near 200 hPa and 220 K,
+inside the model's top layer.
 
 ### O-35: The column cases find two gaps at the inversion
 
