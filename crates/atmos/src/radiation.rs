@@ -2080,7 +2080,15 @@ fn shortwave_band_beam(
         *o = match *e {
             Element::Slab(j) => {
                 let (beam, diffuse) = slab(j);
-                (0.0, 0.0, f * beam + (1.0 - f) * diffuse, diffuse)
+                let through = f * beam + (1.0 - f) * diffuse;
+                // Each part of the beam is absorbed along its own path, so
+                // the unscattered share changes across the slab; the
+                // column's absorption then does not depend on how it is
+                // cut into slabs.
+                if through > 0.0 {
+                    f = f * beam / through;
+                }
+                (0.0, 0.0, through, diffuse)
             }
             Element::Sheet(c) => {
                 let sheet = &sky.sheets[c];
@@ -3426,6 +3434,45 @@ mod tests {
                 }
                 // The one sky's fluxes are column_fluxes' of it.
                 assert_eq!(column_fluxes(&params, Gas::EARTH_AIR, &column), all);
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_sun_angle_the_absorption_does_not_depend_on_how_the_column_is_cut() {
+        let params = sun_params();
+        // A sheet that reflects and emits nothing still cuts the slabs it
+        // sits in, below the clear air's sheet, where part of the beam is
+        // already scattered.
+        let cut = |sigma: f64| {
+            [
+                Cloud::NONE,
+                Cloud {
+                    sigma,
+                    reflectance: 1e-300,
+                    emissivity: 0.0,
+                    anvil_temperature: 0.0,
+                    albedo: 0.0,
+                },
+            ]
+        };
+        for mu in [0.1, 0.3, 0.5, DIFFUSE_COSINE, 1.0] {
+            let whole = column_fluxes(
+                &params,
+                Gas::EARTH_AIR,
+                &over_water(&params, &NO_SHEETS, mu),
+            );
+            for sigma in [0.6, 0.7, 0.9] {
+                let sheets = cut(sigma);
+                let parts =
+                    column_fluxes(&params, Gas::EARTH_AIR, &over_water(&params, &sheets, mu));
+                assert!(
+                    (parts.absorbed - whole.absorbed).abs() < 1e-9,
+                    "μ̄ {mu}, cut at {sigma}: {} vs {}",
+                    parts.absorbed,
+                    whole.absorbed
+                );
+                assert!((parts.surface_shortwave - whole.surface_shortwave).abs() < 1e-9);
             }
         }
     }
