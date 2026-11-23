@@ -179,6 +179,17 @@ impl Leaf for [f64; 3] {
     }
 }
 
+impl Leaf for [f64; 4] {
+    const TYPE: &'static str = "four numbers, a,b,c,d";
+    fn parse(text: &str) -> Result<Self, String> {
+        let v = parse_numbers(text, 4)?;
+        Ok([v[0], v[1], v[2], v[3]])
+    }
+    fn show(&self) -> String {
+        show_numbers(self)
+    }
+}
+
 impl Leaf for (f64, f64) {
     const TYPE: &'static str = "two numbers, a,b";
     fn parse(text: &str) -> Result<Self, String> {
@@ -220,6 +231,7 @@ leaf_settable!(
     i64,
     [f64; 2],
     [f64; 3],
+    [f64; 4],
     (f64, f64),
     JumpLayers
 );
@@ -310,6 +322,7 @@ settable!(RadiationParams {
     water_opacity,
     water_edge,
     water_spread,
+    water_weights,
     continuum_opacity,
     surface_humidity,
     ozone_absorption,
@@ -603,7 +616,9 @@ pub struct Override {
 }
 
 /// Apply `assignments` to `params` in order (later wins), and return one
-/// [`Override`] per name assigned, in the order each first appears.
+/// [`Override`] per name assigned, in the order each first appears. The
+/// result is then checked as a whole ([`RadiationParams::check`]: the water
+/// weights); values it refuses are an error, not corrected.
 pub fn apply(
     params: &mut PhysicsParams,
     assignments: &[Assignment],
@@ -616,6 +631,7 @@ pub fn apply(
             names.push(a.name.clone());
         }
     }
+    params.radiation.check()?;
     Ok(names
         .into_iter()
         .map(|name| Override {
@@ -666,6 +682,10 @@ mod tests {
         assert!(e.contains("two numbers"), "{e}");
         set(&mut p, "moisture.condensation_humidity", "0.4,0.7,0.85").unwrap();
         assert_eq!(p.moisture.condensation_humidity, [0.4, 0.7, 0.85]);
+        set(&mut p, "radiation.water_weights", "0.1,0.2,0.3,0.4").unwrap();
+        assert_eq!(p.radiation.water_weights, [0.1, 0.2, 0.3, 0.4]);
+        let e = set(&mut p, "radiation.water_weights", "0.5,0.5").unwrap_err();
+        assert!(e.contains("four numbers"), "{e}");
         set(&mut p, "moisture.snow_temperature", "270,276").unwrap();
         assert_eq!(p.moisture.snow_temperature, (270.0, 276.0));
         set(&mut p, "ocean.ice.freezing", "271").unwrap();
@@ -777,6 +797,24 @@ mod tests {
     }
 
     #[test]
+    fn water_weights_that_are_not_shares_are_refused() {
+        let mut p = PhysicsParams::default();
+        let done = apply(
+            &mut p,
+            &[parse_assignment("radiation.water_weights = 0.1,0.2,0.3,0.4", "--set").unwrap()],
+        )
+        .unwrap();
+        assert_eq!(done[0].value, "0.1,0.2,0.3,0.4");
+        assert_eq!(done[0].default, "0.25,0.25,0.25,0.25");
+        for bad in ["0.1,0.2,0.3,0.5", "0.6,0.5,0.0,-0.1", "0.2,0.2,0.2,0.2"] {
+            let mut p = PhysicsParams::default();
+            let set = format!("radiation.water_weights={bad}");
+            let e = apply(&mut p, &[parse_assignment(&set, "--set").unwrap()]).unwrap_err();
+            assert!(e.contains("radiation.water_weights"), "{e}");
+        }
+    }
+
+    #[test]
     fn the_list_read_back_changes_nothing() {
         // Values chosen to exercise formatting: small, large, infinite,
         // arrays and pairs.
@@ -812,7 +850,7 @@ mod tests {
         // Each top-level struct's own field count (the destructuring in
         // `settable!` already makes a missing field a compile error).
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
-        assert_eq!(count("radiation."), 17);
+        assert_eq!(count("radiation."), 18);
         assert_eq!(count("moisture.clouds."), 8);
         assert_eq!(count("moisture."), 8 + 8);
         assert_eq!(count("surface_layer."), 10);
@@ -823,7 +861,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 17 + 16 + 10 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 18 + 16 + 10 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

@@ -505,6 +505,25 @@ fn summarize(rows: &[Observed], results: &[Result1], layers: usize) -> Vec<Line>
     }
     push("t_2m_observed", None, f64::NAN, mean(&|o, _| o.t_2m));
     push("t_skin_observed", None, f64::NAN, mean(&|o, _| o.t_skin));
+    // The clear sky's longwave heating of each layer, top first, and of the
+    // surface: the net longwave converging in it (negative: cooling). The
+    // columns have no sunlight, so a layer's net radiative heating is its
+    // longwave alone; with the outgoing longwave they close the budget,
+    // the layers' and the surface's summing to minus it.
+    for k in 0..layers {
+        push(
+            &format!("clear_lw_heating_layer{}", k + 1),
+            None,
+            mean(&|_, r| r.fluxes.layers[k]),
+            f64::NAN,
+        );
+    }
+    push(
+        "clear_lw_heating_surface",
+        None,
+        mean(&|_, r| r.fluxes.surface_down - r.fluxes.surface_up),
+        f64::NAN,
+    );
     lines
 }
 
@@ -786,6 +805,20 @@ mod tests {
                 .any(|l| l.measure == "edge_temperature_interface5")
         );
         assert!(!lines.iter().any(|l| l.measure == "clear_olr_from_layer7"));
+        // The layers' and the surface's longwave heating close the budget
+        // with the outgoing longwave, and come after every other row.
+        let heating: f64 = (1..=6)
+            .map(|k| get(&format!("clear_lw_heating_layer{k}")))
+            .sum::<f64>()
+            + get("clear_lw_heating_surface");
+        assert!((heating + olr).abs() < 1e-9, "{heating} against {olr}");
+        assert!(!lines.iter().any(|l| l.measure == "clear_lw_heating_layer7"));
+        let first = lines
+            .iter()
+            .position(|l| l.measure == "clear_lw_heating_layer1")
+            .unwrap();
+        assert_eq!(lines[first - 1].measure, "t_skin_observed");
+        assert_eq!(lines.len(), first + 7);
         // Much the same column on finer layers radiates much the same.
         let (four, _) = setup_four();
         let four_olr = get_model(

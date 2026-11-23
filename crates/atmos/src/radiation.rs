@@ -25,9 +25,11 @@
 //!   vibration bands (below 550 and above 1400 cm⁻¹), and their much weaker
 //!   edges either side of the window (550–800, 1200–1400), where the CO₂
 //!   band's wings also lie. Within each, water's lines span orders of magnitude in
-//!   strength, so the band is split into four equal parts whose absorption
+//!   strength, so the band is split into four parts whose absorption
 //!   coefficients are [`RadiationParams::water_spread`] apart, a decade by
-//!   default ([`water_terms`]; a minimal k-distribution), each acting on the
+//!   default, and whose shares of the band are
+//!   [`RadiationParams::water_weights`], a quarter each by default
+//!   ([`water_terms`]; a minimal k-distribution), each acting on the
 //!   pressure-weighted water column `∫ q (p/p₀) dp/g`.
 //!   As water increases the strong parts saturate and the weak ones take
 //!   over, so outgoing longwave falls roughly with `ln w`, as observed,
@@ -116,6 +118,11 @@ pub struct RadiationParams {
     /// edges alike: the strongest is `10 ×` [`water_opacity`](Self::water_opacity)
     /// whatever the spread. Must be greater than 1 (nothing checks it).
     pub water_spread: f64,
+    /// Shares of the water bands taken by the four parts of their
+    /// k-distribution ([`water_terms`]), strongest first, in the cores and
+    /// the edges alike. Each must be at least 0 and together they must sum to
+    /// 1 (within [`WATER_WEIGHTS_TOLERANCE`]; [`check`](Self::check)).
+    pub water_weights: [f64; 4],
     /// Window continuum coefficient (m² kg⁻¹ of water, per 1 kPa of vapour
     /// pressure).
     pub continuum_opacity: f64,
@@ -162,6 +169,7 @@ impl Default for RadiationParams {
             water_opacity: 60.0,
             water_edge: 0.02,
             water_spread: 10.0,
+            water_weights: [0.25; 4],
             continuum_opacity: 0.03,
             surface_humidity: 0.77,
             ozone_absorption: 0.046,
@@ -647,23 +655,53 @@ fn spectrum(w: f64) -> Spectrum {
     }
 }
 
-/// The water band's k-distribution at the default spread of 10: (share of
-/// the band, absorption coefficient relative to
-/// [`RadiationParams::water_opacity`]). [`water_terms`] of 10 is this, bit
-/// for bit.
+/// The water band's k-distribution at the default spread of 10 and the
+/// default equal weights: (share of the band, absorption coefficient
+/// relative to [`RadiationParams::water_opacity`]). [`water_terms`] of 10
+/// and four quarters is this, bit for bit.
 pub const WATER_TERMS: [(f64, f64); 4] = [(0.25, 10.0), (0.25, 1.0), (0.25, 0.1), (0.25, 0.01)];
 
-/// The water band's k-distribution for a spread `s` (> 1): four equal parts
-/// with coefficients `10 / sʲ`, j = 0…3, relative to
-/// [`RadiationParams::water_opacity`].
-pub fn water_terms(spread: f64) -> [(f64, f64); 4] {
+/// How far [`RadiationParams::water_weights`] may sum from 1.
+pub const WATER_WEIGHTS_TOLERANCE: f64 = 1e-9;
+
+/// The water band's k-distribution for a spread `s` (> 1) and `weights`
+/// (strongest first): four parts, the j-th with share `weights[j]` of the
+/// band and coefficient `10 / sʲ`, j = 0…3, relative to
+/// [`RadiationParams::water_opacity`]. The weights are taken as given
+/// ([`RadiationParams::check`] checks them).
+pub fn water_terms(spread: f64, weights: [f64; 4]) -> [(f64, f64); 4] {
     let s2 = spread * spread;
     [
-        (0.25, 10.0),
-        (0.25, 10.0 / spread),
-        (0.25, 10.0 / s2),
-        (0.25, 10.0 / (s2 * spread)),
+        (weights[0], 10.0),
+        (weights[1], 10.0 / spread),
+        (weights[2], 10.0 / s2),
+        (weights[3], 10.0 / (s2 * spread)),
     ]
+}
+
+impl RadiationParams {
+    /// Whether the parameters are ones the radiation can use: the water
+    /// weights each at least 0 (and finite) and summing to 1 within
+    /// [`WATER_WEIGHTS_TOLERANCE`]. They are not renormalised.
+    ///
+    /// # Errors
+    /// What is wrong, naming the parameter.
+    pub fn check(&self) -> Result<(), String> {
+        let w = self.water_weights;
+        let sum: f64 = w.iter().sum();
+        if w.iter().any(|x| !(x.is_finite() && *x >= 0.0)) {
+            return Err(format!(
+                "radiation.water_weights must each be at least 0: {w:?}"
+            ));
+        }
+        if (sum - 1.0).abs() > WATER_WEIGHTS_TOLERANCE {
+            return Err(format!(
+                "radiation.water_weights must sum to 1 (within {WATER_WEIGHTS_TOLERANCE:e}): \
+                 {w:?} sum to {sum}"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// `(1 − e^{−τ}(1 + τ))/τ`: the extra emission from a source that varies
@@ -1423,7 +1461,7 @@ fn terms(kind: Kind, params: &RadiationParams) -> Fixed<(f64, f64), 4> {
     let mut out = Fixed::filled((0.0, 0.0));
     match kind {
         Kind::Water | Kind::WaterEdge => {
-            for term in water_terms(params.water_spread) {
+            for term in water_terms(params.water_spread, params.water_weights) {
                 out.push(term);
             }
         }
@@ -2304,16 +2342,82 @@ mod tests {
         assert!(split.surface > 0.3 * split.intervals[1]);
     }
 
-    /// The default spread gives today's literals bit for bit.
+    /// The default spread and weights give today's literals bit for bit.
     #[test]
     fn the_default_spread_is_a_decade_exactly() {
-        let spread = RadiationParams::default().water_spread;
-        for (a, b) in water_terms(spread).iter().zip(&WATER_TERMS) {
+        let p = RadiationParams::default();
+        for (a, b) in water_terms(p.water_spread, p.water_weights)
+            .iter()
+            .zip(&WATER_TERMS)
+        {
             assert_eq!(a.0.to_bits(), b.0.to_bits());
             assert_eq!(a.1.to_bits(), b.1.to_bits());
         }
         // A narrower spread keeps the strongest term.
-        assert_eq!(water_terms(4.0)[0].1, 10.0);
-        assert_eq!(water_terms(4.0)[3].1, 10.0 / 64.0);
+        let equal = [0.25; 4];
+        assert_eq!(water_terms(4.0, equal)[0].1, 10.0);
+        assert_eq!(water_terms(4.0, equal)[3].1, 10.0 / 64.0);
+        // The weights are the shares, in order, and leave the coefficients.
+        let weights = [0.1, 0.2, 0.3, 0.4];
+        for (j, (a, b)) in water_terms(10.0, weights)
+            .iter()
+            .zip(&WATER_TERMS)
+            .enumerate()
+        {
+            assert_eq!(a.0, weights[j]);
+            assert_eq!(a.1.to_bits(), b.1.to_bits());
+        }
+        assert!(p.check().is_ok());
+    }
+
+    /// Weights that are negative or don't sum to 1 are refused, not
+    /// renormalised.
+    #[test]
+    fn the_water_weights_are_checked() {
+        let with = |w: [f64; 4]| RadiationParams {
+            water_weights: w,
+            ..RadiationParams::default()
+        };
+        assert!(with([0.1, 0.2, 0.3, 0.4]).check().is_ok());
+        assert!(with([1.0, 0.0, 0.0, 0.0]).check().is_ok());
+        assert!(with([0.25, 0.25, 0.25, 0.25 + 5e-10]).check().is_ok());
+        let e = with([0.1, 0.2, 0.3, 0.5]).check().unwrap_err();
+        assert!(e.contains("water_weights") && e.contains("sum to 1"), "{e}");
+        assert!(with([0.25, 0.25, 0.25, 0.25 + 2e-9]).check().is_err());
+        let e = with([0.5, 0.5, 0.1, -0.1]).check().unwrap_err();
+        assert!(e.contains("at least 0"), "{e}");
+        assert!(with([0.5, 0.5, f64::INFINITY, 0.0]).check().is_err());
+    }
+
+    /// More of the water bands in their strongest part makes a moist
+    /// column more opaque, so it radiates less to space; more in the weakest,
+    /// more.
+    #[test]
+    fn weight_on_the_strongest_part_lowers_the_outgoing_longwave() {
+        let levels = Levels::new(&[0.25, 0.5, 0.85]);
+        let theta = [340.0, 300.0, 290.0, 287.0];
+        let q = [3e-5, 5e-4, 3e-3, 8e-3];
+        let column = Column {
+            ps: 98_000.0,
+            surface_temperature: 289.0,
+            theta: &theta,
+            levels: &levels,
+            gravity: 9.81,
+            insolation: 0.0,
+            co2: 420.0,
+            humidity: Humidity::Layers(&q),
+            clouds: &[],
+        };
+        let olr = |w: [f64; 4]| {
+            let params = RadiationParams {
+                water_weights: w,
+                ..RadiationParams::default()
+            };
+            clear_sky_split(&params, Gas::EARTH_AIR, &column).0.outgoing
+        };
+        let equal = olr([0.25; 4]);
+        let strong = olr([0.4, 0.3, 0.2, 0.1]);
+        let weak = olr([0.1, 0.2, 0.3, 0.4]);
+        assert!(strong < equal && equal < weak, "{strong} {equal} {weak}");
     }
 }
