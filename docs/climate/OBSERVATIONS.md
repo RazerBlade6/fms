@@ -114,6 +114,10 @@ prescribed and nine years coupled at 10,242 cells without blowing up (it blew up
   temperature, the CO₂ forcing and both fits.
 - The choice of layers is the user's and is not made.
 
+2026-11-24: why the thin top layer mends the jets is probably O-73: with a thin layer above
+σ 0.25 the centred value there is near the interface's own (the layer below is 2.8 to
+2.9 K too warm at 30° to 60° instead of 6.2 to 6.9).
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -463,6 +467,10 @@ value.
   set. The upper jets sit in it (southern 42 m/s by default, 33 with the fitted set on
   four layers, 28 observed). Splitting the layer blew up (O-62).
 
+2026-11-24: part of its tropical warmth and of the heat it exchanges with layer 2 is the
+centred value at its base (O-73); with the switch the caps are colder still, so the
+limit of one layer above σ 0.25 stands.
+
 ### O-63: Constants fitted in runs compensate for the model's state
 
 _Rule adopted at M2.16.5._ The radiation alone on observed columns (126,144 columns, every
@@ -811,6 +819,9 @@ in-bounds evaluation was taken. Layers 2 to 6 then hold 1.04, 0.92, 0.98, 0.99 a
 of NCEP's humidity (global line, the three members' mean, 2,562 cells); layer 3 stays
 dry.
 
+2026-11-24: the cause of layer 2's excess at 30° to 60° is found: heat crosses the top
+layer's base at the wrong temperature (O-73).
+
 ### O-69: Polar winter is too cold, and the annual mean hid it
 
 _Open; cause found in part (2026-11-24, O-72, O-70)._ The coupled Arctic Ocean's annual
@@ -1098,6 +1109,148 @@ wrong.
   both sides. The entrained air's humidity uses the layer above's relative humidity from
   the last moisture step, a lag of one step. With the switch on, the run's description
   line still prints the old "within 0.04" wording.
+
+### O-73: Heat crosses the top layer's base at the wrong temperature
+
+_Cause found 2026-11-24; a switch built and tested, off by default and not in the
+working set; a refit chain was started the same night; adoption is the user's decision
+(FAULTS.md, overnight log, decisions 18 and 20)._ With the working set (O-72), layer 2
+(σ 0.25 to 0.4) is 6 to 7 K too warm at 30° to 60° in both hemispheres and within 2 K of
+NCEP elsewhere (10,242 cells, sea prescribed; by band 90–60° S, 60–30° S, 30° S–30° N,
+30–60° N, 60–90° N: +0.15, +6.22, +0.74, +6.87, +1.70 K). This was listed as not found
+(FAULTS.md row 9; O-68, O-63).
+
+- The cause. The dynamics carry potential temperature across each interface at the mean
+  of the two layers beside it. At the top layer's base (σ 0.25) the two means differ by
+  about 80 K (about 414 K and 331 K at 30° to 60° N), because the thick top layer's mean
+  includes the stratosphere. The air actually at the interface has the potential
+  temperature of the in-layer profile there, about 339 K, which is 32 to 34 K below the
+  centred value (372 K). For a layer whose vertical motion grows from nothing at the
+  model's top, the heating of the layer's mean by vertical motion is the mass flux times
+  the difference between the potential temperature at the interface and the layer's
+  mean, so the interface's own value is the right one for both layers. With the centred
+  value the air sinking into layer 2 arrives 40 K warmer than the layer where 8 K is
+  right, and the top layer is warmed or cooled only about half as much as it should be. It is
+  the fault of O-58 and O-72 at the other end of the column. The middle interfaces do
+  not have it: there the centred value is within 1.5 K of both layers' profiles.
+- Its size, from a run already on disk (the working set at 10,242 cells, sea prescribed;
+  mean flow only, from the overturning at σ 0.25):
+
+| band        | mass flux down (g/m² s) | spurious heating of layer 2 (W/m²) | (K/day) | layer 2 minus NCEP (K) |
+| ----------- | ----------------------- | ---------------------------------- | ------- | ---------------------- |
+| 90–60° S    | −0.153                  | −3.5                               | −0.20   | +0.1                   |
+| 60–30° S    | +0.154                  | +3.3                               | +0.18   | +6.2                   |
+| 30–10° S    | +0.001                  | 0.0                                | 0.00    | +1.7                   |
+| 10° S–10° N | −0.190                  | −3.7                               | −0.21   | −0.3                   |
+| 10–30° N    | −0.098                  | −2.0                               | −0.12   | +0.8                   |
+| 30–60° N    | +0.221                  | +5.0                               | +0.28   | +6.9                   |
+| 60–90° N    | −0.142                  | −3.3                               | −0.18   | +1.6                   |
+
+Layer 2 is too warm exactly where the mean flow sinks across the interface. The top
+layer gets the opposite sign (warmed in the tropics, where it is 5.6 K too warm; O-60).
+In the tropics convection makes up what the dynamics take from layer 2, so no error
+shows there.
+
+- An independent check from runs made before the cause was known (O-62): on the six
+  layers with a thin top layer the layer above σ 0.25 is thin, so its mean is near the
+  interface's value. There the same layer (σ 0.25 to 0.4) is 2.8 and 2.9 K too warm at
+  60–30° S and 30–60° N at 10,242 cells (2.2 and 2.3 at 2,562), against 6.2 and 6.9 on
+  the working layers, with the constants not refitted for those layers. This is probably
+  why the thin top layer mends the winds.
+- The switch, `radiation.top_interface_profile` (off by default; off, the output is byte
+  for byte as before; commit 8a87c2a, merged bf5cf0b; 576 tests pass). Each time the
+  column physics runs, per column: W is the dynamics' mass flux across the top layer's
+  base (downward positive); the air carries the temperature at the interface of the
+  radiation's in-layer profile for the layer it leaves (layer 2's for rising air; the
+  top layer's for sinking air, which with `radiation.capped_top_profile` is layer 2's
+  profile continued, or the top layer's own temperature where that is warmer); θ_face is
+  that temperature over the Exner function at the interface, Π_i; and the heat H = c_p
+  Π_i W (θ_face − θ̂)/g goes into layer 2 and out of the top layer, where θ̂ is the
+  centred value the dynamics used. It replaces the centred value, it is not a bound; it
+  moves heat only, and the two layers' enthalpy is conserved. No number is chosen. Its
+  heating is reported with the existing `top_bound` process for the two top layers.
+- Test at 2,562 cells, one year, sea prescribed, the switch alone (nothing refitted).
+  - Layer 2 minus NCEP by band (the five bands above): −1.36, +4.84, +0.81, +7.55, −0.28
+    K before; −2.12, +2.36, +1.11, +3.65, −0.68 K with the switch.
+  - The top layer's global temperature goes from 215.45 to 216.34 K. In the tropics
+    convection takes over what the dynamics did: at 10° S to 10° N the switch cools the
+    top layer by 0.21 K/day and convection's heating of it rises from 0.17 to 0.42
+    K/day; in layer 2 there the switch adds 0.35 K/day and convection's heating falls
+    from 0.73 to 0.37. The top layer over the northern cap cools from 207.3 to 203.6 K.
+  - `moisture.stratosphere_factor`, the constant fitted to the top layer's global
+    temperature (215.07 K), was then tried at 0.935, 0.925 and 0.91: top layer 214.61,
+    212.92 and 210.60 K (216.34 at its 0.946), so 0.938 holds the target. The jets'
+    speeds do not change over that range (south 42 to 43 m/s, north 37 to 41).
+- Test at 10,242 cells, one year, sea prescribed, the switch with
+  `moisture.stratosphere_factor` 0.938 and nothing else refitted. Before → with the
+  switch (observed in brackets):
+
+| Quantity                                            | Before → with the switch (observed)                                   |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| Layer 2 minus NCEP, by band (K)                     | +0.15, +6.22, +0.74, +6.87, +1.70 → −0.78, +2.45, +1.01, +3.55, −0.89 |
+| Layer 3, same (K)                                   | +3.30, +2.14, +0.41, +1.58, +1.82 → +3.76, +2.30, +1.00, +1.78, +1.88 |
+| Layer 4, same (K)                                   | +3.43, +1.75, +0.77, +0.59, +1.39 → +4.39, +2.01, +1.32, +1.14, +1.44 |
+| Layer 6, same (K)                                   | −1.66, −0.76, −0.50, −1.76, −1.90 → −0.46, −0.56, −0.45, −1.87, −1.68 |
+| Northern upper jet                                  | 26.6 m/s at 52.5° → 32.5 m/s at 41.6° (24.7 at 36.9°)                 |
+| Southern upper jet                                  | 39.8 m/s at 47.9° S → 39.7 m/s at 38.0° S (28.0 at 49.5° S)           |
+| Peak eastward surface stress, south (N/m²)          | 0.139 → 0.153 (0.187)                                                 |
+| Peak eastward surface stress, north (N/m²)          | 0.043 → 0.074 (0.074)                                                 |
+| Hadley strength, south and north (10⁹ kg/s)         | 57 and 48 → 59 and 47 (80 and 72)                                     |
+| Hadley edges, south and north                       | 25.1° S and 27.8° N → 28.5° S and 31.3° N (31.9° and 33.9°)           |
+| Sea-level pressure map error (hPa)                  | 4.93 → 4.19                                                           |
+| Land temperature map error (K)                      | 3.66 → 3.24                                                           |
+| Rain (mm/day)                                       | 3.27 → 3.33 (2.69)                                                    |
+| Rain at 20° to 30° (mm/day)                         | 2.89 → 2.77 (1.91)                                                    |
+| Rain map correlation                                | 0.643 → 0.677                                                         |
+| Net at the top (W/m²)                               | −1.60 → −2.07 (+0.99)                                                 |
+| Clear-sky outgoing longwave (W/m²)                  | 266.9 → 267.2 (aim 266.0)                                             |
+| Shortwave cloud effect (W/m²)                       | −46.3 → −47.4                                                         |
+| Longwave cloud effect (W/m²)                        | 24.9 → 25.6                                                           |
+| Cloud cover                                         | 0.582 → 0.593                                                         |
+| Downward longwave (W/m²)                            | 344.1 → 345.7                                                         |
+| Sensible heat (W/m²)                                | 14.6 → 13.7 (20.7)                                                    |
+| Latent heat (W/m²)                                  | 94.4 → 96.1 (82)                                                      |
+| Precipitable water (kg/m²)                          | 25.08 → 25.48 (24.16)                                                 |
+| Top layer, global (K)                               | 214.99 → 214.52                                                       |
+| Arctic Ocean (K)                                    | 260.13 → 261.80 (261.95)                                              |
+| Antarctica south of 60° S (K)                       | 234.19 → 236.79 (237.89)                                              |
+| Siberia (K)                                         | 267.46 → 267.69 (265.16)                                              |
+| Land (K)                                            | 282.05 → 282.31 (282.41)                                              |
+| Heat carried poleward by the atmosphere, 40° N (PW) | 4.24 → 3.86                                                           |
+| Heat carried poleward by the atmosphere, 40° S (PW) | 4.36 → 4.36                                                           |
+| Heat carried poleward by the atmosphere, 70° N (PW) | 1.25 → 1.21                                                           |
+
+The heat carried poleward is implied by the top's and the surface's budgets.
+
+- Coupled at 2,562 cells (nine years), the switch with 0.938, clouds not refitted,
+  against the working set coupled on the same grid: the globe +0.07 → +0.16 K against
+  ERA5; land −1.45 → −0.83; the tropical ocean −0.74 → −1.57; the Southern Ocean +6.86 →
+  +6.89; the Arctic Ocean −1.66 → +4.62, with November to January 7.6 to 12.3 K too
+  warm; northern sea ice 8.4, 14.7 and 0.0 M km² (annual, most, least) → 6.2, 13.6 and
+  0.0 (observed 9.4, 13.3, 4.3); surface stress 0.063 and 0.035 → 0.083 and 0.049 N/m²;
+  pressure map error 5.18 → 4.83 hPa; rain map correlation 0.554 → 0.539; northern jet
+  25.5 m/s at 49.8° → 34.4 at 44.4°; the heat carried poleward by atmosphere and ocean
+  together (from the run's own top-of-atmosphere balance) 3.96 → 3.71 PW at 40° N and
+  3.66 → 3.68 at 40° S (CERES implies 5.7). The coupled Arctic at 2,562 cells differs
+  from 10,242's by more than this change (O-69), so this grid cannot judge it coupled.
+- The reading. The diagnosis holds: this interface is why layer 2 is too warm at 30° to
+  60° (about half of that error goes with the switch), why the northern jet sits 15° too
+  far north (10° of it goes) and a large part of why the surface westerlies are weak
+  (the northern stress reaches the observed value at 10,242 cells). The maps the switch
+  touches improve with the sea prescribed: pressure, land temperature, the rain's
+  pattern, the Hadley cells' width, the polar caps' surface.
+- It does not mend the planet's loss at the top (FAULTS.md row 9's net; the clear-sky
+  outgoing longwave does not fall, because layers 3 and 4 warm), nor the heat carried
+  poleward, which falls by 6 to 9% (O-70).
+- It shows the top layer's own fault more (O-60): with the right exchange the single
+  layer above σ 0.25 is colder over the caps, and the jets are faster (north 32.5 m/s
+  against 24.7) and the southern jet's peak moves to 38° S. Layers alone can mend that
+  part (O-62).
+- Not adopted. A refit chain was started on 2026-11-24 at 04:22 with
+  `output/m2.16.5/polar/params/TI.params` (the working set,
+  `moisture.stratosphere_factor` 0.938, the switch on); its result will be added here.
+  Whether it enters the working set is the user's decision, together with the choice of
+  layers.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
