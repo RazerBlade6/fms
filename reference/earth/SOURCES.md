@@ -79,9 +79,8 @@ months) to `data/reference/grids` (gitignored) for the scorecard's maps: ERA5 at
   lower if potential temperature, not temperature, were held above 10 hPa.
 - **Published surface budgets.** The scorecard's "(published)" rows use the
   best estimates of Wild et al. (2015, Clim. Dyn. 44, 3393–3429,
-  doi:10.1007/s00382-014-2430-z): sensible heat 21, latent heat 82, downward
-  longwave 342 W/m². The user gave these from memory; check them against the
-  paper.
+  doi:10.1007/s00382-014-2430-z), Table 3, "This study", globe: sensible heat
+  20.7, latent heat 82.0, downward longwave 341.5 W/m².
 - **NCEP's momentum flux** is the stress on the air (westward under the
   southern westerlies); the tables give its negative, the stress on the surface.
 - **Upper jet.** Layer 1's mean wind takes in the stratosphere's: its northern

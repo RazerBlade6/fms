@@ -191,6 +191,6 @@ The response to doubled CO₂ (sea prescribed, 2,562 cells; coupled for the last
 ## Notes on the observed values
 
 - CERES's clear sky is sampled over cloud-free scenes. The model's clear sky is its column with the clouds removed, so its clear-sky outgoing longwave is aimed at 266 W/m² (not 268.3) and the longwave cloud effect at 25.5 (not 27.9).
-- NCEP's surface fluxes are a reanalysis's. The published budget (Wild et al. 2015: sensible 21, latent 82, downward longwave 342 W/m²) was entered from memory and is to be checked against the paper.
+- NCEP's surface fluxes are a reanalysis's. The published budget is Wild et al. (2015), Table 3: sensible 20.7, latent 82.0, downward longwave 341.5 W/m².
 - Layer 1 (above σ 0.25) takes in the stratosphere, so its observed "temperature" by the model's definition (236 K) is 21 K above its mass-mean (215 K).
 - In prescribed runs the sea rows are trivially right.

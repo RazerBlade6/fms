@@ -638,9 +638,8 @@ def layer_humidity(k):
 
 
 # Published global surface budgets (Wild et al. 2015, Clim. Dyn. 44, 3393–3429,
-# doi:10.1007/s00382-014-2430-z, best estimates; given from memory, to be
-# checked against the paper).
-PUBLISHED = {"sensible_heat": 21.0, "latent_heat": 82.0, "downward_longwave": 342.0}
+# doi:10.1007/s00382-014-2430-z, Table 3, "This study", globe).
+PUBLISHED = {"sensible_heat": 20.7, "latent_heat": 82.0, "downward_longwave": 341.5}
 
 
 def toa_imbalance(run, ref):
