@@ -20,14 +20,17 @@
 //! with the profile's surface humidity) is lifted: dry-adiabatically to its
 //! condensation level, then along the pseudo-adiabat. Its temperature,
 //! averaged over each layer, is the reference profile; in the top layer it
-//! is bounded below by the stratosphere's temperature, taken as the skin
-//! temperature `(OLR/2σ)^{1/4}` of the column. If a layer above the lowest
-//! is colder than its reference, the column is unstable: every layer from
-//! the highest such one (the cloud top) down to the surface relaxes towards
-//! the reference temperature and a reference humidity over
-//! [`MoistureParams::convection_time`] (Betts 1986; Frierson 2007). The
-//! reference humidity has the in-layer profile's shape with
-//! [`MoistureParams::convection_humidity`] at the surface, so a layer that
+//! is bounded below by [`MoistureParams::stratosphere_factor`] times the
+//! stratosphere's temperature, taken as the skin temperature
+//! `(OLR/2σ)^{1/4}` of the column. If a layer above the lowest is colder
+//! than its reference, the column is unstable: every layer from the highest
+//! such one (the cloud top) down to the surface relaxes towards the
+//! reference temperature and a reference humidity over
+//! [`MoistureParams::convection_time`] (Betts 1986; Frierson 2007). With
+//! [`MoistureParams::convection_below_top_layer`] and at least three layers,
+//! the cloud top is sought from the second layer down, so the top layer
+//! never convects. The reference humidity has the in-layer profile's shape
+//! with [`MoistureParams::convection_humidity`] at the surface, so a layer that
 //! includes the dry stratosphere is referred to a far lower mean relative
 //! humidity than one near the surface:
 //!
@@ -173,6 +176,17 @@ pub struct MoistureParams {
     /// inside the step that crosses it (false: the model before, whose
     /// crossing step is taken dry or wholly moist; O-57). See [`lift`].
     pub exact_condensation_level: bool,
+    /// Factor on the stratosphere's temperature ([`MoistColumn::stratosphere`])
+    /// where it bounds the top layer's convective reference from below: the
+    /// lifted parcel's temperature in the top layer is no colder than
+    /// `stratosphere_factor × stratosphere`. Nothing else uses it.
+    pub stratosphere_factor: f64,
+    /// Whether, with at least three layers, convection leaves the top layer
+    /// out: the cloud top is the highest layer below the top one that is
+    /// colder than its reference, and the top layer gets no convective
+    /// tendency (large-scale condensation still acts on it). With fewer
+    /// layers, or false, the cloud top may be the top layer.
+    pub convection_below_top_layer: bool,
 }
 
 impl MoistureParams {
@@ -203,6 +217,8 @@ impl Default for MoistureParams {
             snow_temperature: (271.15, 275.15),
             clouds: CloudParams::default(),
             exact_condensation_level: false,
+            stratosphere_factor: 1.0,
+            convection_below_top_layer: false,
         }
     }
 }
@@ -220,7 +236,8 @@ pub struct MoistColumn {
     pub surface_air: f64,
     /// Surface air specific humidity (kg kg⁻¹): the convective parcel's.
     pub surface_humidity: f64,
-    /// Stratosphere temperature (K): the floor of the top layer's
+    /// Stratosphere temperature (K): times
+    /// [`MoistureParams::stratosphere_factor`], the floor of the top layer's
     /// convective reference.
     pub stratosphere: f64,
     /// Upslope ascent forcing rain out of the bottom layer's air (m s⁻¹; zero
@@ -718,7 +735,7 @@ pub(crate) const LANES: usize = 4;
 
 /// The convective reference: layer-mean temperatures of a surface-air
 /// parcel lifted through the column (the top layer's bounded below by
-/// `column.stratosphere`).
+/// [`MoistureParams::stratosphere_factor`] × `column.stratosphere`).
 pub fn convective_reference(setting: &Setting, column: &MoistColumn, surface_q: f64) -> Vec<f64> {
     let mut reference = [[0.0; MAX_LAYERS]; 1];
     convective_references(setting, &[column.view()], &[surface_q], &mut reference);
@@ -752,11 +769,14 @@ pub(crate) fn convective_references(
     let table = SaturationTable::get();
     // Each parcel: temperature, humidity, pressure, the saturation humidity
     // if known, and whether it is at the stratosphere's floor. The parcel
-    // only cools as it rises: once it is colder than the stratosphere, the
-    // rest of the top layer is at the floor.
+    // only cools as it rises: once it is colder than the floor, the rest of
+    // the top layer is at the floor.
     let mut parcels = [(0.0, 0.0, 0.0, None, false); LANES];
+    // Each column's floor in the top layer.
+    let mut floors = [0.0; LANES];
     for (lane, column) in columns.iter().enumerate() {
         parcels[lane] = (column.surface_air, surface_q[lane], column.ps, None, false);
+        floors[lane] = setting.params.stratosphere_factor * column.stratosphere;
         reference[lane][..n].fill(0.0);
     }
     let mut lifts = [Lift::IDLE; LANES];
@@ -790,20 +810,16 @@ pub(crate) fn convective_references(
                 break;
             }
         }
-        for (lane, column) in columns.iter().enumerate() {
+        for (lane, (column, &floor)) in columns.iter().zip(&floors).enumerate() {
             let parcel = &mut parcels[lane];
             if parcel.4 {
-                reference[lane][k] += w * column.stratosphere;
+                reference[lane][k] += w * floor;
                 continue;
             }
             let (t, q, known) = lifts[lane].end();
-            let floored = k == 0 && t <= column.stratosphere;
+            let floored = k == 0 && t <= floor;
             *parcel = (t, q, s * column.ps, known, floored);
-            let value = if k == 0 {
-                t.max(column.stratosphere)
-            } else {
-                t
-            };
+            let value = if k == 0 { t.max(floor) } else { t };
             reference[lane][k] += w * value;
         }
     }
@@ -891,8 +907,11 @@ pub(crate) fn moist_physics_with(
     out.orographic = 0.0;
     out.convective_boundary = 0.0;
 
-    // Convection, from the highest layer colder than the parcel down.
-    if let Some(top) = (0..bottom).find(|&k| reference[k] > t[k]) {
+    // Convection, from the highest layer colder than the parcel down (below
+    // the top layer, with `convection_below_top_layer` and three layers or
+    // more).
+    let highest = usize::from(p.convection_below_top_layer && n >= 3);
+    if let Some(top) = (highest..bottom).find(|&k| reference[k] > t[k]) {
         let tau = p.convection_time;
         let mut ref_sat = [LayerSaturation::default(); MAX_LAYERS];
         setting.saturation_into(ps, &reference[..n], &mut ref_sat[..n]);
@@ -1142,19 +1161,50 @@ mod tests {
         ]
     }
 
+    /// The climate's four layers, and six (σ 0.25, 0.4, 0.55, 0.7, 0.85).
+    fn deep_layer_sets() -> Vec<Levels> {
+        vec![
+            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
+            Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),
+        ]
+    }
+
+    fn with_factor(stratosphere_factor: f64) -> MoistureParams {
+        MoistureParams {
+            stratosphere_factor,
+            ..MoistureParams::default()
+        }
+    }
+
+    fn below_top() -> MoistureParams {
+        MoistureParams {
+            convection_below_top_layer: true,
+            ..MoistureParams::default()
+        }
+    }
+
     #[test]
     // Layers index the masses and both tendencies together.
     #[allow(clippy::needless_range_loop)]
     fn columns_conserve_energy_and_water() {
-        let p = MoistureParams::default();
         let capped = RadiationParams {
             capped_top_profile: true,
             ..RadiationParams::default()
         };
-        for (r, levels) in [RadiationParams::default(), capped]
-            .into_iter()
-            .flat_map(|r| layer_sets().into_iter().map(move |l| (r, l)))
-        {
+        let moistures = [
+            MoistureParams::default(),
+            with_factor(0.9),
+            below_top(),
+            MoistureParams {
+                stratosphere_factor: 0.9,
+                ..below_top()
+            },
+        ];
+        for (p, r, levels) in moistures.into_iter().flat_map(|p| {
+            [RadiationParams::default(), capped]
+                .into_iter()
+                .flat_map(move |r| layer_sets().into_iter().map(move |l| (p, r, l)))
+        }) {
             let s = setting(&p, &r, &levels);
             let cp = s.gas.heat_capacity;
             for c in columns(&s) {
@@ -1245,6 +1295,151 @@ mod tests {
             assert!(midlatitude.rain > 0.0 && midlatitude.clouds[1] > 0.5, "{n}");
             // Below freezing at the surface, it snows.
             assert!(polar.snow > 0.0 && polar.rain == 0.0, "{n}");
+        }
+    }
+
+    /// The factor is 1 by default, and the floor is the stratosphere's
+    /// temperature itself: only the product of the two matters.
+    #[test]
+    fn the_stratosphere_factor_is_one_by_default() {
+        let p = MoistureParams::default();
+        assert_eq!(p.stratosphere_factor, 1.0);
+        let r = RadiationParams::default();
+        let (one, half) = (with_factor(1.0), with_factor(0.5));
+        for levels in layer_sets().into_iter().chain(deep_layer_sets()) {
+            let s = setting(&p, &r, &levels);
+            let (s_one, s_half) = (setting(&one, &r, &levels), setting(&half, &r, &levels));
+            for c in columns(&s) {
+                let reference = convective_reference(&s, &c, c.surface_humidity);
+                assert_eq!(
+                    convective_reference(&s_one, &c, c.surface_humidity),
+                    reference
+                );
+                // 0.5 × 2S is S exactly.
+                let doubled = MoistColumn {
+                    stratosphere: 2.0 * c.stratosphere,
+                    ..c.clone()
+                };
+                assert_eq!(
+                    convective_reference(&s_half, &doubled, c.surface_humidity),
+                    reference
+                );
+            }
+        }
+    }
+
+    /// A tropical parcel reaches the floor inside the top layer: a smaller
+    /// factor lowers that layer's reference, no further than the lowered
+    /// floor, and leaves every other layer's.
+    #[test]
+    fn a_smaller_stratosphere_factor_lowers_only_the_top_layers_reference() {
+        let r = RadiationParams::default();
+        let (one, low) = (with_factor(1.0), with_factor(0.9));
+        for levels in deep_layer_sets() {
+            let (s_one, s_low) = (setting(&one, &r, &levels), setting(&low, &r, &levels));
+            let [tropical, ..] = columns(&s_one);
+            let q = tropical.surface_humidity;
+            let a = convective_reference(&s_one, &tropical, q);
+            let b = convective_reference(&s_low, &tropical, q);
+            let n = levels.count();
+            assert!(b[0] < a[0], "{n} layers: {} vs {}", b[0], a[0]);
+            assert!(b[0] >= 0.9 * tropical.stratosphere, "{n} layers: {}", b[0]);
+            assert_eq!(a[1..], b[1..], "{n} layers");
+        }
+    }
+
+    /// A floor far colder than the parcel anywhere: the factor changes
+    /// nothing, and the reference is the one without a floor.
+    #[test]
+    fn a_floor_the_parcel_never_reaches_changes_nothing() {
+        let r = RadiationParams::default();
+        let (one, low) = (with_factor(1.0), with_factor(0.9));
+        for levels in layer_sets().into_iter().chain(deep_layer_sets()) {
+            let (s_one, s_low) = (setting(&one, &r, &levels), setting(&low, &r, &levels));
+            for c in columns(&s_one) {
+                let q = c.surface_humidity;
+                let cold = MoistColumn {
+                    stratosphere: 50.0,
+                    ..c.clone()
+                };
+                let none = MoistColumn {
+                    stratosphere: 0.0,
+                    ..c
+                };
+                let unfloored = convective_reference(&s_one, &none, q);
+                assert_eq!(convective_reference(&s_one, &cold, q), unfloored);
+                assert_eq!(convective_reference(&s_low, &cold, q), unfloored);
+            }
+        }
+    }
+
+    /// Convection may reach the top layer by default.
+    #[test]
+    fn convection_reaches_the_top_layer_by_default() {
+        let p = MoistureParams::default();
+        assert!(!p.convection_below_top_layer);
+        let off = MoistureParams {
+            convection_below_top_layer: false,
+            ..MoistureParams::default()
+        };
+        let r = RadiationParams::default();
+        for levels in layer_sets().into_iter().chain(deep_layer_sets()) {
+            let (s, s_off) = (setting(&p, &r, &levels), setting(&off, &r, &levels));
+            for c in columns(&s) {
+                assert_eq!(moist_physics(&s_off, &c), moist_physics(&s, &c));
+            }
+        }
+    }
+
+    /// A tropical column that convects up to the top layer, where
+    /// large-scale condensation doesn't act: with convection below the top
+    /// layer, the top layer gets no tendency at all and the layers below
+    /// still convect.
+    #[test]
+    fn convection_below_the_top_layer_leaves_the_top_layer_alone() {
+        let r = RadiationParams::default();
+        let (off, on) = (MoistureParams::default(), below_top());
+        let sets = deep_layer_sets()
+            .into_iter()
+            .chain([Levels::new(&[0.4, 0.85]), Levels::equal_mass(5)]);
+        for levels in sets {
+            let n = levels.count();
+            let (s_off, s_on) = (setting(&off, &r, &levels), setting(&on, &r, &levels));
+            let [tropical, ..] = columns(&s_off);
+            let (a, b) = (
+                moist_physics(&s_off, &tropical),
+                moist_physics(&s_on, &tropical),
+            );
+            // All of the top layer's tendency is convection's.
+            assert_eq!(a.condensed[0], 0.0, "{n} layers");
+            assert_eq!(b.condensed[0], 0.0, "{n} layers");
+            assert!(a.temperature[0] != 0.0, "{n} layers");
+            assert!(a.humidity[0] != 0.0, "{n} layers");
+            assert_eq!(b.temperature[0], 0.0, "{n} layers");
+            assert_eq!(b.humidity[0], 0.0, "{n} layers");
+            // Below it, deep convection as before: the cloud layers warm and
+            // the subcloud layer dries.
+            assert!(b.convective > 0.0, "{n} layers");
+            assert!(
+                b.temperature[1..n - 1].iter().all(|&t| t > 0.0),
+                "{n} layers"
+            );
+            assert!(b.humidity[n - 1] < 0.0, "{n} layers");
+        }
+    }
+
+    /// With two layers the top layer may still convect.
+    #[test]
+    fn two_layers_convect_into_the_top_layer_either_way() {
+        let r = RadiationParams::default();
+        let (off, on) = (MoistureParams::default(), below_top());
+        for levels in [Levels::two(0.5), Levels::new(&[0.4])] {
+            let (s_off, s_on) = (setting(&off, &r, &levels), setting(&on, &r, &levels));
+            let [tropical, ..] = columns(&s_off);
+            assert!(moist_physics(&s_off, &tropical).convective > 0.0);
+            for c in columns(&s_off) {
+                assert_eq!(moist_physics(&s_on, &c), moist_physics(&s_off, &c));
+            }
         }
     }
 

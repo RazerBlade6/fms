@@ -346,6 +346,8 @@ settable!(MoistureParams {
     snow_temperature,
     clouds,
     exact_condensation_level,
+    stratosphere_factor,
+    convection_below_top_layer,
 });
 
 settable!(CloudParams {
@@ -701,6 +703,21 @@ mod tests {
             Some("true")
         );
         assert!(set(&mut p, "radiation.capped_top_profile", "1").is_err());
+        assert_eq!(p.moisture.stratosphere_factor, 1.0);
+        set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
+        assert_eq!(p.moisture.stratosphere_factor, 0.9);
+        assert_eq!(
+            get(&p, "moisture.stratosphere_factor").as_deref(),
+            Some("0.9")
+        );
+        assert!(!p.moisture.convection_below_top_layer);
+        set(&mut p, "moisture.convection_below_top_layer", "true").unwrap();
+        assert!(p.moisture.convection_below_top_layer);
+        assert_eq!(
+            get(&p, "moisture.convection_below_top_layer").as_deref(),
+            Some("true")
+        );
+        assert!(set(&mut p, "moisture.convection_below_top_layer", "1").is_err());
         set(&mut p, "ocean.eddies.max_slope", "0.003").unwrap();
         set(&mut p, "ocean.gyres.depth", "800").unwrap();
         assert_eq!(p.ocean.gyres.unwrap().depth, 800.0);
@@ -832,6 +849,8 @@ mod tests {
         set(&mut p, "orography.max_drag_rate", "9.259259259259259e-5").unwrap();
         set(&mut p, "ocean.ice.fusion", "333999.99999999994").unwrap();
         set(&mut p, "radiation.capped_top_profile", "true").unwrap();
+        set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
+        set(&mut p, "moisture.convection_below_top_layer", "true").unwrap();
         for params in [PhysicsParams::default(), p] {
             let text = list_text(&params);
             let mut back = PhysicsParams {
@@ -862,7 +881,7 @@ mod tests {
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
         assert_eq!(count("radiation."), 19);
         assert_eq!(count("moisture.clouds."), 8);
-        assert_eq!(count("moisture."), 8 + 8);
+        assert_eq!(count("moisture."), 10 + 8);
         assert_eq!(count("surface_layer."), 10);
         assert_eq!(count("land."), 14);
         assert_eq!(count("orography."), 5);
@@ -871,7 +890,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 19 + 16 + 10 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 19 + 18 + 10 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {
