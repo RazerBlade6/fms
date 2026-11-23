@@ -643,9 +643,10 @@ Options: a radiation sublayer in the boundary layer, or recalibrating the contin
 
 ### O-68: The middle troposphere is too dry: the condensation thresholds were set for thick layers
 
-_Open; M2.16.5._ With the working set (O-64) on six layers the humidity of layers 2 to 6
-is 0.71, 0.69, 0.80, 0.92 and 0.94 of NCEP's in the global mean (2,562 cells), and 0.52
-to 0.63 in layers 2 and 3 at 30° to 60°; precipitable water 21.6 kg/m² against 24.2.
+_Being fixed at M2.16.5: the thresholds are refitted; layer 3 stays open._ With the
+working set (O-64) on six layers the humidity of layers 2 to 6 is 0.71, 0.69, 0.80, 0.92
+and 0.94 of NCEP's in the global mean (2,562 cells), and 0.52 to 0.63 in layers 2 and 3
+at 30° to 60°; precipitable water 21.6 kg/m² against 24.2.
 The wet top layer had hidden it in layer 2 (O-60). It costs about 5 W/m² of clear-sky
 outgoing longwave (O-63). At 10,242 cells with the default constants layers 3 to 5 are
 0.70, 0.84 and 0.91 of NCEP's, so it is not the grid.
@@ -662,6 +663,17 @@ outgoing longwave (O-63). At 10,242 cells with the default constants layers 3 to
   re-evaporation of rain (1.0 for 0.5 changes nothing).
 - With the higher thresholds the clouds over-respond (cover 0.756, effects 43.4 and −58.6
   W/m²): their humidity bounds were fitted to the dry state (O-25).
+- Fitted in runs (2026-11-23; three thresholds against NCEP's humidity of layers 2 to 6,
+  20 one-year evaluations, `output/m2.16.5/tune/stageH`): the fit's best is 0.733, 0.98,
+  0.884 with the middle value on its bound, for 1 to 2% of layer 3. Taken instead: 0.73,
+  0.90, 0.92, one of its evaluations rounded, rising towards the ground, with the same
+  cost within the noise (13.1 against 10.7, where the same constants scatter from 10.7
+  to 12.4). The layers then hold 1.07, 0.92, 0.97, 1.00 and 1.01 of NCEP's, precipitable
+  water 24.1 kg/m², rain 3.38 mm/day, latent heat 97 W/m², clear-sky outgoing longwave
+  268.5 W/m² and downward 302.9.
+- Still open: layer 3 (σ 0.4 to 0.55) is 8 to 14% too dry in every evaluation whatever
+  its threshold (0.84 in the deep tropics, 0.86 at 60° S to 30° S), and layer 2 is 21 to
+  23% too moist at 10° to 30°.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
