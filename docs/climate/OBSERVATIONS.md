@@ -508,9 +508,10 @@ layers:
   controls: the stratosphere factor (the top layer's temperature), CO₂'s wing (the
   forcing), the three condensation thresholds (NCEP's humidity by layer), the two
   clear-sky sunlight constants and the land's albedo (clear-sky absorbed sunlight and
-  the sunlight at the surface), and five cloud constants (cloud effects and cover):
-  13 constants. Not aimed at by any: the net at the top, outgoing and downward longwave,
-  land temperature, rain, the winds, the feedback.
+  the sunlight at the surface), and five cloud constants (cloud effects, the all-sky
+  downward longwave at the surface, 341.5 W/m², and cover as a soft target, ± 0.08):
+  13 constants. Not aimed at by any: the net at the top, outgoing longwave, the clear-sky
+  downward longwave, land temperature, rain, the winds, the feedback.
 
 ### O-64: The water bands' four parts need unequal shares
 
@@ -601,7 +602,7 @@ equal shares.
   (0.674), land 281.6 K (282.4), rain 3.74 mm/day (2.69). What was left of the longwave
   error was the state below the top layer: layers 2 to 6 too dry (5 W/m² of outgoing
   longwave) and the bottom layer 2.7 K too cold (10.6 W/m² of downward longwave); O-63.
-- The set as it stands at the end of 2026-11-23 (`reference/earth/anchored.params`),
+- The set before the surface-air change, as it stood on 2026-11-23,
   after the condensation thresholds (O-68), the clouds, land albedo and clear-sky
   sunlight (O-25) and the corrected offline aim (O-63). Only four longwave constants
   moved for that aim, the smallest change that meets it: `water_opacity` 60.8289,
@@ -639,14 +640,45 @@ equal shares.
   with the sea prescribed. At 2,562 cells 289.81 K, and 292.06 K with doubled CO₂: 2.25 K
   per doubling after nine years (3.15 with the fitted set of M2.16.4, 5.8 with its first
   fit, 2.9 with the defaults).
+- The set after the surface-air change (2026-11-23; `surface_layer.air_lapse_rate`
+  0.0065, O-61, then the thresholds, O-68, and the closures, O-25, refitted). Three
+  members at 2,562 cells, sea prescribed: net at the top −1.23 W/m², clear-sky outgoing
+  longwave 267.9, absorbed sunlight 241.5, cloud effects 25.2 and −45.7, cover 0.595,
+  top layer 215.33 K, land 281.90 K, precipitable water 24.81 kg/m², forcing of doubled
+  CO₂ 3.81 ± 0.08 W/m², feedback 2.45 ± 0.02 W/m² per K.
+- The same set at 10,242 cells, sea prescribed, one year: net −1.99 W/m², clear-sky
+  outgoing longwave 267.0, absorbed sunlight 240.4, cloud effects 24.6 and −46.5,
+  downward longwave 344.3 (clear sky 310.5), cover 0.611, top layer 215.06 K, land 281.81
+  K, precipitable water 25.30 kg/m², sensible heat 14.4 W/m², rain 3.29 mm/day, forcing
+  3.87, feedback 2.31; the land map's RMSE is 3.15 K (3.34 before). No blow-up.
+- The same set coupled, year 9, 10,242 cells:
+
+  |                                           | After           | Before       | Observed       |
+  | ----------------------------------------- | --------------- | ------------ | -------------- |
+  | Global (K)                                | 288.63          | 289.50       | 288.28         |
+  | Land (K)                                  | 281.01          | 282.36       | 282.41         |
+  | Tropical ocean (K)                        | 300.01          | 300.10       | 300.19         |
+  | Southern Ocean (K)                        | 282.25          | 283.33       | 274.90         |
+  | Arctic Ocean, annual mean (K)             | 256.58          | 262.83       | 261.95         |
+  | Northern ice, annual, most, least (M km²) | 11.1, 17.9, 0.8 | 7.9, 14.9, 0 | 9.4, 13.3, 4.3 |
+  | Southern ice, annual (M km²)              | 0.6             | 0.2          | 8.9            |
+  | Sensible heat (W/m²)                      | 11.8            | 6.0          | 20.7           |
+  | Rain (mm/day)                             | 3.32            | 3.47         | 2.69           |
+  | Land map RMSE (K)                         | 4.36            | 4.31         |                |
+  | Seasonal range of land, 40° to 70° N (K)  | 34.7            | 33.2         | 32.8           |
+
+  The net at the top is 0.22 W/m². At 2,562 cells the warming is 2.13 K per doubling of
+  CO₂ at year 9 (2.25 before). The Arctic's cold winter is O-69; the Southern Ocean is
+  O-47.
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
   itself be off; not checked). The 310 K bin is 13 to 20 W/m² too high in outgoing
   longwave in every set (a guess: desert surfaces are not black; not checked). The top
   layer's longwave heating on the columns is −29.1 W/m² where −23 was aimed at (O-60).
-- The set is `reference/earth/anchored.params` (the same constants as
-  `output/m2.16.5/runs/a1.params`; it gives 266.617 and 310.599 on the observed columns).
+- The set is `reference/earth/anchored.params` (its longwave part began as
+  `output/m2.16.5/runs/a1.params`, which gives 266.617 and 310.599 on the observed
+  columns).
   The fit's script and results are in `output/m2.16.5/lw/`, not in git.
 
 ### O-65: Outgoing longwave of hot columns levels off early, then climbs
@@ -731,6 +763,60 @@ outgoing longwave (O-63). At 10,242 cells with the default constants layers 3 to
 - Still open: layer 3 (σ 0.4 to 0.55) is 8 to 14% too dry in every evaluation whatever
   its threshold (0.84 in the deep tropics, 0.86 at 60° S to 30° S), and layer 2 is 21 to
   23% too moist at 10° to 30°.
+- After the surface-air change (O-61) the thresholds were refitted to
+  `moisture.condensation_humidity = 0.64,0.76,0.92` (they were 0.73, 0.90, 0.92). Layers 2
+  to 6 then hold 1.07, 0.91, 0.96, 1.09 and 1.02 of NCEP's humidity (global means; layer 3
+  still dry, layer 5 moist). The open fault is now in the temperature: layers 2, 3 and 4
+  are 2.5, 1.7 and 1.4 K warmer than NCEP's (they were about 0.85 K less warm before the
+  surface-air change), which offline accounts for 2.1 W/m² of outgoing longwave. The
+  clear-sky outgoing longwave is 267.9 W/m² against the aim of 266.0 and the net at the
+  top is −1.2 W/m² (−2.0 at 10,242 cells). It has not been tuned away. The cause is not
+  found; one clue is that convection's share of the rain fell from 0.57 to 0.44, so more
+  of the heating aloft now comes from large-scale condensation. Layer 2's excess is a
+  mid-latitude one: 4 to 8 K at 30° to 60° in both hemispheres (at 50° to 70° N, 7 to 9 K
+  from June to November and near none from January to March) and within 2 K in the
+  tropics. It was there before the surface-air change, which added about 0.9 K to layers
+  2 to 4 at every latitude.
+
+### O-69: Polar winter is too cold, and the annual mean hid it
+
+_Open; cause not traced._ The coupled Arctic Ocean's annual mean was within 1 K of
+ERA5's (262.83 K against 261.95) before the surface-air change (O-61), but that was a
+warm autumn cancelling a cold late winter. By month (skin temperature, 70° to 90° N, K;
+the model's months start at the March equinox, so the observations are interpolated to
+the model's mid-months, as `scripts/scorecard.py` does; all at 10,242 cells, the coupled
+rows year 9):
+
+|                                        | Oct   | Nov   | Dec   | Jan   | Feb   | Mar   | Apr   |
+| -------------------------------------- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+| ERA5                                   | 266.2 | 259.1 | 253.5 | 250.5 | 249.5 | 250.5 | 255.4 |
+| Coupled, before the surface-air change | 271.6 | 267.4 | 258.1 | 249.5 | 241.2 | 238.6 | 257.7 |
+| Coupled, working set                   | 268.6 | 260.8 | 245.3 | 236.7 | 232.6 | 236.3 | 245.0 |
+| Sea prescribed, before                 | 266.4 | 256.7 | 248.7 | 244.3 | 243.0 | 247.7 | 253.4 |
+| Sea prescribed, working set            | 266.4 | 257.7 | 247.8 | 244.2 | 241.2 | 242.7 | 253.6 |
+
+- With the sea and its ice prescribed the Arctic is 5 to 8 K too cold from December to
+  March, both before and after the change. Coupled it is 14 to 17 K too cold from
+  January to March with the working set, and the ice reaches 17.9 M km² (observed 13.3).
+- Where it sits: the bottom layer. From December to March, with the sea prescribed, the
+  bottom layer is 8 to 11 K colder than NCEP's at 70° to 90° N and 5 to 9 K colder at
+  50° to 70° N, while the two layers above are within about 2 K of NCEP's in every
+  month. In the model the bottom layer in Arctic winter is 5 to 7 K colder than the layer
+  above it; in NCEP it is 2.5 K warmer. The skin at 50° to 70° N is only 1 to 3 K too
+  cold in winter. The cold, dry layer (0.5 to 0.7 of NCEP's humidity there in winter)
+  sends 10 to 20 W/m² too little clear-sky longwave down (NCEP 139 to 141 W/m² from
+  January to March; 120 to 128 with the working set).
+- What the surface-air change did: with the sea prescribed, a winter skin 1 to 2 K
+  colder at 70° to 90° N (less heat goes down to the surface in stable air, O-61);
+  coupled, the sea no longer enters winter ice free (the autumn's 5 to 8 K of excess
+  warmth is gone), so the cold winter shows in the annual mean (256.58 K against 261.95).
+- Cause: not traced. `heating_zonal.csv` is an annual mean, so the bottom layer's winter
+  heat budget needs a run with monthly heating terms. Suspects: the whole bottom layer,
+  1.3 km deep, cools with a surface that in the real atmosphere cools only a shallow
+  inversion; too little heat reaches it from the layer above in stable air; too little
+  heat is carried in from lower latitudes at that level.
+- A lesson for the scorecard: an annual-mean row can be right by cancellation; polar rows
+  need a winter and a summer figure.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
@@ -759,7 +845,7 @@ effects and the cover; cost 546 → 3.3): humidity bounds 0.6074 and 0.4946 (0.2
 fit), land albedo 0.2366, `rayleigh` 0.08028, `water_absorption` 0.1125 (0.08156: the dry
 top layer absorbs less, and the atmosphere then takes 79 W/m² of sunlight, 80 in Wild et
 al. 2015). The low cloud's albedo is still below the high cloud's, with low cover 0.60.
-The feedback with this set is 2.37 ± 0.01 W/m² per K: clear-sky longwave 2.39, the
+The feedback with this set was 2.37 ± 0.01 W/m² per K: clear-sky longwave 2.39, the
 longwave cloud effect falling 1.20 per kelvin, the shortwave one rising 0.64, clear-sky
 sunlight about −0.6.
 Why the longwave cloud effect falls (a sea 4 K warmer, the surface +4.58 K): the high
@@ -780,6 +866,16 @@ is 2.20 where it was 2.37. Before any refit layer 2 is 2.2 K warmer (241.1 K, NC
 237.2), the high cover 0.157 and the net +3.0 W/m². Not adopted so far. What is left of
 the excess is the clouds' net response: the high cloud thinning and the low cloud
 growing 8% with warming.
+Refitted after the surface-air change (O-61), and a trade the user accepted on
+2026-11-23: with the clear-sky downward longwave now right, the all-sky downward longwave
+at the surface became a fit target (341.5 ± 2 W/m²) and the total cloud cover a soft one
+(0.674 ± 0.08), because two cloud sheets cannot give both the observed cover and the
+longwave the clouds send down. Result: cover 0.595 (observed 0.674), downward longwave
+343.0, longwave cloud effect 25.2 W/m², shortwave cloud effect −45.7. Fitted values:
+`moisture.clouds.critical_humidity = 0.4351,0.5387`, `moisture.clouds.albedo =
+0.5338,0.3147`, `moisture.clouds.convective = 0.4298`, `land.albedo = 0.238`,
+`radiation.rayleigh = 0.07998` and `radiation.water_absorption = 0.1118`. The feedback
+with this set is 2.45 ± 0.02 W/m² per K.
 
 ### O-35: The column cases find two gaps at the inversion
 
@@ -792,7 +888,8 @@ inhibition trigger, and an inversion diagnosed from the column.
 
 ### O-61: Surface air is too warm for its surface, and sensible heat a quarter of observed
 
-_Scheduled: M2.16.6._ The bottom layer is well mixed over about 1.4 km, so the air
+_Fixed in part: adopted 2026-11-23 (below); the rest of the sensible heat's shortfall is not
+investigated._ The bottom layer is well mixed over about 1.4 km, so the air
 brought down to the surface is, over the sea, only 0.2 K colder than the water (about
 1.05 K observed) and, over land, 2.6 K warmer than the skin (about 0 observed). At 2,562
 cells, sea prescribed: surface air 290.26 K over 290.46 K sea, and 285.72 K over 283.08 K
@@ -827,6 +924,25 @@ W/m², low cloud 0.598 → 0.532, sea air 0.60 → 1.38 K below the water (1.05)
 air is then too moist (layers 2 and 5 at 1.22 and 1.15 of NCEP's, precipitable water
 25.9 kg/m²), the clouds are off (cover 0.612, net +2.4 W/m²), and layers 2 to 4 are a
 further 0.8 to 0.95 K too warm.
+Adopted on 2026-11-23 into the working set (`surface_layer.air_lapse_rate = 0.0065`) and
+the fitted constants refitted (O-68, O-25). Three members at 2,562 cells, sea prescribed;
+before is the working set before the change:
+
+|                                    | Observed | Before | After the refit |
+| ---------------------------------- | -------- | ------ | --------------- |
+| Sensible heat (W/m²)               | 20.7     | 8.1    | 14.5            |
+| Latent heat (W/m²)                 | 82       | 98.0   | 94.8            |
+| Clear-sky downward longwave (W/m²) | 311.0    | 303.7  | 309.8           |
+| Downward longwave (W/m²)           | 341.5    | 343.2  | 343.0           |
+| Bottom layer temperature (K)       | 284.4    | 282.1  | 283.3           |
+| Rain (mm/day)                      | 2.69     | 3.43   | 3.32            |
+| Land temperature (K)               | 282.41   | 282.46 | 281.90          |
+
+What it cost: layers 2 to 4 are about 0.85 K warmer than before (O-68), the land is 0.5 K
+colder because it gives the air more heat, and in stable polar winter air the heat going
+down to the surface fell (70° to 90° N, December to March, 10,242 cells: from 10 to 15
+W/m² to 2 to 6, against NCEP's 13.5; O-69). What is left of the sensible heat's shortfall
+(14.5 against 20.7) is not investigated.
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
 
@@ -954,6 +1070,9 @@ With currents (Earth, 2,562 cells, year 9 of the spin-up preset) northern ice is
 to NSIDC: annual mean 10.7 against 9.4 M km² (13.4 before), winter peak 15.3 against
 13.3 (19.3 before), summer minimum 2.4 against 4.3 (3.7 before). But southern ice has
 almost gone; see O-47.
+With the working set (O-64), coupled at 10,242 cells, the Arctic keeps 0.8 M km² of ice
+at its least (observed 4.3) and reaches 17.9 at its most (13.3); the winter excess is
+the cold polar winter of O-69.
 
 ### O-37: The ocean jump barely speeds up the ice
 
@@ -1131,12 +1250,13 @@ paper's aquaplanet value), the missing barrier of the circumpolar current to edd
 mixing, the deep-layer jump, and cloud brightness over the Southern Ocean. Tune with the
 winds (O-43) at M2.16.
 M2.16.5, the working set (O-64) coupled, six layers, year 9: at 10,242 cells the Southern
-Ocean is 283.33 K against 274.90 (+8.4; +7.9 with the fitted set of M2.16.4) with 0.2 M
-km² of ice in the annual mean (8.9 observed), while the tropical ocean (300.10 against
-300.19), the Arctic Ocean (262.83 against 261.95) and the land (282.36 against 282.41)
-are right. The global mean is then 289.50 K against 288.28: the Southern Ocean is what
-is left of it. The fitted set of M2.16.4 matched the global mean (288.36) only because
-its Arctic Ocean was 8.4 K too cold.
+Ocean is 282.25 K against 274.90 with 0.6 M km² of ice in the annual mean (8.9 observed)
+(it was 283.33 K and 0.2 before the surface-air change, O-61). The coupled globe is
+288.63 K against 288.28, but that nearness is a cancellation: the Southern Ocean and
+Antarctica are about 7 K too warm, the Arctic Ocean 5.4 K (O-69) and the land 1.4 K too
+cold; only the tropical ocean (300.01 against 300.19) is right on its own. The fitted set
+of M2.16.4 matched the global mean (288.36) the same way, its Arctic Ocean 8.4 K too
+cold.
 
 ### O-51: The coupled aquaplanet's tropics are flat
 

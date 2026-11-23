@@ -1,5 +1,8 @@
-# M2.16.5 working set (2026-11-23; NOT the model's default yet), for --levels 0.25,0.4,0.55,0.7,0.85.
-# See docs/climate/OBSERVATIONS.md, O-60, O-63, O-64, O-68 and O-25.
+# M2.16.5 working set (2026-11-23, after the surface-air change; NOT the model's default yet),
+# for --levels 0.25,0.4,0.55,0.7,0.85.
+# See docs/climate/OBSERVATIONS.md, O-60, O-61, O-63, O-64, O-68, O-69 and O-25, and what is
+# still wrong with it in docs/climate/FAULTS.md. The set before the surface-air change is this
+# file at commit 962b715.
 #
 # Fixed outside any run: the water bands, the continuum and the CO2 band's width, by a damped
 # least-squares fit against observed columns on six layers (fms-climate radiation-check on
@@ -7,30 +10,36 @@
 # cloud-free sampling and 2.1 for the averaging of the columns, and NCEP clear-sky downward
 # longwave, per 10 K bin of 2 m temperature), CO2's share of the greenhouse effect (Kiehl &
 # Trenberth 1997) and the rise of outgoing longwave per kelvin on an idealised column (Koll &
-# Cronin 2018). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4).
+# Cronin 2018). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4). The
+# surface air's lapse rate is the standard atmosphere's 6.5 K/km, the one the radiation's
+# in-layer profile already uses.
 #
-# Fitted in runs (Earth, sea prescribed, 2,562 cells), each group against what it controls:
+# Fitted in runs (Earth, sea prescribed, 2,562 cells; scripts/earth_chain.py repeats the two
+# marked *), each group against what it controls:
 #   moisture.stratosphere_factor     the top layer's global temperature, 215.07 K (NCEP's mass mean);
 #   radiation.co2_wing               the forcing of doubled CO2 at a fixed sea, 3.9 W/m2;
-#   moisture.condensation_humidity   NCEP's humidity of layers 2 to 6 (global means);
-#   radiation.rayleigh, radiation.water_absorption, land.albedo
+# * moisture.condensation_humidity   NCEP's humidity of layers 2 to 6 (global means);
+# * radiation.rayleigh, radiation.water_absorption, land.albedo
 #                                    CERES clear-sky absorbed sunlight (global, land, sea) and the
 #                                    sunlight absorbed at the surface;
-#   moisture.clouds.*                CERES cloud effects (global, land, sea, by latitude) and cover.
-# Not aimed at by any of them: the net at the top, outgoing and downward longwave, land
-# temperature, rain, the winds and the feedback.
+# * moisture.clouds.*                CERES cloud effects (global, land, sea, by latitude), the
+#                                    all-sky downward longwave at the surface (341.5 W/m2) and,
+#                                    softly, the total cloud cover (0.674 +- 0.08).
+# Not aimed at by any of them: the net at the top, outgoing longwave, clear-sky downward
+# longwave, land temperature, rain, the winds and the feedback.
 moisture.exact_condensation_level = true
 surface_layer.wetness_in_buoyancy = true
+surface_layer.air_lapse_rate = 0.0065
 radiation.capped_top_profile = true
 moisture.stratosphere_factor = 0.946
-moisture.condensation_humidity = 0.73,0.9,0.92
+moisture.condensation_humidity = 0.64,0.76,0.92
 moisture.clouds.emissivity = 1,1
-moisture.clouds.critical_humidity = 0.6074,0.4946
-moisture.clouds.albedo = 0.4936,0.2978
-moisture.clouds.convective = 0.1212
-land.albedo = 0.2366
-radiation.rayleigh = 0.08028
-radiation.water_absorption = 0.1125
+moisture.clouds.critical_humidity = 0.4351,0.5387
+moisture.clouds.albedo = 0.5338,0.3147
+moisture.clouds.convective = 0.4298
+land.albedo = 0.238
+radiation.rayleigh = 0.07998
+radiation.water_absorption = 0.1118
 radiation.water_opacity = 60.8289
 radiation.water_spread = 9.34552
 radiation.water_weights = 0.0260684499,0.0769300909,0.2270268820,0.6699745773

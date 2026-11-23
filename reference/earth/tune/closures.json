@@ -1,5 +1,5 @@
 {
- "_comment": "The eight closure constants (the clouds' critical humidity and albedo, both elements, the anvil strength moisture.clouds.convective, land.albedo, radiation.rayleigh, radiation.water_absorption) against the radiation they control: CERES clear-sky absorbed sunlight (global, land, sea), the sunlight absorbed at the surface, the cloud effects (global, land, sea, by latitude) and cloud cover, with a hinge on the lowest interface's jump; net, outgoing and downward longwave, land temperature, humidity, rain, winds, forcing and feedback are not targets. One year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageC2.json.",
+ "_comment": "The eight closure constants (the clouds' critical humidity and albedo, both elements, the anvil strength moisture.clouds.convective, land.albedo, radiation.rayleigh, radiation.water_absorption) against the radiation they control: CERES clear-sky absorbed sunlight (global, land, sea), the sunlight absorbed at the surface, the cloud effects (global, land, sea, by latitude), the all-sky downward longwave at the surface (341.5 +- 2: with the clear sky right, the clouds must not cover for it) and, softly, the total cloud cover (0.674 +- 0.08: two sheets cannot give both the cover and the longwave the clouds send down, O-25), with a hinge on the lowest interface's jump; net, outgoing longwave, clear-sky downward longwave, land temperature, humidity, rain, winds, forcing and feedback are not targets. One year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageC3.json.",
  "parameters": [
   {
    "name": "moisture.clouds.critical_humidity[0]",
@@ -94,7 +94,7 @@
   {
    "source": "scorecard:Radiation (CERES)|global cloud cover",
    "target": 0.674,
-   "tolerance": 0.03
+   "tolerance": 0.08
   },
   {
    "source": "scorecard:Radiation (CERES)|zonal RMS shortwave cloud effect",
@@ -111,6 +111,11 @@
    "target": 58,
    "tolerance": 2,
    "hinge": "above"
+  },
+  {
+   "source": "scorecard:Surface (NCEP)|global downward longwave",
+   "target": 341.5,
+   "tolerance": 2.0
   }
  ],
  "monitor": [
@@ -118,7 +123,6 @@
   "scorecard:Radiation (CERES)|global absorbed sunlight",
   "scorecard:Radiation (CERES)|global outgoing longwave",
   "scorecard:Radiation (CERES)|global clear-sky outgoing longwave",
-  "scorecard:Surface (NCEP)|global downward longwave",
   "scorecard:Surface (NCEP)|global clear-sky downward longwave",
   "scorecard:Temperature (ERA5)|land surface temperature",
   "scorecard:Water (GPCP)|global precipitation",

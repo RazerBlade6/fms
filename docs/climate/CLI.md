@@ -574,6 +574,15 @@ that temperature bounds the top layer's convective reference from below. Nothing
 it. The parameter `moisture.convection_below_top_layer` (true or false, false is the
 default) keeps convection out of the top layer when the model has three or more layers.
 Large-scale condensation still acts on the top layer.
+The parameter `surface_layer.air_lapse_rate` (K/m, 0 is the default, which keeps the dry
+adiabat exactly as before) takes the surface air as the bottom layer's mean temperature
+brought down to the surface along that lapse rate. It is one definition, used by the
+surface fluxes and their stability, the convective and cumulus parcels, rain or snow, and
+the surface air diagnostics. The working set uses 0.0065
+([OBSERVATIONS.md](OBSERVATIONS.md) O-61).
+The parameter `moisture.clouds.anvil_temperature` (K, 0 is the default, which is off)
+places the high cloud sheet where the radiation's temperature profile reaches that
+temperature. It was built and tested on 2026-11-23 and left off (O-25).
 
 `reference/earth/anchored.params` is a parameter file for Earth on six layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`), not the model's default. Its header says which of
@@ -606,6 +615,27 @@ monitor without weight. It writes, in its `out_dir`, `evaluations.csv`, `best.pa
 `--params` file), `report.txt`, `fit.log` and one `eval-NNN/` folder per evaluation.
 `--resume` continues from `evaluations.csv`; `--check` resolves every name and runs
 nothing; `--self-test` tests the fit alone.
+
+After a change to the model that the fitted constants must follow, run
+`.venv/bin/python -I scripts/earth_chain.py run --params FILE --out DIR` (numpy is the
+only package it needs). It is the refit-and-check sequence as one command: settle the
+climate, fit the condensation thresholds, fit the eight closure constants, run three
+members a year apart with forcing and feedback, check at 10,242 cells, run the coupled
+ocean at both grids, and write `DIR/report.txt`, which ends with what must be kept on
+target. `--steps LIST` picks a subset of `thresholds,closures,members,fine,coupled` and
+`--from STEP` resumes at one. `--restart FILE` starts from a settled restart (without it
+settling starts cold), `--baseline DIR` (repeatable) shows finished runs beside the new
+ones, `--threads N`, `--solo-threads N` and `--parallel N` set the cores, `--levels`,
+`--climate-frequency` (16) and `--fine-frequency` (32) set the grids, and `--dry-run`
+prints every command and runs nothing. The two fits use the templates
+`reference/earth/tune/thresholds.json` and `reference/earth/tune/closures.json`; each
+writes a params file (`after-thresholds.params`, `after-closures.params`) in `DIR`. When
+a fit leaves a constant within 2% of one of its bounds the chain stops with status 3 for
+a decision; a failed run stops it with status 1 and its folder is kept, and an `--out`
+that already holds the results of a step it is asked to run is refused (status 2).
+`earth_chain.py report --out FILE` writes the same report over finished run folders
+(`--baseline DIR`, `--members DIR …`, `--fine DIR`, `--coupled DIR …` and `--params
+FILE`), and `--self-test` tests the script alone.
 
 A year takes about two minutes at 2.5k cells (`--climate-frequency 16`);
 cost grows with cells times steps, so the default 20k cells is far slower
