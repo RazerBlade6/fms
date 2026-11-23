@@ -418,9 +418,15 @@ value.
   The equator-to-pole shape is wrong whatever the factor.
 - With the layer colder the forcing of doubled CO₂ rises to 4.8 to 5.4 W/m²: the
   clear-sky outgoing longwave falls 5.1 to 6.4 W/m² (4.1 before) and the layer cools 1.8
-  to 4.2 K (1.45). The working set's CO₂ constants were fitted to an offline drop that
-  went with a run's forcing while the layer was warm and held (O-64), so they need a new
-  anchor once the layer is settled.
+  to 4.2 K (1.45). The working set's CO₂ constants had been fitted to an offline drop
+  that went with a run's forcing while the layer was warm and held; they are refitted
+  against the run's forcing (O-64).
+- Adopted in the working set (2026-11-23; not the default): the factor at 0.946, fitted
+  in runs against the one number. Three members give 215.00 ± 0.04 K against 215.07,
+  humidity 0.011 g/kg, sunlight 19.5, longwave −26.3, convection 3.7, the dynamics 3.1
+  W/m². The shape stays: tropics 5.4 K too warm, polar caps 13 K too cold (a limit of
+  one layer above σ 0.25, whose real circulation the model does not have). The parameter
+  for no convection in the layer stays in the code, off.
 - When the sea warms 4 K it warmed 1.7 K by default and cooled with the fitted sets on
   four layers (feedback 1.79 and 1.45 W/m² per K, about 1.7 wanted). On six layers at
   2,562 cells it warms 0.15 K with the fitted set (feedback 1.65), 1.39 K with ozone at
@@ -551,10 +557,31 @@ equal shares.
   aimed at), clear-sky longwave response to a sea 4 K warmer 2.13 W/m² per K (2.2; the
   fitted set 1.44), downward longwave all sky 342.5 (341.5), land 282.44 K (282.41), net
   −3.48 W/m².
-- Caveat, the CO₂ anchor: the fit's aim for the outgoing-longwave drop under doubled CO₂
+- The CO₂ anchor: the fit's aim for the outgoing-longwave drop under doubled CO₂
   (4.41 ± 0.3) was the offline value that went with a forcing of 3.98 W/m² in a run whose
   top layer was 225 K and held by convection. It came from a run, not from outside. With
   the top layer near 215 K the same constants give 4.8 to 5.0 W/m² in a run (O-60).
+  Decided 2026-11-23: the run's forcing at a fixed sea, 3.9 W/m², is the target, because
+  the top layer's cooling is part of the model's forcing. Only `co2_wing` is fitted to
+  it; `co2_width` is refitted offline beside it and the water constants are held.
+- The working set as it now stands (`reference/earth/anchored.params`): the constants
+  above with `radiation.co2_width` 191.744 and `radiation.co2_wing` 16.8048 (189.951 and
+  20.1014 before), `radiation.capped_top_profile` on and `moisture.stratosphere_factor`
+  0.946 (O-60). On the observed columns: 266.560 and 310.681 W/m², drop for doubled CO₂
+  3.751, rise per kelvin 2.158, CO₂'s share 31.93 W/m².
+- In runs the forcing is the difference of two one-year runs and wobbles by about
+  0.2 W/m² with the weather, so it is measured as the mean of members started from
+  different settled states (2,562 cells; offline drop → forcing): 4.468 → 4.91 ± 0.11
+  (two members), 3.556 → 3.40 (one), 3.86 → 4.07 ± 0.17 (three), 3.751 → 3.97 ± 0.11
+  (three; the working set). The feedback is steady, 2.64 ± 0.04 W/m² per K against 1.7:
+  clear-sky longwave 2.30, the longwave cloud effect falling 0.89 per kelvin (3.5 W/m²
+  for 4 K), clear-sky sunlight −0.6, shortwave cloud effect +0.06 (O-25).
+- With the working set at 2,562 cells (three members): net at the top −6.0 W/m²,
+  clear-sky outgoing longwave 271.5, absorbed sunlight 236.8 (241.4 observed; clear sky
+  283.6 against 287.2), cloud effects 28.7 and −46.8 (27.9 and −45.7), cloud cover 0.675
+  (0.674), land 281.6 K (282.4), rain 3.74 mm/day (2.69). What is left of the longwave
+  error is the state below the top layer: layers 2 to 6 too dry (5 W/m² of outgoing
+  longwave) and the bottom layer 2.7 K too cold (10.6 W/m² of downward longwave); O-63.
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
@@ -627,6 +654,11 @@ M2.16.5: with the working set on six layers (O-64) the longwave cloud effect is 
 (25.5 aimed at) and the shortwave −50.1 (−45.7). For a sea 4 K warmer the longwave cloud
 effect falls 4.41 W/m² (high cloud thins), which makes the total feedback 2.45 W/m² per K
 against 1.7 aimed at. The clouds are retuned after the top layer (O-60).
+With the top layer at 215 K (O-60) the cloud effects come to 28.7 and −46.8 W/m² and the
+cover to 0.675 with no retuning, but for a sea 4 K warmer the longwave cloud effect still
+falls 3.5 W/m² (cover of high cloud 0.01 to 0.02 lower) and the feedback is 2.64 ± 0.04.
+A reading, not tested: the high sheet sits at a fixed σ (0.3), so it warms with the air
+(layer 2 warms 6.5 K), where real cloud tops rise and keep their temperature.
 
 ### O-35: The column cases find two gaps at the inversion
 

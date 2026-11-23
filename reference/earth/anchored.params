@@ -1,14 +1,23 @@
-# M2.16.5 working set 'a1' (approved 2026-11-23; NOT the model's default yet). The longwave gas
-# constants are anchored outside any run: fitted by a damped least-squares fit against observed
-# columns on six layers (fms-climate radiation-check on scripts/build_columns.py's file: CERES
-# clear-sky outgoing longwave and NCEP clear-sky downward longwave per 10 K bin of 2 m temperature),
-# CO2's share of the greenhouse effect and the forcing of doubled CO2 (Kiehl & Trenberth 1997), and
-# the rise of outgoing longwave per kelvin on an idealised column (Koll & Cronin 2018). Ozone's
-# absorption of sunlight is Kiehl & Trenberth's (their Table 4). The cloud, land-albedo and
-# shortwave constants are fit2.params' (fitted in runs on four layers; to be retuned in runs).
-# For --levels 0.25,0.4,0.55,0.7,0.85. See docs/climate/OBSERVATIONS.md, O-63 and O-64.
+# M2.16.5 working set (2026-11-23; NOT the model's default yet), for --levels 0.25,0.4,0.55,0.7,0.85.
+# See docs/climate/OBSERVATIONS.md, O-60, O-63 and O-64.
+#
+# Fixed outside any run: the water bands and the continuum, and the CO2 band's width, by a damped
+# least-squares fit against observed columns on six layers (fms-climate radiation-check on
+# scripts/build_columns.py's file: CERES clear-sky outgoing longwave and NCEP clear-sky downward
+# longwave per 10 K bin of 2 m temperature), CO2's share of the greenhouse effect (Kiehl &
+# Trenberth 1997) and the rise of outgoing longwave per kelvin on an idealised column (Koll &
+# Cronin 2018). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4).
+#
+# Fitted in runs (Earth, sea prescribed, 2,562 cells), each against one number:
+#   moisture.stratosphere_factor  against the top layer's global temperature, 215.07 K (NCEP's mass mean);
+#   radiation.co2_wing            against the forcing of doubled CO2 at a fixed sea, 3.9 W/m2
+#                                 (three members: 3.97 +- 0.11), with co2_width refitted outside beside it.
+# From reference/earth/fit2.params, fitted in runs on four layers and to be retuned: the cloud,
+# land-albedo and shortwave constants (rayleigh, water_absorption, land.albedo, clouds.*).
 moisture.exact_condensation_level = true
 surface_layer.wetness_in_buoyancy = true
+radiation.capped_top_profile = true
+moisture.stratosphere_factor = 0.946
 moisture.clouds.emissivity = 1,1
 radiation.rayleigh = 0.08427
 radiation.water_absorption = 0.08156
@@ -21,6 +30,6 @@ radiation.water_spread = 9.34552
 radiation.water_weights = 0.0260684499,0.0769300909,0.2270268820,0.6699745773
 radiation.water_edge = 0.3
 radiation.continuum_opacity = 0.0137441
-radiation.co2_width = 189.951
-radiation.co2_wing = 20.1014
+radiation.co2_width = 191.744
+radiation.co2_wing = 16.8048
 radiation.ozone_absorption = 0.030
