@@ -21,7 +21,9 @@
 //!   that step lags it to, times `c δσ_L`.
 //! - the physics, as that step's forcing tendency used them: the radiation,
 //!   sensible heat, entrainment (its mass flux times
-//!   `c_p Π(σ_{L−1} p_s) (θ_{L−1} − θ_L)` of the lagged level) and the land and
+//!   `c_p Π(σ_{L−1} p_s) (θ_{L−1} − θ_L)` of the lagged level, with
+//!   `surface_layer.top_profile` the layer above's θ at the interface in
+//!   place of `θ_{L−1}`) and the land and
 //!   ice tiles' emission beyond the last radiation call's count, from the
 //!   cell fields after step `n` (the forcing's step `n + 1` reads them before
 //!   changing them); and the moist physics' heating from the cell fields
@@ -46,7 +48,7 @@ use std::path::Path;
 
 use fms_atmos::levels::MAX_LAYERS;
 use fms_atmos::surface_layer::TopCorrection;
-use fms_atmos::{CellField, Hyperdiffusion, LayeredSemiImplicit, LayeredState};
+use fms_atmos::{CellField, Hyperdiffusion, LayeredSemiImplicit, LayeredState, PhysicsParams};
 use fms_grid::coords::to_lat_lon;
 use glam::DVec3;
 
@@ -140,13 +142,13 @@ impl BottomBudget {
     /// A probe of the cells of `si`'s grid whose centres are within `radius`
     /// degrees (great-circle) of `lat`, `lon` (degrees), writing to
     /// `dir/bottom_budget.csv`, for physics whose bound on the transport
-    /// across the bottom layer's top is the share `top`
-    /// ([`fms_atmos::surface_layer::SurfaceLayerParams::top_excess`]).
+    /// across the bottom layer's top and whose entrained air are those of
+    /// `physics` ([`TopCorrection::from_params`]).
     pub fn new(
         si: &LayeredSemiImplicit,
         centers: &[DVec3],
         (lat, lon, radius): (f64, f64, f64),
-        top: f64,
+        physics: &PhysicsParams,
         dir: &Path,
     ) -> Result<Self, String> {
         if !(-90.0..=90.0).contains(&lat) || !lon.is_finite() || radius.is_nan() || radius <= 0.0 {
@@ -228,7 +230,13 @@ impl BottomBudget {
             cells,
             places,
             diffusion: model.hyperdiffusion().cloned(),
-            top: TopCorrection::new(top, model.levels(), model.gas(), model.gravity()),
+            top: TopCorrection::from_params(
+                &physics.surface_layer,
+                physics.radiation.lapse_rate,
+                model.levels(),
+                model.gas(),
+                model.gravity(),
+            ),
             diffused: LayeredState::new(
                 vec![0.0; state.ps.len()],
                 zeros(state.u[0].len()),
@@ -372,7 +380,7 @@ impl BottomBudget {
             let entrainment = after[2][i]
                 * cp
                 * bottom[lowest - 1]
-                * (lagged_theta(lowest - 1) - lagged_theta(lowest));
+                * (self.top.entrained_theta(lagged_theta(lowest - 1)) - lagged_theta(lowest));
             // And the transport across the layer's top, from the lagged
             // level's Exner function.
             let interface = self.top.heat(model.operators(), lagged, i, layer[lowest]);

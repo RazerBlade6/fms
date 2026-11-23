@@ -1176,7 +1176,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &si,
             mesh.cell_centers(),
             (p[0], p[1], p[2]),
-            params.surface_layer.top_excess,
+            &params,
             &out.dir,
         )?),
         None => None,

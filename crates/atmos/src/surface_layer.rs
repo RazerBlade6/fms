@@ -39,6 +39,9 @@
 //! heat between the two lowest layers ([`SurfaceLayerParams::top_excess`],
 //! [`TopCorrection`]): under the strongest polar inversions the centred
 //! value would otherwise cool the boundary layer away from the air above.
+//! With [`SurfaceLayerParams::top_profile`] that bound, and the air
+//! entrainment brings down, are instead the leaving layer's at the
+//! interface, along its in-layer profile.
 
 use fms_grid::Operators;
 
@@ -84,6 +87,22 @@ pub struct SurfaceLayerParams {
     /// layer's own (upwind), and infinity the dynamics' centred value
     /// everywhere, adding nothing (the model before the bound).
     pub top_excess: f64,
+    /// Whether what crosses the boundary layer's top carries the properties
+    /// of the layer it leaves at that interface, along the in-layer profile
+    /// the model assumes (false: the model before; docs/climate/OBSERVATIONS.md
+    /// O-72, O-58). Then (A) [`TopCorrection`]'s shares are derived, not
+    /// [`top_excess`](Self::top_excess) (whose infinity still switches the
+    /// bound off): sinking air leaves the layer above at `θ_{L−1} f_s`,
+    /// `f_s = (σ_top/σ̄_{L−1})^{β−κ}` with `β = RΓ f/g` (the radiation's lapse
+    /// rate and [`top_lapse_factor`](Self::top_lapse_factor)), so its share
+    /// is `max(1 − f_s, 0)`; rising air leaves the bottom layer at
+    /// `θ_L f_r`, `f_r = (σ_top/σ̄_L)^{β_a−κ}` with `β_a = R Γ_a/g` from
+    /// [`air_lapse_rate`](Self::air_lapse_rate) (`f_r = 1` at 0), so its
+    /// share is `max(f_r − 1, 0)`. (B) The entrained air (and the air
+    /// coming down in exchange for shallow cumulus) brings the layer above's
+    /// air at the interface: `θ⁺ = θ_{L−1} f_s`, and
+    /// `q⁺ = min(RH_{L−1}, 1) q*(θ⁺ Π_top, σ_top p_s)`, not the layer's means.
+    pub top_profile: bool,
     /// Whether the surface's virtual temperature in the Richardson number
     /// takes the humidity the surface can supply,
     /// `q_a + β (q*_s − q_a)` with `β` its evaporation's [`supply`]
@@ -108,6 +127,7 @@ impl Default for SurfaceLayerParams {
             drag_factor: 1.0,
             top_lapse_factor: 1.0,
             top_excess: 0.04,
+            top_profile: false,
             wetness_in_buoyancy: false,
             air_lapse_rate: 0.0,
         }
@@ -130,10 +150,22 @@ impl Default for SurfaceLayerParams {
 /// `H = c_p P_L W (θ_face − θ̂) / g` goes into the bottom layer and comes out
 /// of the layer above, every step, from the state the physics is given. It
 /// moves heat only.
+///
+/// With [`SurfaceLayerParams::top_profile`] ([`from_params`](Self::from_params))
+/// the share is the rising air's `ε_r` or the sinking air's `ε_s`, from the
+/// in-layer profiles of the layer each leaves, and the correction also
+/// carries what the entrained air brings down
+/// ([`entrained_theta`](Self::entrained_theta),
+/// [`entrained_humidity`](Self::entrained_humidity)).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TopCorrection {
-    /// The share `ε`.
-    excess: f64,
+    /// The shares `ε` for rising and for sinking air (both the single
+    /// share without [`SurfaceLayerParams::top_profile`]).
+    rising: f64,
+    sinking: f64,
+    /// With [`SurfaceLayerParams::top_profile`], `f_s`: the layer above's
+    /// potential temperature at the interface as a factor on its mean.
+    profile: Option<f64>,
     /// Layer thicknesses `δσₖ` (the first `layers`).
     dsigma: [f64; MAX_LAYERS],
     layers: usize,
@@ -141,6 +173,47 @@ pub struct TopCorrection {
     sigma: f64,
     heat_capacity: f64,
     gravity: f64,
+}
+
+/// `(f_s, f_r)` of [`SurfaceLayerParams::top_profile`] for a model on
+/// `levels` with gas `gas`, gravity `gravity` (m s⁻²) and the radiation's
+/// lapse rate `lapse_rate` (K m⁻¹): the potential temperature at the bottom
+/// layer's top of the layer above, `f_s = (σ_top/σ̄_{L−1})^{β−κ}` (the
+/// profile of [`boundary_top_factor`](crate::column_physics) brought to θ by
+/// the ratio of the layer's mean Exner function to the interface's), and of
+/// the bottom layer, `f_r = (σ_top/σ̄_L)^{β_a−κ}` with `β_a = R Γ_a / g` from
+/// [`SurfaceLayerParams::air_lapse_rate`] (1 where that is 0, the layer well
+/// mixed), each as a factor on its layer's mean.
+///
+/// # Panics
+/// With fewer than two layers.
+pub fn top_profile_factors(
+    params: &SurfaceLayerParams,
+    lapse_rate: f64,
+    levels: &Levels,
+    gas: Gas,
+    gravity: f64,
+) -> (f64, f64) {
+    let n = levels.count();
+    assert!(n >= 2, "the bottom layer's top is an interior interface");
+    let top = levels.interior()[n - 2];
+    let mean = levels.mean_sigma(gas);
+    let kappa = gas.kappa();
+    let sinking = crate::column_physics::boundary_top_factor(
+        gas,
+        gravity,
+        lapse_rate,
+        params,
+        top,
+        mean[n - 2],
+    ) * fms_math::pow(mean[n - 2] / top, kappa);
+    let rising = if params.air_lapse_rate == 0.0 {
+        1.0
+    } else {
+        let beta = gas.gas_constant * params.air_lapse_rate / gravity;
+        fms_math::pow(top / mean[n - 1], beta - kappa)
+    };
+    (sinking, rising)
 }
 
 impl TopCorrection {
@@ -158,7 +231,9 @@ impl TopCorrection {
         let mut dsigma = [0.0; MAX_LAYERS];
         dsigma[..layers].copy_from_slice(levels.dsigma());
         Self {
-            excess,
+            rising: excess,
+            sinking: excess,
+            profile: None,
             dsigma,
             layers,
             sigma: levels.interior()[layers - 2],
@@ -167,14 +242,115 @@ impl TopCorrection {
         }
     }
 
-    /// The share `ε`.
-    pub fn excess(&self) -> f64 {
-        self.excess
+    /// The correction the physics with surface-layer parameters `params`
+    /// and the radiation's lapse rate `lapse_rate` (K m⁻¹) makes: as
+    /// [`new`](Self::new) with [`SurfaceLayerParams::top_excess`], or with
+    /// [`SurfaceLayerParams::top_profile`] the shares
+    /// `ε_s = max(1 − f_s, 0)` and `ε_r = max(f_r − 1, 0)` of
+    /// [`top_profile_factors`] (both infinite, no bound, where `top_excess`
+    /// is).
+    ///
+    /// # Panics
+    /// With fewer than two layers.
+    pub fn from_params(
+        params: &SurfaceLayerParams,
+        lapse_rate: f64,
+        levels: &Levels,
+        gas: Gas,
+        gravity: f64,
+    ) -> Self {
+        let mut top = Self::new(params.top_excess, levels, gas, gravity);
+        if params.top_profile {
+            let (sinking, rising) = top_profile_factors(params, lapse_rate, levels, gas, gravity);
+            if top.is_active() {
+                top.sinking = (1.0 - sinking).max(0.0);
+                top.rising = (rising - 1.0).max(0.0);
+            }
+            top.profile = Some(sinking);
+        }
+        top
+    }
+
+    /// The shares `ε` for rising and for sinking air, `(ε_r, ε_s)`.
+    pub fn shares(&self) -> (f64, f64) {
+        (self.rising, self.sinking)
     }
 
     /// Whether the bound can ever bind: not for an infinite share.
     pub fn is_active(&self) -> bool {
-        self.excess < f64::INFINITY
+        self.rising < f64::INFINITY || self.sinking < f64::INFINITY
+    }
+
+    /// The potential temperature (K) of the air entrained into the boundary
+    /// layer from the layer above, whose potential temperature is `above`:
+    /// `above` itself, or with [`SurfaceLayerParams::top_profile`] the layer
+    /// above's at the interface, `θ⁺ = f_s above`.
+    pub fn entrained_theta(&self, above: f64) -> f64 {
+        match self.profile {
+            None => above,
+            Some(f) => above * f,
+        }
+    }
+
+    /// The specific humidity of the air the boundary layer takes in from
+    /// the layer above (by entrainment and in exchange for shallow cumulus),
+    /// whose potential temperature, specific humidity and relative humidity
+    /// are `theta`, `humidity` and `relative_humidity`, for an Exner
+    /// function `exner_top` and pressure `p_top` (Pa) at the boundary
+    /// layer's top: `humidity` itself, or with
+    /// [`SurfaceLayerParams::top_profile`]
+    /// `q⁺ = min(RH q*(T⁺, p_top), q*(T⁺, p_top))` with
+    /// `T⁺ = θ⁺ Π_top` ([`entrained_theta`](Self::entrained_theta)).
+    pub fn entrained_humidity(
+        &self,
+        theta: f64,
+        humidity: f64,
+        relative_humidity: f64,
+        exner_top: f64,
+        p_top: f64,
+    ) -> f64 {
+        match self.profile {
+            None => humidity,
+            Some(f) => {
+                let saturation = SaturationTable::get().humidity(theta * f * exner_top, p_top);
+                (relative_humidity * saturation).min(saturation)
+            }
+        }
+    }
+
+    /// The heat (W m⁻²) and the water (`g` times kg m⁻² s⁻¹) the boundary
+    /// layer gains from the layer above across its top, and the layer above
+    /// loses, where `mass` is the air entrained and the shallow cumulus mass
+    /// flux (kg m⁻² s⁻¹), `exner_top` and `p_top` (Pa) the Exner function
+    /// and pressure at the top, `above` and `lowest` the two layers'
+    /// potential temperatures and specific humidities, and
+    /// `relative_humidity` the layer above's relative humidity (read only
+    /// with [`SurfaceLayerParams::top_profile`]). Entrained air brings
+    /// [`entrained_theta`](Self::entrained_theta) down for the boundary
+    /// layer's own: `w_e ρ c_p Π_top (θ⁺ − θ_L)`; and both masses bring
+    /// [`entrained_humidity`](Self::entrained_humidity) down for its water:
+    /// `g (w_e ρ + M_cu) (q⁺ − q_L)`.
+    pub fn exchange(
+        &self,
+        (entrainment, cumulus): (f64, f64),
+        exner_top: f64,
+        p_top: f64,
+        (theta_above, q_above): (f64, f64),
+        (theta_lowest, q_lowest): (f64, f64),
+        relative_humidity: impl FnOnce() -> f64,
+    ) -> (f64, f64) {
+        let heat = entrainment
+            * self.heat_capacity
+            * exner_top
+            * (self.entrained_theta(theta_above) - theta_lowest);
+        let entrained = match self.profile {
+            None => q_above,
+            Some(_) => {
+                self.entrained_humidity(theta_above, q_above, relative_humidity(), exner_top, p_top)
+            }
+        };
+        let moisture = self.gravity * (entrainment + cumulus) * (entrained - q_lowest);
+        (heat, moisture)
     }
 
     /// `θ_face` where the bound binds for a mass flux `mass_flux` across the
@@ -183,9 +359,13 @@ impl TopCorrection {
     fn bound(&self, mass_flux: f64, above: f64, lowest: f64) -> Option<f64> {
         // As the dynamics form it.
         let centred = 0.5 * (above + lowest);
-        let leaving = if mass_flux < 0.0 { lowest } else { above };
+        let (leaving, share) = if mass_flux < 0.0 {
+            (lowest, self.rising)
+        } else {
+            (above, self.sinking)
+        };
         let excess = centred - leaving;
-        let limit = self.excess * leaving;
+        let limit = share * leaving;
         // Not `clamp`, which panics on the NaN of a failed state before the
         // stepper can report it; a NaN binds, and so carries on.
         if excess.abs() <= limit {
@@ -703,6 +883,190 @@ mod tests {
             binding > 200 && free_columns > 200,
             "{binding} {free_columns}"
         );
+    }
+
+    /// The surface-layer parameters with `top_profile` on and the air
+    /// brought down to the surface at `air_lapse_rate`.
+    fn top_profile_params(air_lapse_rate: f64) -> SurfaceLayerParams {
+        SurfaceLayerParams {
+            top_profile: true,
+            air_lapse_rate,
+            ..SurfaceLayerParams::default()
+        }
+    }
+
+    #[test]
+    fn the_top_profiles_shares_follow_the_in_layer_profiles() {
+        let gas = Gas::EARTH_AIR;
+        let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+        let g = 9.81;
+        let top = TopCorrection::from_params(&top_profile_params(0.0065), 6.5e-3, &levels, gas, g);
+        let (rising, sinking) = top.shares();
+        eprintln!("ε_r {rising:.6}, ε_s {sinking:.6}");
+        assert!((sinking - 0.0089).abs() < 2e-4, "{sinking}");
+        assert!((rising - 0.0080).abs() < 2e-4, "{rising}");
+        // The shares are the factors' distances from 1.
+        let (f_s, f_r) = top_profile_factors(&top_profile_params(0.0065), 6.5e-3, &levels, gas, g);
+        assert_eq!((rising, sinking), (f_r - 1.0, 1.0 - f_s));
+        assert_eq!(top.entrained_theta(280.0), 280.0 * f_s);
+        // The bottom layer well mixed: rising air carries its own θ.
+        let mixed = TopCorrection::from_params(&top_profile_params(0.0), 6.5e-3, &levels, gas, g);
+        assert_eq!(mixed.shares(), (0.0, sinking));
+        // An infinite `top_excess` still switches the bound off, but not
+        // the entrained air's profile.
+        let off = SurfaceLayerParams {
+            top_excess: f64::INFINITY,
+            ..top_profile_params(0.0065)
+        };
+        let off = TopCorrection::from_params(&off, 6.5e-3, &levels, gas, g);
+        assert!(!off.is_active());
+        assert_eq!(off.entrained_theta(280.0), 280.0 * f_s);
+    }
+
+    #[test]
+    fn with_the_top_profile_the_face_value_is_the_leaving_layers_at_the_interface() {
+        let gas = Gas::EARTH_AIR;
+        let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+        let p = top_profile_params(0.0065);
+        let top = TopCorrection::from_params(&p, 6.5e-3, &levels, gas, 9.81);
+        let (f_s, f_r) = top_profile_factors(&p, 6.5e-3, &levels, gas, 9.81);
+        let (rising, sinking) = top.shares();
+        // A strong inversion, and a strong lapse: the leaving layer's θ at
+        // the interface.
+        for theta in [
+            [300.0, 290.0, 280.0, 275.0, 285.0, 260.0],
+            [300.0, 290.0, 280.0, 275.0, 270.0, 290.0],
+        ] {
+            let (above, lowest) = (theta[4], theta[5]);
+            let sinking_face = top.face_theta(1.0, &theta);
+            let rising_face = top.face_theta(-1.0, &theta);
+            if above > lowest {
+                assert_eq!(sinking_face, above - sinking * above);
+                assert!((sinking_face - above * f_s).abs() < 1e-12 * above);
+                assert_eq!(rising_face, lowest + rising * lowest);
+                assert!((rising_face - lowest * f_r).abs() < 1e-12 * lowest);
+            } else {
+                assert_eq!(sinking_face, above + sinking * above);
+                assert_eq!(rising_face, lowest - rising * lowest);
+            }
+        }
+        // A jump within both shares: the centred value.
+        let theta = [300.0, 290.0, 280.0, 275.0, 270.5, 270.0];
+        for w in [-1.0, 1.0] {
+            assert_eq!(top.face_theta(w, &theta), 0.5 * (270.5 + 270.0));
+        }
+    }
+
+    #[test]
+    fn without_the_top_profile_the_correction_is_as_it_was() {
+        // `from_params` with the flag off is `new` of `top_excess`, bit for
+        // bit, and carries the layer above's own air.
+        let gas = Gas::EARTH_AIR;
+        for levels in [
+            Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),
+            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
+        ] {
+            for excess in [0.0, 0.04, f64::INFINITY] {
+                let p = SurfaceLayerParams {
+                    top_excess: excess,
+                    air_lapse_rate: 0.0065,
+                    ..SurfaceLayerParams::default()
+                };
+                let top = TopCorrection::from_params(&p, 6.5e-3, &levels, gas, 9.81);
+                let before = TopCorrection::new(excess, &levels, gas, 9.81);
+                assert_eq!(top, before);
+                let n = levels.count();
+                let mut theta = vec![300.0; n];
+                for (above, lowest) in [(285.0, 260.0), (271.0, 270.0), (260.0, 290.0)] {
+                    theta[n - 2] = above;
+                    theta[n - 1] = lowest;
+                    for w in [-1.0, 1.0] {
+                        assert_eq!(
+                            top.face_theta(w, &theta).to_bits(),
+                            before.face_theta(w, &theta).to_bits()
+                        );
+                    }
+                }
+                let theta = 281.234_567_890_123;
+                assert_eq!(top.entrained_theta(theta).to_bits(), theta.to_bits());
+                let q = 3.456_789e-3;
+                assert_eq!(
+                    top.entrained_humidity(theta, q, 0.7, 0.95, 85_000.0)
+                        .to_bits(),
+                    q.to_bits()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_entrained_air_is_the_layer_aboves_at_the_interface() {
+        let gas = Gas::EARTH_AIR;
+        let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+        let p = top_profile_params(0.0065);
+        let top = TopCorrection::from_params(&p, 6.5e-3, &levels, gas, 9.81);
+        let (ps, sigma_top) = (1e5, 0.85);
+        let exner_top = gas.exner(sigma_top * ps);
+        let (theta, q) = (290.0, 4e-3);
+        let t = top.entrained_theta(theta) * exner_top;
+        let qs = SaturationTable::get().humidity(t, sigma_top * ps);
+        // Its relative humidity at the interface's temperature and pressure,
+        // and saturated at most.
+        let q_in = top.entrained_humidity(theta, q, 0.5, exner_top, sigma_top * ps);
+        assert_eq!(q_in, 0.5 * qs);
+        let q_in = top.entrained_humidity(theta, q, 1.3, exner_top, sigma_top * ps);
+        assert_eq!(q_in, qs);
+    }
+
+    #[test]
+    fn on_the_standard_lapse_rate_the_top_profile_entrains_less_heat() {
+        // A column on 6.5 K/km from 288 K at 1000 hPa, each layer's mean
+        // temperature that at its mean level; the bottom layer its own mean
+        // θ, well mixed or not.
+        let gas = Gas::EARTH_AIR;
+        let levels = Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]);
+        let (g, lapse, ps) = (9.81, 6.5e-3, 1e5);
+        let n = levels.count();
+        let (mut exner, mut interface) = ([0.0; MAX_LAYERS], [0.0; MAX_LAYERS]);
+        levels.exner_into(gas, ps, &mut exner[..n], &mut interface[..n]);
+        let mean = levels.mean_sigma(gas);
+        let beta = gas.gas_constant * lapse / g;
+        let theta = |k: usize| 288.0 * fms_math::pow(mean[k], beta) / exner[k];
+        let (exner_top, p_top) = (interface[n - 2], levels.interior()[n - 2] * ps);
+        let rh = 0.6;
+        let q = |k: usize| rh * SaturationTable::get().humidity(theta(k) * exner[k], mean[k] * ps);
+        let (above, lowest) = ((theta(n - 2), q(n - 2)), (theta(n - 1), q(n - 1)));
+        let mass = (0.01, 0.005);
+        let air_lapse_rate = 0.0065;
+        let off = SurfaceLayerParams {
+            air_lapse_rate,
+            ..SurfaceLayerParams::default()
+        };
+        let off = TopCorrection::from_params(&off, lapse, &levels, gas, g);
+        let on =
+            TopCorrection::from_params(&top_profile_params(air_lapse_rate), lapse, &levels, gas, g);
+        let (heat_off, water_off) =
+            off.exchange(mass, exner_top, p_top, above, lowest, || unreachable!());
+        let (heat_on, water_on) = on.exchange(mass, exner_top, p_top, above, lowest, || rh);
+        eprintln!(
+            "air lapse rate {air_lapse_rate}: heat {heat_off:.3} -> {heat_on:.3} W/m², \
+             water {:.4} -> {:.4} mm/day",
+            water_off / g * 86_400.0,
+            water_on / g * 86_400.0,
+        );
+        assert!(heat_off > 0.0 && heat_on > 0.0 && heat_on < heat_off);
+        // Without the flag the means' differences, bit for bit.
+        assert_eq!(
+            heat_off.to_bits(),
+            (mass.0 * gas.heat_capacity * exner_top * (above.0 - lowest.0)).to_bits()
+        );
+        assert_eq!(
+            water_off.to_bits(),
+            (g * (mass.0 + mass.1) * (above.1 - lowest.1)).to_bits()
+        );
+        // The air at the interface is warmer than the layer's mean
+        // temperature, so at the layer's relative humidity it holds more.
+        assert!(water_on > water_off, "{water_on} {water_off}");
     }
 
     /// The six layers and the climate's four, with gravity.
