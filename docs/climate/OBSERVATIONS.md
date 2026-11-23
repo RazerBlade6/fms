@@ -232,6 +232,13 @@ equatorial winds matter (M2.16).
   the four-layer model's southern stress is 0.06 to 0.085 N/m² against 0.19 observed and
   its Hadley edges 25 to 27° against 32 to 33.5° (O-42), so the winds are for a decision
   on the layers at M2.16.5, not for tuning. Eight layers at 10,242 cells blew up (O-62).
+- On Earth the same six layers run as they are (sea prescribed, 2,562 cells, two years,
+  the default constants; `output/m2.16.3/layers6`). Against four layers: southern stress
+  0.138 N/m² against 0.064 (observed 0.187), northern 0.068 against 0.018 (0.074), 10 m
+  southern westerlies 6.3 m/s against 3.8 (6.9), southern upper jet 29.6 m/s against 42.2
+  (28.0), sea-level pressure RMSE 3.95 hPa against 5.61, convective share of rain 0.41
+  against 0.22. The Hadley edges stay near 26°, and the radiation, calibrated for four
+  layers, is off (clear-sky outgoing longwave 256.5 W/m²).
 
 ## Radiation and energy
 
