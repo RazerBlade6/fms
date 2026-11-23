@@ -803,6 +803,20 @@ radiative cooling and this split, so the radiation fit does not lower it (O-24).
 M2.16.5: on six layers at 2,562 cells the sensible heat is 10.8 to 12.9 W/m² (4.3 on four
 layers at 10,242 cells; observed 15.2 by NCEP, 20.7 by Wild et al. 2015), and the bottom
 layer is 2.5 to 2.9 K colder than NCEP's (O-66).
+With the working set (O-64; no fix yet): sensible heat 8.1 W/m² (land 10.1, sea 7.3),
+latent 98.0 (82), while the surface's radiation is right (162 W/m² of sunlight less 55
+of net longwave, about 104 observed), so the split is wrong and not the supply. The
+bottom layer is 282.07 K (NCEP 284.37) under surface air at 288.48 K. The cause, read
+from the code and measured: the surface air is the bottom layer's potential
+temperature at the surface, the dry adiabat through the whole 150 hPa, so it is 6.35 to
+6.45 K above the layer's mean everywhere. Observed (ERA5 2 m air less NCEP's layer mean)
+it is 3.9 K over the sea (3.7 to 4.6 from 60° S to 60° N) and 1.3 K over land (negative
+in winter poleward of 30° N and over Antarctica), 3.15 K in all: the real layer is well
+mixed only to cloud base. The radiation already takes 4.2 K for the same layer (its own
+lapse rate). Being too cold for its air, the layer holds NCEP's humidity at 82% where
+the real one is near 72%, releases 22 W/m² of latent heat inside itself by large-scale
+condensation (0.76 mm/day), carries low cloud over 0.60 of the sky and needs only 8 W/m²
+from the surface.
 
 ### O-57: The parcel lift has a first-order error at the lifting condensation level
 
