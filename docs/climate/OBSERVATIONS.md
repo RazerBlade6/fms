@@ -818,6 +818,109 @@ rows year 9):
 - A lesson for the scorecard: an annual-mean row can be right by cancellation; polar rows
   need a winter and a summer figure.
 
+### O-70: The top of the atmosphere is too flat from equator to pole, and too little heat is carried poleward
+
+_Open; found 2026-11-24. A mechanism for one part is built and left off._ Against CERES
+the model's net radiation at the top of the atmosphere is too low in the tropics and too
+high beyond 50°. Model minus CERES by latitude band (W/m², annual, one member of the
+working set at 2,562 cells, sea prescribed; the coupled runs show the same):
+
+|                             | 90°–70° S | 70°–50° S | 50°–30° S | 30°–10° S | 10° S–10° N | 10°–30° N | 30°–50° N | 50°–70° N | 70°–90° N |
+| --------------------------- | --------- | --------- | --------- | --------- | ----------- | --------- | --------- | --------- | --------- |
+| Net at the top              | +24.9     | +36.9     | +7.4      | −12.1     | −30.8       | −13.8     | −1.5      | +15.7     | +37.5     |
+| Shortwave cloud effect      | +1.0      | +17.0     | +17.8     | −5.9      | −16.6       | −16.0     | +10.3     | +13.5     | −0.7      |
+| Clear-sky absorbed sunlight | +7.6      | +6.4      | −0.7      | −5.4      | −5.7        | +2.7      | −0.3      | +0.7      | +15.4     |
+| Longwave cloud effect       | +10.5     | +9.5      | −11.3     | −2.5      | −6.8        | −0.7      | −9.6      | +1.8      | +19.9     |
+
+- The clouds are too bright in the tropics and too dim at 30° to 70°, the clear sky
+  absorbs too much sunlight over the Arctic, and the clouds' longwave effect is about
+  three times CERES's at the poles in winter (30 W/m² against 9 at 70° to 90° N).
+  Clear-sky outgoing longwave is within 6 W/m² in every band. The scorecard had carried
+  this as "zonal RMS net at the top", 22 to 23 W/m², without it being read as a fault.
+- What it goes with: in the coupled runs the heat carried poleward by the atmosphere and
+  the ocean together, which the net at the top implies, is 27 to 35% below what CERES
+  implies: at 10,242 cells 4.17 PW against 5.73 at 40° N and 3.68 against 5.69 at 40° S.
+  The model's ocean carries 0.6 to 0.75 PW at 20° to 30° (O-43: it is driven by a wind
+  stress about half the observed). The atmosphere's transient eddies carry about 3.4 to
+  3.7 PW at 40° N and 4.2 to 4.5 at 40° S, near published estimates in the north and
+  about a tenth low in the south; its standing waves carry 0.1 to 0.5 PW at 40° N where
+  about 1 is observed; eddy kinetic energy in the upper layers is about half the
+  observed and the eddies' momentum flux likewise, which is O-50's finding that the
+  layers limit the winds. So the flat top and the weak transport are two sides of one
+  state: the radiation's errors stand in for heat that is not carried.
+- A caution on method: a first estimate of the atmosphere's share alone, from the top's
+  net less NCEP's surface fluxes, gave a deficit of a quarter to a third at every
+  latitude. NCEP's surface fluxes imply 6.5 PW at 40° S, which is not credible (published
+  estimates are about 5 PW in each hemisphere), so that figure overstated it. The
+  comparison against CERES alone, for coupled runs, is the one to use.
+- The mechanism built: `radiation.sun_angle` (off by default; with it off the model is
+  bit for bit as before). The shortwave used one fixed sun angle for the beam's path (a
+  cosine of 0.5) and none in reflection, so cloud, clear air and water reflected a low
+  sun no more than a high one. With the parameter on, each column has the
+  insolation-weighted mean cosine of the sun's zenith angle over the radiation interval,
+  `μ̄`; a scattering layer of diffuse reflectance `r` reflects the direct beam by the
+  delta-Eddington form `R = r + (1 − r)(1/2 − 3μ̄/4)(1 − e^{−τ′/μ̄})` with
+  `τ′ = 4r / (3(1 − g′)(1 − r))`, `g′ = g/(1 + g)`, `g = 0.85` for cloud and 0 for the
+  clear air; open water reflects the beam by Taylor et al. (1996),
+  `0.037 / (1.1 μ̄^1.4 + 0.15)` scaled to the water's albedo; the beam's path through
+  ozone and water vapour is `1/μ̄`; and the beam carries the share of itself not yet
+  scattered, so that light already scattered by a sheet is treated as diffuse below it.
+  No constant is fitted.
+- Its tests (nothing refitted). One year at 2,562 cells with the sea prescribed: absorbed
+  sunlight minus CERES at 70° to 50° S goes from +24.2 to +17.3 W/m², at 50° to 70° N
+  from +13.8 to +5.5 and at 70° to 90° N from +15.4 to +8.0, with the global mean 3.0
+  W/m² lower; the zonal RMS error of the net at the top falls from 23.2 to 19.0 W/m². The
+  shortwave cloud effect's own pattern barely moves (the clear sky and the cloud both
+  brighten under a low sun): what is left of it is where the cloud is (O-71). Coupled at
+  2,562 cells (year 9): the Southern Ocean goes from 8.1 to 6.0 K too warm, but the
+  Arctic Ocean goes from 1.7 to 11.4 K too cold, with 8.5 M km² of ice left in summer
+  (observed 4.3), and the land from 0.4 to 2.6 K too cold. The absorbed sunlight at 50°
+  to 90° N, 14 to 17 W/m² too high before, is then within 2 W/m² of CERES: the excess had
+  been standing in for heat not carried there.
+- So it is left off: correct radiation on top of weak transport gives worse maps. It
+  waits for the transport (O-50 and O-62 for the winds and the layers, O-43 for the
+  ocean).
+
+### O-71: Low cloud does not know the inversion above it
+
+_Open; found 2026-11-24. A mechanism is built and left off; a closures refit with it has
+not been done._ The low sheet's cover is diagnosed from the bottom layer's relative
+humidity alone, which gives about as much low cloud in the tropics as at 50° to 70°.
+Observed low cloud depends as much on the strength of the inversion above the boundary
+layer (Klein & Hartmann 1993; Wood & Bretherton 2006): little under the weak lid of the
+tropics, much under the strong lids of the middle and high latitudes. This is most of
+what is left of the shortwave cloud effect's pattern error in O-70.
+
+- The mechanism built: `moisture.clouds.inversion_cover` (off by default; bit for bit as
+  before with it off). With it on the low sheet's cover is the present humidity ramp and
+  freeze-dry share times `L = clamp(0.14 + 0.06 · EIS, 0, 1)`, Wood & Bretherton's
+  regression of low cloud fraction on the estimated inversion strength in kelvin, with
+  their two numbers as constants, not parameters. `EIS = LTS − Γ_m (z_0.7 − z_LCL)`: the
+  potential temperature at σ = 0.7 less the surface air's (both referred to the surface
+  pressure), less the moist adiabat's gradient at σ = 0.85 times the depth between the
+  surface air's condensation level and σ = 0.7. The levels are σ levels so that it is
+  defined over terrain and for other surface pressures.
+- The inversion strength by band from zonal means (K), in the bands of O-70's table:
+
+|               | 90°–70° S | 70°–50° S | 50°–30° S | 30°–10° S | 10° S–10° N | 10°–30° N | 30°–50° N | 50°–70° N | 70°–90° N |
+| ------------- | --------- | --------- | --------- | --------- | ----------- | --------- | --------- | --------- | --------- |
+| NCEP and ERA5 | 21.3      | 7.7       | 3.4       | 0.9       | −0.8        | −0.6      | 3.2       | 9.2       | 15.7      |
+| Working set   | 21.3      | 9.4       | 3.9       | 2.0       | 1.2         | 1.5       | 4.3       | 9.5       | 15.0      |
+
+- Its test, one year at 2,562 cells with the sea prescribed, nothing refitted: the total
+  cover falls to 0.38 (the regression is a fraction below 1 almost everywhere), the
+  shortwave cloud effect is 14.6 W/m² too weak and the net at the top 10 W/m² too high,
+  so the pattern cannot be read without a refit of the closures. Scaled back to the
+  global mean, the shortwave cloud effect's error improves at 70° to 50° S (17.9 to about
+  8 W/m²) and at the equator (−16.6 to about −10) and not at 30° to 50° or at 10° to 30°
+  N.
+- What is left: the storm tracks' cloud is frontal, in the middle troposphere, not
+  stratus under an inversion, and the model has no middle sheet (the low sheet stands for
+  low and middle cloud, O-25). A closures refit with the mechanism on was started and
+  stopped unfinished; it has no result. Like `radiation.sun_angle` it would cool the high
+  latitudes of the coupled model, so it also waits for the transport (O-70). Its effect
+  on the feedback to warming (O-25) has not been measured.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and

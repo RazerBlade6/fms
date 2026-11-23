@@ -52,3 +52,97 @@ cancelling a cold late winter).
 
 Not agreed yet: which rows must be within which tolerance, and which stay as limits, for
 M2.16 to close.
+
+## Overnight log, 2026-11-23 to 24
+
+Decisions taken without the user during the unattended night (23:50 to 07:50), newest
+last, for review. Nothing here changed a default or a pinned test. Experiments are in
+`output/m2.16.5/polar/` (not in git); numbers are in OBSERVATIONS under the entries cited.
+
+1. **The monthly heat budget was not built.** The plan for row 2 began with it. The
+   energy budget of the polar cap from output already on disk (top of the atmosphere
+   against CERES, surface against NCEP) answered the first question, so the time went to
+   experiments instead.
+2. **Row 2 widened into a fault of the whole planet (O-70).** Against CERES the tropics
+   gain 12 to 31 W/m² too little at the top while the latitudes beyond 50° lose 13 to 40
+   too little, and in the coupled runs the heat carried poleward by atmosphere and ocean
+   together is 27 to 35% below what CERES implies (4.2 PW against 5.7 at 40° N, 3.7
+   against 5.7 at 40° S). The cold polar winter is where that shows most. I took this as
+   the thing to work on rather than a polar fix alone. (My first figure for the atmosphere
+   alone, a quarter to a third too little, leaned on NCEP's surface fluxes and overstated
+   it; against published estimates it is nearer a tenth in the south and a fifth in the
+   north.)
+3. **A new mechanism is being built, off by default: `radiation.sun_angle`.** The
+   shortwave used one fixed sun angle for the beam's path and none in reflection, so cloud,
+   clear air and water reflected a low sun no more than a high one. Formulas from
+   two-stream theory and a published water albedo; no new fitted constant. My choice to
+   put the beam's path and the reflection under one parameter.
+4. **The bound on the bottom layer's top gets a derived value in tests: 0.0085, not the
+   0.04 chosen by hand at 10,242 cells (O-58).** It is how far a layer's potential
+   temperature at that interface is from its mean when the layer follows 6.5 K/km through
+   its mean, the profile the radiation and the surface air already use. One year at 10,242
+   cells, nothing refitted: the Arctic winter's surface error goes from −7.0 to −2.8 K and
+   the largest jump across the interface from 54 to 36 K. It costs sensible heat (14.4 to
+   10.1 W/m²). My choice to test a value of an existing parameter rather than new code; if
+   it is kept, the code should derive it from the layers at the switch of defaults.
+5. **Weaker surface drag and thinner cloud sheets were tried and dropped** as levers for
+   the polar winter (one year each at 2,562 cells): drag changes the winds but not the
+   stress or the heat carried; the high sheet's longwave blanket warms the polar surface
+   (so it is not the cause, though it is three times CERES's there); the low sheet's
+   longwave cooling of the bottom layer is real but worth 1 K.
+6. **A third mechanism is being built, off by default: `moisture.clouds.inversion_cover`.**
+   Sun angle alone removed about a fifth of the pattern error at the top; most of the rest
+   is low cloud in the wrong places (as much in the tropics as at 50° to 70°). The low
+   sheet's cover is multiplied by Wood & Bretherton's (2006) observed dependence on the
+   strength of the inversion above the boundary layer, 0.14 + 0.06 per kelvin, with their
+   numbers as constants, not parameters. My choice of the product with the humidity ramp
+   over the alternatives (a maximum of the two, or the regression alone).
+7. **One refit chain for the night, on whatever passes its own test.** The rule is one
+   mechanism, then the chain; a chain takes about three hours, so each mechanism is tested
+   alone first (prescribed sea, then coupled at 2,562 cells) and the chain runs once.
+8. **The bound and the entrainment are being made one consistent mechanism, off by
+   default: `surface_layer.top_profile` (O-72).** The entrainment's speed is computed from
+   the jump at the boundary layer's top, but the air it brings down was given the layer
+   above's mean temperature and humidity, so it carried two to four times the heat of its
+   own theory and dried the bottom layer too much. With the switch on, both the resolved
+   flow and the entrained air carry the leaving layer's value at the interface, from the
+   in-layer profile; no number is chosen. This replaces decision 4's hand-set 0.0085. A
+   proxy with existing parameters (the bound at 0.0085 and the entrainment constant
+   halved) kept the global budget within about 1 W/m² while warming the bottom layer of
+   the polar winter by 2 K.
+9. **Sun angle and the inversion cover are not adopted; they stay built and off.** Coupled
+   at 2,562 cells with sun angle alone the Arctic Ocean goes from 1.7 to 11.4 K too cold,
+   with 8.5 M km² of ice left in summer (observed 4.3) and northern land 2.5 K too cold,
+   while the Southern Ocean improves by only 2 K. The sunlight the high latitudes absorbed
+   in excess (14 to 17 W/m² at 50° to 90° N, gone with sun angle) was standing in for
+   heat the model does not carry there. Correct radiation on top of weak transport gives
+   worse maps, so both wait for the transport (rows 1, 4, 5 and O-43, O-50). A closures
+   refit for the two, started as evidence on the cloud pattern, was stopped after three
+   evaluations to free the machine; it has no result.
+10. **`surface_layer.top_profile` passed its first test and goes to the coupled and
+    fine-grid tests.** One year at 2,562 cells, nothing refitted: sensible heat 14.5 to
+    18.2 W/m² (observed 20.7), rain at 20° to 30° 2.95 to 2.77 mm/day, cloud cover 0.59 to
+    0.64, the humidity of layer 5 from 1.09 to 0.96 of NCEP's, the Arctic winter's surface
+    from 3.2 K too cold to 0.4 K too warm. Costs: the bottom layer 0.3 K colder, the net at
+    the top 1.5 W/m² lower before the closures are refitted.
+11. **The thin top layer was tried again, as a test only.** O-50 names the layers as what
+    limits the winds, and O-62 parked six layers with a thin top layer after a blow-up at
+    10,242 cells. With today's top-layer physics, at 2,562 cells, that set gives a southern
+    jet of 27.6 m/s at 47° S (observed 28.0 at 49.5°; 37 m/s on the working layers) and a
+    rain map correlated 0.72 with GPCP (0.60). I am rerunning the 10,242-cell case that
+    blew up. Changing the layers is not mine to decide: the radiation's constants and the
+    references are built on the working layers.
+12. **`surface_layer.top_profile` goes to the refit chain.** At 10,242 cells (one year,
+    nothing refitted) it repeats the 2,562-cell test: sensible heat 14.4 to 17.3 W/m², the
+    Arctic winter's surface from 7.0 to 3.8 K too cold, the largest jump 54 to 38 K, the
+    net at the top 1.5 W/m² lower. Coupled and unrefitted it cools the globe by 2.2 K (more
+    low cloud), so it cannot be judged coupled before the closures are refitted. If the
+    chain keeps the rows that must be kept, it goes into the working set.
+13. **The thin top layer no longer blows up, and the evidence is being gathered for a
+    decision that is the user's.** Two years at 10,242 cells with the sea prescribed ran
+    clean (it blew up on day 156 before today's top-layer physics): southern jet 28.5 m/s
+    (observed 28.0; 38.5 on the working layers), sea-level pressure map error 4.0 hPa
+    (5.2), rain map correlation 0.72 (0.57), northern stress 0.071 N/m² (0.055; observed
+    0.074). The constants were not refitted for those layers. A nine-year coupled run at
+    10,242 cells is the stability check. I ran this before the chain because it bears on
+    what the chain's result is worth: a change of layers would mean refitting again.

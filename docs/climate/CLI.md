@@ -583,6 +583,23 @@ the surface air diagnostics. The working set uses 0.0065
 The parameter `moisture.clouds.anvil_temperature` (K, 0 is the default, which is off)
 places the high cloud sheet where the radiation's temperature profile reaches that
 temperature. It was built and tested on 2026-11-23 and left off (O-25).
+The parameter `radiation.sun_angle` (true or false, false is the default) makes the
+shortwave know the sun's height: the cloud sheets, the clear air and open water reflect a
+low sun more than a high one, and the beam's path through ozone and water vapour follows
+the sun's angle (the insolation-weighted mean cosine over the radiation interval). Off,
+the model is bit for bit as before. It was built and tested on 2026-11-24 and left off
+(O-70).
+The parameter `moisture.clouds.inversion_cover` (true or false, false is the default)
+multiplies the low cloud sheet's cover by Wood and Bretherton's (2006) dependence of low
+cloud on the strength of the inversion above the boundary layer. Off, the model is bit
+for bit as before. It was built and tested on 2026-11-24 and left off (O-71).
+The parameter `surface_layer.top_profile` (true or false, false is the default) makes
+what crosses the bottom layer's top carry the value at that interface of the layer it
+leaves, from the in-layer temperature profile, instead of a layer's mean: the bound on
+the resolved flow (`surface_layer.top_excess`, then unused unless infinite) takes shares
+derived from the layers and the lapse rates, and the air entrained from the layer above
+has that layer's temperature and humidity at the interface. Off, the model is bit for bit
+as before. It was built on 2026-11-24 (O-72).
 
 `reference/earth/anchored.params` is a parameter file for Earth on six layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`), not the model's default. Its header says which of
