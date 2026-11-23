@@ -139,8 +139,8 @@ use crate::moisture::{
 use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
     Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
-    STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, VISIBLE, column_fluxes, saturation_pressure,
-    sky_fluxes_into, specific_humidity,
+    STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, VISIBLE, column_fluxes,
+    open_water_direct_albedo, saturation_pressure, sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
     RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
@@ -973,6 +973,25 @@ impl TiledSurface {
         })
     }
 
+    /// Each tile's albedo for a direct beam at cosine `mu` in each band:
+    /// open water's [`open_water_direct_albedo`], the land's and the sea
+    /// ice's their own.
+    fn direct_albedo(&self, mu: f64) -> [[f64; 2]; 3] {
+        let mut albedo = self.albedo;
+        albedo[OCEAN] = albedo[OCEAN].map(|a| open_water_direct_albedo(a, mu));
+        albedo
+    }
+
+    /// Area-weighted albedo for a direct beam at cosine `mu` in each band
+    /// ([`direct_albedo`](Self::direct_albedo)).
+    fn mean_direct_albedo(&self, mu: f64) -> [f64; 2] {
+        let w = self.weights();
+        let albedo = self.direct_albedo(mu);
+        std::array::from_fn(|b| {
+            w[OCEAN] * albedo[OCEAN][b] + w[LAND] * albedo[LAND][b] + w[ICE] * albedo[ICE][b]
+        })
+    }
+
     /// `T⁴` of each tile, and their area-weighted mean.
     fn fourth_powers(&self) -> ([f64; 3], f64) {
         let fourth = self.temperature.map(|t| t * t * t * t);
@@ -1010,6 +1029,47 @@ impl TiledSurface {
                 shortwave * infrared + visible * (share(&a, VISIBLE) - infrared)
             }),
             longwave_up: fourth.map(|t| longwave_up * (t / mean)),
+        }
+    }
+
+    /// [`split`](Self::split) for a sun at cosine `mu`
+    /// ([`RadiationParams::sun_angle`]), with `light` the light reaching the
+    /// surface in each band (diffuse `D`, the beam `B` and the beam's share
+    /// `f` not yet scattered; [`crate::radiation`]'s, as the radiation
+    /// absorbed it): in each band a tile absorbs `(1 − α) D + (1 − α_b) B`,
+    /// `α_b = f α_direct + (1 − f) α` with `α_direct` its albedo for the beam
+    /// ([`direct_albedo`](Self::direct_albedo)), scaled so that the tiles
+    /// together absorb the band's share of `shortwave` exactly. The
+    /// longwave is split as by [`split`](Self::split).
+    fn split_beam(
+        &self,
+        shortwave: f64,
+        visible: f64,
+        longwave_up: f64,
+        light: [[f64; 3]; 2],
+        mu: f64,
+    ) -> TileRadiation {
+        let w = self.weights();
+        let direct = self.direct_albedo(mu);
+        let bands = [visible, shortwave - visible];
+        let mut absorbed = [[0.0; 2]; 3];
+        for (b, &[diffuse, beam, f]) in light.iter().enumerate() {
+            let mut each = [0.0; 3];
+            for (tile, e) in each.iter_mut().enumerate() {
+                let a = self.albedo[tile][b];
+                let a_beam = f * direct[tile][b] + (1.0 - f) * a;
+                *e = (1.0 - a) * diffuse + (1.0 - a_beam) * beam;
+            }
+            let mean = w[OCEAN] * each[OCEAN] + w[LAND] * each[LAND] + w[ICE] * each[ICE];
+            if mean > 0.0 {
+                for (tile, e) in each.iter().enumerate() {
+                    absorbed[tile][b] = bands[b] * (e / mean);
+                }
+            }
+        }
+        TileRadiation {
+            shortwave: absorbed.map(|a| a[VISIBLE] + a[NEAR_INFRARED]),
+            ..self.split(shortwave, visible, longwave_up)
         }
     }
 }
@@ -2278,17 +2338,27 @@ impl<'a> ColumnPhysics<'a> {
             .for_each_init(
                 RadiationScratch::new,
                 |scratch, (i, ((((all, clear), tiles), strato), split))| {
-                    // Sunlight averaged over the interval.
+                    // Sunlight averaged over the interval, and the
+                    // insolation-weighted mean cosine of the sun.
                     let mut insolation = 0.0;
+                    let (mut weighted, mut total) = (0.0, 0.0);
                     for sun in &sunlight {
                         let s = sun.at(centers[i]);
                         insolation += s / SAMPLES as f64;
+                        weighted += s * centers[i].dot(sun.direction).max(0.0);
+                        total += s;
                     }
+                    let sun_cosine = if total > 0.0 { weighted / total } else { 0.5 };
                     let ps = state.ps[i];
                     let surface = this.tiled_surface(i);
                     let radiation = RadiationParams {
                         albedo: surface.mean_albedo(),
                         ..params.radiation
+                    };
+                    let direct_albedo = if radiation.sun_angle {
+                        surface.mean_direct_albedo(sun_cosine)
+                    } else {
+                        radiation.albedo
                     };
                     let cover = this.moist[i].clouds;
                     let (mut theta, mut q) = ([0.0; MAX_LAYERS], [0.0; MAX_LAYERS]);
@@ -2300,6 +2370,7 @@ impl<'a> ColumnPhysics<'a> {
                         sigma: clouds.sigma[c],
                         reflectance: cover[c] * clouds.albedo[c],
                         emissivity: cover[c] * clouds.emissivity[c],
+                        albedo: clouds.albedo[c],
                         // The high sheet only.
                         anvil_temperature: if c == 0 {
                             clouds.anvil_temperature
@@ -2317,10 +2388,21 @@ impl<'a> ColumnPhysics<'a> {
                         co2: params.co2,
                         humidity: Humidity::Layers(&q[..layers]),
                         clouds: &sheets,
+                        sun_cosine,
+                        direct_albedo,
                     };
                     sky_fluxes_into(&radiation, gas, &column, scratch, all, clear);
-                    *tiles =
-                        surface.split(all.surface_shortwave, all.surface_visible, all.surface_up);
+                    *tiles = if radiation.sun_angle {
+                        surface.split_beam(
+                            all.surface_shortwave,
+                            all.surface_visible,
+                            all.surface_up,
+                            scratch.surface_light(),
+                            sun_cosine,
+                        )
+                    } else {
+                        surface.split(all.surface_shortwave, all.surface_visible, all.surface_up)
+                    };
                     *strato = stratosphere(all);
                     *split = scratch.shortwave_split();
                 },
@@ -3919,6 +4001,8 @@ pub fn fixed_humidity(
             co2: params.co2,
             humidity: Humidity::Fixed,
             clouds: &[Cloud::NONE; 2],
+            sun_cosine: params.radiation.mu,
+            direct_albedo: params.radiation.albedo,
         },
     );
     let ds = levels.dsigma();
@@ -4021,6 +4105,8 @@ impl SingleColumn {
                     Cloud::deck(self.sigma, self.params.radiation.cloud_albedo),
                     Cloud::NONE,
                 ],
+                sun_cosine: self.params.radiation.mu,
+                direct_albedo: self.params.radiation.albedo,
             },
         )
     }
@@ -4437,6 +4523,36 @@ mod tests {
         assert!((mean(t.shortwave) - 180.0).abs() < 1e-10);
         assert!((mean(t.longwave_up) - 300.0).abs() < 1e-10);
         assert!(t.shortwave[ICE] < t.shortwave[OCEAN]);
+    }
+
+    #[test]
+    fn splitting_the_beam_between_tiles_conserves_it() {
+        let s = TiledSurface {
+            ice: 0.4,
+            albedo: [[0.06, 0.1], [0.5, 0.3], [0.57, 0.31]],
+            temperature: [272.0, 280.0, 255.0],
+            ..mixed_surface()
+        };
+        let w = s.weights();
+        let mean = |x: [f64; 3]| w[OCEAN] * x[OCEAN] + w[LAND] * x[LAND] + w[ICE] * x[ICE];
+        let light = [[40.0, 70.0, 0.6], [20.0, 50.0, 0.8]];
+        for mu in [0.1, 0.5, 1.0] {
+            let t = s.split_beam(180.0, 110.0, 300.0, light, mu);
+            assert!((mean(t.shortwave) - 180.0).abs() < 1e-10);
+            assert_eq!(t.longwave_up, s.split(180.0, 110.0, 300.0).longwave_up);
+        }
+        // Only open water's albedo for the beam follows the sun.
+        let (low, high) = (s.direct_albedo(0.2), s.direct_albedo(0.9));
+        assert!(low[OCEAN][VISIBLE] > s.albedo[OCEAN][VISIBLE]);
+        assert!(high[OCEAN][VISIBLE] < s.albedo[OCEAN][VISIBLE]);
+        for tile in [LAND, ICE] {
+            assert_eq!(low[tile], s.albedo[tile]);
+        }
+        let m = s.mean_direct_albedo(0.2);
+        for b in [VISIBLE, NEAR_INFRARED] {
+            let expected = w[OCEAN] * low[OCEAN][b] + w[LAND] * low[LAND][b] + w[ICE] * low[ICE][b];
+            assert_eq!(m[b], expected);
+        }
     }
 
     #[test]

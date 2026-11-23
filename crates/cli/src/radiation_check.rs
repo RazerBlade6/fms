@@ -306,6 +306,8 @@ impl Setup {
             co2,
             humidity: Humidity::Layers(q),
             clouds: &[],
+            sun_cosine: self.params.mu,
+            direct_albedo: self.params.albedo,
         };
         clear_sky_split(&self.params, self.gas, &column)
     }

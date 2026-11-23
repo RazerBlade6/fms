@@ -331,6 +331,7 @@ settable!(RadiationParams {
     lapse_rate,
     capped_top_profile,
     mu,
+    sun_angle,
     albedo,
     cloud_albedo,
     rayleigh,
@@ -705,6 +706,11 @@ mod tests {
             Some("true")
         );
         assert!(set(&mut p, "radiation.capped_top_profile", "1").is_err());
+        assert!(!p.radiation.sun_angle);
+        set(&mut p, "radiation.sun_angle", "true").unwrap();
+        assert!(p.radiation.sun_angle);
+        assert_eq!(get(&p, "radiation.sun_angle").as_deref(), Some("true"));
+        assert!(set(&mut p, "radiation.sun_angle", "1").is_err());
         assert_eq!(p.moisture.stratosphere_factor, 1.0);
         set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
         assert_eq!(p.moisture.stratosphere_factor, 0.9);
@@ -865,6 +871,7 @@ mod tests {
         set(&mut p, "orography.max_drag_rate", "9.259259259259259e-5").unwrap();
         set(&mut p, "ocean.ice.fusion", "333999.99999999994").unwrap();
         set(&mut p, "radiation.capped_top_profile", "true").unwrap();
+        set(&mut p, "radiation.sun_angle", "true").unwrap();
         set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
         set(&mut p, "moisture.convection_below_top_layer", "true").unwrap();
         set(&mut p, "moisture.clouds.anvil_temperature", "219.5").unwrap();
@@ -897,7 +904,7 @@ mod tests {
         // Each top-level struct's own field count (the destructuring in
         // `settable!` already makes a missing field a compile error).
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
-        assert_eq!(count("radiation."), 19);
+        assert_eq!(count("radiation."), 20);
         assert_eq!(count("moisture.clouds."), 9);
         assert_eq!(count("moisture."), 10 + 9);
         assert_eq!(count("surface_layer."), 11);
@@ -908,7 +915,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 19 + 19 + 11 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 20 + 19 + 11 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

@@ -173,6 +173,19 @@ pub struct RadiationParams {
     pub capped_top_profile: bool,
     /// Effective cosine of the solar zenith angle for the downward beam.
     pub mu: f64,
+    /// Whether the shortwave knows how high the sun is (O-70 in
+    /// docs/climate/OBSERVATIONS.md). Each column's beam then has its own
+    /// cosine ([`Column::sun_cosine`]) in place of [`mu`](Self::mu): its
+    /// slant path through ozone and water vapour is `1/μ̄`, and each sheet
+    /// reflects the beam by delta-Eddington ([`beam_optics`]), more of a low
+    /// sun than of a high one, while the beam carries the share of it not yet
+    /// scattered (the scattered rest is reflected and absorbed as diffuse
+    /// light). Open water reflects the beam by Taylor et al. (1996)
+    /// ([`open_water_direct_albedo`], through [`Column::direct_albedo`]).
+    /// The clear-sky pass does the same, so every shortwave diagnostic comes
+    /// from one computation. Off, the shortwave is the fixed-cosine one, bit
+    /// for bit.
+    pub sun_angle: bool,
     /// Surface albedo in each band of sunlight ([`VISIBLE`],
     /// [`NEAR_INFRARED`]).
     pub albedo: [f64; 2],
@@ -210,6 +223,7 @@ impl Default for RadiationParams {
             lapse_rate: 6.5e-3,
             capped_top_profile: false,
             mu: 0.5,
+            sun_angle: false,
             albedo: [0.08; 2],
             cloud_albedo: 0.33,
             rayleigh: 0.06,
@@ -238,6 +252,19 @@ pub struct Column<'c> {
     pub humidity: Humidity<'c>,
     /// Cloud sheets (unused ones have zero reflectance and emissivity).
     pub clouds: &'c [Cloud],
+    /// The insolation-weighted mean cosine of the solar zenith angle over
+    /// the interval the insolation is averaged over, `μ̄ = Σ sₖ cₖ / Σ sₖ`
+    /// (0.5 where there is no light). Used only with
+    /// [`RadiationParams::sun_angle`]; columns built outside the 3-D
+    /// radiation set it to [`RadiationParams::mu`].
+    pub sun_cosine: f64,
+    /// Surface albedo for the direct beam in each band ([`VISIBLE`],
+    /// [`NEAR_INFRARED`]): the tiles' mean with open water's replaced by
+    /// [`open_water_direct_albedo`]. Used only with
+    /// [`RadiationParams::sun_angle`], where the beam's share not yet
+    /// scattered meets it (the rest meets [`RadiationParams::albedo`]);
+    /// elsewhere it is set to [`RadiationParams::albedo`].
+    pub direct_albedo: [f64; 2],
 }
 
 /// Where a column's water vapour comes from.
@@ -275,6 +302,13 @@ pub struct Cloud {
     /// of `sigma`'s layer if the profile doesn't reach it there. Never below
     /// `sigma`, and at `sigma` where the profile there is already no warmer.
     pub anvil_temperature: f64,
+    /// Diffuse albedo `a` of the cloud itself, so that the sheet covers
+    /// `reflectance / a` of the column; 0 when unused. Only
+    /// [`RadiationParams::sun_angle`] reads it, for the sheet's reflectance
+    /// of the direct beam (`cover × R(a, μ̄)`, [`beam_optics`]); a sheet with
+    /// reflectance but no albedo is taken as overcast, of albedo
+    /// `reflectance`.
+    pub albedo: f64,
 }
 
 impl Cloud {
@@ -284,16 +318,29 @@ impl Cloud {
         reflectance: 0.0,
         emissivity: 0.0,
         anvil_temperature: 0.0,
+        albedo: 0.0,
     };
 
     /// A deck at `sigma` reflecting `albedo` of sunlight, transparent to
-    /// longwave (the fixed stand-in for clouds of M2 step 8).
+    /// longwave (the fixed stand-in for clouds of M2 step 8): an overcast
+    /// sheet of that albedo.
     pub fn deck(sigma: f64, albedo: f64) -> Self {
         Self {
             sigma,
             reflectance: albedo,
             emissivity: 0.0,
             anvil_temperature: 0.0,
+            albedo,
+        }
+    }
+
+    /// The sheet's cover and the albedo of its cloud: `reflectance / albedo`
+    /// and `albedo`, or overcast (1 and `reflectance`) without an albedo.
+    fn cover_and_albedo(&self) -> (f64, f64) {
+        if self.albedo > 0.0 {
+            (self.reflectance / self.albedo, self.albedo)
+        } else {
+            (1.0, self.reflectance)
         }
     }
 
@@ -1210,6 +1257,59 @@ enum Element {
 /// Diffusivity factor: the mean slant path of diffuse light (air masses).
 const DIFFUSIVITY: f64 = 1.66;
 
+/// Asymmetry factor `g` of cloud droplets' scattering of sunlight, for the
+/// beam's reflectance off a cloud sheet ([`beam_optics`], with
+/// [`RadiationParams::sun_angle`]); the clear air's Rayleigh scattering is
+/// symmetric (`g = 0`).
+pub const CLOUD_ASYMMETRY: f64 = 0.85;
+
+/// The delta-scaled asymmetry `g' = g/(1 + g)` of cloud.
+const CLOUD_SCALED_ASYMMETRY: f64 = CLOUD_ASYMMETRY / (1.0 + CLOUD_ASYMMETRY);
+
+/// The cosine of the zenith angle at which a layer reflects a direct beam as
+/// it reflects diffuse light, `R(r, 2/3) = r` ([`beam_optics`]): the
+/// delta-Eddington mean cosine of diffuse light.
+pub const DIFFUSE_COSINE: f64 = 2.0 / 3.0;
+
+/// The smallest sun's cosine the beam formulas use ([`beam_optics`] and the
+/// slant path `1/μ̄`).
+const MIN_SUN_COSINE: f64 = 0.05;
+
+/// Delta-Eddington optics of a conservatively scattering layer for a direct
+/// beam at cosine `mu`: the layer's reflectance for the beam, and the share
+/// of the beam that passes it unscattered, given `r` (0 ≤ r < 1), its
+/// reflectance for diffuse light, and `g_scaled`, the delta-scaled asymmetry
+/// `g' = g/(1 + g)` of its scattering:
+///
+/// `R(r, μ) = r + (1 − r)(1/2 − 3μ/4)(1 − e^{−τ'/μ})`, `u(r, μ) = e^{−τ'/μ}`,
+/// with `τ' = 4r / (3(1 − g')(1 − r))`; the middle factor is written
+/// `(3/4)(2/3 − μ)` with [`DIFFUSE_COSINE`], so `R(r, 2/3) = r` exactly.
+/// `μ` is taken no smaller than 0.05. For `r = 0` (or less), `R = 0` and
+/// `u = 1`; for `r ≥ 1`, `R = r` and `u = 0`.
+pub fn beam_optics(r: f64, mu: f64, g_scaled: f64) -> (f64, f64) {
+    if r <= 0.0 {
+        return (0.0, 1.0);
+    }
+    if r >= 1.0 {
+        return (r, 0.0);
+    }
+    let mu = mu.max(MIN_SUN_COSINE);
+    let tau = 4.0 * r / (3.0 * (1.0 - g_scaled) * (1.0 - r));
+    let u = fms_math::exp(-tau / mu);
+    (
+        r + (1.0 - r) * (0.75 * (DIFFUSE_COSINE - mu)) * (1.0 - u),
+        u,
+    )
+}
+
+/// Open water's albedo for a direct beam at cosine `mu` (capped at 1), for
+/// water of diffuse albedo `albedo`: Taylor et al. (1996)'s
+/// `0.037 / (1.1 μ^1.4 + 0.15)`, scaled so that a water albedo of 0.06
+/// reproduces it, `α · 0.037 / (0.06 (1.1 μ^1.4 + 0.15))`.
+pub fn open_water_direct_albedo(albedo: f64, mu: f64) -> f64 {
+    (albedo * 0.037 / (0.06 * (1.1 * fms_math::pow(mu, 1.4) + 0.15))).min(1.0)
+}
+
 /// What a column's fluxes share whatever its clouds: its temperatures, its
 /// CO₂ band, and in each spectral interval the Planck emission of the
 /// layers' edges, of the surface and of the Rayleigh sheet.
@@ -1252,7 +1352,7 @@ struct Sky {
     shaped: [f64; MAX_LAYERS],
     amplitude: [f64; MAX_LAYERS],
     // Work arrays.
-    optics: [(f64, f64, f64); MAX_ELEMENTS],
+    optics: [(f64, f64, f64, f64); MAX_ELEMENTS],
     direct: [f64; MAX_ELEMENTS + 1],
     reflect: [f64; MAX_ELEMENTS + 1],
     rising: [f64; MAX_ELEMENTS + 1],
@@ -1279,6 +1379,11 @@ struct Sky {
     /// last [`sky_shortwave`].
     shortwave_layers: [f64; MAX_LAYERS],
     surface_incident: f64,
+    /// Per band of sunlight, from the last [`sky_shortwave`]: the diffuse
+    /// light and the beam reaching the surface (W m⁻², before its albedo),
+    /// and the beam's share not yet scattered there (1 without
+    /// [`RadiationParams::sun_angle`]).
+    surface_light: [[f64; 3]; 2],
 }
 
 impl Sky {
@@ -1312,7 +1417,7 @@ impl Sky {
         },
         shaped: [0.0; MAX_LAYERS],
         amplitude: [0.0; MAX_LAYERS],
-        optics: [(0.0, 0.0, 0.0); MAX_ELEMENTS],
+        optics: [(0.0, 0.0, 0.0, 0.0); MAX_ELEMENTS],
         direct: [0.0; MAX_ELEMENTS + 1],
         reflect: [0.0; MAX_ELEMENTS + 1],
         rising: [0.0; MAX_ELEMENTS + 1],
@@ -1335,6 +1440,7 @@ impl Sky {
         surface_up: 0.0,
         shortwave_layers: [0.0; MAX_LAYERS],
         surface_incident: 0.0,
+        surface_light: [[0.0; 3]; 2],
     };
 }
 
@@ -1374,6 +1480,14 @@ impl RadiationScratch {
             layers: [sky.shortwave_layers, reference.shortwave_layers],
             surface_down: [sky.surface_incident, reference.surface_incident],
         }
+    }
+
+    /// Per band of sunlight ([`VISIBLE`], [`NEAR_INFRARED`]), the all-sky
+    /// light reaching the surface in the last [`sky_fluxes_into`] with this
+    /// scratch: diffuse (W m⁻²), the beam (W m⁻²), and the beam's share not
+    /// yet scattered (1 without [`RadiationParams::sun_angle`]).
+    pub(crate) fn surface_light(&self) -> [[f64; 3]; 2] {
+        self.skies[1].surface_light
     }
 
     pub(crate) fn new() -> Self {
@@ -1698,6 +1812,7 @@ fn sky_setup(
         reflectance: params.rayleigh,
         emissivity: 0.0,
         anvil_temperature: 0.0,
+        albedo: params.rayleigh,
     });
     let rayleigh = sky.sheets.len() - 1;
     for (c, sheet) in sky.sheets.iter().enumerate() {
@@ -1864,9 +1979,33 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
                 fms_math::exp(-a * ((m * path[j + 1]).sqrt() - (m * path[j]).sqrt()))
             }
         };
-        let (surface, escaped) = shortwave_band(sky, params.albedo[b], share * s, |j| {
-            (transmit(j, 1.0 / params.mu, 0), transmit(j, DIFFUSIVITY, 1))
-        });
+        let (surface, escaped, unscattered) = if params.sun_angle {
+            // The beam's slant path at the column's own sun, through the
+            // ozone at the top as through the water.
+            let mu = column.sun_cosine;
+            let m = 1.0 / mu.max(MIN_SUN_COSINE);
+            let ozone = fms_math::exp(-m * params.ozone_absorption);
+            let beam = |j: usize| {
+                if b == VISIBLE {
+                    if j == 0 { ozone } else { 1.0 }
+                } else {
+                    transmit(j, m, 0)
+                }
+            };
+            shortwave_band_beam(
+                sky,
+                params.albedo[b],
+                column.direct_albedo[b],
+                mu,
+                share * s,
+                |j| (beam(j), transmit(j, DIFFUSIVITY, 1)),
+            )
+        } else {
+            let (surface, escaped) = shortwave_band(sky, params.albedo[b], share * s, |j| {
+                (transmit(j, 1.0 / params.mu, 0), transmit(j, DIFFUSIVITY, 1))
+            });
+            (surface, escaped, 1.0)
+        };
         if b == VISIBLE {
             sky.surface_visible = surface;
         }
@@ -1880,6 +2019,7 @@ fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky
         // Diagnostics: what reached the surface, direct and diffuse.
         let bottom = sky.elements.len();
         sky.surface_incident += sky.down[bottom] + sky.direct[bottom];
+        sky.surface_light[b] = [sky.down[bottom], sky.direct[bottom], unscattered];
     }
     sky.shortwave_layers = sky.layers;
 }
@@ -1896,54 +2036,125 @@ fn shortwave_band(
     s: f64,
     slab: impl Fn(usize) -> (f64, f64),
 ) -> (f64, f64) {
-    let n = sky.elements.len();
-    // Per element: reflectance and direct and diffuse transmissivities.
+    // Per element: reflectance (diffuse, and of the beam, the same here)
+    // and direct and diffuse transmissivities.
     for (o, e) in sky.optics.iter_mut().zip(sky.elements.iter()) {
         *o = match *e {
             Element::Slab(j) => {
                 let (direct, diffuse) = slab(j);
-                (0.0, direct, diffuse)
+                (0.0, 0.0, direct, diffuse)
             }
             Element::Sheet(c) => {
                 let r = sky.sheets[c].reflectance;
-                (r, 1.0 - r, 1.0 - r)
+                (r, r, 1.0 - r, 1.0 - r)
             }
         };
     }
+    adding(sky, albedo, albedo, s, false)
+}
+
+/// [`shortwave_band`] for a sun at cosine `mu`
+/// ([`RadiationParams::sun_angle`]). Going down, the beam carries `f`, its
+/// share not yet scattered (1 at the top). A slab doesn't scatter: it
+/// passes `f` of the beam along the beam's slant path and the rest along
+/// the diffuse one (`slab(j)`: its transmissivities along the two). A sheet
+/// covering `c` of the column with cloud of diffuse albedo `a`
+/// ([`Cloud::cover_and_albedo`]; the Rayleigh sheet overcast, of
+/// [`RadiationParams::rayleigh`] and symmetric scattering) reflects
+/// `f · c R(a, μ) + (1 − f) · c a` of the beam ([`beam_optics`]) and leaves
+/// `f (1 − c + c u(a, μ))` of what it passes unscattered. The surface
+/// reflects `f · direct_albedo + (1 − f) · albedo` of the beam. Diffuse
+/// light is reflected and transmitted as in [`shortwave_band`]. Returns what
+/// the surface absorbs, what escapes, and `f` at the surface.
+fn shortwave_band_beam(
+    sky: &mut Sky,
+    albedo: f64,
+    direct_albedo: f64,
+    mu: f64,
+    s: f64,
+    slab: impl Fn(usize) -> (f64, f64),
+) -> (f64, f64, f64) {
+    let rayleigh = sky.sheets.len() - 1;
+    let mut f = 1.0;
+    for (o, e) in sky.optics.iter_mut().zip(sky.elements.iter()) {
+        *o = match *e {
+            Element::Slab(j) => {
+                let (beam, diffuse) = slab(j);
+                (0.0, 0.0, f * beam + (1.0 - f) * diffuse, diffuse)
+            }
+            Element::Sheet(c) => {
+                let sheet = &sky.sheets[c];
+                let r = sheet.reflectance;
+                let (cover, a) = sheet.cover_and_albedo();
+                let g = if c == rayleigh {
+                    0.0
+                } else {
+                    CLOUD_SCALED_ASYMMETRY
+                };
+                let (big_r, u) = beam_optics(a, mu, g);
+                let r_beam = f * (cover * big_r) + (1.0 - f) * r;
+                let denom = f * (1.0 - cover * big_r) + (1.0 - f) * (1.0 - r);
+                f = if denom == 0.0 {
+                    0.0
+                } else {
+                    f * (1.0 - cover + cover * u) / denom
+                };
+                (r, r_beam, 1.0 - r_beam, 1.0 - r)
+            }
+        };
+    }
+    let beam_albedo = f * direct_albedo + (1.0 - f) * albedo;
+    let (surface, escaped) = adding(sky, albedo, beam_albedo, s, true);
+    (surface, escaped, f)
+}
+
+/// The adding method through `sky`'s elements with their optics set
+/// (`sky.optics`: diffuse reflectance, reflectance of the beam, and the
+/// beam's and diffuse light's transmissivities), over a surface of diffuse
+/// albedo `albedo` and albedo `beam_albedo` for the beam. With `beam` the
+/// surface absorbs the two separately; otherwise (the two albedos equal) as
+/// one.
+fn adding(sky: &mut Sky, albedo: f64, beam_albedo: f64, s: f64, beam: bool) -> (f64, f64) {
+    let n = sky.elements.len();
     let optics = &sky.optics[..n];
     // Direct beam down; diffuse reflectance R̃ of everything below each
     // interface, and the diffuse light U leaving each interface upward that
     // the direct beam generates below it.
     let direct = &mut sky.direct;
     direct[0] = s;
-    for (j, &(_, t_dir, _)) in optics.iter().enumerate() {
+    for (j, &(_, _, t_dir, _)) in optics.iter().enumerate() {
         direct[j + 1] = direct[j] * t_dir;
     }
     let (reflect, rising) = (&mut sky.reflect, &mut sky.rising);
     reflect[n] = albedo;
-    rising[n] = albedo * direct[n];
+    rising[n] = beam_albedo * direct[n];
     for j in (0..n).rev() {
-        let (r, _, t) = optics[j];
+        let (r, r_dir, _, t) = optics[j];
         let denom = 1.0 - r * reflect[j + 1];
         reflect[j] = r + t * t * reflect[j + 1] / denom;
-        rising[j] = t * rising[j + 1] / denom + r * direct[j];
+        rising[j] = t * rising[j + 1] / denom + r_dir * direct[j];
     }
     let down = &mut sky.down;
     down[0] = 0.0;
     for j in 0..n {
-        let (r, _, t) = optics[j];
+        let (r, _, _, t) = optics[j];
         down[j + 1] = (t * down[j] + r * rising[j + 1]) / (1.0 - r * reflect[j + 1]);
     }
     let up = |j: usize| reflect[j] * down[j] + rising[j];
     for (j, absorbed) in sky.absorbed[..n].iter_mut().enumerate() {
-        let (r, _, t) = optics[j];
+        let (r, _, _, t) = optics[j];
         *absorbed = if r > 0.0 {
             0.0
         } else {
             (direct[j] - direct[j + 1]) + (1.0 - t) * (down[j] + up(j + 1))
         };
     }
-    ((1.0 - albedo) * (down[n] + direct[n]), up(0))
+    let surface = if beam {
+        (1.0 - albedo) * down[n] + (1.0 - beam_albedo) * direct[n]
+    } else {
+        (1.0 - albedo) * (down[n] + direct[n])
+    };
+    (surface, up(0))
 }
 
 /// The Planck emission of `sky`'s cloud sheets in each interval (the
@@ -2165,6 +2376,7 @@ mod tests {
             reflectance: 0.33,
             emissivity: 0.0,
             anvil_temperature: 0.0,
+            albedo: 0.0,
         },
         Cloud::NONE,
     ];
@@ -2185,6 +2397,8 @@ mod tests {
             co2: 400.0,
             humidity: Humidity::Fixed,
             clouds: &DECK,
+            sun_cosine: RadiationParams::default().mu,
+            direct_albedo: RadiationParams::default().albedo,
         }
     }
 
@@ -2382,6 +2596,7 @@ mod tests {
             reflectance: 1e-300,
             emissivity: 1e-300,
             anvil_temperature: 0.0,
+            albedo: 0.0,
         };
         let sheets = [faint(0.25), faint(0.8)];
         c.clouds = &sheets;
@@ -2413,12 +2628,14 @@ mod tests {
                 reflectance: 0.2,
                 emissivity: 0.6,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
             Cloud {
                 sigma: 0.8,
                 reflectance: 0.3,
                 emissivity: 0.7,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
         ];
         c.clouds = &sheets;
@@ -2447,12 +2664,14 @@ mod tests {
                 reflectance: 0.2,
                 emissivity: 0.6,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
             Cloud {
                 sigma: 0.85,
                 reflectance: 0.3,
                 emissivity: 0.7,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
         ];
         let column = Column {
@@ -2465,6 +2684,8 @@ mod tests {
             co2: 420.0,
             humidity: Humidity::Layers(&q),
             clouds: &sheets,
+            sun_cosine: RadiationParams::default().mu,
+            direct_albedo: RadiationParams::default().albedo,
         };
         let mut scratch = RadiationScratch::new();
         let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
@@ -2561,6 +2782,8 @@ mod tests {
             co2: 420.0,
             humidity: Humidity::Layers(&q),
             clouds: &[],
+            sun_cosine: RadiationParams::default().mu,
+            direct_albedo: RadiationParams::default().albedo,
         };
         let olr = |w: [f64; 4]| {
             let params = RadiationParams {
@@ -2735,12 +2958,14 @@ mod tests {
                 reflectance: 0.2,
                 emissivity: 0.6,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
             Cloud {
                 sigma: 0.8,
                 reflectance: 0.3,
                 emissivity: 0.7,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
         ];
         let base = earthlike();
@@ -2837,12 +3062,14 @@ mod tests {
                 reflectance: 0.2,
                 emissivity: 0.6,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
             Cloud {
                 sigma: 0.8,
                 reflectance: 0.3,
                 emissivity: 0.7,
                 anvil_temperature: 0.0,
+                albedo: 0.0,
             },
         ];
         let column = Column {
@@ -3000,12 +3227,14 @@ mod tests {
                     reflectance: 0.2,
                     emissivity: 0.6,
                     anvil_temperature: anvil,
+                    albedo: 0.0,
                 },
                 Cloud {
                     sigma: 0.8,
                     reflectance: 0.3,
                     emissivity: 0.7,
                     anvil_temperature: 0.0,
+                    albedo: 0.0,
                 },
             ]
         };
@@ -3072,5 +3301,173 @@ mod tests {
         assert_eq!(thin.bottom, 0.25f64.next_up());
         assert_eq!(thin.layer, 1);
         assert_eq!(sky.sheet_layer[0], 1);
+    }
+
+    /// No cloud, as the 3-D model's two sheets without cover.
+    const NO_SHEETS: [Cloud; 2] = [Cloud::NONE; 2];
+
+    /// The 3-D model's two sheets: a high one covering 0.3 of the column with
+    /// cloud of albedo 0.5, a low one covering 0.5 with cloud of albedo 0.3.
+    const SUN_SHEETS: [Cloud; 2] = [
+        Cloud {
+            sigma: 0.3,
+            reflectance: 0.3 * 0.5,
+            emissivity: 0.3 * 0.8,
+            anvil_temperature: 0.0,
+            albedo: 0.5,
+        },
+        Cloud {
+            sigma: 0.9,
+            reflectance: 0.5 * 0.3,
+            emissivity: 0.5,
+            anvil_temperature: 0.0,
+            albedo: 0.3,
+        },
+    ];
+
+    const FOUR_THETA: [f64; 4] = [340.0, 300.0, 290.0, 287.0];
+    const FOUR_Q: [f64; 4] = [3e-5, 5e-4, 3e-3, 8e-3];
+
+    fn four() -> &'static Levels {
+        static L: std::sync::OnceLock<Levels> = std::sync::OnceLock::new();
+        L.get_or_init(|| Levels::new(&[0.25, 0.5, 0.85]))
+    }
+
+    fn sun_params() -> RadiationParams {
+        RadiationParams {
+            sun_angle: true,
+            ..RadiationParams::default()
+        }
+    }
+
+    /// A moist four-layer column over open water (of `params`' albedo) with
+    /// the sun at cosine `mu`.
+    fn over_water<'c>(params: &RadiationParams, clouds: &'c [Cloud], mu: f64) -> Column<'c> {
+        Column {
+            ps: 98_000.0,
+            surface_temperature: 289.0,
+            theta: &FOUR_THETA,
+            levels: four(),
+            gravity: 9.81,
+            insolation: 400.0,
+            co2: 420.0,
+            humidity: Humidity::Layers(&FOUR_Q),
+            clouds,
+            sun_cosine: mu,
+            direct_albedo: params.albedo.map(|a| open_water_direct_albedo(a, mu)),
+        }
+    }
+
+    /// The all-sky and clear-sky fluxes of `column` and the scratch they
+    /// leave.
+    fn both_skies(params: &RadiationParams, column: &Column) -> (Fluxes, Fluxes, RadiationScratch) {
+        let mut scratch = RadiationScratch::new();
+        let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
+        sky_fluxes_into(
+            params,
+            Gas::EARTH_AIR,
+            column,
+            &mut scratch,
+            &mut all,
+            &mut clear,
+        );
+        (all, clear, scratch)
+    }
+
+    #[test]
+    fn the_beam_reflectance_is_the_diffuse_one_at_two_thirds_and_rises_as_the_sun_sinks() {
+        for g in [0.0, CLOUD_SCALED_ASYMMETRY] {
+            for r in [1e-6, 0.01, 0.06, 0.2, 0.33, 0.5, 0.8, 0.99] {
+                let (at_diffuse, _) = beam_optics(r, DIFFUSE_COSINE, g);
+                assert!(
+                    (at_diffuse - r).abs() <= 2.0 * f64::EPSILON * r,
+                    "{r}: {at_diffuse}"
+                );
+                let mut last = f64::INFINITY;
+                for i in 1..=95 {
+                    let mu = 0.05 + 0.01 * f64::from(i);
+                    let (big_r, u) = beam_optics(r, mu, g);
+                    assert!(big_r < last, "r {r}, g' {g}, μ {mu}: {big_r} after {last}");
+                    assert!((0.0..1.0).contains(&big_r), "r {r}, μ {mu}: {big_r}");
+                    assert!((0.0..1.0).contains(&u));
+                    last = big_r;
+                }
+            }
+            for mu in [0.01, 0.3, 1.0] {
+                assert_eq!(beam_optics(0.0, mu, g), (0.0, 1.0));
+                assert_eq!(beam_optics(1.0, mu, g), (1.0, 0.0));
+            }
+            // Below 0.05 the sun is taken at 0.05.
+            assert_eq!(beam_optics(0.3, 0.01, g), beam_optics(0.3, 0.05, g));
+        }
+        assert_eq!(CLOUD_SCALED_ASYMMETRY, 0.85 / 1.85);
+    }
+
+    #[test]
+    fn with_the_sun_angle_the_shortwave_conserves_energy_at_every_sun() {
+        let params = sun_params();
+        for clouds in [&NO_SHEETS, &SUN_SHEETS] {
+            for mu in [0.1, 0.3, 0.5, DIFFUSE_COSINE, 1.0] {
+                let column = over_water(&params, clouds, mu);
+                let (all, clear, scratch) = both_skies(&params, &column);
+                let split = scratch.shortwave_split();
+                for (f, layers) in [(&all, &split.layers[0]), (&clear, &split.layers[1])] {
+                    // What the layers and the surface absorb plus what
+                    // escapes is the insolation.
+                    let absorbed = layers[..4].iter().sum::<f64>() + f.surface_shortwave;
+                    assert!(
+                        (absorbed - f.absorbed).abs() < 1e-10,
+                        "μ̄ {mu}: {absorbed} vs {}",
+                        f.absorbed
+                    );
+                    assert!(f.absorbed > 0.0 && f.absorbed < column.insolation);
+                    let heating = f.layers.iter().sum::<f64>() + f.surface();
+                    assert!((f.absorbed - f.outgoing - heating).abs() < 1e-10);
+                }
+                // The one sky's fluxes are column_fluxes' of it.
+                assert_eq!(column_fluxes(&params, Gas::EARTH_AIR, &column), all);
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_sun_angle_a_low_sun_is_reflected_more() {
+        let params = sun_params();
+        for clouds in [&NO_SHEETS, &SUN_SHEETS] {
+            let reflected = |mu: f64| {
+                let column = over_water(&params, clouds, mu);
+                let f = column_fluxes(&params, Gas::EARTH_AIR, &column);
+                column.insolation - f.absorbed
+            };
+            let (low, high) = (reflected(0.3), reflected(0.8));
+            assert!(low > high, "{low} vs {high}");
+        }
+    }
+
+    #[test]
+    fn without_the_sun_angle_the_suns_cosine_changes_nothing() {
+        let params = RadiationParams::default();
+        let bits = |mu: f64, direct: [f64; 2], albedo: [f64; 2]| {
+            let sheets = [0, 1].map(|c| Cloud {
+                albedo: albedo[c],
+                ..SUN_SHEETS[c]
+            });
+            let column = Column {
+                direct_albedo: direct,
+                ..over_water(&params, &sheets, mu)
+            };
+            let (all, clear, scratch) = both_skies(&params, &column);
+            let mut row = Vec::new();
+            all.push_restart_row(4, &mut row);
+            clear.push_restart_row(4, &mut row);
+            let split = scratch.shortwave_split();
+            row.extend(split.layers.iter().flatten());
+            row.extend(split.surface_down);
+            column_fluxes(&params, Gas::EARTH_AIR, &column).push_restart_row(4, &mut row);
+            row.into_iter().map(f64::to_bits).collect::<Vec<u64>>()
+        };
+        let a = bits(0.2, [0.3, 0.4], [0.5, 0.3]);
+        let b = bits(0.9, [0.05, 0.01], [0.0, 0.0]);
+        assert_eq!(a, b);
     }
 }
