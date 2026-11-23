@@ -620,6 +620,16 @@ equal shares.
   latent and sensible heat 98 and 8 W/m² (82 and 21; O-61), the bottom layer 2.3 K too
   cold and layer 2 1.7 K too warm, Hadley cells 53 and 50 (80 and 72), the southern
   upper jet 39 m/s (28) and the northern one at 52° (37°).
+- The same set at 10,242 cells (the fourth year from a cold start; one member), fitted
+  at 2,562 and not retuned: net −0.14 W/m², clear-sky outgoing longwave 265.7, outgoing
+  longwave 240.8, absorbed sunlight 240.7, cloud effects 24.9 and −46.5, cover 0.681,
+  downward longwave 344.1 (clear sky 304.4), top layer 214.88 K, land 282.38 K,
+  precipitable water 24.40 kg/m², humidity of layers 2 to 6 at 1.08, 0.92, 0.98, 1.01
+  and 1.02 of NCEP's, forcing 3.88 W/m², feedback 2.38 W/m² per K, rain 3.42 mm/day,
+  sensible heat 7.3 W/m², Hadley cells 48 and 45, southern surface westerlies 7.2 m/s
+  (6.9), the northern upper jet at 56°. The largest jump across the lowest interface is
+  50.9 K (56.1 in the third year). So the set holds on the finer grid; what is wrong at
+  2,562 cells is wrong here too.
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
