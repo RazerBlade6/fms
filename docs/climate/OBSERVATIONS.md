@@ -630,6 +630,15 @@ equal shares.
   (6.9), the northern upper jet at 56°. The largest jump across the lowest interface is
   50.9 K (56.1 in the third year). So the set holds on the finer grid; what is wrong at
   2,562 cells is wrong here too.
+- The same set with the ocean coupled (the nine-year preset, year 9): at 10,242 cells
+  289.50 K against 288.28, absorbed sunlight and outgoing longwave both 241.9 W/m²,
+  tropical ocean 300.10 K (300.19), Arctic Ocean 262.83 K (261.95), land 282.36 K
+  (282.41), seasonal range of land at 40° to 70° N 33.2 K (32.8), Southern Ocean 283.33
+  K (274.90; O-47). Arctic ice 7.9 M km² in the annual mean (9.4), 14.9 at its largest
+  (13.3) and none at its smallest (4.3). Hadley cells 31 and 35 (80 and 72), weaker than
+  with the sea prescribed. At 2,562 cells 289.81 K, and 292.06 K with doubled CO₂: 2.25 K
+  per doubling after nine years (3.15 with the fitted set of M2.16.4, 5.8 with its first
+  fit, 2.9 with the defaults).
 - Caveats: `water_edge` sits on the bound set for the fit (0.3; allowed up to 1 the fit
   takes a lower cost with more extreme shares and worse cold air, "a2", not taken). The
   downward longwave is 9 to 13 W/m² too high at 250 to 270 K in every set (NCEP's may
@@ -1079,6 +1088,13 @@ PW north and 0.09 south. Untested suspects: the eddy diffusivity (2000 m²/s, th
 paper's aquaplanet value), the missing barrier of the circumpolar current to eddy
 mixing, the deep-layer jump, and cloud brightness over the Southern Ocean. Tune with the
 winds (O-43) at M2.16.
+M2.16.5, the working set (O-64) coupled, six layers, year 9: at 10,242 cells the Southern
+Ocean is 283.33 K against 274.90 (+8.4; +7.9 with the fitted set of M2.16.4) with 0.2 M
+km² of ice in the annual mean (8.9 observed), while the tropical ocean (300.10 against
+300.19), the Arctic Ocean (262.83 against 261.95) and the land (282.36 against 282.41)
+are right. The global mean is then 289.50 K against 288.28: the Southern Ocean is what
+is left of it. The fitted set of M2.16.4 matched the global mean (288.36) only because
+its Arctic Ocean was 8.4 K too cold.
 
 ### O-51: The coupled aquaplanet's tropics are flat
 
