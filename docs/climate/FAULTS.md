@@ -256,3 +256,38 @@ pinned test. Experiments are in
     open; decision 7's "one chain for the night" was about time. Whatever it shows, the
     adoption is left to the user: it would be the second change of the working set in one
     night, and its costs are in the winds, which the choice of layers also decides (O-62).
+21. **The loss at the top has a second lead, found from observations alone, and a sixth
+    mechanism is being built for it, off by default: `moisture.convection_entrainment`
+    (O-74).** Decision 20 left rows 9 and 15 open: layers 3 and 4 are 1.1 to 1.4 K too
+    warm, which is what the 2 W/m² of clear-sky outgoing longwave too much comes to. The
+    convection relaxes a column toward a parcel of surface air lifted along the undiluted
+    moist adiabat. On the observed columns (`data/reference/columns6.csv`; no run
+    involved), over tropical water with air at 299 K or warmer, that adiabat is 2.8, 3.2,
+    2.1 and 1.4 K warmer than the observed layers 2 to 5; real convection mixes in drier
+    air on the way up. The model's tropics carry about half of that (+0.8, +1.1, +1.4,
+    +0.4 K against NCEP). The mechanism is Singh & O'Gorman's (2013) entraining plume: one
+    rate ε, with the layer's own relative humidity as the air mixed in. On the same
+    columns ε near 0.1 per km puts layers 3 to 5 within 0.7 K and leaves layer 2 2.3 K
+    too cold, so the rate is not settled; it is a constant to fix against observed columns
+    outside runs, not in them. My choice to build it now rather than only propose it: the
+    build is the slow part, it is off at 0, and the test (one year alone at two rates)
+    gives the user a number to decide on. It also makes dry columns harder to convect,
+    which may bear on the rain at 20° to 30° (row 3).
+22. **The second chain's thresholds fit also ended on the bound, and I took the in-bounds
+    evaluation again.** With `radiation.top_interface_profile` on, the middle threshold ran
+    to 0.98 as in decision 16. I took evaluation 5, rounded: 0.59, 0.93, 0.88 (the working
+    set has 0.61, 0.93, 0.88), which gives layers 2 to 6 at 1.06, 0.98, 0.96, 1.01 and 1.06
+    of NCEP's humidity. Layer 3 is no longer dry (it was 0.92): the switch mends that too.
+    Twice on the same bound says the middle threshold's range, or what it stands for, is
+    worth a look before the next fit; I did not widen the bound. The chain resumed from the
+    closures fit at 04:29.
+23. **`moisture.convection_entrainment` gave no gain alone; it stays at 0 and is not
+    merged.** One year at 2,562 cells at 0.05 and 0.1 per km: the tropics' layers 2 and 3
+    cool by 0.3 to 0.5 K, layers 4 and 5 warm, the clear-sky outgoing longwave does not
+    move (267.8 to 268.0 W/m²), and the net at the top falls by 0.4 to 0.6 W/m² through
+    more high cloud. Convection fires less and the large-scale condensation does the
+    heating instead. My forecast of its size was wrong, which is what testing alone is
+    for. The finding from the observed columns stands (O-74). The code is on the branch
+    `convection-entrainment` (commit 12c3a67, 584 tests pass), not in `dev`: the three
+    mechanisms merged tonight were right in themselves and waiting on something else;
+    this one did not do what it was built for. Row 9's loss is still without a cause.

@@ -1252,6 +1252,52 @@ The heat carried poleward is implied by the top's and the surface's budgets.
   Whether it enters the working set is the user's decision, together with the choice of
   layers.
 
+
+### O-74: Observed tropical air is colder aloft than the adiabat convection relaxes to; diluting the parcel does not cool the model
+
+_Found 2026-11-24 from observed columns; a switch built and tested the same night, with
+no gain; left at 0 on its branch, not merged (FAULTS.md, overnight log, decisions 21 and
+23)._ The convection relaxes a column toward a parcel of surface air lifted along the
+undiluted moist adiabat. On the observed columns (`data/reference/columns6.csv`, ocean
+points within 20° of the equator; no run involved) that adiabat, lifted from the observed
+surface air, is warmer than the observed layers where the water is warm and convection is
+deep, and colder where it is not:
+
+| 2 m air (K) | share of points | layer 2 | layer 3 | layer 4 | layer 5 |
+| ----------- | --------------- | ------- | ------- | ------- | ------- |
+| 290 to 296  | 0.09            | −8.4    | −5.4    | −4.6    | −3.2    |
+| 296 to 299  | 0.31            | −1.3    | +0.2    | −0.3    | +0.3    |
+| 299 to 301  | 0.57            | +2.8    | +3.1    | +2.1    | +1.4    |
+| above 301   | 0.03            | +3.1    | +3.4    | +2.5    | +0.6    |
+
+(Adiabat minus observed, K. The parcel is a copy of the model's lift in a script,
+`output/m2.16.5/polar/adiabat.py`, not the model's code.) Real convection mixes in drier
+air on the way up. With Singh & O'Gorman's (2013) entraining plume, the observed relative
+humidity of the layers as the air mixed in (0.48, 0.42, 0.45, 0.59 in layers 2 to 5) and
+a rate of 0.1 per km, the parcel is −2.3, 0.0, +0.5 and +0.7 K from the observed layers 2
+to 5 over the warm water; at 0.2 per km it is −6.5, −3.0, −1.1 and +0.1 K. No one rate
+fits all four layers.
+
+- The switch, `moisture.convection_entrainment` (m⁻¹; 0 by default, and then bit for bit
+  as before; commit 12c3a67 on the branch `convection-entrainment`; 584 tests pass). Above
+  its condensation level the parcel that makes convection's reference follows `dT/d ln p
+  = (R T + L q* + ε (R T/g) L (1 − RH) q*) / (c_p + L² q*/(R_v T²))`, with `RH` the
+  relative humidity of the layer it is passing through; nothing else that lifts a parcel
+  changes.
+- Test, one year at 2,562 cells, sea prescribed, the switch alone on the working set
+  (O-72), at 0.05 and 0.1 per km. The tropics (30° S to 30° N) against NCEP, layers 2 to
+  6: +0.81, +1.09, +1.44, +0.35, −0.18 K before; +0.31, +0.80, +1.39, +0.44, −0.04 at
+  0.05; +0.54, +0.80, +1.66, +0.72, +0.22 at 0.1. The clear-sky outgoing longwave stays at
+  267.8 to 268.0 W/m² (267.9). Convection's share of the rain falls from 0.58 to 0.55 and
+  0.51, the longwave cloud effect rises from 25.5 to 27.6 and 29.0 W/m² and the shortwave
+  one from −46.1 to −48.6 and −50.3, so the net at the top falls from −1.43 to −1.87 and
+  −2.02 W/m². Rain at 20° to 30° goes from 2.79 to 2.76 and 2.67 mm/day.
+- The reading. The observation stands, but the model's warmth aloft (layers 3 and 4, 1.1
+  to 1.4 K; FAULTS.md row 9) is not the reference parcel's: when the parcel is diluted,
+  convection fires less and the large-scale condensation does the heating in its place,
+  to the same temperatures. My forecast of a cooler upper troposphere was wrong in size.
+  The switch stays at 0, and the loss at the top is still without a cause.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
