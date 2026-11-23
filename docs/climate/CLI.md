@@ -601,6 +601,14 @@ derived from the layers and the lapse rates, and the air entrained from the laye
 has that layer's temperature and humidity at the interface. Off, the model is bit for bit
 as before. It was built on 2026-11-24 (O-72).
 
+The parameter `radiation.top_interface_profile` (true or false, false is the default)
+does the same at the other end of the column: the air crossing the top layer's base
+carries the temperature of the radiation's in-layer profile at that interface (it follows
+`radiation.lapse_rate` and `radiation.capped_top_profile`), not the mean of the two layers
+beside it, and the difference is moved as heat between those two layers. Off, the model
+is bit for bit as before. It was built on 2026-11-24 as a test and is not in the working
+set (O-73).
+
 `reference/earth/anchored.params` is a parameter file for Earth on six layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`), not the model's default. Its header says which of
 its constants are fixed outside runs and which are fitted in runs.
