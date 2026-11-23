@@ -335,7 +335,8 @@ _Explained at M2.16.3; a change to the tests awaits review._ The dependence on t
 
 ### O-60: The top layer does not follow the surface
 
-_Being fixed at M2.16.5; its humidity is open._ The layer above σ 0.25 holds the upper
+_Being fixed at M2.16.5: its humidity is fixed behind a parameter, its temperature is
+open._ The layer above σ 0.25 holds the upper
 troposphere and the stratosphere in one. NCEP's layer 1 is 236 K as the model defines a
 layer's temperature and 215 K as a plain mass mean; the radiation emits at the model's
 value.
@@ -365,11 +366,11 @@ value.
   absorption 17% up +1.03 K; no other constant more than 1 K.
 - Experiments: ozone 0.026 gives 225.27 K and a forcing of 3.98 W/m²; the working set
   (O-64) gives 223.64 K and a clear-sky outgoing longwave of 271.2 against 266 aimed at.
-- Open, its humidity: 0.115 to 0.144 g/kg, and it rises as the layer cools. The observed
-  columns' estimate is 0.032 g/kg (the 300 hPa relative humidity carried up to 100 hPa
-  through NCEP's temperatures; too high outside the tropics, where those levels are
+- Its humidity was 0.115 to 0.151 g/kg, rising as the layer cools. The observed columns'
+  estimate is 0.032 g/kg (the 300 hPa relative humidity carried up to 100 hPa through
+  NCEP's temperatures; too high outside the tropics, where those levels are
   stratosphere).
-- The cause (read from the code and checked against the working-set run; no fix yet):
+- The cause (read from the code and checked against the working-set run):
   inside every layer the water sees a temperature profile along the lapse rate (6.5 K/km)
   through the layer's temperature at the level whose Exner function is the layer's mean.
   For the top layer that level is σ 0.104, so its base at σ 0.25 is taken as 1.18 times
@@ -378,20 +379,25 @@ value.
   were isothermal at its own temperature), its relative humidity 5 to 11% from 50° S to
   50° N while it holds 0.144 g/kg, it never condenses, and convection's reference
   humidity for it is 0.24 g/kg (0.015 isothermal).
-- Drying it does not cool it. Offline on the working-set run's columns (longwave only),
-  0.020 g/kg instead of 0.144 raises the clear-sky outgoing longwave from 268.85 to
-  272.56 W/m² and cuts the layer's longwave cooling from 41.4 to 33.4 W/m² (layer 2's
-  rises from 7.3 to 14.4); the sunlight its water absorbs would fall by about as much
-  (an estimate from the square-root law: about 12 to 4.5 W/m²).
-- The working set's heat budget of the layer at 223.63 K: sunlight +26.7, longwave −41.5,
-  convection +8.2 W/m², the dynamics the remaining +6.6. By band, convection heats it
-  0.25 to 0.33 K/day from 60° S to 60° N. Its longwave cooling changes by only about
-  0.5 W/m² per kelvin (−29.1 on the observed columns at 215 K, about −33 here once dry),
-  so 8.6 K is 4 to 5 W/m² of heating. A reading, not yet tested: where convection
-  reaches the layer it holds it at its reference, the parcel's temperature averaged over
-  the layer and no colder than the skin temperature of the column's own outgoing
-  longwave, about 224 K in the tropics by hand, where the layer is 225.6 to 226.4 K and
-  NCEP's mass mean 212.6 K.
+- The fix, `radiation.capped_top_profile` (off by default): in the top layer the profile
+  is layer 2's continued upward, no colder than the top layer's own temperature. On the
+  observed columns the working set then gives 266.828 and 310.597 W/m² (266.617 and
+  310.599 without), so the gas constants stand.
+- In runs (working set, 2,562 cells, each from its own settled state; without → with):
+  humidity 0.151 → 0.0195 g/kg; the layer's heat budget sunlight 26.9 → 20.5, longwave
+  −41.8 → −34.0, convection 8.5 → 7.8, the dynamics the remaining 6.4 → 5.7 W/m². Drying
+  it does not cool it: 223.60 → 226.16 K (tropics 226.7 → 229.6, NCEP's mass mean there
+  212.6). Clear-sky outgoing longwave 270.9 → 277.2 W/m², net −3.47 → −10.29: the wet
+  layer had hidden 3.4 W/m² (O-63). Also layer 2's humidity 0.258 → 0.210 g/kg (NCEP
+  0.267), rain 3.59 → 3.79 mm/day, land 282.37 → 281.17 K, Hadley cells 44 → 52 and
+  44 → 49 (80 and 72), forcing 3.95 → 3.68 W/m², feedback 2.50 → 2.76 W/m² per K (two
+  years of the same set differ by 0.16 and 0.05).
+- Open, its temperature: 11 K above NCEP's mass mean, 12 to 15 K too warm from 31° S to
+  37° N and 2 to 9 K too cold poleward of 53°. Its longwave cooling changes by only about
+  0.5 W/m² per kelvin, so the 11 K is about 6 W/m² of heating out of 34. A reading, not
+  yet tested: where convection reaches the layer it holds it at its reference, the
+  parcel's temperature averaged over the layer and no colder than the skin temperature
+  of the column's own outgoing longwave (217 to 220 K in the tropics).
 - When the sea warms 4 K it warmed 1.7 K by default and cooled with the fitted sets on
   four layers (feedback 1.79 and 1.45 W/m² per K, about 1.7 wanted). On six layers at
   2,562 cells it warms 0.15 K with the fitted set (feedback 1.65), 1.39 K with ozone at
@@ -421,6 +427,27 @@ layers:
   layers (10,242 cells) and 276.9 on six, net −8.95 W/m². With the unfitted constants six
   layers raise it from 245.2 to 251.7. The difference between the run and the columns is
   the top layer (O-60).
+- Where a run's longwave error comes from (`output/m2.16.5/lw/attribute2.py`: the
+  working set's radiation on the run's own annual-mean columns, 2,562 cells, with one
+  part of the state at a time moved to the observed columns' global mean; change in the
+  clear-sky outgoing and downward longwave, W/m²; "with the fix" is
+  `radiation.capped_top_profile`, O-60):
+
+  | moved to the observed mean                      | outgoing | downward | with the fix: outgoing | downward |
+  | ----------------------------------------------- | -------- | -------- | ---------------------- | -------- |
+  | top layer's temperature (223.60, 226.16 → 215.07 K) | −5.60    | 0.00     | −6.20                  | 0.00     |
+  | top layer's humidity (0.151, 0.0195 → 0.032 g/kg)   | +3.42    | −0.01    | −0.36                  | 0.00     |
+  | layers 2 to 5, temperature                      | −0.11    | +0.05    | +0.83                  | +0.08    |
+  | bottom layer's temperature (281.85, 281.53 → 284.37 K) | +1.65    | +9.90    | +1.86                  | +11.08   |
+  | layers 2 to 6, humidity                         | −3.03    | +2.77    | −5.02                  | +4.63    |
+  | surface temperature                             | +0.23    | 0.00     | +0.75                  | 0.00     |
+  | all together                                    | −2.91    | +12.73   | −8.25                  | +15.84   |
+
+  The columns as they are give 268.61 and 299.34 (270.9 and 298.7 in the run), with the
+  fix 274.20 and 296.47 (277.2 and 295.5); with everything moved, 265.70 and 312.07, and
+  265.95 and 312.31. So the state accounts for the whole error: the top layer's
+  temperature, a troposphere 8 to 32% too dry (layer 3: 0.68 to 0.72 against 1.01 g/kg),
+  and a bottom layer 2.5 to 2.8 K too cold (O-66).
 - Other signs of compensation: the first joint fit of M2.16.4 matched every present-day number
   and doubled the warming per CO₂ doubling (2.9 to 5.8 K); and the near-grey water
   (O-64).
