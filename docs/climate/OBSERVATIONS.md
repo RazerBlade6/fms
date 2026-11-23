@@ -71,13 +71,19 @@ the damping time doubled and quadrupled the lowest layer's westerlies fall from 
 3.4 and 3.3 m/s at 2,562 cells (∇⁶ 2.9, ∇⁸ 2.3), and at 10,242 cells the quadrupled
 case blows up on day 138. So the default stands, and the weak winds are not its doing (O-50).
 
-### O-62: Eight layers blow up at 10,242 cells in Held–Suarez
+### O-62: Eight layers, and six with a thin top layer, blow up at 10,242 cells
 *Parked (found at M2.16.3); before any change of the layers.* With eight equal layers at
 10,242 cells and the default step and hyperdiffusion, a wind in the third layer passed
 the Courant limit on day 509 (139 m/s at 41° S, from 119 m/s a step earlier). The same
 layers ran 1,200 days at 2,562 cells. Cause not looked for; it may be O-56's kind (the
 reference state against a stably stratified column) or O-28's. The dump is kept:
 `output/m2.16.3/hs/c10242-layers8/held_suarez/blowup`.
+Six layers with the top layer split (0.125, 0.25, 0.4, 0.6, 0.85) ran Held–Suarez at
+10,242 cells for 1,200 days, but on Earth (sea prescribed) blew up there on day 156 over
+Tibet: the top layer's potential temperature rose from 716 to 859 K in two days and its
+wind reached 298 m/s (`output/m2.16.3/layers6/l6-10242/climate/blowup`). The same layers
+ran two years at 2,562 cells, and six layers with the top layer as it is ran three years
+at 10,242 (O-50). So a thin top layer needs work before it is used (with O-60).
 
 ### O-28: More than two layers make the vertical modes non-normal
 *Accepted.* The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -238,7 +244,14 @@ equatorial winds matter (M2.16).
   southern westerlies 6.3 m/s against 3.8 (6.9), southern upper jet 29.6 m/s against 42.2
   (28.0), sea-level pressure RMSE 3.95 hPa against 5.61, convective share of rain 0.41
   against 0.22. The Hadley edges stay near 26°, and the radiation, calibrated for four
-  layers, is off (clear-sky outgoing longwave 256.5 W/m²).
+  layers, is off (clear-sky outgoing longwave 256.5 W/m²). At 10,242 cells that set blew
+  up on day 156 (O-62).
+- The other six (0.25, 0.4, 0.55, 0.7, 0.85: the top layer as it is) ran three years at
+  10,242 cells: southern stress 0.157 N/m² against 0.085 on four layers (0.187 observed),
+  10 m southern westerlies 7.0 m/s against 4.5 (6.9), northern stress 0.052 against 0.035
+  (0.074), Hadley edges −29.8° and 30.8° against −25.1° and 27.4° (−31.9°, 33.5°), the
+  largest jump 50.1 K against 52.8. The southern upper jet stays at 39 m/s (28; O-60).
+  A step costs about a third more (130 against 171 steps/s, one run each).
 
 ## Radiation and energy
 
