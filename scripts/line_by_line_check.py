@@ -154,7 +154,7 @@ def line_by_line(path, sigma):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--archive", default=os.path.join(ROOT, "docs/sources/goldblatt-model-archive"))
-    ap.add_argument("--levels", default="0.25,0.4,0.55,0.7,0.85", help="interior interfaces, as for run")
+    ap.add_argument("--levels", default="0.125,0.25,0.4,0.6,0.85", help="interior interfaces, as for run")
     ap.add_argument("--params", help="a parameter file, as for run")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
     ap.add_argument("--bin", default=os.path.join(ROOT, "target/release/fms-climate"))

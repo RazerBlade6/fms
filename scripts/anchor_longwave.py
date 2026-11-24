@@ -7,7 +7,7 @@ its root-mean-square error equals its tolerance:
 
   observed columns (scripts/build_columns.py), in 10 K bins of 2 m temperature, weighted by area:
     olr      CERES clear-sky outgoing longwave, less 2.3 W/m2 for its cloud-free sampling and
-             --averaging (2.1) for the averaging of the columns                               +- 1.5
+             --averaging (2.6) for the averaging of the columns                               +- 1.5
     dlr      NCEP clear-sky downward longwave at the surface, plus 3.0                         +- 4
   share      CO2's share of the clear-sky greenhouse effect, 30.5 W/m2 (Kiehl & Trenberth 1997) +- 2
   drop       the fall in outgoing longwave for doubled CO2 on the observed columns, --drop    +- --drop-tolerance
@@ -335,7 +335,9 @@ def main():
     ap.add_argument("--out", required=True, help="prefix of the files written")
     ap.add_argument("--free", default="water_opacity,continuum_opacity,co2_width,co2_wing")
     ap.add_argument("--iterations", type=int, default=12)
-    ap.add_argument("--averaging", type=float, default=2.1)
+    ap.add_argument("--averaging", type=float, default=2.6,
+                    help="W/m2 taken off CERES's outgoing longwave for the averaging of the columns: 2.6 as "
+                         "measured on the layers 0.125,0.25,0.4,0.6,0.85 (it was 2.1 on 0.25,0.4,0.55,0.7,0.85)")
     ap.add_argument("--rotation-edge", type=float,
                     help="radiation.water_rotation_edge (cm-1); default: --start's, or 350")
     ap.add_argument("--drop", type=float, default=3.805)

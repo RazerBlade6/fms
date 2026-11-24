@@ -763,7 +763,7 @@ for like in absolute terms; the steps from `E3` to `E2b` to `E4` are CO₂ alone
 | Option | Default | Meaning |
 |---|---|---|
 | `--archive DIR` | `docs/sources/goldblatt-model-archive` | The unpacked archive |
-| `--levels σ,σ,…` | `0.25,0.4,0.55,0.7,0.85` | Interior layer interfaces, as for `run` |
+| `--levels σ,σ,…` | `0.125,0.25,0.4,0.6,0.85` | Interior layer interfaces, as for `run` |
 | `--params FILE`, `--set NAME=VALUE` | none | Physics parameters, as for `run` |
 | `--temperatures K,K,…` | `260,270,…,330` | Surface temperatures; the archive has 260 to 400 K in 10 K steps |
 | `--gases NAME,NAME,…` | `B0,preind,E3,E2b,E4` | Gas sets |
@@ -805,7 +805,7 @@ such a fit is compensating.
 | `--free A,B,…` | `water_opacity,continuum_opacity,co2_width,co2_wing` | What is fitted, from `water_opacity`, `water_spread`, `share_ratio` (one ratio between successive shares of the water bands) or `ratio_1`, `ratio_2`, `ratio_3` (each on its own), `water_edge`, `continuum_opacity`, `co2_width`, `co2_wing`; empty to only evaluate |
 | `--weight BLOCK=W` | 1 for each | Scales a block's cost; 0 leaves it out (it is still reported) |
 | `--bound NAME=LOW,HIGH` | built in | Replaces a constant's bounds |
-| `--averaging` | 2.1 | What a run's clear-sky outgoing longwave exceeds its monthly-mean columns' by, W/m² |
+| `--averaging` | 2.6 | What a run's clear-sky outgoing longwave exceeds its monthly-mean columns' by, W/m² (2.6 as measured on the layers 0.125, 0.25, 0.4, 0.6, 0.85; it was 2.1 on the old six) |
 | `--drop`, `--drop-tolerance` | 3.805, 0.05 | The aim for the fall under doubled CO₂ and its tolerance, W/m² |
 | `--lbl-temperatures K,K,…` | `260,270,280,290,300` | The line-by-line columns used |
 | `--iterations N` | 12 | Most iterations of the damped least squares |
