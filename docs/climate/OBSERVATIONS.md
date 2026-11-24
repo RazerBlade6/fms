@@ -188,6 +188,8 @@ closures not refitted yet.
 The maps with the sea prescribed are the best so far: the land 2.93 K, the rain's
 correlation 0.730 and the sea-level pressure 4.55 hPa. The cost is the loss at the top
 (net −3.2 W/m² at 10,242 cells) and a colder coupled planet (globe −1.2 K); see O-77.
+With `radiation.shortwave_pressure_path` on, as a test, the jets are 28.1 and 24.8 m/s
+after the model settles (observed 28.0 and 24.7); O-78.
 
 ### O-28: More than two layers make the vertical modes non-normal
 
@@ -609,6 +611,9 @@ layers:
   by −0.35 (seasons −0.20), left alone. So the offline aim is CERES − 2.3 (sampling) −
   2.1 (averaging), 263.9 W/m² globally. The 2.1 is the model's own weather at 2,562
   cells; the real figure is not known.
+- 2026-11-24: measured again on the thin-top layers the term is 2.6 W/m² at 2,562 cells
+  (3.44 run minus offline in five members, less 0.85 for the seasons) and 2.3 at 10,242
+  cells; the next anchor uses 2.6 (O-77).
 - What is fitted in runs after all (O-60, O-64, O-68, O-25), each against what it
   controls: the stratosphere factor (the top layer's temperature), CO₂'s wing (the
   forcing), the three condensation thresholds (NCEP's humidity by layer), the two
@@ -1013,6 +1018,10 @@ and +43.3). Downward longwave at the surface: −9.0, +1.7, +1.0, +0.5, +18.0, +
 and +25.0. Each layer's cooling at 290 K (23.5, −0.1, 21.2, 65.2, 42.0 and 33.6 W/m²
 against line by line's 28.1, 8.4, 28.3, 46.4, 44.9 and 29.5) is in O-77. Still a check
 only, not a target.
+
+2026-11-24: an offline emulation of a pressure exponent under 1 on the longwave's water
+gave layer 2 none of its missing cooling (O-77), so the amount of water aloft is not what
+is missing.
 
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 
@@ -1974,6 +1983,209 @@ was −10); worst month of 50° to 70° N −6.2 K (6), on the line.
 
 The next turn of the work is tracing layer 4's heating by term: the runs' heating by
 latitude and layer from the radiation, the convection, the condensation and the flow.
+
+**2026-11-24, the turn on the warm air aloft.** The user's decision of 2026-11-24 is to
+hold the switch of defaults and to trace why the air between σ 0.25 and 0.6 is too warm,
+tests only, until 2026-11-25 evening. All the runs below are at 2,562 cells with the sea
+prescribed, one year from the chain's settled restart, on the working set with one change
+each; the control is the chain's member a. Nothing was refitted unless it says so.
+Scratch: `output/m2.16.5/thin/`.
+
+**The twelve constants, one at a time.** Change from the control (K for temperatures,
+percent for humidity, W/m² for the fluxes):
+
+| change | layer 2 T | layer 3 T | layer 4 T | layer 3 q | layer 6 q | clear-sky outgoing longwave | net at the top |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| moisture.convection_humidity 0.7 → 0.8 | −0.11 | −0.17 | −0.11 | −0.6% | +0.4% | −0.28 | +0.03 |
+| moisture.convection_humidity → 0.6 | −0.35 | −0.09 | +0.03 | −2.8% | −0.7% | +0.53 | −0.04 |
+| moisture.convection_time 2 h → 1 h | +0.69 | +0.36 | +0.53 | +0.4% | −1.2% | +1.79 | +1.05 |
+| moisture.convection_time → 4 h | +0.64 | +0.12 | +0.11 | +7.5% | +1.2% | −0.71 | −0.37 |
+| moisture.condensation_time 4 h → 1 h | −1.01 | +0.11 | −0.13 | −16.9% | −1.8% | +2.51 | +0.38 |
+| moisture.reevaporation 0.5 → 0.25 | −0.10 | −0.09 | −0.07 | −3.4% | 0.0% | +0.04 | +0.25 |
+| moisture.reevaporation → 0.75 | −0.28 | −0.11 | −0.11 | −1.4% | −0.3% | −0.11 | +0.35 |
+| moisture.convection_below_top_layer on | +7.23 | +1.51 | +0.12 | +9.0% | −0.2% | −3.39 | +2.52 |
+| surface_layer.drag_factor 1 → 0.8 | −0.66 | −0.27 | −0.06 | −3.8% | +0.6% | −0.03 | +0.17 |
+| the old layers' longwave constants (water_opacity 60.8289, continuum_opacity 0.013642, co2_width 193.378, co2_wing 17.5098) | −2.00 | −0.32 | −0.11 | −4.8% | +1.4% | −5.32 | +4.85 |
+| surface_layer.cumulus 0.03 → 0.06 | +0.13 | +0.07 | +0.16 | +1.4% | +0.1% | +0.22 | −0.15 |
+| surface_layer.entrainment 0.2 → 0.4 | +0.02 | 0.00 | +0.28 | 0.0% | −0.2% | −0.64 | +2.36 |
+
+- No convection, condensation, re-evaporation or surface-exchange constant moves layer 3
+  or layer 4 by more than 0.5 K. Their warmth is not a matter of these constants.
+- Rain does not follow the surface exchange: with the drag 20% lower it changes by +0.04
+  mm/day. The rain is set by what the air loses by radiation, not by how easily the sea
+  gives water.
+- Layer 2 is hardly held by radiation. With convection kept out of the top layer it warms
+  7.2 K, because the 2 W/m² that convection takes from it is most of its cooling.
+- The old layers' longwave constants (more opaque) give a net of +1.5 W/m² on these
+  layers, by sending 5.3 W/m² less out with a clear sky and 7.4 more down to the surface
+  (314.9 against NCEP's 311.0), as the earlier run `polar/l6thin-T-10k` had shown: they
+  hide the state's error, they do not mend it (layers 3 and 4 move by 0.3 and 0.1 K).
+- With the 4 h convection time layer 3 is 7.5% moister; with the 1 h condensation time it
+  is 17% drier. Layer 3's humidity answers to these two times more than to the
+  thresholds.
+
+**Against the moist adiabat of their own surface air.** Offline, for sea points: the
+pseudo-adiabat lifted from each point's own surface air (the copy of the model's lift in
+`polar/adiabat.py`), averaged over each layer, minus the layer's temperature (positive:
+the layer is colder than the adiabat). Observed columns are the annual means of
+`data/reference/columns.csv`; the model's are member a.
+
+| latitude | observed surface air, RH | model surface air, RH | layer 3 observed | layer 3 model | layer 4 observed | layer 4 model | layer 5 observed | layer 5 model |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0° to 10° | 299.25 K, 0.84 | 299.51 K, 0.90 | +1.9 | +2.1 | +2.4 | +1.2 | +1.5 | +0.6 |
+| 10° to 20° | 298.35, 0.83 | 298.22, 0.87 | −0.1 | −1.4 | +0.9 | −1.2 | +0.2 | +0.1 |
+| 20° to 30° | 295.46, 0.82 | 294.93, 0.87 | −4.5 | −7.9 | −1.7 | −4.2 | −1.2 | +0.1 |
+| 30° to 40° | 290.90, 0.85 | 289.70, 0.90 | −8.3 | −13.7 | −3.5 | −7.7 | −1.5 | −0.5 |
+| 40° to 50° | 284.51, 0.91 | 282.70, 0.96 | −13.8 | −18.4 | −7.0 | −12.8 | −2.6 | −2.8 |
+| 50° to 60° | 277.59, 0.97 | 276.18, 0.99 | −18.8 | −20.2 | −10.3 | −16.4 | −4.0 | −4.9 |
+| 60° to 70° | 271.12, 0.99 | 269.68, 1.00 | −22.8 | −22.1 | −13.5 | −20.1 | −6.1 | −7.6 |
+
+Near the equator the model's layer 4 is 1.2 K nearer its adiabat than the observed air is,
+and its surface air is moister (relative humidity 0.90 against 0.84), which by itself
+lifts the adiabat about 1.7 K at that height (my estimate from the 6 points of humidity).
+Beyond 30° the model's layer 4 stands 4 to 7 K further above the local adiabat than the
+observed air does, so there its warmth is not convection's.
+
+**A pressure exponent on the longwave's water: no gain (an offline emulation).** The
+longwave weights water by p/p₀. `output/m2.16.5/thin/pexp_anchor.py` emulates an exponent
+n under 1 by scaling each layer's humidity in every columns file handed to
+`radiation-check`, then refits the anchor's four constants as before (line by line
+reported, not in the cost). It is an emulation, not the scheme itself, and it has a flaw:
+the window's continuum sees the scaled humidity too.
+
+| n | line-by-line cooling RMS, W/m² | layer 2's cooling minus line by line, 260 to 290 K columns | observed columns: downward longwave (NCEP 310.97) | idealised column's slope at 290 to 300 K (aim 2.2) |
+| --- | --- | --- | --- | --- |
+| 1 (as now) | 11.27 | −11.4, −11.8, −11.9, −8.9 | 306.44 | 1.56 |
+| 0.8 | 10.52 | −11.5, −11.9, −12.0, −9.0 | 303.49 | 1.42 |
+| 0.65 | 10.01 | −11.5, −12.0, −12.1, −9.1 | 301.02 | 1.32 |
+| 0.5 | 9.56 | −11.6, −12.2, −12.3, −9.3 | 298.31 | 1.21 |
+
+More water aloft does not give layer 2 its cooling (unchanged to 0.4 W/m²) and costs the
+downward longwave at the surface. The missing longwave cooling aloft is not the amount of
+water there. What is left is the number of strengths in the water bands (a wider spread
+of strong absorption) and the CO₂ band (O-76). Not built.
+
+**The shortwave's water path.** Found and tested in this turn: O-78.
+
+**The anchor's averaging term, measured again.** The longwave anchor aims its offline
+outgoing longwave at CERES less 2.3 W/m² (cloud-free sampling) less an averaging term: a
+run's clear-sky outgoing longwave exceeds the radiation of its own annual-mean columns,
+and part of that (the seasons) is already in the observed monthly columns (O-63). The
+term in use, 2.1, was measured on the old layers (2.88 − 0.79). On the thin-top layers
+with the working set:
+
+| | run | offline on its annual-mean columns | difference |
+| --- | --- | --- | --- |
+| member a | 269.39 | 265.955 | 3.44 |
+| member b | 269.556 | 266.119 | 3.44 |
+| member c | 269.517 | 266.079 | 3.44 |
+| member d | 269.591 | 266.141 | 3.45 |
+| member e | 269.557 | 266.126 | 3.43 |
+| 10,242 cells | 268.166 | 264.991 | 3.18 |
+
+The seasons' part on the observed columns is 263.568 (monthly) − 262.714 (their annual
+means) = 0.85. So the term is 3.44 − 0.85 = 2.6 W/m² at 2,562 cells (2.3 at 10,242), not
+2.1: the anchor's aim was 0.5 W/m² too high for these layers, and the fitted longwave
+lets about 0.5 W/m² too much out. Decision (mine, for review): the next anchor uses
+`--averaging 2.6`. (For the downward longwave the same comparison gives −0.6, of which
+the seasons are −0.3; left alone as before.)
+
+**The spacing of the layers alone.** Held–Suarez (the dry dynamical core's benchmark: no
+moisture, no radiation scheme; 1,200 days at 2,562 cells) on the thin-top layers, the old
+layers and eight equal layers (`output/m2.16.5/thin/hs`, `hs_compare.py`). Each layer's
+zonal-mean temperature minus what the eight-layer run gives for the same range of σ, in
+K:
+
+| layers | range of σ | 0° to 30° | 30° to 60° | 60° to 90° | globe |
+| --- | --- | --- | --- | --- | --- |
+| thin-top, layer 3 | 0.25 to 0.4 | −0.3 | −1.1 | −1.5 | −0.8 |
+| thin-top, layer 4 | 0.4 to 0.6 | +0.3 | +0.7 | +0.7 | +0.5 |
+| thin-top, layer 5 | 0.6 to 0.85 | −0.4 | +0.2 | +0.5 | 0.0 |
+| thin-top, layer 6 | 0.85 to 1 | −1.3 | −1.0 | −0.7 | −1.1 |
+| old, layer 3 | 0.4 to 0.55 | −0.4 | +0.7 | +0.2 | +0.1 |
+| old, layer 4 | 0.55 to 0.7 | −0.1 | 0.0 | 0.0 | −0.1 |
+| old, layer 5 | 0.7 to 0.85 | +0.5 | +0.8 | +1.4 | +0.7 |
+| old, layer 6 | 0.85 to 1 | −0.9 | −0.5 | +0.4 | −0.6 |
+
+(The two layers above σ 0.25 are left out: the comparison's interpolation is not good
+there.) In the dry flow the thin-top layer 4 is 0.5 K warmer than a finer set of layers
+gives, and the old layers' are within 0.1 K. So the spacing accounts for about 0.5 K of
+layer 4's 3.7 K, and the rest is the moist physics' or the radiation's.
+
+**Where it stands.**
+- Ruled out as the cause of layers 3 and 4's warmth: the twelve constants above, the
+  thresholds, the amount of sunlight absorbed in them (O-78), the longwave's strength
+  (the old constants).
+- Mended in a test: layer 2 and most of layer 3, and the jets' speeds (O-78).
+- Still open: layer 4 (+3.4 K with the switch), the humidity of layers 2 and 3, the
+  bottom layer's humidity (the thresholds' fit has run to its bound four times), and
+  with them the loss at the top (clear-sky outgoing longwave 270.6 to 270.7 with the
+  switch against an aim of 266.0).
+- Suspects left: the longwave's distribution with height (FAULTS row 17: on cold line by
+  line columns the scheme cools the two lowest layers 4 to 16 W/m² too much and the
+  layers above them too little, which warms the air aloft and cools the air below, the
+  pattern seen beyond 30°); the moist surface air in the tropics.
+
+### O-78: The shortwave counts water vapour by plain mass, so thin air absorbs too much sunlight; pressure-weighting it mends layer 2, layer 3 and the jets, not the loss at the top
+
+_Found 2026-11-24 by reading the code; a switch built and tested the same day, off by
+default and not in the working set. Adopting it is the user's decision._ The near
+infrared's absorption by water vapour runs along the plain water path from the top
+(kg/m²), with no pressure weighting, while the longwave uses the pressure-weighted path
+`∫ q (p/p₀) dp/g`. So a kilogram of water in thin upper air absorbs as much sunlight as
+one near the surface. Lacis & Hansen (1974) scale the water amount by pressure for this
+absorption. In the control the layers absorb 17.9, 4.4, 7.0, 15.0, 20.6 and 13.1 W/m² of
+sunlight, top first; layer 2 loses only 2.1 W/m² by longwave.
+
+**The switch.** `radiation.shortwave_pressure_path` (true or false; false by default, and
+then bit for bit as before), commit 432c6a5 on `dev` (built by a sub-agent to my design;
+240 tests of the atmosphere crate pass). On, the shortwave's cumulative water path is the
+pressure-weighted one the longwave already computes; nothing else changes, and there is
+no new constant. `radiation.water_absorption` is then per root of pressure-weighted
+water, so its value must be refitted. One tolerance set by me: with the switch on, the
+test that the absorption does not depend on how a layer is cut allows 1e-7 W/m² (the
+weighted path is a quadrature, not rescaled per layer; 2.5e-9 was seen).
+
+**The test alone, nothing refitted** (`output/m2.16.5/thin/sens/swp-off`, `swp-on`,
+`swp-on-a129`; change from the control; 2,562 cells, the sea prescribed, one year):
+
+| | switch off, new binary | switch on | switch on, water_absorption 0.129 |
+| --- | --- | --- | --- |
+| layer 2 temperature, K (error now +6.3) | 0.00 | −4.91 | −4.40 |
+| layer 3 (error +2.4) | 0.00 | −1.49 | −1.23 |
+| layer 4 (error +3.7) | 0.00 | −0.71 | −0.40 |
+| layer 5, layer 6 | 0.00 | −0.27, −0.03 | −0.05, +0.06 |
+| humidity of layers 2, 3, 4 | 0 | −36.5%, −17.2%, −9.5% | −32.7%, −14.1%, −6.8% |
+| clear-sky outgoing longwave, W/m² | 0.00 | +0.93 | +0.86 |
+| absorbed sunlight (control 241.2); its clear-sky part (287.1) | 0.0 | 239.3; 285.5 | 240.3; 286.4 |
+| net at the top (control −3.36) | 0.00 | −2.15 | −1.20 |
+| south upper jet, m/s at latitude (observed 28.0 at 49.5° S; control 30.5 at 46.1° S) | the control's | 28.2 at 51.4° S | 28.0 at 46.9° S |
+| north upper jet (observed 24.7 at 36.9° N; control 26.8 at 44.6° N) | the control's | 26.0 at 44.4° N | 24.7 at 43.9° N |
+| sunlight absorbed by layers 1 to 6, W/m² (control 17.9, 4.4, 7.0, 15.0, 20.6, 13.1) | the control's | 16.9, 1.8, 4.3, 12.1, 21.7, 15.4 | 17.0, 2.0, 4.9, 13.5, 23.1, 16.0 |
+
+**With the thresholds refitted.** The chain's first step alone, as a test
+(`output/m2.16.5/thin/chain-swp`), the switch on and `radiation.water_absorption` 0.14 to
+restore the clear-sky absorbed sunlight, which it does to 0.3 W/m²:
+- Settled before the fit: layers 2 to 6 at +2.0, +1.3, +3.4, +0.4, −0.4 K against NCEP
+  (they were +6.3, +2.4, +3.7, +0.3, −0.6); jets 28.1 and 24.8 m/s (observed 28.0 and
+  24.7); humidity of layers 2 and 3 0.033 and 0.221 g/kg (targets 0.058 and 0.328);
+  clear-sky outgoing longwave 270.5.
+- The fit (20 evaluations): best cost 17.8 (start 27.1; the fit without the switch ended
+  at 17.0). Thresholds 0.74, 0.76, 0.80: the bottom one on its lower bound again (the
+  fourth time), so the chain stopped as it is built to. Humidity of layers 2 to 6 at the
+  best: 0.0387, 0.250, 1.252, 3.577, 8.350 g/kg against 0.0578, 0.328, 1.192, 3.651,
+  7.910: layer 2 33% too dry (it was 15%), layer 3 24% (22%), layer 6 5.6% too moist (7%).
+- Clear-sky outgoing longwave at the best: 270.7 W/m² (269.4 without the switch); the
+  bottom layer is 0.9 K warmer and land 0.6 K.
+
+**Reading.** The switch is standard physics the model left out, and it mends what it
+should: layer 2's and layer 3's warmth (most of it) and both jets' speeds, with no new
+constant. It does not mend the loss at the top: the sunlight no longer absorbed aloft is
+absorbed in the two lowest layers and at the surface, which warm, and the upper air is
+drier at its colder temperature, so the clear-sky outgoing longwave ends about 1.2 W/m²
+higher. Layer 4's warmth is hardly touched (−0.3 to −0.7 K for 1.5 to 2.9 W/m² less
+sunlight: it is held stiffly by something else). Whether to adopt it is the user's
+decision; it is not in the working set.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 

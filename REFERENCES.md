@@ -132,6 +132,12 @@ These are currently only for the `fms-climate` module.
   [doi:10.1175/1520-0477(1997)078<0197:EAGMEB>2.0.CO;2](<https://doi.org/10.1175/1520-0477(1997)078%3C0197:EAGMEB%3E2.0.CO;2>)
   — shortwave absorbed in the atmosphere by gas (Table 4) and the clear-sky
   greenhouse effect by gas (Table 3), for the ozone and CO₂ constants.
+- **Lacis, A. A. & Hansen, J. E. (1974).** A parameterization for the absorption
+  of solar radiation in the Earth's atmosphere. _J. Atmos. Sci._ 31 (1), 118–133.
+  [doi:10.1175/1520-0469(1974)031<0118:APFTAO>2.0.CO;2](<https://doi.org/10.1175/1520-0469(1974)031%3C0118:APFTAO%3E2.0.CO;2>)
+  — the pressure-scaled water amount for water vapour's absorption of
+  sunlight, behind `radiation.shortwave_pressure_path` (off by default; O-78).
+  Cited from memory of the paper; not in `docs/sources/`.
 - **Goldblatt, C., Robinson, T. D., Zahnle, K. J. & Crisp, D. (2013).** Low
   simulated radiation limit for runaway greenhouse climates. _Nature Geosci._
   6, 661–667. [doi:10.1038/ngeo1892](https://doi.org/10.1038/ngeo1892)
