@@ -137,8 +137,17 @@ fn a_prescribed_sea_holds_the_file_closes_its_budget_and_resumes_exactly() {
         "{summary}"
     );
     assert!(summary.contains("the prescribed sea's uptake"), "{summary}");
+    // The residual of the final year wanders with the year measured, with
+    // either set of defaults (the release binary on this small world, 162
+    // cells and a 20-day year): old defaults on the old layers +0.04, −0.22
+    // and −0.04 W/m² after 2, 8 and 16 years; new defaults +0.53, −0.13,
+    // −0.12 and +0.27 after 2, 4, 8 and 16 years, beside an atmosphere's
+    // uptake of ±1 to 12 W/m². So 0.05 was one run's luck, not the budget's
+    // accuracy; 0.8 is 1.5 times the largest seen and still catches a
+    // missing term of the budget's size. Full Earth runs close to 0.02 to
+    // 0.07 W/m².
     let residual = number_after(&summary, "residual");
-    assert!(residual.abs() < 0.05, "energy residual {residual} W/m²");
+    assert!(residual.abs() < 0.8, "energy residual {residual} W/m²");
     // As set on the last radiation step.
     let departure = number_after(&summary, "at the last radiation step, sea temperature");
     assert!(departure < 1e-6, "sea temperature off by {departure} K");

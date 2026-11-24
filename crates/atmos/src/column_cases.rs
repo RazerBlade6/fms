@@ -404,11 +404,33 @@ mod tests {
         // 0.0005 mm/day. Its turbulence, `w*` 0.92 m/s over the 1.4 km layer,
         // would be 0.66 m/s over the 500 m sub-cloud layer: Siebesma et al.
         // give about 0.6.
-        let r = run_case(&bomex(), &without_convection());
+        //
+        // The bottom condensation threshold is set to 0.9, the default
+        // before 2026-11-24. Measured on the defaults since (deep convection
+        // off): the layer settles at a relative humidity of 0.90, so with the
+        // threshold at 0.90 the rain is 0.0008 mm/day and θ changes by
+        // −0.005 K, and any lower threshold rains it out (0.42 mm/day at
+        // 0.88, 0.57 at 0.87, 1.38 at the default 0.82, with θ rising 0.14,
+        // 0.24 and 0.77 K). The other new defaults (exact_condensation_level,
+        // top_profile, air_lapse_rate, wetness_in_buoyancy) change nothing
+        // here.
+        let mut params = without_convection();
+        params.moisture.condensation_humidity[2] = 0.9;
+        let r = run_case(&bomex(), &params);
         assert!(r.theta_change.abs() < 0.5, "{r:?}");
         assert!(r.humidity_change.abs() < 1e-3, "{r:?}");
         assert!(r.rain < 0.1, "{r:?}");
         assert!((0.5..1.5).contains(&r.convective_velocity), "{r:?}");
+    }
+
+    #[test]
+    fn bomex_does_not_rain_and_stays_steady_as_the_model_runs() {
+        // The model as it runs, deep convection on, every parameter at its
+        // default: measured 0.0000 mm/day and +0.043 K, at a relative
+        // humidity of 0.745 and a cloud cover of 0.352.
+        let r = run_case(&bomex(), &PhysicsParams::default());
+        assert!(r.rain < 0.1, "{r:?}");
+        assert!(r.theta_change.abs() < 0.5, "{r:?}");
     }
 
     #[test]
@@ -424,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "known gap (O-35): deep convection rains under the trade inversion"]
+    #[ignore = "known gap (O-35): no shallow cumulus form under the trade inversion, and the cloud cover is too large"]
     fn known_gap_bomex_trade_cumulus_do_not_rain() {
         let r = run_case(&bomex(), &PhysicsParams::default());
         assert!(r.rain < 0.1, "{r:?}");

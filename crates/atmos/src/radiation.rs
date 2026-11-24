@@ -2664,31 +2664,21 @@ mod tests {
         assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
     }
 
-    #[test]
-    fn more_layers_resolve_the_same_column() {
-        // The same atmosphere (each layer at the two-layer profile's
-        // temperature there, fixed relative humidity) cut into more
-        // layers: the budget closes, the water is the same, and the
-        // longwave and shortwave agree to within the resampled profile.
-        // Measured against two layers: OLR +2.3 and +4.9 W/m², surface
-        // longwave +4.0 and +4.5, water +0.5% and +0.3%, surface sunlight
-        // −0.03 and −0.01 (the
-        // atmosphere's +0.6 and +0.4, mostly the resampled water; O-27).
-        let params = RadiationParams::default();
+    /// The two-layer column of fixed relative humidity under `params`, and
+    /// the same atmosphere (each layer at the two-layer profile's
+    /// temperature there) cut into four layers and into six.
+    fn resampled(params: &RadiationParams) -> (Fluxes, [Fluxes; 2]) {
         let gas = Gas::EARTH_AIR;
         let base = earthlike();
-        let reference = column_fluxes(&params, gas, &base);
+        let reference = column_fluxes(params, gas, &base);
         let t2: Vec<f64> = two()
             .layer_exner(gas, base.ps)
             .iter()
             .zip(THETA)
             .map(|(e, th)| e * th)
             .collect();
-        let profile = Profile::new(&params, gas, two(), base.ps, base.gravity, &t2);
-        for levels in [
-            Levels::new(&[0.2, 0.5, 0.8]),
-            Levels::new(&[0.1, 0.3, 0.5, 0.7, 0.85]),
-        ] {
+        let profile = Profile::new(params, gas, two(), base.ps, base.gravity, &t2);
+        let cut = |levels: Levels| {
             // Layer means of the two-layer profile (an isothermal cap above
             // the upper layer's mean level).
             let p_mean = two().mean_pressures(gas, base.ps);
@@ -2716,9 +2706,31 @@ mod tests {
                 levels: &levels,
                 ..base
             };
-            let f = column_fluxes(&params, gas, &column);
+            let f = column_fluxes(params, gas, &column);
             let heating: f64 = f.layers.iter().sum::<f64>() + f.surface();
             assert!((f.absorbed - f.outgoing - heating).abs() < 1e-10);
+            f
+        };
+        (
+            reference,
+            [
+                cut(Levels::new(&[0.2, 0.5, 0.8])),
+                cut(Levels::new(&[0.1, 0.3, 0.5, 0.7, 0.85])),
+            ],
+        )
+    }
+
+    #[test]
+    fn more_layers_resolve_the_same_column() {
+        // The same atmosphere cut into more layers: the budget closes, the
+        // water is the same, and the longwave and shortwave agree to within
+        // the resampled profile. With the constants from before the switch
+        // of 2026-11-24, the ones the two-layer single column keeps, measured
+        // against two layers: OLR +2.3 and +4.9 W/m², surface longwave +4.0
+        // and +4.5, water +0.5% and +0.3%, surface sunlight −0.03 and −0.01
+        // (the atmosphere's +0.6 and +0.4, mostly the resampled water; O-27).
+        let (reference, cuts) = resampled(&pre_switch_radiation());
+        for f in &cuts {
             assert!((f.total_water() / reference.total_water() - 1.0).abs() < 0.01);
             assert!((f.outgoing - reference.outgoing).abs() < 6.0, "{f:?}");
             assert!(
@@ -2731,6 +2743,19 @@ mod tests {
             );
             assert!((f.absorbed - reference.absorbed).abs() < 1.5, "{f:?}");
         }
+        // At the defaults two layers are further off (OLR +8.3 and +11.1
+        // W/m², surface longwave +5.7 and +6.5), which is why the two-layer
+        // column keeps its own constants; four and six layers, the counts
+        // the climate model runs on, still agree with each other.
+        let (_, [four, six]) = resampled(&RadiationParams::default());
+        assert!(
+            (four.outgoing - six.outgoing).abs() < 6.0,
+            "{four:?} {six:?}"
+        );
+        assert!(
+            (four.surface_down - six.surface_down).abs() < 6.0,
+            "{four:?} {six:?}"
+        );
     }
 
     #[test]
@@ -3043,6 +3068,27 @@ mod tests {
     fn uncapped() -> RadiationParams {
         RadiationParams {
             capped_top_profile: false,
+            ..RadiationParams::default()
+        }
+    }
+
+    /// The radiation's constants from before the switch of the defaults on
+    /// 2026-11-24 (M2.16.5): the ones the two-layer single column keeps
+    /// (`keep_single_column_constants` in `column_physics`).
+    fn pre_switch_radiation() -> RadiationParams {
+        RadiationParams {
+            co2_width: 160.0,
+            co2_wing: 30.0,
+            water_opacity: 60.0,
+            water_edge: 0.02,
+            water_spread: 10.0,
+            water_weights: [0.25; 4],
+            continuum_opacity: 0.03,
+            ozone_absorption: 0.046,
+            water_absorption: 0.062,
+            capped_top_profile: false,
+            shortwave_pressure_path: false,
+            rayleigh: 0.06,
             ..RadiationParams::default()
         }
     }
@@ -3386,7 +3432,8 @@ mod tests {
     const NOMINAL: f64 = 0.3;
 
     /// Off by default (0), and then a cloudy column's fluxes are what they
-    /// were before sheets had an anvil temperature, bit for bit (pinned).
+    /// were before sheets had an anvil temperature, bit for bit (pinned, with
+    /// the radiation's constants from before the switch of 2026-11-24).
     #[test]
     fn no_anvil_temperature_by_default_changes_nothing() {
         assert_eq!(crate::CloudParams::default().anvil_temperature, 0.0);
@@ -3448,7 +3495,7 @@ mod tests {
         for (capped_top, outgoing, layers) in pinned {
             let params = RadiationParams {
                 capped_top_profile: capped_top,
-                ..RadiationParams::default()
+                ..pre_switch_radiation()
             };
             let mut scratch = RadiationScratch::new();
             let (mut all, mut clear) = (Fluxes::default(), Fluxes::default());
@@ -3676,6 +3723,10 @@ mod tests {
     fn sun_params() -> RadiationParams {
         RadiationParams {
             sun_angle: true,
+            // The sun angle is exact in the cut on the plain water path; the
+            // pressure-weighted path is exact only to its quadrature and has
+            // its own cut test at 1e-7.
+            shortwave_pressure_path: false,
             ..RadiationParams::default()
         }
     }

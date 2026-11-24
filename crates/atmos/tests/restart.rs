@@ -384,7 +384,7 @@ fn stepper_at_rest(
 }
 
 // Coupled runs: the column physics, with its ocean, ice and land, at 642
-// cells on the climate's four layers.
+// cells on the climate's six layers.
 
 type Stepper = LayeredSemiImplicit<'static>;
 

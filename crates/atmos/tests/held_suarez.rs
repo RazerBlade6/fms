@@ -373,7 +373,7 @@ fn the_energy_budget_is_steady_and_closed() {
 #[test]
 fn more_layers_spin_up_westerly_jets() {
     // Held–Suarez on three layers (a thin bottom one, σ 0.85–1), the
-    // climate's four and five: 200 days at the long step without blowing
+    // climate's six and five: 200 days at the long step without blowing
     // up, mass conserved, and westerly jets in both hemispheres at the layer
     // holding 250 hPa. On the climate's layers (O-18) the lowest layer's
     // winds under the jets are westerly too.

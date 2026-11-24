@@ -110,8 +110,8 @@ pub struct CloudParams {
     /// the layer it lies in, and the radiation places it there (the high
     /// sheet elsewhere with [`anvil_temperature`](Self::anvil_temperature)).
     /// Keep them off the layer interfaces: a sheet on one belongs to the
-    /// layer above it, which at the climate's σ = 0.25 is the nearly dry
-    /// stratospheric layer.
+    /// layer above it, which at the climate's σ = 0.25 is the thin, dry
+    /// layer σ 0.125–0.25, below the top one.
     pub sigma: [f64; 2],
     /// Albedo of overcast high and low cloud.
     pub albedo: [f64; 2],
@@ -1327,7 +1327,7 @@ mod tests {
         ]
     }
 
-    /// The climate's four layers, and six (σ 0.25, 0.4, 0.55, 0.7, 0.85).
+    /// The climate's six layers, and six others (σ 0.25, 0.4, 0.55, 0.7, 0.85).
     fn deep_layer_sets() -> Vec<Levels> {
         vec![
             Levels::new(&crate::column_physics::CLIMATE_LEVELS),
@@ -1961,7 +1961,7 @@ mod tests {
     }
 
     /// The convective reference's cost with the condensation level found
-    /// inside its step against without, on the climate's four layers:
+    /// inside its step against without, on the climate's six layers:
     /// `cargo test -p fms-atmos --release convective_reference_cost --
     /// --ignored --nocapture`. Rough: a shared machine.
     #[test]

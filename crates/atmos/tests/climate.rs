@@ -833,7 +833,7 @@ fn noise(n: usize, seed: u64) -> Vec<f64> {
 
 #[test]
 fn the_boundary_tops_bound_returns_the_excess_as_heat() {
-    // For random states on three, four and five layers: the forcing's
+    // For random states on three, six and five layers: the forcing's
     // tendency with a bound on the potential temperature carried across the
     // boundary layer's top less its tendency without one. Where the bound
     // does not bind nothing changes, bit for bit. Where it binds, the bottom
@@ -1907,8 +1907,9 @@ fn the_equilibrium_climate_is_an_earthlike_aquaplanet() {
     // An ice-free aquaplanet with Earth's clouds runs warmer than Earth
     // (288 K), whose ice, snow and land brighten the clear sky; measured
     // 290.7 K (O-23). Earth: 240 W/m² each way, albedo 0.29–0.30, cloud
-    // 0.6–0.7. On four layers "upper" is the nearly dry layer above 250 hPa
-    // and "lower" the boundary layer.
+    // 0.6–0.7. "Upper" is the top layer (above 125 hPa on the climate's six
+    // layers; above 250 hPa on the four these figures were measured on) and
+    // "lower" the boundary layer.
     // Measured: OLR 230.7, albedo 0.322, cloud 0.71, RH 0.12/0.83, P 3.8 mm/day.
     assert!((288.0..294.0).contains(&ts), "T_s {ts}");
     assert!((225.0..250.0).contains(&olr), "OLR {olr}");

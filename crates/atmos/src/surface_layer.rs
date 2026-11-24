@@ -1072,7 +1072,7 @@ mod tests {
         assert!(water_on > water_off, "{water_on} {water_off}");
     }
 
-    /// The six layers and the climate's four, with gravity.
+    /// Six layers (σ 0.25, 0.4, 0.55, 0.7, 0.85) and the climate's six.
     fn surface_air_levels() -> [Levels; 2] {
         [
             Levels::new(&[0.25, 0.4, 0.55, 0.7, 0.85]),

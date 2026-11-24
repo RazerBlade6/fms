@@ -54,13 +54,16 @@ fn the_heating_by_process_adds_up_to_the_physics_tendency() {
         }
     }
     // A warm, moist bottom layer in the tropics, for convection.
+    // The layer holding σ 0.375, mid-troposphere on any layers, is the one
+    // supersaturated in the north.
+    let middle = model.levels().layer_of(0.375);
     for (i, p) in mesh.cell_centers().iter().enumerate() {
         let tropics = 1.0 - p.z * p.z;
         state.theta_ps[layers - 1][i] += state.ps[i] * 3.0 * tropics;
         state.q_ps[layers - 1][i] *= 1.0 + 0.3 * tropics;
         // And supersaturated air aloft in the north, for condensation.
         if p.z > 0.5 {
-            state.q_ps[1][i] *= 3.0;
+            state.q_ps[middle][i] *= 3.0;
         }
     }
     // A continent with hills, and cold enough at the poles for sea ice.
