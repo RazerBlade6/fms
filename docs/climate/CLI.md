@@ -241,7 +241,7 @@ with two layers the lower gets friction at 0.3/day and the upper none.
 | `--frames N`, `--fps N` | 121, 12 | GIF frames and speed |
 | `--max-wind U` | 80 | Design maximum wind for the time step (m/s) |
 | `--diffusion-order N`, `--e-folding H`, `--inviscid` | 4, auto, off | Hyperdiffusion, as for `fms-climate baroclinic` |
-| `--levels S,…` | 0.5 (`fms-climate run`: 0.25,0.5,0.85) | Interior layer interfaces in σ, top down: `0.25,0.5,0.85` is four layers with a thin bottom one (the climate's boundary layer), `0.2,0.4,0.6,0.8` five equal ones (at most 16 layers) |
+| `--levels S,…` | 0.5 (`fms-climate run`: 0.125,0.25,0.4,0.6,0.85) | Interior layer interfaces in σ, top down: `0.125,0.25,0.4,0.6,0.85` is the climate's six layers, thin at the top and with a thin bottom one (the climate's boundary layer), `0.25,0.5,0.85` the four it had until 2026-11-24, `0.2,0.4,0.6,0.8` five equal ones (at most 16 layers) |
 
 With more than two layers, "upper" in the maps, tables and charts means the
 layer holding 250 hPa (the jets) and "lower" the lowest layer.
@@ -286,10 +286,17 @@ The `--max-wind`, `--diffusion-order`, `--e-folding`, `--inviscid`,
 `--solver-tolerance` and `--levels` options also apply to `fms-climate baroclinic` (two layers only; its
 design wind defaults to 120 m/s) and `fms-climate run`.
 
+A caution on `--levels` for `fms-climate run`. The model's defaults (the working set, see
+below) are fitted on the six default layers. On other layer counts the longwave gives a
+different answer: the same column cut into four and into six layers has an outgoing
+longwave 8.3 and 11.1 W/m² above its two-layer value (it was 2.3 and 4.9 with the old
+constants), so a moist run on fewer layers is not the tuned model
+([OBSERVATIONS.md](OBSERVATIONS.md) O-81).
+
 ### Climate
 
-`fms-climate run` runs the layered model (four layers, the bottom one a
-boundary layer with surface drag, bulk fluxes and entrainment; its physics
+`fms-climate run` runs the layered model (six layers by default since 2026-11-24, the
+bottom one a boundary layer with surface drag, bulk fluxes and entrainment; its physics
 assumes a thin bottom layer, see `--levels`) driven by sunlight, radiation and
 moisture (evaporation, convection, condensation, rain and snow, clouds)
 instead of an idealized forcing ([DESIGN.md](DESIGN.md)), on the world's planet: its
@@ -304,7 +311,8 @@ proportion to its land fraction a land tile, so a skin over a
 1 m soil heat store with a 150 mm bucket of soil water and a snow pack. A
 world with no land is an aquaplanet (see also O-22, O-24, O-25). The run starts at rest from a single-column radiative–convective
 equilibrium with its humidity, in hydrostatic balance with the terrain, and
-averages the final year. The ocean takes decades to settle, so by default the
+averages the final year. The two-layer single column (its cold start, the `rcm` example)
+keeps the constants it was calibrated with, not the new defaults (O-81). The ocean takes decades to settle, so by default the
 run jumps the ocean ahead. With currents, the deep layer alone is moved: at the
 ends of years 4 and 7 its change over that year is repeated for 20 more, moving
 no temperature over 3 K, and two true-time years follow. On a tilted aquaplanet
@@ -332,7 +340,7 @@ first line of `summary.txt` records the schedule.
 | `--ocean-gyre-interval DAYS` | 5 | Model days between two solves of the gyres; 1 solves them daily. Ignored with `--no-ocean-gyres` |
 | `--ocean-interval H` | radiation's interval | Hours between the ocean's transports, rounded to whole steps; 0 for every step. The surface heat exchange and sea ice still run every step |
 | `--physics-interval MINUTES` | 30 | Minutes between two evaluations of the column physics (convection, condensation, clouds and the surface fluxes), rounded to whole steps and held in between; 0 for every step. Every radiation step is one, and radiation's steps are rounded down to a multiple of it. Their tendencies, the drag on the winds, the surface's heat and the budgets still apply every step |
-| `--boundary-top-excess X` | 0.04 | The potential temperature of air crossing the bottom layer's top is kept within this share of that of the layer it leaves (the dynamics carry the mean of the two layers'; 0 is upwind), and the difference comes back as heat between the two layers. `inf` for no bound (the model as it was, O-58) |
+| `--boundary-top-excess X` | 0.04 | The potential temperature of air crossing the bottom layer's top is kept within this share of that of the layer it leaves (the dynamics carry the mean of the two layers'; 0 is upwind), and the difference comes back as heat between the two layers. `inf` for no bound (the model as it was, O-58). With `surface_layer.top_profile`, which is on by default, the shares across the layer's top come from the in-layer profiles instead and this value matters only as `inf` |
 | `--no-ocean-eddies` | off | Turn off Gent–McWilliams eddy transport: the flow in the mixed layer down the slope of the isotherms, returned by the deep layer |
 | `--ocean-deep-start-limit K` | 277.15 | Without currents, the deep layer starts no warmer than this; ignored with currents |
 | `--no-ice-albedo` | off | Sea ice and its snow take open water's albedo: no ice-albedo feedback |
@@ -551,35 +559,37 @@ Outputs in `output/climate/`:
 - `diagnostics.csv`, the surface-pressure GIF, maps of the final state, and
   the blow-up dump, as for `fms-climate baroclinic`.
 
-**Parameter overrides.** `--params` and `--set` are applied after the dedicated
+**Parameter overrides.** The defaults are the working set of M2.16.5 on six layers since
+2026-11-24 (the user's decision; O-81). `--params` and `--set` are applied after the dedicated
 options, the file first, then each `--set` in order; the later one wins. Every
 physics constant has a dotted name, and `fms-climate params` lists them all. The
 spin-up schedule and the three intervals are not settable by name: the error names
 the option that sets each. Each override in force is a line
 `parameter override: NAME = VALUE (default D)` in the description and at the top of
 `summary.txt`. The parameter `radiation.water_spread` is the ratio between the water
-bands' four successive absorption strengths (10, a decade apart, is the default).
+bands' four successive absorption strengths (10, a decade apart, was the default until 2026-11-24; it is 9.34552 now).
 The parameter `radiation.water_weights` is the shares of the water bands taken by those
-four parts, four numbers, the strongest part first (a quarter each is the default). It
+four parts, four numbers, the strongest part first (a quarter each was the default until 2026-11-24; the default is now
+0.0260684499, 0.0769300909, 0.2270268820, 0.6699745773). It
 is refused unless each is finite and not negative and they sum to 1. For example,
 `--set radiation.water_weights=0.1,0.2,0.3,0.4`.
-The parameter `radiation.capped_top_profile` (true or false, false is the default) sets the
+The parameter `radiation.capped_top_profile` (true or false, true is the default since 2026-11-24; `false` gives the
+profile of before) sets the
 temperature profile the water sees inside the top layer. Inside each layer the water sees
 a profile along the lapse rate through the layer's own temperature. With this on, the top
 layer instead takes the profile of the layer below it continued upward, no colder than the
 top layer's own temperature. With one layer it changes nothing.
-The parameter `moisture.stratosphere_factor` (a number, 1.0 is the default) scales the
+The parameter `moisture.stratosphere_factor` (a number, 0.921 is the default since 2026-11-24, fitted for a top layer above σ 0.125; it was 1.0) scales the
 stratosphere's temperature, the skin temperature of the column's outgoing longwave, where
 that temperature bounds the top layer's convective reference from below. Nothing else uses
 it. The parameter `moisture.convection_below_top_layer` (true or false, false is the
 default) keeps convection out of the top layer when the model has three or more layers.
 Large-scale condensation still acts on the top layer.
-The parameter `surface_layer.air_lapse_rate` (K/m, 0 is the default, which keeps the dry
+The parameter `surface_layer.air_lapse_rate` (K/m, 0.0065 is the default since 2026-11-24; 0 keeps the dry
 adiabat exactly as before) takes the surface air as the bottom layer's mean temperature
 brought down to the surface along that lapse rate. It is one definition, used by the
 surface fluxes and their stability, the convective and cumulus parcels, rain or snow, and
-the surface air diagnostics. The working set uses 0.0065
-([OBSERVATIONS.md](OBSERVATIONS.md) O-61).
+the surface air diagnostics ([OBSERVATIONS.md](OBSERVATIONS.md) O-61).
 The parameter `moisture.clouds.anvil_temperature` (K, 0 is the default, which is off)
 places the high cloud sheet where the radiation's temperature profile reaches that
 temperature. It was built and tested on 2026-11-23 and left off (O-25).
@@ -593,13 +603,25 @@ The parameter `moisture.clouds.inversion_cover` (true or false, false is the def
 multiplies the low cloud sheet's cover by Wood and Bretherton's (2006) dependence of low
 cloud on the strength of the inversion above the boundary layer. Off, the model is bit
 for bit as before. It was built and tested on 2026-11-24 and left off (O-71).
-The parameter `surface_layer.top_profile` (true or false, false is the default) makes
+The parameter `surface_layer.top_profile` (true or false, true is the default since 2026-11-24; `false` gives the model
+without it) makes
 what crosses the bottom layer's top carry the value at that interface of the layer it
 leaves, from the in-layer temperature profile, instead of a layer's mean: the bound on
 the resolved flow (`surface_layer.top_excess`, then unused unless infinite) takes shares
 derived from the layers and the lapse rates, and the air entrained from the layer above
 has that layer's temperature and humidity at the interface. Off, the model is bit for bit
-as before. It was built on 2026-11-24 (O-72).
+as before. It was built on 2026-11-24 (O-72) and has been on by default since that day
+(O-81).
+
+The parameters `moisture.exact_condensation_level` and `surface_layer.wetness_in_buoyancy`
+(true or false) are on by default since 2026-11-24 (O-81); `false` gives the model
+without them. The other defaults that changed that day are `radiation.co2_width` 179.459,
+`radiation.co2_wing` 16.2872, `radiation.water_opacity` 51.5335, `radiation.water_edge`
+0.3, `radiation.continuum_opacity` 0.0118026, `radiation.ozone_absorption` 0.030,
+`radiation.rayleigh` 0.08103, `moisture.condensation_humidity` 0.68, 0.77, 0.82,
+`moisture.clouds.albedo` 0.5868, 0.314, `moisture.clouds.emissivity` 1, 1,
+`moisture.clouds.critical_humidity` 0.312, 0.6064, `moisture.clouds.convective` 0.07751
+and `land.albedo` 0.2395; `fms-climate params` prints them all.
 
 The parameter `radiation.top_interface_profile` (true or false, false is the default)
 does the same at the other end of the column: the air crossing the top layer's base
@@ -609,12 +631,14 @@ beside it, and the difference is moved as heat between those two layers. Off, th
 is bit for bit as before. It was built on 2026-11-24 as a test and is not in the working
 set (O-73).
 
-The parameter `radiation.shortwave_pressure_path` (true or false, false is the default)
-makes the near-infrared's water vapour absorb along the pressure-weighted water path, the
+The parameter `radiation.shortwave_pressure_path` (true or false, true is the default since 2026-11-24; `false`
+gives the plain water path) makes the near-infrared's water vapour absorb along the pressure-weighted water path, the
 one the longwave uses, instead of the plain water path. Thin upper air then absorbs less
 sunlight per kilogram of water, and `radiation.water_absorption` needs refitting. Off, the
 shortwave is bit for bit as before. It was built on 2026-11-24 and has been in the working
-set since that day (the user's decision; O-78, O-80); it is still off by default.
+set since that day (the user's decision; O-78, O-80); it is on by default since 2026-11-24
+(O-81), with `radiation.water_absorption` refitted to 0.14 per √(kg/m²) of the
+pressure-weighted path (it was 0.062 of the plain path).
 
 The parameters `radiation.water_rotation` (1 is the default) and
 `radiation.water_rotation_edge` (cm⁻¹, 350 is the default) give water's pure rotation band
@@ -626,13 +650,20 @@ default, the spectrum is not cut there and the longwave is bit for bit as before
 `clear_surface_down_water_rotation`, which are 0 at the default. They were built on
 2026-11-24 as a test and are not in the working set (O-79).
 
-`reference/earth/anchored.params` is a parameter file for Earth on the thin-top six layers
-(`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default. It has
-`radiation.shortwave_pressure_path` on, so it needs a build that knows that parameter; the
-set without the switch is that file at commit 472c360, and the set for the old layers
-(`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7. Its header says which
-of its constants are fixed outside runs and which are fitted in runs.
-`reference/earth/fit2.params` is an older fitted set for four layers.
+`reference/earth/anchored.params` holds the same values as the model's defaults since
+2026-11-24 (O-81), on the thin-top six layers (`--levels 0.125,0.25,0.4,0.6,0.85`, also the
+default now); it is the record of where each value comes from. Its header says which of its
+constants are fixed outside runs and which are fitted in runs. The set without the
+shortwave's switch is that file at commit 472c360, and the set for the old layers
+(`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7.
+`reference/earth/before-m2.16.params` holds the old defaults: with
+`--levels 0.25,0.5,0.85` it is the old default model. `reference/earth/fit2.params` is an
+older fitted set for four layers; it was completed with the old defaults of the eight keys
+it did not set, so it means what it did.
+
+The mechanisms built during M2.16 and not adopted stay off by default:
+`radiation.water_rotation` (1), `radiation.sun_angle`, `radiation.top_interface_profile`
+and `moisture.clouds.inversion_cover`.
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
 ice, globally, by latitude and over a few regions), run

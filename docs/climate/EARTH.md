@@ -1,6 +1,6 @@
 # Earth against observations
 
-The scorecard of the model on Earth and the constants tuned against it. The file is replaced in place as the numbers change: it is the current state, not a history (earlier comparisons are in [OBSERVATIONS.md](OBSERVATIONS.md), O-42). The tables are made by `output/m2.16.4/earth_tables.py` from the scorecard CSVs, not typed.
+The scorecard of the model on Earth and the constants tuned against it. The file is replaced in place as the numbers change: it is the current state, not a history (earlier comparisons are in [OBSERVATIONS.md](OBSERVATIONS.md), O-42). The tables are made by `output/m2.16.4/earth_tables.py` from the scorecard CSVs, not typed. The current default model is the section "The default model (the working set of M2.16.5, the default since 2026-11-24)"; the first section is the model before M2.16.
 
 ## How the numbers are made
 
@@ -8,9 +8,11 @@ The scorecard of the model on Earth and the constants tuned against it. The file
 - Grids: 2,562 cells for experiments, 10,242 cells for the final say.
 - `.venv/bin/python scripts/scorecard.py output/<run> --csv FILE` scores a run against the references in [reference/earth/SOURCES.md](../../reference/earth/SOURCES.md); `--members` adds the spread of several runs.
 - The noise column is the standard deviation over six members of the prescribed 2,562-cell run (CO₂ 420.000 to 420.0005 ppm), in `output/m2.16.2/baseline`. A difference under about two noises is not a result.
-- One column: `fms-climate run --terrain-frequency 160 --climate-frequency 16 --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif --prescribed-sea data/reference/prescribed_sea.bin --years 3 --out-dir output/<run>` (`--climate-frequency 32` for 10,242 cells; leave out `--prescribed-sea` and `--years` for a coupled run; `--params FILE` for a fitted set). See [CLI.md](CLI.md).
+- One column: `fms-climate run --terrain-frequency 160 --climate-frequency 16 --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif --prescribed-sea data/reference/prescribed_sea.bin --years 3 --out-dir output/<run>` (`--climate-frequency 32` for 10,242 cells; leave out `--prescribed-sea` and `--years` for a coupled run; `--params FILE` for another set; the current defaults need none). See [CLI.md](CLI.md).
 
-## The default model
+## The model before M2.16 (the old defaults)
+
+These were the model's defaults until 2026-11-24; `fms-climate run --params reference/earth/before-m2.16.params --levels 0.25,0.5,0.85` reproduces them.
 
 Observed values are from the references named in each heading. Sea ice is meaningful in the coupled columns only (the prescribed sea is the observed ice). The coupled 10,242-cell run has no clear-sky fluxes, so those cells are blank.
 
@@ -84,16 +86,19 @@ Observed values are from the references named in each heading. Sea ice is meanin
 | *Health* | |  |  |  |  |  |
 | largest jump across the lowest interface | K | – | 52.76 | 57.68 ± 2.5 | 54.9 | 57.66 |
 
-## The fitted set (awaiting review; not the default)
+## The default model (the working set of M2.16.5, the default since 2026-11-24)
 
-`reference/earth/anchored.params` (use it with `run --params`, on six layers: `--levels
-0.125,0.25,0.4,0.6,0.85`). This is the working set of the evening of 2026-11-24 on the
+These values and these layers (`--levels 0.125,0.25,0.4,0.6,0.85`) are the model's defaults
+since the switch (the user's decision of 2026-11-24, O-81), so no `--params` or `--levels` is
+needed; `reference/earth/anchored.params` holds the same values with their sources. The
+tables below are O-80's chain, run before the switch with the set given explicitly; the
+switched model reproduces such runs bit for bit (O-81). This is the working set of the evening of 2026-11-24 on the
 thin-top layers, with the humidity reference mended above 300 hPa (O-75) and
 `radiation.shortwave_pressure_path` on (O-78, O-80), so it needs a build that knows that
-parameter (commit 432c6a5 or later). The set without the switch is this file at commit
+parameter. The set without the switch is this file at commit
 472c360; the set for the old layers (σ 0.25, 0.4, 0.55, 0.7, 0.85) is this file at commit
 76113a7. The layers, the mend, keeping `surface_layer.top_profile` and adopting the switch
-are the user's decisions of 2026-11-24; the fitted values await the user's review. The
+are the user's decisions of 2026-11-24; the user made this set the default on 2026-11-24. The
 same switches are on as before: the two defect fixes of M2.16.3
 (`moisture.exact_condensation_level`, `surface_layer.wetness_in_buoyancy`), the surface
 air's lapse rate of 6.5 K/km (`surface_layer.air_lapse_rate`, O-61),
@@ -126,7 +131,7 @@ the outgoing longwave, the clear-sky downward longwave, the land temperature, ra
 winds and the feedback. The file's header gives the sources and `scripts/earth_chain.py`
 repeats the two refitted groups.
 
-| constant                                      | default        | working set                                            |
+| constant                                      | before M2.16   | default now                                            |
 | --------------------------------------------- | -------------- | ------------------------------------------------------ |
 | radiation.shortwave_pressure_path             | false          | true                                                   |
 | moisture.stratosphere_factor                  | 1.0            | 0.921                                                  |
@@ -153,13 +158,13 @@ with the southern stress, the upper jets and Hadley strength from the winds; sea
 the other winds left out. The prescribed 10,242 column is the run `fine`; the prescribed
 2,562 column is the mean of the chain's three members; the coupled column is year 9 at
 2,562 cells. The layer rows and their observed values are on the thin-top layers (σ
-levels 0.125, 0.25, 0.4, 0.6 and 0.85) in the three fitted columns; the default column is
+levels 0.125, 0.25, 0.4, 0.6 and 0.85) in the three fitted columns; the before-M2.16 column is
 on its own four layers (observed 236.1, 243.6, 270.8 and 284.4 K). The Hadley strengths'
 observed values are now read at σ 0.4 (83.9 and 75.1; they were 79.7 and 72.2 on the old
-layers, which is what the default column was scored against). The seasonal range row was
+layers, which is what the before-M2.16 column was scored against). The seasonal range row was
 not scored for these three columns; coupled at 10,242 cells it is 31.3 K against 32.8.
 
-| measure | units | observed | default prescribed 10,242 | fitted prescribed 10,242 | fitted prescribed 2,562 | fitted coupled 2,562 |
+| measure | units | observed | before M2.16, prescribed 10,242 | default, prescribed 10,242 | default, prescribed 2,562 | default, coupled 2,562 |
 | --- | --- | --- | --- | --- | --- | --- |
 | *Radiation (CERES)* |  |  |  |  |  |  |
 | global absorbed sunlight | W/m² | 241.4 | 227.9 | 239.9 | 241.3 | 239.6 |
@@ -219,18 +224,18 @@ not scored for these three columns; coupled at 10,242 cells it is 31.3 K against
 | *Health* |  |  |  |  |  |  |
 | largest jump across the lowest interface | K | – | 52.76 | 39.25 | 40.03 | 41.29 |
 
-The response to doubled CO₂ (sea prescribed, 2,562 cells; the working set's forcing and
-feedback are the means of six members, the default's of three; coupled for the last
+The response to doubled CO₂ (sea prescribed, 2,562 cells; the default now's forcing and
+feedback are the means of six members, the before-M2.16 model's of three; coupled for the last
 row). The aims are a forcing of about 3.9 W/m² and a feedback of about 1.7 W/m² per K.
 
-|                                    | default | working set (this set) |
-| ---------------------------------- | ------- | ---------------------- |
-| forcing, W/m²                      | 5.96    | 3.92                   |
-| feedback, W/m² per K               | 1.79    | 1.78                   |
-| forcing over feedback, K           | 3.34    | 2.20                   |
-| coupled warming for doubled CO₂, K | 2.91    | 2.89                   |
+|                                    | before M2.16 | default now |
+| ---------------------------------- | ------------ | ----------- |
+| forcing, W/m²                      | 5.96         | 3.92        |
+| feedback, W/m² per K               | 1.79         | 1.78        |
+| forcing over feedback, K           | 3.34         | 2.20        |
+| coupled warming for doubled CO₂, K | 2.91         | 2.89        |
 
-(The default's forcing and feedback have both M2.16.3 fixes on.)
+(The before-M2.16 forcing and feedback have both M2.16.3 fixes on.)
 
 ### What it does not fix or makes worse
 
@@ -274,7 +279,7 @@ error is 4.21 hPa (was 4.55). The costs follow, most important first (O-80).
   is 96.3 W/m² (97.8 at 10,242 cells) against 82.0, latent and sensible together 105.1
   against the published 102.7 (was 109.4), and the net heat into the sea at 10,242 cells
   is −1.5 W/m² against +2.2 (was −4.0).
-- Rain is 3.35 mm/day against 2.69 (3.39 at 10,242 cells; default 3.51), and 2.71 at 20°
+- Rain is 3.35 mm/day against 2.69 (3.39 at 10,242 cells; before M2.16 3.51), and 2.71 at 20°
   to 30° against 1.91. Convection's share of the rain is 0.42 (0.37 at 10,242 cells).
 - The air aloft is dry and the bottom layer moist. The humidity of layers 2 and 3 is 0.62
   and 0.71 of NCEP's (members; 0.66 and 0.75 at 10,242 cells; were 0.85 and 0.78), against

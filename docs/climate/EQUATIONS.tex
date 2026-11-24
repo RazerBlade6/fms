@@ -215,7 +215,8 @@ This conserves total energy exactly in the spatial discretization,
 \end{equation}
 and keeps an isentropic atmosphere at rest over terrain exactly at rest.
 
-The climate uses interior interfaces $\sigma = 0.25, 0.5, 0.85$.
+The climate uses interior interfaces $\sigma = 0.125, 0.25, 0.4, 0.6, 0.85$: six layers,
+thin at the top (until 2026-11-24 it used $0.25, 0.5, 0.85$, four layers).
 
 \subsection{Semi-implicit time stepping}
 About a resting reference ($\bar p$, $\bar\theta_k$), the gravity-wave terms are
@@ -352,16 +353,16 @@ The CO$_2$ band overrides the others where they overlap:
 Interval & Range (cm$^{-1}$) & Slab optical depth \\
 \midrule
 CO$_2$ band & $667 \pm W/2$ & $\tau = 50\,\delta\sigma$ \\
-Window & $800$--$1200$ & $\tau = 0.03\int q\,(e/1\,\mathrm{kPa})\,\dd p/g$ \\
-Water cores & $<550$, $>1400$ & $\tau_m = 60\,b_m\int q\,(p/p_0)\,\dd p/g$ \\
-Water edges & $550$--$800$, $1200$--$1400$ & $\tau_m = 0.02\times60\,b_m\int q\,(p/p_0)\,\dd p/g$ \\
+Window & $800$--$1200$ & $\tau = 0.0118026\int q\,(e/1\,\mathrm{kPa})\,\dd p/g$ \\
+Water cores & $<550$, $>1400$ & $\tau_m = 51.5335\,b_m\int q\,(p/p_0)\,\dd p/g$ \\
+Water edges & $550$--$800$, $1200$--$1400$ & $\tau_m = 0.3\times51.5335\,b_m\int q\,(p/p_0)\,\dd p/g$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-The water intervals use a four-term $k$-distribution with equal shares
-$\tfrac14$ and $b_m = 10, 1, 0.1, 0.01$. The band width, with
-$u = (C/C_0)(p_s/p_0)^2(g_0/g)$, $g_0 = 9.81$\,m\,s$^{-2}$, $C_0 = 400$\,ppm, $W_0 = 160$\,cm$^{-1}$ and
-$l = 30$\,cm$^{-1}$, is
+The water intervals use a four-term $k$-distribution with shares
+$0.02607, 0.07693, 0.22703, 0.66997$ and successive strengths $b_m$ a factor 9.34552 apart. The band width, with
+$u = (C/C_0)(p_s/p_0)^2(g_0/g)$, $g_0 = 9.81$\,m\,s$^{-2}$, $C_0 = 400$\,ppm, $W_0 = 179.459$\,cm$^{-1}$ and
+$l = 16.2872$\,cm$^{-1}$, is
 \begin{equation}
 W = 2l\ln\!\left[1 + \left(e^{W_0/2l} - 1\right)u\right],
 \end{equation}
@@ -398,13 +399,14 @@ Two bands are solved by the adding method: visible (65\% of sunlight; ozone in t
 top slab only) and near-infrared (35\%; water vapour). Along $m$ air masses, with
 $m = 1/\mu = 2$ for the direct beam and $m = 1.66$ for diffuse light,
 \begin{equation}
-t^{\mathrm{vis}}_{1} = e^{-0.046\,m}, \qquad
-t^{\mathrm{nir}}_j = \exp\!\left[-0.062\left(\sqrt{m\mathcal{W}_{j+1}}
+t^{\mathrm{vis}}_{1} = e^{-0.030\,m}, \qquad
+t^{\mathrm{nir}}_j = \exp\!\left[-0.14\left(\sqrt{m\mathcal{W}_{j+1}}
    - \sqrt{m\mathcal{W}_j}\right)\right],
 \end{equation}
-with $\mathcal{W}_j$ the cumulative water path from the top (kg\,m$^{-2}$), so
-column absorption does not depend on the layering. Sheets (clouds, and a Rayleigh
-sheet $r = 0.06$ at $\sigma = \tfrac12$) reflect $r$ and transmit $1-r$ without
+with $\mathcal{W}_j$ the cumulative pressure-weighted water path from the top
+(kg\,m$^{-2}$), $\int q\,(p/p_0)\,\dd p/g$ as in the longwave, so that column absorption
+depends on the layering only through the quadrature of that path. Sheets (clouds, and a
+Rayleigh sheet $r = 0.08103$ at $\sigma = \tfrac12$) reflect $r$ and transmit $1-r$ without
 absorbing. For direct beam $D_j$ (with $D_{j+1} = t^{\mathrm{dir}}_j D_j$), and
 surface albedo $\alpha$, the upward recursion is
 \begin{equation}
@@ -460,7 +462,7 @@ cloud layers $k_t \le k < N$:
 
 \subsection{Large-scale condensation and re-evaporation}
 With threshold $\mathrm{RH}^{\mathrm{t}}_k$ linear in layer-centre $\sigma$ through
-$(0.25, 0.45)$, $(0.75, 0.7)$ and $(0.925, 0.9)$, and $\tau_{\mathrm{ls}} = 4$\,h,
+$(0.25, 0.68)$, $(0.75, 0.77)$ and $(0.925, 0.82)$, and $\tau_{\mathrm{ls}} = 4$\,h,
 \begin{equation}
 \dot q_k = -\frac{1}{\tau_{\mathrm{ls}}}\,
   \frac{\max\bigl(q_k - \mathrm{RH}^{\mathrm{t}}_k\bar q^*_k,\ 0\bigr)}
@@ -486,13 +488,13 @@ adds anvils to the high sheet, with $P_{\mathrm{c}}$ in mm\,day$^{-1}$:
 \begin{equation}
 c_b = \clamp\!\left(\frac{\mathrm{RH} - \mathrm{RH}_{b,1}}{\mathrm{RH}_{b,2} - \mathrm{RH}_{b,1}};\,0,1\right),
 \qquad
-c_{\mathrm{a}} = \min\bigl(0.15\sqrt{P_{\mathrm{c}}},\ 0.6\bigr),
+c_{\mathrm{a}} = \min\bigl(0.07751\sqrt{P_{\mathrm{c}}},\ 0.6\bigr),
 \qquad
 c_{\mathrm{high}} \leftarrow 1 - (1-c_{\mathrm{high}})(1-c_{\mathrm{a}}) .
 \end{equation}
 Reflectance is $c_b\alpha_b$ and emissivity is $c_b\epsilon_b$, with
 $(\mathrm{RH}_{b,1}, \mathrm{RH}_{b,2}, \alpha_b, \epsilon_b)$ equal to
-$(0.45, 0.85, 0.4, 0.8)$ for the high sheet and $(0.5, 1.0, 0.5, 1.0)$ for the low
+$(0.312, 0.85, 0.5868, 1)$ for the high sheet and $(0.6064, 1.0, 0.314, 1)$ for the low
 sheet. Low cloud thins in dry air (``freeze-dry'', Vavrus and Waliser 2008), with
 $q$ the specific humidity of the layer it lies in:
 \begin{equation}
@@ -856,25 +858,31 @@ Stommel--Munk streamfunction over each basin,
 \section{Calibrated parameters}\label{app:calibrated}
 
 These are effective values, set so the model matches Earth's global-mean column or
-an aquaplanet's clouds, rather than derived.
+an aquaplanet's clouds, rather than derived. They are the model's defaults since
+2026-11-24, fitted on the six default layers; \texttt{reference/earth/anchored.params}
+holds the same values with their sources. The two-layer single column keeps the earlier
+constants (30, 160, 60, 0.03, 0.02, 0.046, 0.062, 0.06, and the old condensation and cloud
+values).
 
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
 Parameter & Value & Note \\
 \midrule
-CO$_2$ band growth $l$ & 30\,cm$^{-1}$ & spectroscopic value is about 10 \\
-CO$_2$ band width $W_0$ & 160\,cm$^{-1}$ & at 400\,ppm \\
-Water opacity & 60\,m$^2$\,kg$^{-1}$ & edges 0.02 of the cores \\
-Window continuum & 0.03\,m$^2$\,kg$^{-1}$ per kPa & \\
+CO$_2$ band growth $l$ & 16.2872\,cm$^{-1}$ & spectroscopic value is about 10 \\
+CO$_2$ band width $W_0$ & 179.459\,cm$^{-1}$ & at 400\,ppm \\
+Water opacity & 51.5335\,m$^2$\,kg$^{-1}$ & edges 0.3 of the cores \\
+Window continuum & 0.0118026\,m$^2$\,kg$^{-1}$ per kPa & \\
 In-layer lapse rate $\Gamma$ & 6.5\,K\,km$^{-1}$ & \\
-Ozone, water shortwave & 0.046, 0.062 & \\
-Rayleigh sheet & 0.06 & does not scale with column mass \\
-Condensation thresholds & 0.45, 0.7, 0.9 & \\
-Cloud humidity bounds & 0.45--0.85, 0.5--1.0 & \\
-Cloud albedos, emissivities & 0.4, 0.5; 0.8, 1.0 & \\
+Ozone, water shortwave & 0.030, 0.14 & water on the pressure-weighted path \\
+Rayleigh sheet & 0.08103 & does not scale with column mass \\
+Condensation thresholds & 0.68, 0.77, 0.82 & \\
+Cloud humidity bounds & 0.312--0.85, 0.6064--1.0 & \\
+Cloud albedos, emissivities & 0.5868, 0.314; 1, 1 & \\
+Anvil coefficient & 0.07751 & \\
+Stratosphere factor & 0.921 & \\
 Freeze-dry humidity, floor & 3\,g\,kg$^{-1}$, 0.15 & Vavrus and Waliser (2008) \\
-Land albedo, roughness & 0.2, 0.1\,m & mean Earth-like land \\
+Land albedo, roughness & 0.2395, 0.1\,m & mean Earth-like land \\
 Snow, ice-sheet albedo & 0.65, 0.82 & \\
 Skin conductance $\Lambda$ & 7\,W\,m$^{-2}$\,K$^{-1}$ & \\
 Ice-sheet start temperature & 267\,K & chosen on Earth \\

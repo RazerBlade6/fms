@@ -4,6 +4,12 @@ Timings of the climate run, and how to take them. The performance pass of
 M2.15 is the reference: every later timing is compared against its tables.
 Earlier benchmarks are summarized at the end.
 
+2026-11-24 note: since this date the default climate run has six layers (σ 0.125, 0.25,
+0.4, 0.6, 0.85), not four. Every timing in this file was measured on four layers (or as its
+section states). In the test suite the climate runs took about 1.4 times as long on six
+layers (77 s against 55 s, on a shared machine, so not a benchmark). The timings were not
+re-measured.
+
 ## Conditions
 
 Every benchmark is run one configuration at a time, never alongside tests or
@@ -296,6 +302,10 @@ and lets idle ones sleep. `--threads` and `--idle spin|sleep` override it,
 and fewer threads than cores turn the spinning off unless it is asked for.
 
 ### The default grid (20,252 cells)
+
+2026-11-24 note: the default climate run has six layers since this date; the timings below
+are on four and were not re-measured (the test suite's climate runs took about 1.4 times as
+long on six: 77 s against 55 s, a shared machine, not a benchmark).
 
 The same run as the baseline's: 1.1 years from rest, 49,818 steps.
 

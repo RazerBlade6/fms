@@ -2361,7 +2361,8 @@ set. The fitted values await the user's review; it is not the default. How to ha
 loss at the top stays open until the cap (2026-11-25 evening); section 10 is my
 recommendation for it, not a decision. The user's decisions on it came the same evening
 (by menu): switch the defaults to this set now, without the fallback refit, and keep the
-bottom threshold's bound where it is._ Both sets are on the thin-top layers (σ 0.125,
+bottom threshold's bound where it is. The set became the model's default the same evening
+(2026-11-24; O-81)._ Both sets are on the thin-top layers (σ 0.125,
 0.25, 0.4, 0.6, 0.85). "Afternoon set" is the set of O-77 (`reference/earth/anchored.params`
 at commit 472c360; chain `output/m2.16.5/thin/chain`); "evening set" is the set of this
 entry (chain `output/m2.16.5/thin/chain2`, report `output/m2.16.5/thin/chain2/report.txt`).
@@ -2751,6 +2752,186 @@ with the loss listed as a known fault. This evening's result changes how they we
   bound is not what stops the fit, and going lower removes more low cloud (cover is
   already 0.15 under the observed).
 
+### O-81: The model's defaults are the working set on six layers, and the switched model reproduces the runs bit for bit; the tests turned up that the constants hold on the default layers only and that the bottom threshold leans on deep convection in the trade-wind case
+
+_Done late on the evening of 2026-11-24, on the user's decisions of that day (by menu,
+after O-80's result): switch the defaults to the evening set now, ending the tracing of
+the warm air aloft early and without the fallback refit, and keep the bottom threshold's
+bound. Commits 8b019c7 (the switch), e75e41e (six tests) and 983d54b (two script
+defaults) on `dev`; built by a sub-agent to my design; nothing pushed. The findings of
+section 5 are mine, from the six tests the switch left failing._ Figures of the model are
+those of O-80.
+
+**1. What was decided and done.** The model's defaults are now the working set of O-80
+(`reference/earth/anchored.params`): 23 parameters changed (section 2), and the default
+layers of the climate run are six, interior interfaces σ 0.125, 0.25, 0.4, 0.6, 0.85 (they
+were four: 0.25, 0.5, 0.85). The constant is `CLIMATE_LEVELS` in
+`crates/atmos/src/column_physics.rs`. So `fms-climate run` with no `--params` and no
+`--levels` is now the model that until today needed `--params
+reference/earth/anchored.params --levels 0.125,0.25,0.4,0.6,0.85`; that file stays as the
+record of where each value comes from (its header says so). The old defaults are kept in
+`reference/earth/before-m2.16.params`; the old default model is `fms-climate run --params
+reference/earth/before-m2.16.params --levels 0.25,0.5,0.85`. `reference/earth/fit2.params`
+(an older set for four layers) had eight keys it did not set; they were added to it at
+their old default values so the file means what it did. The mechanisms built during M2.16
+and not adopted stay off, unchanged: `radiation.water_rotation` (1),
+`radiation.sun_angle`, `radiation.top_interface_profile` and
+`moisture.clouds.inversion_cover`.
+
+**2. The defaults that changed.**
+
+| parameter                                             | before                                              | now                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| default layers of `run` (interior interfaces, σ)      | 0.25, 0.5, 0.85 (four layers)                       | 0.125, 0.25, 0.4, 0.6, 0.85 (six layers)                                 |
+| radiation.co2_width                                   | 160.0                                               | 179.459                                                                  |
+| radiation.co2_wing                                    | 30.0                                                | 16.2872                                                                  |
+| radiation.water_opacity                               | 60.0                                                | 51.5335                                                                  |
+| radiation.water_edge                                  | 0.02                                                | 0.3                                                                      |
+| radiation.water_spread                                | 10.0                                                | 9.34552                                                                  |
+| radiation.water_weights                               | 0.25, 0.25, 0.25, 0.25                              | 0.0260684499, 0.0769300909, 0.2270268820, 0.6699745773                   |
+| radiation.continuum_opacity                           | 0.03                                                | 0.0118026                                                                |
+| radiation.ozone_absorption                            | 0.046                                               | 0.030                                                                    |
+| radiation.water_absorption                            | 0.062 (per √(kg/m²) of plain water path)            | 0.14 (per √(kg/m²) of pressure-weighted water path)                      |
+| radiation.capped_top_profile                          | false                                               | true                                                                     |
+| radiation.shortwave_pressure_path                     | false                                               | true                                                                     |
+| radiation.rayleigh                                    | 0.06                                                | 0.08103                                                                  |
+| moisture.condensation_humidity                        | 0.45, 0.7, 0.9                                      | 0.68, 0.77, 0.82                                                         |
+| moisture.clouds.albedo (high, low)                    | 0.4, 0.5                                            | 0.5868, 0.314                                                            |
+| moisture.clouds.emissivity (high, low)                | 0.8, 1.0                                            | 1, 1                                                                     |
+| moisture.clouds.critical_humidity (high, low)         | 0.45, 0.5                                           | 0.312, 0.6064                                                            |
+| moisture.clouds.convective                            | 0.15                                                | 0.07751                                                                  |
+| moisture.exact_condensation_level                     | false                                               | true                                                                     |
+| moisture.stratosphere_factor                          | 1.0                                                 | 0.921                                                                    |
+| land.albedo                                           | 0.2                                                 | 0.2395                                                                   |
+| surface_layer.top_profile                             | false                                               | true                                                                     |
+| surface_layer.wetness_in_buoyancy                     | false                                               | true                                                                     |
+| surface_layer.air_lapse_rate                          | 0.0                                                 | 0.0065                                                                   |
+
+How the layer-tied values sit on the six layers (read from the code):
+`moisture.condensation_humidity`'s three values are the thresholds at layer centres σ 0.25
+and 0.75 and at the boundary layer's centre (0.925), interpolated in σ between and held
+beyond the ends, so the six layers get 0.68, 0.68, 0.6935, 0.725, 0.7655 and 0.82 (my
+arithmetic from the rule). The two cloud sheets sit at σ 0.3 (high) and 0.9 (low): on six
+layers the high sheet is in the third layer (σ 0.25 to 0.4) and the low sheet in the
+bottom one. `moisture.stratosphere_factor` 0.921 was fitted for a top layer above σ 0.125.
+
+**3. What uses the new default layers and what does not.** On six layers by default now:
+`fms-climate run` (so also the aquaplanet runs and the coupled nine-year preset, which
+only set the spin-up and the years), `fms-climate radiation-check` and the `climate`
+example. Unchanged: `held-suarez` and `baroclinic` (two layers, `--levels 0.5` by
+default), `williamson`, the `bench_layers` example, and the BOMEX and DYCOMS column cases
+(their own four layers, 0.25, 0.5, 0.85). The two-layer single column keeps the old
+constants, my decision: `SingleColumn::earth` (the `rcm` example, the single-column tests,
+and the cold start of every run, which begins from that column's equilibrium) is pinned to
+the pre-switch values of all 23 parameters (`keep_single_column_constants` in
+`crates/atmos/src/column_physics.rs`), beside its own cloud albedo of 0.27. The reasons:
+the new constants are fitted on six layers and do not suit a two-layer column (5a), and
+this way every run's cold start is bit for bit what it was, so O-80's results describe the
+new defaults exactly. The `--help` texts for `--levels` and `--boundary-top-excess` were
+corrected: with `surface_layer.top_profile` on (the default now) the shares across the
+boundary layer's top come from the in-layer profiles and `--boundary-top-excess` matters
+only as `inf` (which still turns the bound off). A run's summary now says "heat across the
+boundary layer's top bounded by the leaving layer's in-layer profile at the interface" in
+that case (wording only).
+
+**4. How it was checked.** (1) `fms-climate params` with no options prints, byte for byte,
+what `fms-climate params --params reference/earth/anchored.params` printed before the
+switch; and `params --params reference/earth/before-m2.16.params` prints what `params`
+printed before it. The same for `fit2.params` before and after. (2) Three runs of 1.05
+years at 2,562 cells (Earth with the sea prescribed; Earth coupled; the aquaplanet with a
+fixed sea), before the switch with the set and the layers given explicitly and after it
+with no options: the restart files and the climate tables (`global_means.csv`,
+`zonal_mean.csv`, `annual_cells.csv`) are identical bit for bit, on the branch's binary and
+again on merged `dev`; the scorecards are identical too (`output/m2.16.5/switch`). (3)
+With the parameters and layers set back to the old values, the new code gives the old
+aquaplanet golden hash (0x8686_9ffc_515b_37af): the switch changed nothing but the
+defaults. (4) Tests (`cargo test --workspace`): 587 passed before; 588 pass after, 0 fail,
+11 ignored (the eleven are long runs and known gaps, not run this evening). Re-baselined
+(pinned results at the defaults): the aquaplanet golden hash, 0x8686_9ffc_515b_37af to
+0x7a68_46e3_c157_ecc4, and the four numbers of the radiation check's tiny-file test
+(clear-sky outgoing longwave 232.09 to 252.91 W/m², downward longwave 345.78 to 320.91, the
+fall under doubled CO₂ 6.35 to 3.41, the rise per kelvin 1.36 to 1.86). Tests that asserted
+a default now assert the new one; tests that took their "off" state or old value from the
+defaults now set it explicitly (about twenty). `cargo fmt --check` and clippy are clean.
+
+**5. What the tests turned up.** Six tests failed after the switch and were left failing
+by the sub-agent for me to judge, as instructed. Four were tests tied to old values without
+saying so; two looked serious and I checked them before deciding.
+
+**5a. On other layer counts the new longwave constants give a different answer.** The same
+column cut into more layers (`more_layers_resolve_the_same_column`): with the new
+constants the outgoing longwave on four and six layers is 8.3 and 11.1 W/m² above the
+two-layer value (it was 2.3 and 4.9 with the old constants), and the surface's downward
+longwave 5.7 and 6.5 above. Between four and six layers the gap is 2.8 W/m² (outgoing) and
+0.8 (downward). So the defaults are good on the default six layers; a moist run on two or
+three layers (`--levels 0.5`) is now a noticeably different model, and the two-layer column
+keeps its old constants for that reason. The test now checks two against four and six with
+the old constants (limit 6 W/m², as before) and four against six with the new (limit 6).
+This is FAULTS row 17's fault (the water bands' unequal shares make the answer depend on
+the layers) seen from another side.
+
+**5b. The trade-wind column case and the bottom threshold.** The test
+`the_boundary_layer_holds_bomex_steady_without_deep_convection` runs BOMEX (Siebesma et al.
+2003) with deep convection off and asserts no rain. Measured on the new code: without deep
+convection the boundary layer settles at a relative humidity of 0.90; with the bottom
+condensation threshold at 0.90 the rain is 0.0008 mm/day and θ changes −0.005 K; any lower
+threshold rains it out: 0.42 mm/day at 0.88, 0.57 at 0.87, 1.38 at the default 0.82 (θ
+rising 0.14, 0.24, 0.77 K). So every fitted bottom threshold of M2.16 (0.88 on the old
+layers, 0.87 this afternoon, 0.82 now) would have failed this test; none was ever run
+against it, because the tests used the defaults. With deep convection on, as the model
+runs, BOMEX does not rain at any of those thresholds (0.0000 mm/day at 0.82, 0.87 and 0.90)
+and stays steady (θ +0.04 K), with the layer at a relative humidity of 0.745 and cloud
+0.35: the convection scheme dries the layer below the threshold. So the fitted threshold
+does not make the trades drizzle in the model as it runs, but it relies on deep convection
+acting under the trade inversion, which is O-35's known gap. The test now sets the
+threshold it was measured with (0.9) explicitly, and a new test asserts that with the
+defaults BOMEX does not rain and stays steady. The ignored known-gap test
+(`known_gap_bomex_trade_cumulus_do_not_rain`) now gives rain 0.0 mm/day, shallow cumulus
+0.0 (it wants more than 0.5) and cloud 0.352 (it wants less than 0.3): rain no longer
+fails, the missing shallow cumulus and the cloud do; its reason text says so.
+
+**5c. A small test world's energy residual.** The prescribed-sea test of the command line
+runs a world of 162 cells with a 20-day year and asserted an energy residual under
+0.05 W/m²; it got +0.53. Measured: the final year's residual there wanders with the year
+measured, with either set of defaults: old defaults on the old layers +0.04, −0.22 and
+−0.04 W/m² after 2, 8 and 16 years; new defaults +0.53, −0.13, −0.12 and +0.27 after 2, 4,
+8 and 16, beside an atmosphere's uptake of ±1 to 12 W/m². So 0.05 was one run's luck. The
+limit is now 0.8 (mine). Full Earth runs with the new defaults close to 0.02 to 0.07 W/m²
+(O-80's runs: +0.04 for the members, −0.04 at 10,242 cells, +0.03 and −0.03 coupled at
+2,562 and 10,242 cells, +0.07 with the sea 4 K warmer).
+
+**5d. The other three.** A pinned radiation test (`no_anvil_temperature_by_default_
+changes_nothing`) keeps its 16 numbers with the old constants given explicitly, and they
+come out bit for bit; the sun-angle tests set the plain water path explicitly (the
+pressure-weighted path is exact in the cut of a column only to its quadrature, 3.4e-9 W/m²
+seen against that test's 1e-9; its own test allows 1e-7); the heating-by-process test picks
+its layer by σ (the layer holding σ 0.375), not by index.
+
+**Tied to the layers and not changed.** The field `dyn.wind_upper` and the summary's "upper
+layer" rows take the layer that holds σ 0.25, which on six layers is σ 0.125 to 0.25 (it
+was 0.25 to 0.5 on four); the overturning is reported at the interface nearest σ 0.5,
+which on six layers is 0.4 (0.4 and 0.6 tie and the first is taken; the reference's Hadley
+strength is read at 0.4 too). The scorecard reads its layers from the run and is
+unaffected (identical before and after).
+
+**Speed, not a benchmark.** The test file of climate runs took 77 s on six layers against
+55 s on four, about 1.4 times (shared machine). `docs/climate/BENCHMARKS.md`'s timings are
+on four layers and were not re-measured. Saved baselines of `scripts/yardstick.sh` and
+`scripts/perf.sh` made before the switch no longer compare with a default run, and restart
+files saved with the old defaults start a new run warm rather than continuing exactly.
+Two script defaults were brought in line (983d54b): `scripts/anchor_longwave.py
+--averaging` is 2.6 (it was 2.1, the old six layers' figure) and
+`scripts/line_by_line_check.py --levels` is the six default layers.
+
+**6. What is not done.** The exit rule's rechecks (item 4: the aquaplanets, two other
+rotation rates, the nine-year ignored tests) were not run on the new defaults; they are
+the next step. EARTH.md's tables are still O-80's chain (2,562 and 10,242 cells); the
+close-out table at 20,252 cells is not made. The known faults of the new default are
+FAULTS.md's rows as they stand after O-80 (the clear sky loses 4 W/m² too much and cloud
+covers 2 of it; the Arctic's summer ice; sensible heat; cloud cover; the Southern Ocean;
+layer 4; the dry air aloft and the moist bottom layer). Benchmarks on six layers are not
+made, and the companion paper's outline (it says four layers) is not touched.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
@@ -2826,6 +3007,13 @@ none) because Betts–Miller has no inhibition; this may be part of O-22. DYCOMS
 because extrapolating the layer above leaves 0.36 K of the real 8.5 K jump. BOMEX
 cover with deep convection off is 0.80 (large-eddy 0.13). Candidates at M2.16: an
 inhibition trigger, and an inversion diagnosed from the column.
+
+_2026-11-24 (O-81):_ with the defaults of that day the trade-wind case no longer rains
+(0.0 mm/day), but no shallow cumulus form (0.0) and the cloud is 0.352. With deep
+convection off, the boundary layer settles at a relative humidity of 0.90 and any bottom
+threshold below that rains it out (1.38 mm/day at the default 0.82); with deep convection
+on it does not rain at any of the fitted thresholds, so the bottom threshold relies on deep
+convection acting under the inversion.
 
 ### O-61: Surface air is too warm for its surface, and sensible heat a quarter of observed
 

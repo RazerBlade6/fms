@@ -64,7 +64,9 @@ ten conservative diffusion passes (O-30).
 ## Dynamical core (`fms-atmos`)
 
 **Vertical.** σ layers (`σ = p/p_s`, top at p = 0) at any interfaces, up to 16.
-The climate uses σ 0.25/0.5/0.85: four layers, the bottom ~1.4 km thick.
+The climate uses σ 0.125/0.25/0.4/0.6/0.85: six layers, thin at the top, the bottom still
+~1.4 km thick. (Until 2026-11-24 it was σ 0.25/0.5/0.85, four layers. Why thin at the top:
+O-62 and O-77 in OBSERVATIONS.md.)
 Differencing follows Arakawa & Suarez (1983), which conserves total energy
 exactly in space and keeps an isentropic atmosphere at rest over mountains.
 
@@ -134,20 +136,29 @@ intervals (each band's Planck fraction from a Hermite table in x = c₂ν/T, 0 t
 steps of 1/16 and the formula beyond, within 2e-9 of it; x rather than T because the
 CO₂ band's edges move with each column's band width):
 - CO₂: an opaque band at 667 cm⁻¹ whose width grows with the log of the
-  pressure-broadened amount (band-wing model, `l` = 30 cm⁻¹).
+  pressure-broadened amount (band-wing model, `l` = 16.2872 cm⁻¹; width 179.459).
 - Window, 800–1200 cm⁻¹: self-broadened water continuum.
 - Water band cores and edges: a four-term k-distribution each, on the
   pressure-weighted water column.
 
 Each layer's emission is linear in optical depth between its edges. An interface
-takes the temperature of the layer below along the lapse rate; the top layer's
-top is at its own mean temperature.
+takes the temperature of the layer below along the lapse rate. The top layer sees the
+profile of the layer below it continued upward, no colder than its own temperature
+(`radiation.capped_top_profile`, on by default since 2026-11-24).
 
 **Shortwave.** Two bands through the adding method, at `μ` = 0.5: the visible
 (ozone at the top) and the near-infrared (35% of sunlight; water, with
-transmissivity `exp(−a√u)` on the cumulative slant path, so absorption doesn't
-depend on the layering). Rayleigh scattering is one non-absorbing 6% sheet at
-σ = ½. Clouds and the surface reflect band by band.
+transmissivity `exp(−a√u)` on the cumulative slant path, which since 2026-11-24 is the
+pressure-weighted water path the longwave uses, `radiation.shortwave_pressure_path`, with
+a = 0.14). Rayleigh scattering is one non-absorbing sheet of 8.103% at σ = ½. Clouds and the surface reflect band by band.
+
+**The pre-switch constants.** The model's defaults are fitted on the six default layers.
+The two-layer single column (`SingleColumn::earth`: the `rcm` example, the single-column
+tests and the cold start of every run, which begins from that column's equilibrium) keeps
+the pre-switch values of all 23 parameters that changed on 2026-11-24, beside its own cloud
+albedo of 0.27. The new constants do not suit a two-layer column (on other layer counts the
+longwave gives a different answer, O-81), and this way every run's cold start is what it
+was before the switch.
 
 **Tiles.** Radiation sees one surface per cell (mean albedo per band, mean σT⁴)
 and splits absorbed sunlight by `1 − α` per band and emission by `T⁴`.
@@ -158,21 +169,29 @@ Within a layer, relative humidity has the Manabe–Wetherald shape scaled to hol
 the layer's mean humidity.
 
 - **Convection** (Betts–Miller, 2 h): a surface-air parcel is lifted along the
-  pseudo-adiabat to give a reference profile. If a layer above the lowest is
+  pseudo-adiabat (finding its condensation level inside the step that crosses it,
+  `moisture.exact_condensation_level`, on by default since 2026-11-24) to give a reference
+  profile. If a layer above the lowest is
   colder than its reference, every layer from the highest such one down relaxes
   towards it. Deep convection rains and heats by exactly the latent heat. Shallow
   convection redistributes heat among the cloud layers and moves water only from
   layers above their reference humidity to those below.
-- **Large-scale condensation** (4 h) above layer humidity thresholds of 0.45,
-  0.7 and 0.9 at σ-centres ¼, ¾ and 0.925, interpolated between. Falling rain
+- **Large-scale condensation** (4 h) above layer humidity thresholds of 0.68,
+  0.77 and 0.82 at σ-centres ¼, ¾ and 0.925, interpolated between (on the six layers 0.68,
+  0.68, 0.6935, 0.725, 0.7655 and 0.82). Falling rain
   re-evaporates in proportion to each layer's dryness.
 - **Rain or snow** by surface air temperature, a ramp over 271.15–275.15 K.
 - **Clouds**: two sheets at σ 0.3 and 0.9, each from the relative humidity of the
-  layer it lies in. Cover ramps linearly (0.45–0.85 high, 0.5–1.0 low); deep
-  convection adds anvils to the high sheet, `0.15 √(mm/day)` up to 0.6. Low
+  layer it lies in (on six layers the high sheet is in the third layer, σ 0.25 to 0.4,
+  and the low sheet in the bottom one). Cover ramps linearly (0.312–0.85 high,
+  0.6064–1.0 low); deep convection adds anvils to the high sheet,
+  `0.07751 √(mm/day)` up to 0.6. Low
   cloud thins in air below 3 g/kg, in proportion down to 0.15 of its cover
-  ("freeze-dry", Vavrus & Waliser 2008). Albedo 0.4 and 0.5; longwave
-  emissivity 0.8 and 1.
+  ("freeze-dry", Vavrus & Waliser 2008). Albedo 0.5868 and 0.314; longwave
+  emissivity 1 and 1.
+- **Stratosphere.** The skin temperature of the column's outgoing longwave, which bounds
+  the top layer's convective reference from below, is scaled by 0.921
+  (`moisture.stratosphere_factor`; fitted for a top layer above σ 0.125).
 
 ## Boundary layer (`surface_layer`)
 
@@ -180,7 +199,10 @@ The bottom layer is well mixed. The 10 m wind follows a log profile below it.
 Stress, sensible heat and evaporation use bulk formulas at 10 m with neutral
 coefficients from the roughness lengths, Charnock roughness over open water,
 Louis stability in unstable air and `1/(1 + 10 Ri)` in stable air, and a gust
-from `w*`.
+from `w*`. The surface's virtual temperature in the Richardson number takes the humidity
+the surface can supply (`surface_layer.wetness_in_buoyancy`, on by default since
+2026-11-24), and the surface air is the bottom layer's mean temperature brought down to the
+surface along a lapse rate of 0.0065 K/m (`surface_layer.air_lapse_rate`; it was 0).
 
 The layer above is entrained at `w_e = A w*³/(h Δb)` (A = 0.2), exchanging dry
 static energy, water and momentum. Where surface air saturates below the top and
@@ -192,7 +214,10 @@ interface at the mean of the two layers' values. Across the bottom layer's top t
 value is kept within 4% of the potential temperature of the layer the air leaves (the
 bottom layer when it rises, the layer above when it sinks):
 `θ_face = θ_U + (θ̂ − θ_U)` limited to `±top_excess θ_U`
-(`SurfaceLayerParams::top_excess`; `--boundary-top-excess`, `inf` for no bound). The
+(`SurfaceLayerParams::top_excess`; `--boundary-top-excess`, `inf` for no bound). Since
+2026-11-24 `surface_layer.top_profile` is on by default: what crosses the top carries the
+value at that interface of the layer it leaves, from its in-layer profile, the shares of
+the bound come from those profiles, and `top_excess` matters only as `inf`. The
 dynamical core is unchanged. The column physics returns the difference every step, from
 the lagged state, as heat `c_p P_L W (θ_face − θ̂) / g` into the bottom layer and out of
 the layer above (`W` the dynamics' mass flux across the interface, `P_L` the bottom

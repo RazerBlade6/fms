@@ -38,7 +38,7 @@ and layer states) are in [../PLAN.md](../PLAN.md) §2.
 | Area | Decision |
 |---|---|
 | Climate fidelity | Simplified GCM with real fluid dynamics; weather emerges |
-| Atmosphere | Primitive equations on any number of σ layers; four by default, the bottom one a thin boundary layer |
+| Atmosphere | Primitive equations on any number of σ layers; six by default, thin at the top, the bottom one a thin boundary layer |
 | Ocean | Two-layer dynamical slab with Ekman/Sverdrup, eddy and diffusive heat transport, wind-driven gyres, and thermodynamic sea ice |
 | Compute | CPU with rayon first, GPU later; struct-of-arrays data |
 | Time stepping | Semi-implicit, base step from the CFL limit (~20–30 min at default resolution); slower systems run every N steps |
