@@ -616,6 +616,16 @@ sunlight per kilogram of water, and `radiation.water_absorption` needs refitting
 shortwave is bit for bit as before. It was built on 2026-11-24 as a test and is not in the
 working set (O-78).
 
+The parameters `radiation.water_rotation` (1 is the default) and
+`radiation.water_rotation_edge` (cm⁻¹, 350 is the default) give water's pure rotation band
+its own strength in the longwave. Below the edge, water vapour's opacity is that of the
+band cores times `radiation.water_rotation`, and the CO₂ band keeps whatever part of it it
+covers. The edge must lie between 0 and 550 cm⁻¹. At `radiation.water_rotation = 1`, the
+default, the spectrum is not cut there and the longwave is bit for bit as before.
+`radiation-check` then gives two more rows, `clear_olr_water_rotation` and
+`clear_surface_down_water_rotation`, which are 0 at the default. They were built on
+2026-11-24 as a test and are not in the working set (O-79).
+
 `reference/earth/anchored.params` is a parameter file for Earth on the thin-top six layers
 (`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default; the set for the old layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7. Its header says which

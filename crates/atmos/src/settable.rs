@@ -321,6 +321,8 @@ settable!(RadiationParams {
     co2_opacity,
     water_opacity,
     water_edge,
+    water_rotation,
+    water_rotation_edge,
     water_spread,
     water_weights,
     continuum_opacity,
@@ -784,6 +786,26 @@ mod tests {
     }
 
     #[test]
+    fn the_water_rotation_and_its_edge_set_and_read_back() {
+        let mut p = PhysicsParams::default();
+        assert_eq!(p.radiation.water_rotation, 1.0);
+        assert_eq!(p.radiation.water_rotation_edge, 350.0);
+        set(&mut p, "radiation.water_rotation", "20").unwrap();
+        assert_eq!(p.radiation.water_rotation, 20.0);
+        assert_eq!(get(&p, "radiation.water_rotation").as_deref(), Some("20.0"));
+        set(&mut p, "radiation.water_rotation_edge", "300").unwrap();
+        assert_eq!(p.radiation.water_rotation_edge, 300.0);
+        assert_eq!(
+            get(&p, "radiation.water_rotation_edge").as_deref(),
+            Some("300.0")
+        );
+        let text = list_text(&p);
+        let mut back = PhysicsParams::default();
+        apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{p:?}"));
+    }
+
+    #[test]
     fn integers_and_enums_read_their_text() {
         let mut n = 3_u32;
         n.set("", "7").unwrap();
@@ -946,7 +968,7 @@ mod tests {
         // Each top-level struct's own field count (the destructuring in
         // `settable!` already makes a missing field a compile error).
         let count = |prefix: &str| names.iter().filter(|n| n.starts_with(prefix)).count();
-        assert_eq!(count("radiation."), 22);
+        assert_eq!(count("radiation."), 24);
         assert_eq!(count("moisture.clouds."), 10);
         assert_eq!(count("moisture."), 10 + 10);
         assert_eq!(count("surface_layer."), 12);
@@ -957,7 +979,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 22 + 20 + 12 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 24 + 20 + 12 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

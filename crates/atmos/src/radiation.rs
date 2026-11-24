@@ -34,6 +34,10 @@
 //!   As water increases the strong parts saturate and the weak ones take
 //!   over, so outgoing longwave falls roughly with `ln w`, as observed,
 //!   rather than collapsing once a single grey band turns opaque.
+//!   With [`RadiationParams::water_rotation`] other than 1, the pure
+//!   rotation band below [`RadiationParams::water_rotation_edge`] (350 cm⁻¹
+//!   by default) is its own interval, as opaque as the cores times that
+//!   factor.
 //!
 //! Each layer's Planck emission `B` (the interval's share of `σT⁴`, from
 //! the exact series for the Planck integral) is treated as linear in optical
@@ -134,6 +138,16 @@ pub struct RadiationParams {
     /// Water's opacity at the band edges (550–800 and 1200–1400 cm⁻¹)
     /// relative to the cores.
     pub water_edge: f64,
+    /// Water's opacity in its pure rotation band, below
+    /// [`water_rotation_edge`](Self::water_rotation_edge), relative to the
+    /// cores ([`water_opacity`](Self::water_opacity)). At exactly 1 the
+    /// spectrum is not cut there and the longwave is bit for bit as before.
+    pub water_rotation: f64,
+    /// The upper edge (cm⁻¹) of the rotation band that
+    /// [`water_rotation`](Self::water_rotation) acts on. Unused when
+    /// `water_rotation` is exactly 1; must lie strictly between 0 and 550
+    /// (the cores' lower edge; [`check`](Self::check)).
+    pub water_rotation_edge: f64,
     /// Ratio between the absorption coefficients of successive parts of the
     /// water bands' k-distribution ([`water_terms`]), in the cores and the
     /// edges alike: the strongest is `10 ×` [`water_opacity`](Self::water_opacity)
@@ -234,6 +248,8 @@ impl Default for RadiationParams {
             co2_opacity: 50.0,
             water_opacity: 60.0,
             water_edge: 0.02,
+            water_rotation: 1.0,
+            water_rotation_edge: 350.0,
             water_spread: 10.0,
             water_weights: [0.25; 4],
             continuum_opacity: 0.03,
@@ -624,6 +640,11 @@ enum Kind {
     /// The weak edges of those bands either side of the window, where the
     /// CO₂ band's wings lie.
     WaterEdge,
+    /// The pure rotation band, below
+    /// [`RadiationParams::water_rotation_edge`], far stronger than the rest
+    /// of the cores; its own interval only when
+    /// [`RadiationParams::water_rotation`] isn't 1.
+    WaterRotation,
 }
 
 /// Where water's band cores end (cm⁻¹).
@@ -637,8 +658,11 @@ const MAX_SHEETS: usize = MAX_CLOUDS + 1;
 const MAX_SLABS: usize = MAX_LAYERS + MAX_SHEETS;
 /// The slabs and the sheets between them.
 const MAX_ELEMENTS: usize = MAX_SLABS + MAX_SHEETS;
-/// Spectral intervals: the pieces between at most eight breakpoints.
-const MAX_INTERVALS: usize = 7;
+/// Spectral intervals: the pieces between at most [`MAX_CUTS`] breakpoints.
+const MAX_INTERVALS: usize = 8;
+/// Breakpoints of the spectrum: 0, the cores' and the window's edges,
+/// infinity, the CO₂ band's two edges and the rotation band's edge.
+const MAX_CUTS: usize = MAX_INTERVALS + 1;
 
 /// A list of at most `N` values, kept on the stack.
 #[derive(Clone, Copy, Debug)]
@@ -695,7 +719,7 @@ fn intervals(w: f64) -> Fixed<(f64, f64, Kind), MAX_INTERVALS> {
 #[derive(Clone, Copy, Debug)]
 struct Spectrum {
     /// Sorted, without repeats.
-    cuts: Fixed<f64, 8>,
+    cuts: Fixed<f64, MAX_CUTS>,
     intervals: Fixed<(f64, f64, Kind), MAX_INTERVALS>,
     /// The cuts each interval lies between.
     bounds: Fixed<(usize, usize), MAX_INTERVALS>,
@@ -707,7 +731,7 @@ impl Spectrum {
     /// breakpoint's tail is computed once for the two intervals it bounds.
     fn planck(&self, t: f64, out: &mut [f64]) {
         let table = PlanckTable::get();
-        let mut tail = [0.0; 8];
+        let mut tail = [0.0; MAX_CUTS];
         for (g, &nu) in tail.iter_mut().zip(self.cuts.iter()) {
             *g = table.tail_at(nu, t);
         }
@@ -719,11 +743,18 @@ impl Spectrum {
     }
 }
 
-/// [`spectrum`] of each width, for the intervals alone.
+/// [`spectrum_with`] without a rotation band of its own.
 fn spectrum(w: f64) -> Spectrum {
+    spectrum_with(w, None)
+}
+
+/// The spectrum for a CO₂ band of width `w` and, if `rotation` is some, the
+/// upper edge (cm⁻¹) of water's rotation band, cut there: a piece below it
+/// is [`Kind::WaterRotation`] unless the CO₂ band covers it.
+fn spectrum_with(w: f64, rotation: Option<f64>) -> Spectrum {
     let (lo, hi) = ((CO2_CENTRE - 0.5 * w).max(0.0), CO2_CENTRE + 0.5 * w);
     // Breakpoints, then classify each piece by its midpoint.
-    let mut cuts = Fixed::<f64, 8>::filled(0.0);
+    let mut cuts = Fixed::<f64, MAX_CUTS>::filled(0.0);
     for cut in [
         0.0,
         WATER_CORES.0,
@@ -738,8 +769,11 @@ fn spectrum(w: f64) -> Spectrum {
         cuts.push(lo);
         cuts.push(hi);
     }
+    if let Some(edge) = rotation {
+        cuts.push(edge);
+    }
     cuts.sort_by(f64::total_cmp);
-    let mut unique = Fixed::<f64, 8>::filled(0.0);
+    let mut unique = Fixed::<f64, MAX_CUTS>::filled(0.0);
     for &cut in cuts.iter() {
         if unique.last() != Some(&cut) {
             unique.push(cut);
@@ -755,6 +789,8 @@ fn spectrum(w: f64) -> Spectrum {
         };
         let kind = if w > 0.0 && (lo..hi).contains(&mid) {
             Kind::Co2
+        } else if rotation.is_some_and(|edge| mid < edge) {
+            Kind::WaterRotation
         } else if (WINDOW.0..WINDOW.1).contains(&mid) {
             Kind::Window
         } else if (WATER_CORES.0..WATER_CORES.1).contains(&mid) {
@@ -799,7 +835,9 @@ pub fn water_terms(spread: f64, weights: [f64; 4]) -> [(f64, f64); 4] {
 impl RadiationParams {
     /// Whether the parameters are ones the radiation can use: the water
     /// weights each at least 0 (and finite) and summing to 1 within
-    /// [`WATER_WEIGHTS_TOLERANCE`]. They are not renormalised.
+    /// [`WATER_WEIGHTS_TOLERANCE`] (they are not renormalised); the rotation
+    /// band's opacity above 0 and, when it isn't 1, its edge strictly between
+    /// 0 and the cores' lower edge (550 cm⁻¹).
     ///
     /// # Errors
     /// What is wrong, naming the parameter.
@@ -817,7 +855,29 @@ impl RadiationParams {
                  {w:?} sum to {sum}"
             ));
         }
+        let rotation = self.water_rotation;
+        if rotation <= 0.0 {
+            return Err(format!(
+                "radiation.water_rotation must be greater than 0: {rotation}"
+            ));
+        }
+        let edge = self.water_rotation_edge;
+        if rotation != 1.0 && !(edge > 0.0 && edge < WATER_CORES.0) {
+            return Err(format!(
+                "radiation.water_rotation_edge must lie strictly between 0 and {} \
+                 (the cores' lower edge) when radiation.water_rotation isn't 1: {edge}",
+                WATER_CORES.0
+            ));
+        }
         Ok(())
+    }
+
+    /// The upper edge of water's rotation band as an interval of its own
+    /// ([`spectrum_with`]): [`water_rotation_edge`](Self::water_rotation_edge)
+    /// when [`water_rotation`](Self::water_rotation) isn't exactly 1, else
+    /// none.
+    fn rotation_edge(&self) -> Option<f64> {
+        (self.water_rotation != 1.0).then_some(self.water_rotation_edge)
     }
 }
 
@@ -1756,16 +1816,24 @@ pub(crate) fn sky_fluxes_into(
 }
 
 /// The spectral groups of [`LongwaveSplit::intervals`], in its order.
-pub const INTERVAL_GROUPS: [&str; 4] = ["co2_band", "window", "water_cores", "water_edges"];
+pub const INTERVAL_GROUPS: [&str; 5] = [
+    "co2_band",
+    "window",
+    "water_cores",
+    "water_edges",
+    "water_rotation",
+];
 
 /// A clear sky's longwave split for diagnosis ([`clear_sky_split`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LongwaveSplit {
     /// Outgoing longwave (W m⁻²) by spectral group ([`INTERVAL_GROUPS`]):
-    /// the CO₂ band, the window, water's band cores and their edges.
-    pub intervals: [f64; 4],
+    /// the CO₂ band, the window, water's band cores, their edges, and the
+    /// rotation band (0 unless [`RadiationParams::water_rotation`] isn't 1,
+    /// when it is taken from the cores).
+    pub intervals: [f64; 5],
     /// Downward longwave at the surface (W m⁻²) by the same groups.
-    pub surface_down: [f64; 4],
+    pub surface_down: [f64; 5],
     /// Outgoing longwave (W m⁻²) by where it is emitted: each layer, top
     /// first (what it emits upward that reaches space).
     pub layers: Vec<f64>,
@@ -1784,6 +1852,7 @@ impl Kind {
             Kind::Window => 1,
             Kind::Water => 2,
             Kind::WaterEdge => 3,
+            Kind::WaterRotation => 4,
         }
     }
 }
@@ -1853,7 +1922,7 @@ pub fn clear_sky_split(
 fn terms(kind: Kind, params: &RadiationParams) -> Fixed<(f64, f64), 4> {
     let mut out = Fixed::filled((0.0, 0.0));
     match kind {
-        Kind::Water | Kind::WaterEdge => {
+        Kind::Water | Kind::WaterEdge | Kind::WaterRotation => {
             for term in water_terms(params.water_spread, params.water_weights) {
                 out.push(term);
             }
@@ -1894,7 +1963,7 @@ fn shared_values(
     let rayleigh = profile.at(RAYLEIGH_SIGMA);
     let ts = column.surface_temperature;
     shared.width = co2_band_width(params, column);
-    shared.spectrum = spectrum(shared.width);
+    shared.spectrum = spectrum_with(shared.width, params.rotation_edge());
     let spectrum = &shared.spectrum;
     let mut planck = [0.0; MAX_INTERVALS];
     for (k, &t) in edge_temperature[..=n_layers].iter().enumerate() {
@@ -2374,6 +2443,9 @@ fn sky_longwave(
             Kind::Window => params.continuum_opacity * slab.continuum,
             Kind::Water => scale * params.water_opacity * slab.weighted,
             Kind::WaterEdge => scale * params.water_edge * params.water_opacity * slab.weighted,
+            Kind::WaterRotation => {
+                scale * params.water_rotation * params.water_opacity * slab.weighted
+            }
         };
         layer_tau[slab.layer] += *t;
     }
@@ -3910,6 +3982,236 @@ mod tests {
                     assert_eq!(column_fluxes(&params, Gas::EARTH_AIR, &column), all);
                 }
             }
+        }
+    }
+
+    /// [`RadiationParams`] with water's rotation band `rotation` times as
+    /// opaque as the cores, below `edge`.
+    fn rotation_params(rotation: f64, edge: f64) -> RadiationParams {
+        RadiationParams {
+            water_rotation: rotation,
+            water_rotation_edge: edge,
+            ..RadiationParams::default()
+        }
+    }
+
+    /// The six layers of [`six`] with layered humidity, a cloud-free sky
+    /// or `clouds`.
+    fn six_humid<'c>(levels: &'c Levels, theta: &'c [f64], clouds: &'c [Cloud]) -> Column<'c> {
+        Column {
+            theta,
+            levels,
+            humidity: Humidity::Layers(&[1e-5, 2e-4, 1e-3, 3e-3, 6e-3, 9e-3]),
+            clouds,
+            ..earthlike()
+        }
+    }
+
+    /// Every flux of a column, all-sky, clear-sky and alone, with the
+    /// clear sky's split, as bits.
+    fn longwave_bits(params: &RadiationParams, column: &Column) -> Vec<u64> {
+        let n = column.levels.count();
+        let (all, clear, _) = both_skies(params, column);
+        let (split_fluxes, split) = clear_sky_split(params, Gas::EARTH_AIR, column);
+        let mut row = Vec::new();
+        all.push_restart_row(n, &mut row);
+        clear.push_restart_row(n, &mut row);
+        column_fluxes(params, Gas::EARTH_AIR, column).push_restart_row(n, &mut row);
+        split_fluxes.push_restart_row(n, &mut row);
+        row.extend(split.intervals);
+        row.extend(split.surface_down);
+        row.extend(&split.layers);
+        row.push(split.surface);
+        row.into_iter().map(f64::to_bits).collect()
+    }
+
+    #[test]
+    fn the_water_rotation_is_off_by_default_and_then_changes_nothing() {
+        let params = RadiationParams::default();
+        assert_eq!(params.water_rotation, 1.0);
+        assert_eq!(params.water_rotation_edge, 350.0);
+        assert!(params.check().is_ok());
+        assert_eq!(params.rotation_edge(), None);
+        use Kind::*;
+        let kinds = |s: Spectrum| s.intervals.iter().map(|i| i.2).collect::<Vec<_>>();
+        for w in [0.0, 150.0, 400.0] {
+            let (default, fixed) = (spectrum_with(w, params.rotation_edge()), spectrum(w));
+            assert_eq!(kinds(default), kinds(fixed));
+            assert_eq!(&default.cuts[..], &fixed.cuts[..]);
+            assert!(!kinds(default).contains(&WaterRotation));
+        }
+        assert_eq!(
+            kinds(spectrum(150.0)),
+            [Water, WaterEdge, Co2, WaterEdge, Window, WaterEdge, Water]
+        );
+        // A reference column: the default's longwave, bit for bit, is that
+        // with the fields set to their defaults.
+        let (levels, t) = six();
+        let exner = levels.layer_exner(Gas::EARTH_AIR, 1.0e5);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
+        let column = six_humid(&levels, &theta, &DECK);
+        assert_eq!(
+            longwave_bits(&params, &column),
+            longwave_bits(&rotation_params(1.0, 350.0), &column)
+        );
+    }
+
+    #[test]
+    fn at_a_rotation_of_one_the_edge_changes_nothing() {
+        let (levels, t) = six();
+        let exner = levels.layer_exner(Gas::EARTH_AIR, 1.0e5);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
+        for clouds in [&[][..], &DECK[..]] {
+            let column = six_humid(&levels, &theta, clouds);
+            let default = longwave_bits(&RadiationParams::default(), &column);
+            for edge in [300.0, 100.0, 0.0, 600.0] {
+                assert_eq!(
+                    longwave_bits(&rotation_params(1.0, edge), &column),
+                    default,
+                    "edge {edge}"
+                );
+            }
+        }
+        assert_eq!(
+            longwave_bits(&rotation_params(1.0, 300.0), &earthlike()),
+            longwave_bits(&RadiationParams::default(), &earthlike())
+        );
+    }
+
+    /// Whether `s`'s intervals tile 0 to infinity with neither gaps nor
+    /// overlaps, each between its own cuts.
+    fn tiles(s: &Spectrum) -> bool {
+        let i = &s.intervals;
+        i.len() == s.bounds.len()
+            && i.first().is_some_and(|f| f.0 == 0.0)
+            && i.last().is_some_and(|l| l.1 == f64::INFINITY)
+            && i.windows(2).all(|p| p[0].1 == p[1].0)
+            && i.iter().all(|x| x.1 > x.0)
+            && i.iter()
+                .zip(s.bounds.iter())
+                .all(|(x, &(a, b))| s.cuts[a] == x.0 && s.cuts[b] == x.1)
+    }
+
+    #[test]
+    fn the_rotation_band_is_its_own_interval() {
+        let params = rotation_params(20.0, 350.0);
+        assert!(params.check().is_ok());
+        for w in [0.0, 150.0, 160.0, 400.0] {
+            let (on, off) = (spectrum_with(w, params.rotation_edge()), spectrum(w));
+            assert_eq!(on.intervals.len(), off.intervals.len() + 1, "{w}");
+            assert_eq!(on.intervals[0], (0.0, 350.0, Kind::WaterRotation), "{w}");
+            assert_eq!(
+                on.intervals
+                    .iter()
+                    .filter(|i| i.2 == Kind::WaterRotation)
+                    .count(),
+                1
+            );
+            assert!(tiles(&on), "{w}: {:?}", on.intervals);
+            // The Planck shares sum to the black body's emission (the
+            // tolerance of `planck_fractions_are_exact`).
+            for t in [200.0, 250.0, 300.0] {
+                let mut planck = [0.0; MAX_INTERVALS];
+                on.planck(t, &mut planck);
+                let sum: f64 = planck[..on.intervals.len()].iter().sum();
+                assert!((sum / black(t) - 1.0).abs() < 1e-13, "{w} {t}: {sum}");
+                let fractions: f64 = on
+                    .intervals
+                    .iter()
+                    .map(|&(a, b, _)| planck_fraction(a, b, t))
+                    .sum();
+                assert!((fractions - 1.0).abs() < 1e-13, "{w} {t}: {fractions}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_co2_band_keeps_the_piece_it_covers_below_the_rotation_edge() {
+        // 667 − 700/2 = 317 cm⁻¹: the band's lower edge is under 350, so
+        // every cut is in use (0, 317, 350, 550, 800, 1017, 1200, 1400, ∞).
+        let params = rotation_params(20.0, 350.0);
+        let s = spectrum_with(700.0, params.rotation_edge());
+        assert!(tiles(&s), "{:?}", s.intervals);
+        assert_eq!(s.cuts.len(), MAX_CUTS);
+        assert_eq!(s.intervals.len(), MAX_INTERVALS);
+        use Kind::*;
+        assert_eq!(
+            s.intervals.iter().map(|i| i.2).collect::<Vec<_>>(),
+            [WaterRotation, Co2, Co2, Co2, Co2, Window, WaterEdge, Water]
+        );
+        assert_eq!(s.intervals[0], (0.0, 317.0, WaterRotation));
+        assert_eq!(s.intervals[1], (317.0, 350.0, Co2));
+        // A band reaching 0 leaves no rotation band.
+        let s = spectrum_with(1400.0, params.rotation_edge());
+        assert!(tiles(&s), "{:?}", s.intervals);
+        assert_eq!(s.intervals[0].2, Co2);
+        assert!(!s.intervals.iter().any(|i| i.2 == WaterRotation));
+    }
+
+    #[test]
+    fn the_water_rotation_and_its_edge_are_checked() {
+        let e = rotation_params(0.0, 350.0).check().unwrap_err();
+        assert!(e.contains("water_rotation"), "{e}");
+        assert!(rotation_params(-1.0, 350.0).check().is_err());
+        for edge in [0.0, 550.0] {
+            let e = rotation_params(2.0, edge).check().unwrap_err();
+            assert!(e.contains("water_rotation_edge"), "{e}");
+        }
+        assert!(rotation_params(2.0, 549.0).check().is_ok());
+        assert!(rotation_params(2.0, 1.0).check().is_ok());
+        // At 1 the edge is unused.
+        assert!(rotation_params(1.0, 0.0).check().is_ok());
+    }
+
+    #[test]
+    fn a_stronger_rotation_band_cools_the_upper_air() {
+        let (levels, t) = six();
+        let exner = levels.layer_exner(Gas::EARTH_AIR, 1.0e5);
+        let theta: Vec<f64> = t.iter().zip(&exner).map(|(t, e)| t / e).collect();
+        let (on, off) = (rotation_params(20.0, 350.0), RadiationParams::default());
+        let closes = |f: &Fluxes| {
+            let net = f.absorbed - f.outgoing;
+            let heating = f.layers.iter().sum::<f64>() + f.surface();
+            assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
+        };
+        for clouds in [&[][..], &DECK[..]] {
+            let column = six_humid(&levels, &theta, clouds);
+            let f = column_fluxes(&on, Gas::EARTH_AIR, &column);
+            closes(&f);
+            let (all, clear, scratch) = both_skies(&on, &column);
+            closes(&all);
+            closes(&clear);
+            assert_eq!(all, f);
+            let (split_fluxes, split) = clear_sky_split(&on, Gas::EARTH_AIR, &column);
+            assert_eq!(split_fluxes, clear);
+            let parts: f64 = split.intervals.iter().sum();
+            assert!((parts - clear.outgoing).abs() < 1e-9);
+            assert!(split.intervals[4] > 0.0 && split.surface_down[4] > 0.0);
+            // Longwave heating: the net less the shortwave's.
+            let longwave = |f: &Fluxes, shortwave: &[f64; MAX_LAYERS]| {
+                f.layers[0] - shortwave[0] + f.layers[1] - shortwave[1]
+            };
+            let (all_off, _, scratch_off) = both_skies(&off, &column);
+            let (sw_on, sw_off) = (
+                scratch.shortwave_split().layers[0],
+                scratch_off.shortwave_split().layers[0],
+            );
+            assert_eq!(sw_on, sw_off);
+            assert!(
+                all.outgoing <= all_off.outgoing,
+                "{} vs {}",
+                all.outgoing,
+                all_off.outgoing
+            );
+            let (top_on, top_off) = (longwave(&all, &sw_on), longwave(&all_off, &sw_off));
+            assert!(top_on < top_off, "{top_on} vs {top_off}");
+            eprintln!(
+                "rotation ×20, {} clouds: OLR {:.3} (was {:.3}), top two layers' longwave \
+                 {top_on:.3} (was {top_off:.3}) W/m²",
+                clouds.len(),
+                all.outgoing,
+                all_off.outgoing
+            );
         }
     }
 }

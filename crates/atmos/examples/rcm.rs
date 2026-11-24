@@ -24,6 +24,8 @@ fn column() -> SingleColumn {
     r.co2_wing = env("co2_wing", r.co2_wing);
     r.water_opacity = env("water_opacity", r.water_opacity);
     r.water_edge = env("water_edge", r.water_edge);
+    r.water_rotation = env("water_rotation", r.water_rotation);
+    r.water_rotation_edge = env("water_rotation_edge", r.water_rotation_edge);
     r.continuum_opacity = env("continuum_opacity", r.continuum_opacity);
     r.water_absorption = env("water_absorption", r.water_absorption);
     r.ozone_absorption = env("ozone_absorption", r.ozone_absorption);
