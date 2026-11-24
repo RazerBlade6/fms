@@ -76,7 +76,7 @@ and land ramps, with sea level as a hard boundary. Non-finite values are magenta
 | Option | Default | Cells |
 |---|---|---|
 | `--terrain-frequency` | 160 | 256k (400 gives 1.6M) |
-| `--climate-frequency` | 45 | 20k |
+| `--climate-frequency` | 32 | 10k (16 gives 2.5k, 45 gives 20k) |
 | `--steps-per-day` | 48 | 30-minute base step on Earth |
 
 ### Planet
@@ -714,7 +714,7 @@ that already holds the results of a step it is asked to run is refused (status 2
 FILE`), and `--self-test` tests the script alone.
 
 A year takes about two minutes at 2.5k cells (`--climate-frequency 16`);
-cost grows with cells times steps, so the default 20k cells is far slower
+cost grows with cells times steps, so the default 10k cells is far slower
 (use 2.5k for experiments).
 
 ### Radiation check

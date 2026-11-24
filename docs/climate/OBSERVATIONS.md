@@ -2762,6 +2762,11 @@ defaults) on `dev`; built by a sub-agent to my design; nothing pushed. The findi
 section 5 are mine, from the six tests the switch left failing._ Figures of the model are
 those of O-80.
 
+_Later the same night (the user's decision): the default climate grid is 10,242 cells
+(`--climate-frequency 32`; it was 45, 20,252 cells), the grid the set was tuned and judged
+on. The set has never been run at 20,252 cells; that grid is under Later in
+[ROADMAP.md](ROADMAP.md)._
+
 **1. What was decided and done.** The model's defaults are now the working set of O-80
 (`reference/earth/anchored.params`): 23 parameters changed (section 2), and the default
 layers of the climate run are six, interior interfaces σ 0.125, 0.25, 0.4, 0.6, 0.85 (they

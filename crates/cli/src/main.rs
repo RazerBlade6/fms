@@ -125,8 +125,9 @@ struct WorldArgs {
     /// Terrain grid frequency (10·f² + 2 cells; 160 ≈ 256k cells, 400 ≈ 1.6M).
     #[arg(long, default_value_t = 160)]
     terrain_frequency: u32,
-    /// Climate grid frequency (45 ≈ 20k cells).
-    #[arg(long, default_value_t = 45)]
+    /// Climate grid frequency (32 ≈ 10k cells, the grid the defaults were
+    /// tuned and judged on; 16 ≈ 2.5k, 45 ≈ 20k).
+    #[arg(long, default_value_t = 32)]
     climate_frequency: u32,
     /// Base steps per solar day.
     #[arg(long, default_value_t = 48)]

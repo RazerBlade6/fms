@@ -58,7 +58,7 @@ impl Grid {
 pub struct WorldConfig {
     /// Terrain grid frequency (`10·f² + 2` cells). 400 gives 1.6M cells.
     pub terrain_frequency: u32,
-    /// Climate grid frequency. 45 gives 20k cells.
+    /// Climate grid frequency. 32 gives 10k cells, 45 gives 20k.
     pub climate_frequency: u32,
     /// Base steps per solar day. Until `dt` is derived from the CFL limit
     /// (roadmap M2 step 13), this is set directly.
@@ -71,7 +71,7 @@ impl Default for WorldConfig {
     fn default() -> Self {
         Self {
             terrain_frequency: 400,
-            climate_frequency: 45,
+            climate_frequency: 32,
             steps_per_day: 48,
             planet: PlanetParams::earth(),
         }
