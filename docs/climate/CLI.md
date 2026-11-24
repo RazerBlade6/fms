@@ -609,6 +609,13 @@ beside it, and the difference is moved as heat between those two layers. Off, th
 is bit for bit as before. It was built on 2026-11-24 as a test and is not in the working
 set (O-73).
 
+The parameter `radiation.shortwave_pressure_path` (true or false, false is the default)
+makes the near-infrared's water vapour absorb along the pressure-weighted water path, the
+one the longwave uses, instead of the plain water path. Thin upper air then absorbs less
+sunlight per kilogram of water, and `radiation.water_absorption` needs refitting. Off, the
+shortwave is bit for bit as before. It was built on 2026-11-24 as a test and is not in the
+working set (O-78).
+
 `reference/earth/anchored.params` is a parameter file for Earth on the thin-top six layers
 (`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default; the set for the old layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7. Its header says which

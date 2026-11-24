@@ -82,7 +82,10 @@
 //! vapour. Water's absorption saturates with the slant path `u` from the
 //! top (transmissivity `exp(−a√u)`), so each slab absorbs what's left of the
 //! band between its top and bottom paths and the column's absorption
-//! doesn't depend on how it's layered. A cloud deck at the layer interface reflects a fixed share (a
+//! doesn't depend on how it's layered. With
+//! [`RadiationParams::shortwave_pressure_path`] the path is the
+//! pressure-weighted water `∫ q (p/p₀) dp/g` that the longwave uses, so thin
+//! air absorbs less sunlight per kilogram of water. A cloud deck at the layer interface reflects a fixed share (a
 //! stand-in until the model diagnoses clouds), and the surface reflects its
 //! own albedo; reflections between the two are summed exactly. Putting the
 //! clouds' reflection at the surface instead, below the water vapour, would
@@ -196,6 +199,14 @@ pub struct RadiationParams {
     /// from one computation. Off, the shortwave is the fixed-cosine one, bit
     /// for bit.
     pub sun_angle: bool,
+    /// Whether the shortwave's water path is the pressure-weighted one,
+    /// `∫ q (p/p₀) dp/g`, the one the longwave uses (Lacis & Hansen 1974's
+    /// effective water amount, without their temperature factor), in place
+    /// of the plain water path. Thin air then absorbs less sunlight per
+    /// kilogram of water. [`water_absorption`](Self::water_absorption) is
+    /// then per `√(kg m⁻²)` of pressure-weighted water and needs refitting.
+    /// Off, the shortwave is as before, bit for bit.
+    pub shortwave_pressure_path: bool,
     /// Surface albedo in each band of sunlight ([`VISIBLE`],
     /// [`NEAR_INFRARED`]).
     pub albedo: [f64; 2],
@@ -235,6 +246,7 @@ impl Default for RadiationParams {
             top_interface_profile: false,
             mu: 0.5,
             sun_angle: false,
+            shortwave_pressure_path: false,
             albedo: [0.08; 2],
             cloud_albedo: 0.33,
             rayleigh: 0.06,
@@ -2086,13 +2098,19 @@ fn sky_setup(
 /// near-infrared (water vapour). Each band runs the adding method through
 /// the same sheets and surface. Water's absorption saturates with the path
 /// from the top: transmissivity `exp(−a√(mW))` along `m` air masses through
-/// `W` of water, so a slab between cumulative paths `W₁` and `W₂` transmits
+/// `W` of water (pressure-weighted with
+/// [`RadiationParams::shortwave_pressure_path`]), so a slab between cumulative paths `W₁` and `W₂` transmits
 /// `exp(−a(√(mW₂) − √(mW₁)))` and the column's absorption doesn't depend on
 /// how it's cut into slabs.
 fn sky_shortwave(params: &RadiationParams, column: &Column, shared: &Shared, sky: &mut Sky) {
     let mut path = [0.0; MAX_SLABS + 1];
     for (j, slab) in sky.slabs.iter().enumerate() {
-        path[j + 1] = path[j] + slab.water;
+        let water = if params.shortwave_pressure_path {
+            slab.weighted
+        } else {
+            slab.water
+        };
+        path[j + 1] = path[j] + water;
     }
     let s = column.insolation.max(0.0);
     sky.surface_shortwave = 0.0;
@@ -3756,5 +3774,142 @@ mod tests {
         let a = bits(0.2, [0.3, 0.4], [0.5, 0.3]);
         let b = bits(0.9, [0.05, 0.01], [0.0, 0.0]);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn the_shortwave_pressure_path_is_off_by_default() {
+        assert!(!RadiationParams::default().shortwave_pressure_path);
+    }
+
+    /// [`RadiationParams`] with the shortwave's pressure-weighted water path
+    /// and the sun angle as given.
+    fn pressure_path_params(sun_angle: bool) -> RadiationParams {
+        RadiationParams {
+            sun_angle,
+            shortwave_pressure_path: true,
+            ..RadiationParams::default()
+        }
+    }
+
+    #[test]
+    fn with_the_shortwave_pressure_path_thin_air_absorbs_less_sunlight() {
+        // Four humid layers, the surface at the reference pressure, so the
+        // pressure-weighted water is less than the plain water in every
+        // slab, the more so the higher it is. The visible doesn't see the
+        // water, so every difference is the near-infrared's.
+        for sun_angle in [false, true] {
+            let on = pressure_path_params(sun_angle);
+            let off = RadiationParams {
+                shortwave_pressure_path: false,
+                ..on
+            };
+            let column = Column {
+                ps: REFERENCE_PRESSURE,
+                ..over_water(&off, &NO_SHEETS, 0.5)
+            };
+            let heating = |params: &RadiationParams| {
+                let (all, _, scratch) = both_skies(params, &column);
+                (all, scratch.shortwave_split().layers[0])
+            };
+            let ((f_off, layers_off), (f_on, layers_on)) = (heating(&off), heating(&on));
+            let total_off: f64 = layers_off[..4].iter().sum();
+            let total_on: f64 = layers_on[..4].iter().sum();
+            assert!(
+                total_on <= total_off,
+                "sun angle {sun_angle}: {total_on} vs {total_off}"
+            );
+            assert!(f_on.absorbed <= f_off.absorbed);
+            assert!(
+                layers_on[0] < layers_off[0],
+                "sun angle {sun_angle}: {} vs {}",
+                layers_on[0],
+                layers_off[0]
+            );
+            let (share_on, share_off) = (layers_on[3] / total_on, layers_off[3] / total_off);
+            assert!(
+                share_on > share_off,
+                "sun angle {sun_angle}: {share_on} vs {share_off}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_shortwave_pressure_path_the_absorption_does_not_depend_on_how_the_column_is_cut() {
+        let params = pressure_path_params(true);
+        // As in
+        // `with_the_sun_angle_the_absorption_does_not_depend_on_how_the_column_is_cut`,
+        // but to 1e-7 W/m²: the pressure-weighted path is a 4-point Gauss
+        // quadrature over each slab, not rescaled per layer as the plain
+        // water is (which makes the plain path exact), so cutting a layer
+        // moves the nodes and the path changes at the quadrature's level
+        // (about 1e-11 relative; 2.5e-9 W/m² seen).
+        let cut = |sigma: f64| {
+            [
+                Cloud::NONE,
+                Cloud {
+                    sigma,
+                    reflectance: 1e-300,
+                    emissivity: 0.0,
+                    anvil_temperature: 0.0,
+                    albedo: 0.0,
+                },
+            ]
+        };
+        for mu in [0.1, 0.3, 0.5, DIFFUSE_COSINE, 1.0] {
+            let whole = column_fluxes(
+                &params,
+                Gas::EARTH_AIR,
+                &over_water(&params, &NO_SHEETS, mu),
+            );
+            for sigma in [0.6, 0.7, 0.9] {
+                let sheets = cut(sigma);
+                let parts =
+                    column_fluxes(&params, Gas::EARTH_AIR, &over_water(&params, &sheets, mu));
+                assert!(
+                    (parts.absorbed - whole.absorbed).abs() < 1e-7,
+                    "μ̄ {mu}, cut at {sigma}: {} vs {}",
+                    parts.absorbed,
+                    whole.absorbed
+                );
+                assert!((parts.surface_shortwave - whole.surface_shortwave).abs() < 1e-7);
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_shortwave_pressure_path_every_budget_closes() {
+        // `the_budget_closes`, on the two-layer column of fixed relative
+        // humidity.
+        for sun_angle in [false, true] {
+            let params = pressure_path_params(sun_angle);
+            let f = column_fluxes(&params, Gas::EARTH_AIR, &earthlike());
+            let net = f.absorbed - f.outgoing;
+            let heating = f.layers[0] + f.layers[1] + f.surface();
+            assert!((net - heating).abs() < 1e-10, "{net} vs {heating}");
+        }
+        // `with_the_sun_angle_the_shortwave_conserves_energy_at_every_sun`,
+        // with and without the sun angle.
+        for sun_angle in [false, true] {
+            let params = pressure_path_params(sun_angle);
+            for clouds in [&NO_SHEETS, &SUN_SHEETS] {
+                for mu in [0.1, 0.3, 0.5, DIFFUSE_COSINE, 1.0] {
+                    let column = over_water(&params, clouds, mu);
+                    let (all, clear, scratch) = both_skies(&params, &column);
+                    let split = scratch.shortwave_split();
+                    for (f, layers) in [(&all, &split.layers[0]), (&clear, &split.layers[1])] {
+                        let absorbed = layers[..4].iter().sum::<f64>() + f.surface_shortwave;
+                        assert!(
+                            (absorbed - f.absorbed).abs() < 1e-10,
+                            "sun angle {sun_angle}, μ̄ {mu}: {absorbed} vs {}",
+                            f.absorbed
+                        );
+                        assert!(f.absorbed > 0.0 && f.absorbed < column.insolation);
+                        let heating = f.layers.iter().sum::<f64>() + f.surface();
+                        assert!((f.absorbed - f.outgoing - heating).abs() < 1e-10);
+                    }
+                    assert_eq!(column_fluxes(&params, Gas::EARTH_AIR, &column), all);
+                }
+            }
+        }
     }
 }
