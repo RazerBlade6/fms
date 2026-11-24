@@ -1360,6 +1360,55 @@ fits all four layers.
   to the same temperatures. My forecast of a cooler upper troposphere was wrong in size.
   The switch stays at 0, and the loss at the top is still without a cause.
 
+### O-75: Layer 2's humidity target has a hole in it: NCEP's missing humidity above 300 hPa counts as zero
+
+_Found 2026-11-24 while looking at why the thresholds' fit keeps running to a bound
+(FAULTS.md, overnight log, decisions 22 and 27). Nothing changed; a correction would
+redo the anchor, so it is the user's decision._ NCEP's reanalysis gives no humidity above
+300 hPa. `scripts/build_reference.py` (`HUMIDITY_TOP`) and `scripts/build_columns.py`
+count it as zero there. For the top layer that was seen and mended: the columns carry
+`q_l1_extended`, the 300 hPa relative humidity carried up through NCEP's temperatures
+(O-63). Layer 2 was missed. It spans σ 0.25 to 0.4, which is 253 to 405 hPa at sea level,
+so about a third of its mass sits above 300 hPa and is counted dry.
+
+- Size (`output/m2.16.5/polar/columns_q2ext.py`, `q300.py`; no run involved). Layer 2's
+  global humidity as built is 0.2668 g/kg, which is exactly the thresholds' fit's target
+  (`reference/earth/tune/thresholds.json`). With the top layer's own extension applied to
+  layer 2 it is 0.3283 g/kg, 1.23 times as much; with a power law in pressure through NCEP's
+  400 and 300 hPa values instead, 1.25 times. By band: 1.35 at 90° to 60° S, 1.19, 1.23
+  (30° S to 30° N), 1.24 and 1.25. Layers 3 to 6 are not touched (1.001 for layer 3, from
+  high ground).
+- What it means for the runs. The report's "layer 2 humidity over NCEP's" of 1.04 (the
+  working set) is 0.85 against the extended target: the model's upper troposphere is
+  about 15% too dry, not 4% too moist. All three thresholds' fits pulled the top threshold
+  down to dry layer 2 and pushed the middle one up to its bound to keep layers 3 and 4
+  moist (decision 22); with the target corrected both pulls should ease. A test of that
+  is in decision 27.
+- What it means for the anchor. The gases' longwave constants were fitted outside any
+  run against the same columns (O-63). With layer 2 extended, the working set's clear-sky
+  outgoing longwave on the observed columns is 263.40 W/m² instead of 264.37 (aim 263.9):
+  0.97 W/m² lower over the globe, 1.1 to 1.4 in the tropics. So the constants were fitted
+  about 1 W/m² too opaque, to make up for vapour the columns lacked. This is the kind of
+  compensation the anchor was meant to keep out.
+- What it does not explain (my estimate, not tested): the loss at the top (FAULTS.md row
+  9). Re-anchored constants would raise a run's clear-sky outgoing longwave by about 1
+  W/m², and a layer 2 moistened to the corrected target would lower it by about 1.2 (from
+  the fits' evaluations: 9% more vapour in layer 2 goes with 0.6 W/m² less), so the two
+  about cancel in the global mean. Where it should show: high cloud and the longwave
+  cloud effect (layer 2's relative humidity, 0.40 now, is what the high sheet is read
+  from), and the feedback, since vapour aloft is where the water-vapour feedback is
+  strongest.
+- On the thin-top layers the same hole is larger: the layer from σ 0.25 to 0.4 has the
+  same 1.23, and the one above it (σ 0.125 to 0.25) has a target of zero as built (0.065
+  g/kg extended). Any re-anchoring for those layers needs this mended first.
+- Caveat: the extension is an estimate from NCEP's own 300 hPa value, and that reanalysis
+  is weakest in the upper troposphere's humidity. ERA5 has humidity on all levels and
+  would settle it.
+- Proposed, for the user's decision: extend layer 2's humidity in both scripts the way
+  layer 1's is (every layer that reaches above 300 hPa, so the thin-top set is covered),
+  rebuild the columns and the layers' reference, redo the offline fit of the longwave
+  constants, then the chain. About half a day, most of it the chain.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and

@@ -355,3 +355,17 @@ pinned test. Experiments are in
     switch, the fitted set is ready in
     `output/m2.16.5/polar/chain-TI/after-closures.params`; if the thin top layer, the
     switch cannot be used as built (decision 24).
+27. **Why the thresholds' fit keeps running to a bound: layer 2's humidity target is 23%
+    too low (O-75). Nothing changed; mending it redoes the anchor, so it is the user's
+    call.** NCEP has no humidity above 300 hPa and the two scripts that build the
+    references count it as zero there. The top layer was mended for this long ago; layer
+    2, a third of which lies above 300 hPa, was not. Its target is 0.2668 g/kg as built
+    and 0.3283 with the top layer's own extension, so the model's upper troposphere is
+    about 15% too dry where the reports say 4% too moist, and every fit has been drying it
+    further and pushing the middle threshold to its bound to make up below. The observed
+    columns the gases' longwave constants were anchored on have the same hole: with it
+    filled, the working set's clear-sky outgoing longwave on those columns is 0.97 W/m²
+    lower, so the constants are about 1 W/m² too opaque. By my estimate the two errors
+    about cancel in a run's global mean, so this is not row 9's loss; it should show in
+    the high cloud and the feedback. It also has to be mended before any re-anchoring for
+    the thin-top layers, where one layer's target is zero as built.
