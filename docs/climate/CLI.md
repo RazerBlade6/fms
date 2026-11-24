@@ -717,6 +717,33 @@ surface (`clear_lw_heating_layer1` … `clear_lw_heating_layerN`,
 | `--top-humidity` | `extended` | Layer 1's humidity: `extended` (the 300 hPa relative humidity carried up to 100 hPa), `ncep` (zero above 300 hPa) or a value in kg/kg |
 | `--out FILE` | none | Also write the results as CSV |
 
+#### Against line-by-line results
+
+`.venv/bin/python -I scripts/line_by_line_check.py` feeds `radiation-check` the saturated
+columns of the model output archive of Goldblatt et al. (2013; see
+[REFERENCES.md](../../REFERENCES.md)) and compares the model with the archive's own
+line-by-line fluxes on the same columns: the outgoing longwave, the downward longwave at
+the surface, each layer's longwave cooling, and the fall in outgoing longwave per doubling
+of CO₂ at large amounts. It runs no model. The archive is not in the repository (it is its
+author's copyright): download it from the link in REFERENCES.md and unpack it.
+
+The columns are a moist pseudo-adiabat from the surface to a tropopause at 215 K,
+isothermal above, saturated throughout, with 1 bar of background gas. The gas sets are the
+archive's: `B0` is water vapour alone (the model is given 0.001 ppm of CO₂), `preind` is
+287 ppm, `rcp85-2100` 936 ppm, `E3` 3,000 ppm, `E2b` 5,000 ppm and `E4` 30,000 ppm. All
+but `B0` also carry methane and nitrous oxide, which the model lacks, so only `B0` is like
+for like in absolute terms; the steps from `E3` to `E2b` to `E4` are CO₂ alone.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--archive DIR` | `docs/sources/goldblatt-model-archive` | The unpacked archive |
+| `--levels σ,σ,…` | `0.25,0.4,0.55,0.7,0.85` | Interior layer interfaces, as for `run` |
+| `--params FILE`, `--set NAME=VALUE` | none | Physics parameters, as for `run` |
+| `--temperatures K,K,…` | `260,270,…,330` | Surface temperatures; the archive has 260 to 400 K in 10 K steps |
+| `--gases NAME,NAME,…` | `B0,preind,E3,E2b,E4` | Gas sets |
+| `--bin PATH` | `target/release/fms-climate` | The program |
+| `--out DIR` | `output/line-by-line` | Where the column files and `report.txt` go |
+
 ### Point probes
 
 `fms-climate probe` reads each field at the cell nearest the requested point, on that

@@ -800,7 +800,8 @@ unfitted (means over 230–300 K: 2.06 and 1.81); above 285 K the fitted set's s
 
 ### O-76: A line-by-line reference for the clear-sky radiation (Goldblatt et al.'s archive)
 
-_Not used yet; a check for the next anchor (waits for the user)._ The model output behind
+_Tested on 2026-11-24 (the last item below); whether the anchor is fitted against it is the
+user's decision._ The model output behind
 Goldblatt et al. (2013) is in `docs/sources/goldblatt-model-archive/` (not in git): the
 revision of 7 August 2014, which follows the paper's correction. Its readme allows its use
 for testing radiation codes with a citation of the paper and asks for an email; it stays the
@@ -846,14 +847,9 @@ readers used here are in `output/m2.16.5/goldblatt/` (`toa.py`, `tables.py`, `la
   | 300 K, drier aloft | 45.0, 54.1, 44.2, 35.7, 35.0, 33.3 | 19.5, 25.5, 54.1, 56.5, 58.5, 33.3 |
   | 300 K, saturated   | 55.7, 50.9, 38.0, 32.4, 30.0, 26.8 | 29.7, 26.0, 50.9, 49.0, 51.4, 26.8 |
 
-  A hint, not a finding: the offline anchor's global mean on observed columns
-  (`output/m2.16.5/lw/a1.txt`) was 29.1, 14.1, 35.3, 39.4, 29.3 and 31.9 on the working
-  layers. Layer 2's 14 stands beside 28 to 54 here at 290 and 300 K, the two temperature
-  bins that hold two thirds of the globe's area. The columns are unlike (a pseudo-adiabat
-  against observed air, whose humidity aloft had O-75's hole), so only the model's
-  radiation on their columns can say whether layer 2 cools too little. It is the first test
-  from outside that bears on FAULTS.md's row 9 (layers 2 to 4 too warm). The top layer's
-  aim of 23 W/m² (O-60, from memory) can be checked the same way.
+  Before the test, the offline anchor's global mean on observed columns
+  (`output/m2.16.5/lw/a1.txt`: 29.1, 14.1, 35.3, 39.4, 29.3 and 31.9 on the working layers)
+  had hinted that layer 2 cools too little; the test below finds it on like columns.
 - **Sun angle.** Clear sky at 290 K over a surface of 0.12, at 7.5°, 22.5°, 37.5°, 52.5°,
   67.5° and 82.5° from the zenith: the planet's albedo is 0.131, 0.133, 0.138, 0.149, 0.172
   and 0.242, the share of the beam reaching the surface 0.80, 0.80, 0.78, 0.76, 0.71 and
@@ -872,11 +868,74 @@ readers used here are in `output/m2.16.5/goldblatt/` (`toa.py`, `tables.py`, `la
   their fluxes), so only the saturated columns can be fed to the model exactly. Every set
   but the first carries methane and nitrous oxide, which the model lacks (O-67); the
   water-only set is the clean one. One column is not a global mean.
-- **The test proposed.** A script that writes `radiation-check` column files from the
-  `.atm` files on any set of layers, then a comparison of the outgoing longwave, the
-  downward longwave at the surface, each layer's cooling and the drop for more CO₂:
-  seconds per column, no model run. Best done at the start of the next anchor, on both
-  sets of layers.
+- **The test, 2026-11-24.** `scripts/line_by_line_check.py` ([CLI.md](CLI.md)) feeds the
+  saturated columns to `radiation-check` and compares; it runs no model. Reports:
+  `output/m2.16.5/goldblatt/*/report.txt`. The working set on the working layers unless
+  marked; the model minus line by line, W/m²:
+
+  | surface temperature, K                    | 260   | 270   | 280   | 290   | 300   | 310   | 320   | 330   |
+  | ----------------------------------------- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+  | outgoing, water only                      | +3.2  | +0.7  | −2.2  | −5.0  | −11.5 | −21.2 | −10.3 | +34.1 |
+  | outgoing, pre-industrial                  | +5.6  | +4.3  | +2.1  | −1.2  | −7.2  | −11.9 | +1.9  | +43.3 |
+  | outgoing, pre-industrial, thin-top layers | +3.5  | +1.5  | −1.4  | −6.2  | −17.9 | −29.2 | −28.0 | −6.9  |
+  | downward at surface, water only           | +10.3 | +22.7 | +18.8 | +11.4 | +24.8 | +22.7 | +23.7 | +27.2 |
+  | downward at surface, pre-industrial       | −1.2  | +6.8  | +4.3  | +5.4  | +22.4 | +20.5 | +21.5 | +25.0 |
+  | the model's surface air minus the surface, K | −1.0 | −0.4 | +0.4  | +1.2  | +1.9  | +2.4  | +2.7  | +2.9  |
+
+  Each layer's cooling, pre-industrial gases, the model minus line by line (top layer first):
+
+  | surface temperature, K | layer 1 | layer 2 | layer 3 | layer 4 | layer 5 | layer 6 |
+  | ---------------------- | ------- | ------- | ------- | ------- | ------- | ------- |
+  | 260                    | −7.4    | −6.8    | −1.0    | −0.6    | +7.5    | +12.4   |
+  | 270                    | −8.3    | −4.9    | −2.8    | +5.4    | +14.7   | +6.8    |
+  | 280                    | −9.1    | −4.8    | +1.1    | +15.3   | +6.8    | −3.3    |
+  | 290                    | −6.2    | −8.8    | +15.5   | +6.4    | −7.1    | +4.0    |
+  | 300                    | −8.6    | +8.2    | +4.0    | −3.9    | +1.3    | +13.8   |
+  | 310                    | +0.3    | +3.0    | +2.9    | +2.0    | −9.3    | +9.3    |
+
+  - **Outgoing longwave.** Within 6 W/m² from 260 to 290 K, then it falls behind as the
+    column warms: from 260 to 300 K it rises 1.43 W/m² per K against 1.75. The default
+    constants are 7 to 21 too low from 270 to 310 K, so the anchor, fitted on observed
+    columns, brought the model towards line by line on columns it had not seen.
+  - **Where the cooling falls.** The model piles it into the layer whose air is near 255 K
+    (12 to 16 W/m² too much: the diagonal of the table) and gives too little to the layers
+    above. In the 290 K column, whose layers are within 4 K of NCEP's global means (but
+    about twice as wet), layer 2 cools 19.5 W/m² against 28.3, a third too little, the top
+    layer 6.2 too little and layer 3 15.5 too much. The thin-top layers show the same
+    (−2.6, −8.6, −5.8, +18.8, −7.5, +4.8 at 290 K).
+  - **Layer 2's shortfall comes with the CO₂.** With water alone it is 3.4 W/m² at 290 K.
+    The model's CO₂ adds 20 W/m² of cooling to the top layer where line by line (with
+    methane and nitrous oxide too) adds 10, and takes 5 from layer 2 where line by line
+    takes none: its CO₂ band emits to space from too high.
+  - **The pattern follows the water bands' shares.** With equal shares and the other
+    constants as anchored (`equal-weights/`), the top layer cools 21 too much at 290 K,
+    layers 3 to 5 cool 9 to 13 too little, and the outgoing longwave is 21 to 30 low. So
+    the shares move the pattern, and a fit against these columns can be tried. Not tried.
+  - **Downward longwave at the surface.** Water alone is too opaque seen from below (10 to
+    23 too much at every temperature), and the CO₂ adds too little downward (0.7 W/m² at
+    290 K against 6.7 with the two other gases, 4 against 19 at 280 K, 22 against 33 at
+    260 K). The two cancel to within 7 from 260 to 290 K. From 300 K the excess is 20 to
+    25; about half of that is the test column's: its lapse rate near the surface is 3.7
+    K/km at 300 K, the model assumes 6.5 and so puts its surface air 1.9 K above the
+    surface, where a real boundary layer is steeper.
+  - **CO₂ in large amounts**, the fall in outgoing longwave per doubling: from 3,000 to
+    5,000 ppm 4.09 against 4.03 at 290 K (2.67 against 2.32 at 260 K, 3.76 against 4.18 at
+    300 K); from 5,000 to 30,000 ppm 4.18 against 5.13. From 310 K the model's falls away
+    (2.4 against 4.0).
+  - **The thin-top layers** (constants not anchored on them) lose the climb at 330 K (7
+    too low, not 43 too high) and deepen the stall before it (18 too low at 300 K, 29 at
+    310 K).
+  - **Reading (mine).** It bears on FAULTS.md's row 9 in part: layer 2's warmth has the
+    right sign and a size of 0.5 K a day in the 290 K column; layers 3 and 4, also too
+    warm in runs, cool too much here, so they are not explained. The loss at the top is
+    not explained either: with pre-industrial gases the outgoing longwave is within about
+    2 W/m² at 280 to 290 K. Cold columns do emit too much, 4 to 6 W/m² at 260 and 270 K,
+    as they did against CERES on the observed columns (+5.5 and +3.8 in those two bins,
+    `output/m2.16.5/lw/a1.txt`); those bins hold an eighth of the globe, so that is well
+    under 1 W/m² of the global 2. The whole atmosphere cools 4 W/m² too much at 290 K, a
+    small part of the excess rain (rows 3 and 8).
+  - **Not tested.** Air as dry aloft as Earth's: that needs the humidity of the archive's
+    drier columns, which only its author has.
 
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 
