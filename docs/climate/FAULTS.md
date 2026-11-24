@@ -337,35 +337,52 @@ observed.
 
 ### Order of the next turns
 
-Proposed order for the next turns (mine, for review): the switch of the defaults is done
-(the user's decisions of 2026-11-24, by menu, on my recommendation in O-80, section 10;
-O-81): 588 tests pass, and the switched model reproduces O-80's kind of runs bit for bit.
-The turn before it ruled out the constants and the layers' spacing (O-77), found the
-shortwave's water path (O-78), which the user adopted, and tested the longwave's rotation
-band (O-79), which stays off; the chain with the adopted switch is O-80 (the coupled planet
-is on its temperature and the jets on their speeds, but the clear sky still loses 4 W/m²
-too much, cloud covers 2 of it, and the Arctic loses its summer ice). The user also kept
-the bottom threshold's bound where it is. Next are the exit rule's rechecks (aquaplanets,
-other rotation rates); then, if time allows (mine, for review), the Arctic's summer ice
-(fault 6).
+Proposed by me, for review.
+
+- **Next:**
+  1. The exit rule's rechecks (aquaplanets, other rotation rates).
+  2. Then, if time allows (mine, for review): the Arctic's summer ice (fault 6).
+- **Done, the switch of the defaults** (the user's decisions of 2026-11-24, by menu, on my
+  recommendation in O-80, section 10; O-81):
+  - 588 tests pass, and the switched model reproduces O-80's kind of runs bit for bit.
+  - The user also kept the bottom threshold's bound where it is.
+- **The turn before it:**
+  - Ruled out the constants and the layers' spacing (O-77).
+  - Found the shortwave's water path (O-78), which the user adopted.
+  - Tested the longwave's rotation band (O-79), which stays off.
+  - The chain with the adopted switch is O-80: the coupled planet is on its temperature
+    and the jets on their speeds, but the clear sky still loses 4 W/m² too much, cloud
+    covers 2 of it, and the Arctic loses its summer ice.
 
 ## On target, to be kept
 
-Checked after every adopted change, on both grids (2,562; 10,242). In tolerance on both
-(evening set, O-80): absorbed sunlight (241.3 W/m²; 239.9, on the edge), the downward
-longwave at the surface (340.4 against 341.5; 340.9), land temperature (282.77 K;
-282.38), the forcing of doubled CO₂ (3.92 ± 0.06 W/m² over six members; 4.04, one pair)
-and the feedback (1.78 W/m² per K; 1.62). In tolerance at 2,562 cells but out at 10,242:
-the shortwave cloud effect (−45.9 W/m²; −46.7, out by 0.01), the top layer's temperature
-(212.34 K; 211.63, out by 0.5) and precipitable water (24.87 kg/m²; 25.31, by 0.15). No
-longer on target: the longwave cloud effect (27.5 W/m²; 27.8, against 25.5 ± 1.5, out by
-0.5 and 0.8). Back on target: the clear-sky downward longwave (310.1 against 311.0;
-310.8). Coupled: the globe, land and the tropical ocean are now inside; the Arctic Ocean
-is now outside (+2.8 K against a tolerance of 2) and the Southern Ocean is outside.
+Checked after every adopted change, on both grids. Each line gives the figure at 2,562
+cells, then at 10,242 (evening set, O-80).
 
-Out of tolerance, and the faults above: the net at the top and the clear-sky outgoing
-longwave (fault 9), cloud cover (fault 12), the longwave cloud effect (faults 9 and 12),
-the Arctic Ocean and the Arctic's summer ice (fault 6) and the Southern Ocean (fault 1).
+- **In tolerance on both:**
+  - Absorbed sunlight: 241.3 W/m²; 239.9, on the edge.
+  - The downward longwave at the surface: 340.4 against 341.5; 340.9.
+  - Land temperature: 282.77 K; 282.38.
+  - The forcing of doubled CO₂: 3.92 ± 0.06 W/m² over six members; 4.04, one pair.
+  - The feedback: 1.78 W/m² per K; 1.62.
+- **In tolerance at 2,562 cells but out at 10,242:**
+  - The shortwave cloud effect: −45.9 W/m²; −46.7, out by 0.01.
+  - The top layer's temperature: 212.34 K; 211.63, out by 0.5.
+  - Precipitable water: 24.87 kg/m²; 25.31, out by 0.15.
+- **No longer on target:**
+  - The longwave cloud effect: 27.5 W/m²; 27.8, against 25.5 ± 1.5, out by 0.5 and 0.8.
+- **Back on target:**
+  - The clear-sky downward longwave: 310.1 against 311.0; 310.8.
+- **Coupled:**
+  - Now inside: the globe, land and the tropical ocean.
+  - Now outside: the Arctic Ocean (+2.8 K against a tolerance of 2).
+  - Outside: the Southern Ocean.
+- **Out of tolerance, and the fault each belongs to:**
+  - The net at the top and the clear-sky outgoing longwave: fault 9.
+  - Cloud cover: fault 12.
+  - The longwave cloud effect: faults 9 and 12.
+  - The Arctic Ocean and the Arctic's summer ice: fault 6.
+  - The Southern Ocean: fault 1.
 
 ## Exit rule
 
