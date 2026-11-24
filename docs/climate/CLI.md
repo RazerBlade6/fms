@@ -750,6 +750,47 @@ for like in absolute terms; the steps from `E3` to `E2b` to `E4` are CO₂ alone
 | `--bin PATH` | `target/release/fms-climate` | The program |
 | `--out DIR` | `output/line-by-line` | Where the column files and `report.txt` go |
 
+#### The longwave anchor
+
+`.venv/bin/python -I scripts/anchor_longwave.py --columns FILE --start FILE --out PREFIX`
+fits the longwave's gas constants outside any run: every evaluation is a handful of
+`radiation-check` calls. The layers are the columns file's. `--start` is a parameter file:
+its `radiation.*` constants are the starting point, and the whole file is passed to every
+evaluation. It writes `PREFIX.params` (the constants as overrides) and `PREFIX.txt` (the
+measures), and keeps its working files in `PREFIX.work/`.
+
+The cost is a sum of blocks, each worth one unit when its root-mean-square error equals its
+tolerance:
+
+| Block | Target | Tolerance |
+|---|---|---|
+| `olr` | CERES clear-sky outgoing longwave on the observed columns, in 10 K bins of 2 m temperature weighted by area, less 2.3 W/m² for its cloud-free sampling and `--averaging` | 1.5 W/m² |
+| `dlr` | NCEP clear-sky downward longwave at the surface on the same bins, plus 3.0 | 4 W/m² |
+| `share` | CO₂'s share of the clear-sky greenhouse effect, 30.5 W/m² (Kiehl & Trenberth 1997) | 2 W/m² |
+| `drop` | The fall in outgoing longwave for doubled CO₂ on the observed columns, `--drop` | `--drop-tolerance` |
+| `slopes` | The rise of outgoing longwave per kelvin on Koll & Cronin (2018)'s idealised column, 2.2 W/m² per K over four ranges from 230 to 300 K | 0.2 each |
+| `lbl-olr` | Line by line (above): the outgoing longwave with water vapour alone | 2 W/m² |
+| `lbl-cooling` | Line by line: each layer's cooling, with water vapour alone and with pre-industrial gases | 3 W/m² |
+
+The report also prints, for the line-by-line columns, the model minus line by line for the
+outgoing longwave, the downward longwave at the surface and each layer's cooling, whether
+or not those blocks are in the cost. A constant that ends within 2% of a bound is marked:
+such a fit is compensating.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--columns FILE` | required | The observed columns (`scripts/build_columns.py`) |
+| `--start FILE` | required | The starting constants, and everything held |
+| `--out PREFIX` | required | Prefix of the files written |
+| `--free A,B,…` | `water_opacity,continuum_opacity,co2_width,co2_wing` | What is fitted, from `water_opacity`, `water_spread`, `share_ratio` (one ratio between successive shares of the water bands) or `ratio_1`, `ratio_2`, `ratio_3` (each on its own), `water_edge`, `continuum_opacity`, `co2_width`, `co2_wing`; empty to only evaluate |
+| `--weight BLOCK=W` | 1 for each | Scales a block's cost; 0 leaves it out (it is still reported) |
+| `--bound NAME=LOW,HIGH` | built in | Replaces a constant's bounds |
+| `--averaging` | 2.1 | What a run's clear-sky outgoing longwave exceeds its monthly-mean columns' by, W/m² |
+| `--drop`, `--drop-tolerance` | 3.805, 0.05 | The aim for the fall under doubled CO₂ and its tolerance, W/m² |
+| `--lbl-temperatures K,K,…` | `260,270,280,290,300` | The line-by-line columns used |
+| `--iterations N` | 12 | Most iterations of the damped least squares |
+| `--archive DIR`, `--bin PATH`, `--threads N` | as above; 8 | The line-by-line archive, the program, calls at a time |
+
 ### Point probes
 
 `fms-climate probe` reads each field at the cell nearest the requested point, on that

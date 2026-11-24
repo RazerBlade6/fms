@@ -800,8 +800,8 @@ unfitted (means over 230–300 K: 2.06 and 1.81); above 285 K the fitted set's s
 
 ### O-76: A line-by-line reference for the clear-sky radiation (Goldblatt et al.'s archive)
 
-_Tested on 2026-11-24 (the last item below); whether the anchor is fitted against it is the
-user's decision._ The model output behind
+_Tested on 2026-11-24, and tried as a target of the anchor the same day: the fit could not
+hold it together with the observed columns, so it is a check (the last two items below)._ The model output behind
 Goldblatt et al. (2013) is in `docs/sources/goldblatt-model-archive/` (not in git): the
 revision of 7 August 2014, which follows the paper's correction. Its readme allows its use
 for testing radiation codes with a citation of the paper and asks for an email; it stays the
@@ -936,6 +936,54 @@ readers used here are in `output/m2.16.5/goldblatt/` (`toa.py`, `tables.py`, `la
     small part of the excess rain (rows 3 and 8).
   - **Not tested.** Air as dry aloft as Earth's: that needs the humidity of the archive's
     drier columns, which only its author has.
+
+- **As a target of the anchor, 2026-11-24** (the user chose to add it, with a fall-back to
+  a check if the fit could not hold both). `scripts/anchor_longwave.py` is the anchor's fit
+  made repeatable (it reproduces the old layers' anchor to the last digit) with these
+  columns as two more blocks of its cost: the outgoing longwave with water alone (± 2
+  W/m²) and each layer's cooling (± 3). On the thin-top layers and the mended columns
+  (`data/reference/columns.csv`); fits in `output/m2.16.5/anchor2/`:
+
+  |                                                    | as before: four constants free, line by line only reported | line by line in the cost, seven free |
+  | -------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------ |
+  | observed columns, outgoing (aim 263.93)            | 263.57                                                     | 263.84                               |
+  | observed columns, downward at surface (NCEP 310.97) | 306.44                                                    | 300.82                               |
+  | the same in the 290 and 300 K bins, minus NCEP     | −6.6, −9.6                                                 | −12.6, −14.2                         |
+  | CO₂'s share (30.5 ± 2)                             | 31.08                                                      | 32.34                                |
+  | idealised column's slopes (2.2 ± 0.2)              | 2.12, 2.16, 1.94, 1.56                                     | 2.06, 2.20, 2.05, 1.60               |
+  | line by line, water only, outgoing, 260 to 300 K   | +4.0, +1.5, −1.6, −4.8, −12.9                              | +2.2, +1.3, −0.1, −2.2, −10.4        |
+  | line by line, water only, downward at surface      | +2.5, +16.2, +14.2, +6.1, +20.3                            | −6.5, +2.3, +1.3, −0.7, +17.3        |
+  | line by line, each layer's cooling, RMS error      | 11.3                                                       | 7.8                                  |
+
+  - **It cannot hold both.** With line by line in the cost the layers' errors fall by 31%
+    and the water alone stops sending too much down, but the downward longwave on the
+    observed columns falls to 10 W/m² under NCEP's (14 under at 300 K), far outside its 4.
+    So, as agreed, line by line stays a check and the anchor is fitted as before
+    (`thin-asbefore.params`: water_opacity 50.856, continuum_opacity 0.01179, co2_width
+    178.5, co2_wing 16.256; the spread, the shares and the edge held).
+  - **Why, part one: the gases the model lacks.** The fit that matches line by line's own
+    downward longwave within 7 W/m² from 260 to 290 K is the one 10 under NCEP on the
+    observed columns. Line by line here is water and CO₂ (with a little methane and
+    nitrous oxide); the real sky also has ozone and more of the other two (O-67: 16 to 18
+    W/m² of the clear-sky greenhouse effect). The water constants have been carrying
+    those, which is why water alone was too opaque from below.
+  - **Why, part two: the scheme's shape.** Even with every constant free the layers' errors
+    fall by a third only. The CO₂ band is opaque at every level, so no layer under the
+    top one cools to space in it; and four water strengths cannot spread the cooling as
+    line by line does. Fitted to line by line alone (the observed columns left out), the
+    continuum falls to a third (0.0043) and the downward longwave to 283 W/m²: the scheme
+    cannot match line by line's outgoing longwave, layer cooling and downward longwave at
+    once even on line by line's own columns.
+  - **What the fits did at the bounds.** Without line by line, seven free constants run the
+    water's edge to its bound (as the old layers' anchor did, which is why only four are
+    fitted). With the three share ratios free, two of them reach their bounds. With one
+    ratio and wider bounds on the water's strength and spread, the fit with line by line
+    settles inside them.
+  - **What would let it hold** (new mechanisms, each the user's decision; not started): a
+    term for the gases the model lacks, so that the water constants need not carry them
+    (it would also stop an imagined planet from inheriting Earth's ozone and methane); a
+    CO₂ band whose wings thin out with height instead of being opaque; more than four
+    water strengths.
 
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 
