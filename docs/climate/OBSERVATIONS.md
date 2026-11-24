@@ -1023,6 +1023,10 @@ only, not a target.
 gave layer 2 none of its missing cooling (O-77), so the amount of water aloft is not what
 is missing.
 
+2026-11-24, evening: with water's rotation band given its own strength (O-79) the fit
+meets line by line's cooling (RMS 5.9 W/m² against 11.3) but the observed downward
+longwave falls 4.8 W/m², so the two still cannot both be held.
+
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 
 _Open; M2.16.6._ In every run the clear-sky downward longwave at the surface is 12 to 15
@@ -1038,6 +1042,10 @@ _Accepted._ By Kiehl & Trenberth's Table 3 (clear-sky greenhouse effect 125 W/m�
 alone / with overlap) ozone is 8 / 10 and methane with nitrous oxide 8 / 8: 16 to 18 W/m²
 of Earth's clear-sky greenhouse effect, which the water and CO₂ constants carry. A world
 without them would come out a little too warm.
+
+2026-11-24: O-79's test meets the same thing from the other side: with the far infrared
+as opaque as line by line wants, the observed downward longwave in warm columns cannot
+be held by water alone.
 
 ## Moisture and clouds
 
@@ -2126,6 +2134,20 @@ layer 4's 3.7 K, and the rest is the moist physics' or the radiation's.
   layers above them too little, which warms the air aloft and cools the air below, the
   pattern seen beyond 30°); the moist surface air in the tropics.
 
+**2026-11-24, evening.** After O-78 and O-79 the day ends so:
+- Adopted by the user: `radiation.shortwave_pressure_path` (O-78); it enters the working
+  set with the next chain, with the anchor redone at the averaging term 2.6 (the control
+  fit of O-79: `water_opacity` 51.533, `continuum_opacity` 0.011803, `co2_width` 179.46,
+  `co2_wing` 16.287).
+- Built and left off: `radiation.water_rotation` (O-79).
+- Still open: the loss at the top (net −3.4 to −3.7 W/m² with the sea prescribed), which
+  now rests on layer 4's warmth and the dryness of the air above it; neither mechanism of
+  today mends it.
+- At the cap (2026-11-25 evening) the choices are the user's: the fallback agreed on
+  2026-11-23 (the longwave's strength fitted in runs so the budget closes; the old
+  layers' constants on these layers give a net of +1.5 W/m² in a one-year test), or the
+  switch of defaults with the loss listed as a known fault.
+
 ### O-78: The shortwave counts water vapour by plain mass, so thin air absorbs too much sunlight; pressure-weighting it mends layer 2, layer 3 and the jets, not the loss at the top
 
 _Found 2026-11-24 by reading the code; a switch built and tested the same day, off by
@@ -2188,6 +2210,133 @@ drier at its colder temperature, so the clear-sky outgoing longwave ends about 1
 higher. Layer 4's warmth is hardly touched (−0.3 to −0.7 K for 1.5 to 2.9 W/m² less
 sunlight: it is held stiffly by something else). Whether to adopt it is the user's
 decision; it is not in the working set.
+
+### O-79: Water's rotation band given its own strength puts the longwave's cooling where line by line has it, but fails the offline test on the observed downward longwave, and does not move layer 4
+
+_Built and tested 2026-11-24, on the user's decision of that day (a test, judged offline
+first). It failed the offline rule; one diagnostic year was run all the same. Off by
+default (1) and not proposed for adoption as fitted._
+
+**The option.** `radiation.water_rotation` and `radiation.water_rotation_edge` (1 and
+350 cm⁻¹ by default, and then the longwave is bit for bit as before); commit ca7a619 on
+`dev` (built by a sub-agent to my design; 587 tests of the workspace pass). The water
+bands' "cores" (below 550 and above 1400 cm⁻¹) share one strength. With `water_rotation`
+other than 1 the spectrum is cut at `water_rotation_edge`, and the pure rotation band
+below it (the far infrared, where water absorbs most strongly) gets `water_rotation`
+times the cores' opacity, in the same four parts. `radiation-check` prints two more rows
+for it. `scripts/anchor_longwave.py` can fit it (`--free …,water_rotation`,
+`--rotation-edge`). One call of `radiation-check` takes 0.58 s without it and 0.59 s
+with it.
+
+Why it was the candidate: on line-by-line columns the scheme gives the layers aloft too
+little longwave cooling and piles it into the layer near 255 K (O-76, FAULTS row 17), and
+more water aloft does not help (O-77). First look, nothing refitted, on the observed
+columns with `water_rotation` 20: each layer's clear-sky longwave cooling, top first,
+goes from 20.9, 1.9, 18.1, 45.4, 53.1, 32.5 W/m² to 22.8, 8.1, 26.7, 36.6, 41.0, 30.6:
+more aloft, less in the two layers that had too much. The outgoing longwave falls 7.3
+W/m² (263.57 to 256.25) and the downward longwave at the surface rises 1.3 (306.44 to
+307.78).
+
+**The offline rule.** Written down before any fit (scratch README, item 31). Against a
+control (four constants, averaging term 2.6, line by line reported only), a fit with
+`water_rotation` free and line by line in the cost passes if:
+1. on the observed columns the outgoing longwave is within 1.5 W/m² of its aim, the
+   downward longwave is no more than 1.0 below the control's, the slopes' cost is no more
+   than 25% above the control's, CO₂'s share is within 30.5 ± 2 and the fall for doubled
+   CO₂ is on its aim;
+2. the line-by-line per-layer cooling's RMS is 8.0 W/m² or less and its outgoing
+   longwave at 260 to 290 K stays within 8 W/m²;
+3. no constant ends within 2% of a bound.
+
+The fits (`output/m2.16.5/thin/rot`; all with `--averaging 2.6`; the aim for the outgoing
+longwave is 263.43):
+
+| fit | water_rotation | water_opacity | observed outgoing longwave | observed downward longwave (NCEP 310.97) | CO₂'s share (aim 30.5 ± 2) | slopes' cost | line-by-line cooling RMS, W/m² |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| control: four constants, line by line reported only | 1 | 51.533 | 263.17 | 306.63 | 31.16 | 12.13 | 11.28 |
+| four constants, line by line in the cost | 1 | 47.753 | 263.84 | 303.59 | 32.67 | 9.17 | 11.16 |
+| rotation free, edge 300, line by line in the cost | 32.5 | 37.427 | 263.82 | 302.18 | 32.56 | 10.07 | 6.45 |
+| rotation free, edge 350, line by line in the cost | 21.1 | 34.296 | 263.81 | 301.82 | 32.62 | 10.51 | 5.86 |
+| rotation free, edge 400, line by line in the cost | 12.4 | 32.016 | 263.84 | 301.86 | 32.73 | 10.86 | 6.34 |
+| rotation free, edge 450, line by line in the cost | 7.4 | 30.743 | 263.90 | 302.22 | 32.86 | 10.69 | 7.51 |
+| rotation and water_edge free, edge 350, line by line in the cost | 23.7 | 30.165 | 263.80 | 301.80 | 32.54 | 10.27 | 5.98 |
+| rotation free, edge 350, observed columns only | 0.92 | 51.961 | 263.18 | 306.60 | 31.17 | 12.11 | 11.31 |
+| rotation and water_edge free, edge 350, observed columns only | 1.64 | 26.444 | 263.11 | 305.91 | 31.24 | 10.89 | 11.89 (water_edge on its bound, 1) |
+
+**The best fit in detail** (edge 350). Each layer's cooling on the observed columns, top
+first: 22.1, 6.4, 24.8, 35.5, 44.5, 34.2 W/m² (control 21.2, 1.8, 18.1, 45.5, 52.8,
+32.3). Model minus line by line, pre-industrial gases, each layer's cooling at 260, 270,
+280, 290 K:
+- top: +3.1, +2.7, +2.0, +0.3;
+- layer 2: −9.5, −9.9, −9.8, −6.3 (control −11.4, −11.8, −11.9, −8.9);
+- layer 3: −4.1, −1.8, −0.2, −0.8;
+- layer 4: +1.6, +2.1, +0.9, −1.7 (control −1.8, −3.5, +2.2, +18.7);
+- layer 5: +1.9, −0.1, +2.6, −1.8 (control +4.2, +15.9, +19.0, −3.3);
+- layer 6: +0.9, +6.0, +3.1, +6.1 (control +13.3, +11.5, +0.3, +4.0).
+
+Outgoing longwave against line by line at 260 to 290 K: +4.6, +4.7, +3.3, −0.3. Downward
+longwave by 10 K bin of the observed columns, model minus NCEP, 250 to 300 K: +7.8, +6.4,
++0.9, −5.4, −11.8, −14.3 (control +6.2, +10.5, +7.7, +0.7, −6.4, −9.5).
+
+**Verdict: it fails.** Line by line is met (RMS 5.86 against 8.0; the piled cooling of
+layers 4, 5 and 6 is gone), the outgoing longwave, the slopes and the fall for doubled CO₂
+hold, and no constant is on a bound. But the observed downward longwave falls 4.8 W/m²
+below the control's (1.0 allowed), all of it in the warm columns (the 290 and 300 K bins
+5 W/m² lower), and CO₂'s share ends at 32.62, 0.12 outside its tolerance. Fitted on the
+observed columns alone the fit does not ask for the option at all (0.92). So line by line
+and the observed downward longwave still cannot both be held: the same outcome as O-76's,
+one mechanism later.
+
+Why, as far as it is understood (my reading, not tested): making the far infrared as
+opaque as line by line wants lowers the outgoing longwave by 7 W/m², the fit gives that
+back by thinning the rest of water's spectrum (`water_opacity` 51.5 to 34.3), and the
+warm, moist columns then send less down. The observed downward longwave holds the
+emission of gases the model does not have (ozone, methane, nitrous oxide; O-67), which
+water's constants are made to carry.
+
+**One diagnostic year in the model (a departure from the plan, stated as such).** The
+plan said the option would be run in the model only if it passed offline. It did not
+pass. I ran one year all the same, as a diagnosis and not as a step towards adopting it,
+because the open question of the turn is whether the place where the longwave's cooling
+falls is what warms layer 4 and costs the loss at the top, and two minutes of run answer
+it. 2,562 cells, the sea prescribed, one year from the chain's settled restart, the
+working set with `radiation.shortwave_pressure_path` on and `water_absorption` 0.14 in
+both runs (`output/m2.16.5/thin/sens/rot-control`, `rot-e350`; the control has the control
+fit's four constants, the other the edge-350 fit's):
+
+| | control | with the rotation band | NCEP or aim |
+| --- | --- | --- | --- |
+| layer 2 temperature, K | 220.46 | 216.27 | 218.41 |
+| layer 3 | 238.47 | 237.24 | 237.23 |
+| layer 4 | 260.86 | 260.71 | 257.45 |
+| layer 5 | 274.48 | 274.89 | 274.13 |
+| layer 6 | 283.94 | 284.09 | 284.37 |
+| humidity of layers 2, 3, 4, change | | −21%, −7%, −8% | |
+| clear-sky outgoing longwave, W/m² | 269.89 | 272.45 | 266.0 |
+| outgoing longwave | 244.6 | 243.3 | 240.4 |
+| net at the top | −3.70 | −5.92 | +1.0 |
+| clear-sky downward longwave | 308.1 | 303.8 | 311.0 |
+| longwave, shortwave cloud effect | 25.3, −45.9 | 29.1, −49.4 | 25.5, −45.7 |
+| Antarctica south of 60° S, K minus ERA5 | −2.4 | +0.1 | 0 |
+| Arctic Ocean, K minus ERA5 | +0.3 | +0.8 | 0 |
+| south, north upper jet, m/s | 28.4, 25.2 | 28.4, 26.2 | 28.0, 24.7 |
+| layer 4's longwave cooling, W/m² | 39.1 | 34.1 | |
+
+Readings:
+- The rotation band puts layer 3 on NCEP's temperature (237.24 against 237.23), cools
+  layer 2 by 4.2 K (2.1 K past NCEP's) and takes Antarctica's cold bias away (−2.4 to
+  +0.1 K), as its effect on cold columns suggested.
+- Layer 4 does not move (−0.15 K) although it loses 5.1 W/m² less by longwave. With
+  O-78's test (2.9 W/m² less sunlight absorbed, −0.7 K) and O-77's twelve constants, this
+  shows layer 4's temperature does not answer to its own radiative heating or to any
+  constant tried: something adjusts to hold it. Its warmth (3.3 K) is the largest single
+  part of the loss at the top (2.0 W/m², O-77) and is still without a cause. On the old
+  layers the same range of σ was 1.3 K too warm (my estimate from the old layers' two
+  layers there); the layers' spacing explains 0.5 K of the difference (O-77).
+- The loss at the top is not mended by it: the clear-sky outgoing longwave is 2.6 W/m²
+  higher (drier air aloft and a thinner spectrum elsewhere), the net 2.2 lower.
+
+So the option stays at its default, 1. It is not proposed for adoption as fitted here.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
