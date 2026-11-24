@@ -154,6 +154,21 @@ effect 21.6), so those and the net at the top (+1.08) are not evidence either wa
 reference for the humidity of its upper layers has the hole of O-75 and must be mended
 before any anchoring on these layers.
 
+2026-11-24, the same coupled (the nine-year preset at 10,242 cells;
+`output/m2.16.5/polar/l6thin-T-cpl-10k`; still not anchored on these layers, so its
+temperatures are not evidence for or against them): the globe +1.4 K, land +0.3, the
+tropical ocean −0.3, the Southern Ocean +8.5, the Arctic Ocean +6.3 against ERA5, with
+the Arctic 11 to 14 K too warm from 20 October to 19 January and no ice left in summer
+(northern ice 5.2 M km² in the mean, 12.0 at its most, 0.0 at its least; observed 9.4,
+13.3, 4.3). The rain map's correlation is 0.618 (0.556 on the working layers), the
+pressure map's error 4.70 hPa (5.00), the land map's 5.10 K (4.67). The southern jet is
+25.4 m/s but at 33° S, and the stress on the Southern Ocean is 0.080 N/m² (observed
+0.187), as in every coupled run with that ocean 6 to 9 K too warm. In all three coupled
+runs of that night where the Arctic's winter cold is mended (this one, the thin top
+before it, and O-73's switch) the Arctic comes out too warm in autumn with no summer ice,
+so the summer melt (FAULTS.md row 6) looks like the Arctic's next fault once the winter
+is right. That is a reading, not tested.
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric

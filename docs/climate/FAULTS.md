@@ -392,5 +392,22 @@ pinned test. Experiments are in
     not the jets' speed, as I had it; the row's "limited by the layers" is too strong.
     Costs on these layers, unrefitted: sensible heat 10.5 W/m² (14.6), rain 3.43 mm/day
     (3.27). My lean for the layers, for the user to decide: the thin top, anchored after
-    O-75's hole is mended, over the working layers with the switch. A coupled run of the
-    same was started at 06:53 for the record.
+    O-75's hole is mended, over the working layers with the switch. The same coupled
+    (06:53 to 07:31; radiation not anchored on these layers, so no verdict on them): the
+    globe +1.4 K, the Arctic Ocean +6.3 with autumn 11 to 14 K too warm and no summer ice,
+    the land map 5.10 K (4.67 on the working layers), the rain map 0.618 (0.556). Every
+    coupled run tonight that mends the Arctic's winter ends with a warm autumn and no
+    summer ice, so row 6 (the summer melt) looks like the Arctic's next fault.
+29. **Wrap-up at the end of the budget (07:50).** Nothing is running. Adopted tonight, for
+    review: `surface_layer.top_profile` only (decision 17; one commit to revert, b9c0ed7).
+    Built and left off in `dev`: `radiation.sun_angle`, `moisture.clouds.inversion_cover`,
+    `radiation.top_interface_profile`. Built and not merged:
+    `moisture.convection_entrainment` (branch `convection-entrainment`). Defaults and
+    pinned tests are unchanged; nothing is pushed. The user's to decide, in the order I
+    would take them: (1) mending the humidity reference and redoing the anchor (O-75,
+    decision 27); (2) the layers (decisions 24, 26 and 28), best decided with (1) so the
+    anchor is redone once; (3) decision 17, keep or revert; (4) the exit rule (draft
+    above); (5) the switch of defaults. Not done: the cause of the loss at the top (row
+    9), the heat carried poleward (row 14), the tests the review asked for (decision 25),
+    the bottom threshold's bound (O-75's test), and EARTH.md's row for the seasonal range
+    of northern land, whose figures I could not trace to a scorecard.
