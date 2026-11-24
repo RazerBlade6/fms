@@ -373,3 +373,24 @@ pinned test. Experiments are in
     about cancel in a run's global mean, so this is not row 9's loss; it should show in
     the high cloud and the feedback. It also has to be mended before any re-anchoring for
     the thin-top layers, where one layer's target is zero as built.
+    Tested the same morning (06:41 to 06:53, the thresholds' fit alone with layer 2's
+    target corrected): the middle threshold comes off its bound (0.79, 0.90, 0.83) and
+    all five layers land within 5% of their targets, four of them within 1%. With the
+    closures as they are the cloud effects then jump (longwave 25.5 to 34.0 W/m²), which
+    says the high cloud's threshold had been fitted low to make cloud from air that was
+    too dry. So mending this means the whole chain again, after the anchor. I did not
+    start that: it changes constants fixed outside the runs, which is the user's to
+    agree, and it would not have fitted in the time left.
+28. **The thin-top layers with the working set, at 10,242 cells: the jets' speeds are
+    right there too; the heat carried poleward is not mended by the layers.** Three years
+    from a cold start with the sea prescribed, constants not refitted for those layers
+    (O-62 has the table beside the working layers and O-73's switch). Jets 28.0 m/s at
+    53.7° S and 24.8 at 46.4° N (observed 28.0 at 49.5°, 24.7 at 36.9°), pressure map 4.38
+    hPa, land map 3.10 K, rain map 0.737: as good as the switch or better on every map,
+    without its loss of transport (4.29 PW at 40° N against 3.87 with the switch and 4.24
+    without). But the transport stays 21 to 32% under the observed, so row 14's cause is
+    not the jets' speed, as I had it; the row's "limited by the layers" is too strong.
+    Costs on these layers, unrefitted: sensible heat 10.5 W/m² (14.6), rain 3.43 mm/day
+    (3.27). My lean for the layers, for the user to decide: the thin top, anchored after
+    O-75's hole is mended, over the working layers with the switch. A coupled run of the
+    same was started at 06:53 for the record.

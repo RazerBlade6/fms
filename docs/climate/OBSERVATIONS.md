@@ -127,6 +127,33 @@ at the top +0.36 W/m² and the clear-sky outgoing longwave 265.0 (unanchored on 
 layers, so not evidence), the bottom layer within 1.8 K of NCEP in every band. With
 `radiation.top_interface_profile` on as well it blows up on day 156.9 (O-73).
 
+2026-11-24, the same at 10,242 cells (three years from a cold start, sea prescribed;
+`output/m2.16.5/polar/l6thin-T-10k`), beside the working layers' refitted run
+(`chain-T/fine`) and the working layers with O-73's switch, refitted (`chain-TI/fine`):
+
+| 10,242 cells, sea prescribed            | working layers | with O-73's switch | thin top, not refitted | observed   |
+| --------------------------------------- | -------------- | ------------------ | ---------------------- | ---------- |
+| southern jet (m/s; latitude)            | 39.8; 47.9° S  | 40.1; 37.9° S      | 28.0; 53.7° S          | 28.0; 49.5° S |
+| northern jet (m/s; latitude)            | 26.6; 52.5° N  | 33.6; 44.0° N      | 24.8; 46.4° N          | 24.7; 36.9° N |
+| peak eastward stress, south, north (N/m²) | 0.139, 0.043 | 0.153, 0.071       | 0.150, 0.062           | 0.187, 0.074 |
+| pressure map error (hPa)                | 4.93           | 4.40               | 4.38                   | 0          |
+| land map error (K)                      | 3.66           | 3.31               | 3.10                   | 0          |
+| rain map correlation                    | 0.643          | 0.681              | 0.737                  | 1          |
+| heat the atmosphere carries poleward at 40° N, 30° S (PW) | 4.24, 3.71 | 3.87, 3.30         | 4.29, 4.03             | 5.44, 5.93 |
+| sensible heat (W/m²)                    | 14.6           | 12.9               | 10.5                   | 20.7       |
+| rain (mm/day)                           | 3.27           | 3.31               | 3.43                   | 2.69       |
+| Arctic winter skin, minus ERA5 (K)      | −3.0           | −0.2               | +1.5                   | 0          |
+
+The thin top layer gives the jets their observed speeds at this grid too, with the
+surface winds and the maps as good as the switch's or better, and without the switch's
+loss of heat carried poleward. It does not mend that fault either: the atmosphere's
+transport stays 21 to 32% below the observed (O-70). Its costs here are the surface's
+split (sensible heat 10.5 W/m², latent 98.9 against 82) and the rain; its radiation is
+not anchored on these layers (clear-sky outgoing longwave 263.6 W/m², longwave cloud
+effect 21.6), so those and the net at the top (+1.08) are not evidence either way. The
+reference for the humidity of its upper layers has the hole of O-75 and must be mended
+before any anchoring on these layers.
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -1384,6 +1411,23 @@ so about a third of its mass sits above 300 hPa and is counted dry.
   down to dry layer 2 and pushed the middle one up to its bound to keep layers 3 and 4
   moist (decision 22); with the target corrected both pulls should ease. A test of that
   is in decision 27.
+- The test (`output/m2.16.5/polar/fit-q2ext`): the thresholds' fit repeated from the
+  working set at 2,562 cells with layer 2's target at 0.3283 g/kg and nothing else
+  changed (the anchor not redone, the closures not refitted). The middle threshold comes
+  off its bound and the fit is far better: thresholds 0.79, 0.90, 0.83 give layers 2 to 6
+  at 1.00, 1.00, 1.00, 1.00 and 1.05 of their targets (evaluation 16, cost 2.4; the two
+  fits against the old target ended at 9.0 and 6.2, on the bound). The budget's last
+  evaluation (0.78, 0.93, 0.80; cost 2.0) puts the bottom threshold on its lower bound
+  for nothing: the bottom layer stays at 1.03 to 1.06 of NCEP's whatever that threshold
+  is, which is a second, smaller thing to look at before the next fit.
+- What moved with it, the closures as they were (evaluation 16 against the working set):
+  the longwave cloud effect from 25.5 to 34.0 W/m² and the shortwave from −46.1 to −53.1;
+  cloud cover from 0.578 to 0.586 (0.63 at evaluations 13 and 18, inside the observed
+  0.674 ± 0.08 for the first time); clear-sky outgoing longwave from 267.9 to 267.4 W/m²;
+  clear-sky downward longwave from 309.9 to 312.7; precipitable water from 24.4 to 24.9
+  kg/m²; rain from 3.27 to 3.18 mm/day; land 0.5 K warmer. The jump in the cloud effects
+  says the high sheet's threshold (0.42) had been fitted low to make cloud out of air
+  that was too dry: a second compensation, which a refit of the closures would unwind.
 - What it means for the anchor. The gases' longwave constants were fitted outside any
   run against the same columns (O-63). With layer 2 extended, the working set's clear-sky
   outgoing longwave on the observed columns is 263.40 W/m² instead of 264.37 (aim 263.9):
