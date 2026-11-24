@@ -5,7 +5,8 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next:** the review of M2.16.2 to 16.4, of the Earth benchmark and tuning pass.
+**Next:** M2.16: the exit rule's rechecks on the new defaults
+([FAULTS.md](FAULTS.md)), then the close-out.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
@@ -197,50 +198,65 @@ a visual check.
     Southern Ocean (O-47), gyres and straits (O-45, O-46), the tropics
     (O-51), sea ice (O-36, O-38), the spin-up preset against true time
     (O-44), the global temperature (O-23)
-  - [ ] 16.9. Close-out: idealized planets and doubled CO₂ rerun (O-52,
-    O-53), 20,252 cells, the yardstick's members rerun (O-59), timings
+  - [ ] 16.9. Close-out, judged at 10,242 cells: idealized planets and doubled
+    CO₂ rerun (O-52, O-53), the yardstick's members rerun (O-59), timings
     (O-55), the scorecard as a test, and the review of M2
 
 ## M3 — Hydrology, climate and vegetation
-- [ ] 0. `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)), a heightmap importer, and
-  `fms-climate` runs from a file
+- [ ] 0. A heightmap importer, and `fms-climate` runs from a heightmap file
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
 - [ ] 2. Rolling monthly temperature and precipitation statistics
 - [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007
-- [ ] 4. Evolving vegetation, feeding back on albedo, roughness and soil water
+- [ ] 4. Vegetation from the climate, as an output
 - [ ] 5. Flow routing, depression filling, river extraction (routing in the
   crate shared with `fms-geo`)
-- [ ] 6. Lakes and basins; lakes become water surfaces in the GCM
-- [ ] 7. Earth benchmark, part 2: Köppen threshold; rivers and basins plausible
-- [ ] 8. Export climate results into `.fmsmap`, including the variability,
-  storm and flood statistics `fms-civ` reads
+- [ ] 6. Lakes and basins on the map
+- [ ] 7. Earth benchmark, part 2: the Köppen agreement measured and reported,
+  with no threshold; rivers and basins plausible; one week, time-boxed, on the
+  subtropics' rain
+- [ ] 8. Climate results in the form the viewer reads
+- Stretch, not blocking:
+  - [ ] Evolving vegetation, feeding back on albedo, roughness and soil water
+  - [ ] Lakes become water surfaces in the GCM
 
 ## M4 — Determinism, persistence and long runs
 - [ ] 1. Determinism audit: fixed-order reductions, per-system RNG streams,
-  bit-identical replay across thread counts (O-41)
+  bit-identical replay across thread counts (O-41); across operating systems,
+  one test in CI, and the promise is dropped if it fails
 - [ ] 2. Versioned resume saves; mid-run save/load continues bit-identically
-- [ ] 3. Climatology learning during full-GCM runs
-- [ ] 4. Long runs: a few GCM years alternating with a century or more of
-  vegetation, to ~10,000 years (PLAN §4.7)
 - [ ] 5. Accelerated spin-up on a background thread, with progress and cancel
-- [ ] 6. Validation: unstable drawn deserts fade, stable ones persist; long runs
-  match GCM-stepped runs over shorter spans
+- Stretch, not blocking (they go with M3's evolving vegetation):
+  - [ ] 3. Climatology learning during full-GCM runs
+  - [ ] 4. Long runs: a few GCM years alternating with a century or more of
+    vegetation, to ~10,000 years (PLAN §4.7)
+  - [ ] 6. Validation: long runs match GCM-stepped runs over shorter spans
 
 ## M5 — Viewer
 View only; the viewer code is shared with `fms-geo`.
 - [ ] 1. App shell (eframe + wgpu), sim on its own thread
 - [ ] 2. Globe and equirectangular renderers
 - [ ] 3. Map modes, colormaps and legends for every field
-- [ ] 4. Contours
+- [ ] 4. Contours, if time allows
 - [ ] 5. Time controls and HUD
 - [ ] 6. Cell inspector with annual graphs
-- [ ] 7. Live overlays: wind, currents, clouds, precipitation, snow, sea ice
+- [ ] 7. Live overlays: wind, currents, clouds, precipitation, snow, sea ice,
+  first as plain map modes; animated wind, then currents and clouds, if time
+  allows
 - [ ] 8. Read-only planet panel
-- [ ] 9. Open `.fmsmap` files and heightmaps, resume runs
+- [ ] 9. Open heightmaps and saved runs, resume runs
 - [ ] 10. CD: pushes to `main` build a GitHub Release for all three platforms
-- [ ] 11. About a dozen preset worlds
+- [ ] 11. Four preset worlds
 
 ## Later
+- [ ] For the `fms` family:
+  - [ ] `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)): `fms-climate` runs from an
+    `.fmsmap` file, and the viewer opens one
+  - [ ] Export climate results into `.fmsmap`, including the variability,
+    storm and flood statistics `fms-civ` reads
+  - [ ] Layer states for imported layers (PLAN §4.9), with their validation:
+    unstable drawn deserts fade, stable ones persist
+- [ ] 20,252 cells: the Earth scorecard and the tuned constants judged there
+- [ ] About a dozen preset worlds
 - [ ] Port the hot loops to wgpu compute shaders
 - [ ] Tidal locking, moons, extreme obliquity
 - [ ] Ice sheets and ice ages, for runs towards 100,000 years (after M2.16
