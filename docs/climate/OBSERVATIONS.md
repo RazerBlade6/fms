@@ -776,52 +776,20 @@ off between 290 and 305 K at 230 to 261 W/m² and then climbs again above 310 K 
 single layer above σ 0.25 warming with the surface: a limit of the model for hot worlds,
 whatever the constants.
 
-**Against Goldblatt et al. (2013), 2026-11-24.** The paper, its supplement and Goldblatt &
-Watson (2012) are in `docs/sources/`. Their clear-sky columns are a moist pseudo-adiabat
-from the surface to a tropopause at 215 K, isothermal above, with 1 bar of background gas,
-either saturated throughout or drier aloft (relative humidity falling linearly with
-pressure). Outgoing longwave, W/m², read off their Fig. 4b (the corrected one) by pixel,
-± 1:
+**Checked against line-by-line results, 2026-11-24** (Goldblatt et al. 2013; O-76 has the
+numbers). On their saturated column with pre-industrial gases the outgoing longwave is 253,
+266, 276, 284 and 292 W/m² at 290 to 330 K; it rises to 297 near 350 K and then falls slowly
+towards 282, the limit for pure steam. The model's 350 at 330 K is about 55 too high. It
+also stalls too early: the saved sweep of an earlier fitted set on six layers
+(`output/m2.16.5/lw/fit2-6.txt`; 80% humidity, so it should read above their saturated
+column) gives 255, 261 and 261 at 290, 300 and 310 K, at least 15 too low at 310 K.
 
-| surface temperature, K           | 260 | 270 | 280 | 290 | 300 | 310 | 320 | 330 | 340 | 350 | 370 | 390 |
-| -------------------------------- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| water vapour only, saturated     | 220 | 243 | 265 | 282 | 293 | 298 | 300 | 301 | 302 | 301 | 298 | 295 |
-| pre-industrial gases, saturated  | 197 | 216 | 235 | 253 | 267 | 276 | 284 | 292 | 296 | 297 | 296 | 294 |
-| pre-industrial gases, drier aloft | 203 | 224 | 245 | 267 | –   | 298 | –   | 298 | 297 | 297 | 296 | 294 |
-| 3,000 ppm CO₂, saturated         | 188 | 205 | 222 | 239 | 252 | 262 | 272 | 282 | 290 | 293 | 294 | 293 |
-| 30,000 ppm CO₂, saturated        | –   | 193 | 207 | 223 | 236 | 248 | 259 | 271 | 281 | 287 | 291 | 291 |
-
-(Pre-industrial is 287 ppm CO₂ with methane and nitrous oxide; the two high-CO₂ rows carry
-10 ppm methane and 500 ppb nitrous oxide.)
-
-- With Earth's gases the outgoing longwave rises to 297 or 298 W/m² (near 310 K if drier
-  aloft, near 350 K if saturated) and then falls slowly towards 282 W/m², the limit for
-  pure steam. The model's 350 at 330 K is about 55 too high.
-- The model also stalls too early. The saved sweep of an earlier fitted set on six layers
-  (`output/m2.16.5/lw/fit2-6.txt`: 80% humidity, so it should read above their saturated
-  column) gives 255, 261 and 261 W/m² at 290, 300 and 310 K against their 253, 267 and 276:
-  at 310 K it is at least 15 too low, before it climbs.
-- This is not like for like yet (humidity 80% against saturated, cap 200 K against 215,
-  420 ppm against 287 with the two other gases). `sweep.py OUT SIGMA 1.0 215` with
-  `--co2 287`, or 0 for the water-only row, makes it so up to about 310 K, where their
-  surface pressure (1 bar plus the water's) is within 6% of the sweep's 1000 hPa. Their
-  numbers are in a file that goes with the supplement ("reference model output archive"),
-  not in hand: with it the ± 1 goes away and their drier profile can be copied.
-- The saturated rows need no observed humidity, so they check the water bands and the
-  continuum where NCEP's humidity is weakest (aloft; O-75).
-- CO₂ in large amounts, saturated column at 290 to 300 K: from 3,000 to 30,000 ppm the
-  outgoing longwave falls by 16 W/m², 4.9 per doubling. The model's CO₂ band has been
-  checked at 420 to 840 ppm only.
-- Absorbed sunlight in the same columns (their Fig. 4a and 4d; solar constant 1368 W/m²,
-  mean of six sun angles, no aerosol), at 260, 290, 300, 320, 350 and 390 K: 286, 290, 292,
-  296, 300.5 and 298 W/m² over a surface of albedo 0.12; –, 261, 265, 274, 285 and 291.5
-  over 0.25. The shortwave's water absorption and its Rayleigh term are fitted in runs
-  (O-25); these curves could check them from outside. The model has no offline check of
-  the shortwave yet.
-- Their stratosphere's water follows the cold trap: the mixing ratio at the 215 K
-  tropopause, which rises as the surface warms, grows 1.5, 2.7 and 21 times from 290 K to
-  300, 310 and 330 K (Goldblatt & Watson 2012, their section 2e). A check for the top
-  layer's humidity on warm worlds (O-60).
+In the same sweep the clear-sky downward longwave at the surface passes what a black body at
+the surface's temperature emits: 534, 612 and 695 W/m² at 310, 320 and 330 K against 524,
+595 and 673, which no column that cools upward can do (theirs: 513, 590, 669). Suspect, not
+tested: the surface air and the profile inside a layer come down from the bottom layer's
+mean along 6.5 K/km or the dry adiabat, steeper than a hot moist adiabat (about 3.5 K/km at
+310 K), so the bottom layer's lower edge is put warmer than the surface.
 
 Koll & Cronin's less idealised column (50% humidity, 150 K cap, 400 ppm), six layers:
 over the 5 K steps starting at 220, 230, … 280 K the slope is 1.93, 2.13, 2.24, 2.25, 2.21,
@@ -829,6 +797,86 @@ over the 5 K steps starting at 220, 230, … 280 K the slope is 1.93, 2.13, 2.24
 unfitted (means over 230–300 K: 2.06 and 1.81); above 285 K the fitted set's slope falls to 1.66 at 290–295 K and 0.07 at
 300–305 K, the unfitted set's to 1.32 and 0.76. The working set's is 1.78 at 290 to
 300 K. The paper has 2.2, nearly constant to 300 K.
+
+### O-76: A line-by-line reference for the clear-sky radiation (Goldblatt et al.'s archive)
+
+_Not used yet; a check for the next anchor (waits for the user)._ The model output behind
+Goldblatt et al. (2013) is in `docs/sources/goldblatt-model-archive/` (not in git): the
+revision of 7 August 2014, which follows the paper's correction. Its readme allows its use
+for testing radiation codes with a citation of the paper and asks for an email; it stays the
+author's copyright, so the files themselves are not to be committed or passed on. The
+readers used here are in `output/m2.16.5/goldblatt/` (`toa.py`, `tables.py`, `layers.py`).
+
+- **What it holds** (their Fig. 4). Clear-sky columns at surface temperatures of 260 to
+  400 K in 10 K steps: a moist pseudo-adiabat up to a tropopause at 215 K, isothermal above,
+  with 1 bar of background gas (surface pressure 1000 hPa up to 280 K, then 1004, 1009,
+  1021, 1044 and 1086 hPa at 290 to 330 K). Saturated throughout, or drier aloft. Six sets
+  of gases: water vapour alone; pre-industrial (287 ppm CO₂ with methane and nitrous
+  oxide); 936 ppm; 3,000, 5,000 and 30,000 ppm. Surface albedo 0.12 or 0.25. For each, the
+  upward and downward longwave and sunlight (at six sun angles, 7.5° to 82.5°) on 40 levels
+  from 1 hPa to the surface. For the saturated columns of four gas sets it also gives the
+  temperature and water vapour on those levels (`Fig5_changepress/salb_12/pres1/*.atm`), so
+  the model's radiation can be fed their very columns. No ozone and no cloud.
+- **At the top and at the surface**, pre-industrial gases unless marked (W/m²; the albedo is
+  the planet's, over a surface of 0.12 and of 0.25, drier aloft):
+
+  | surface temperature, K           | 260   | 270   | 280   | 290   | 300   | 310   | 320   | 330   | 350   | 390   |
+  | -------------------------------- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+  | outgoing, saturated              | 196.6 | 216.0 | 235.5 | 253.1 | 266.4 | 275.8 | 283.5 | 291.6 | 297.3 | 294.0 |
+  | outgoing, drier aloft            | 202.1 | 223.2 | 244.8 | 266.2 | 285.6 | 297.5 | 298.0 | 297.7 | 297.3 | 294.0 |
+  | outgoing, water only, saturated  | 219.3 | 242.9 | 264.7 | 282.1 | 292.9 | 298.0 | 299.7 | 301.4 | 300.9 | 295.2 |
+  | outgoing, 3,000 ppm, saturated   | 187.6 | 204.7 | 222.2 | 238.5 | 251.7 | 262.2 | 271.3 | 281.9 | 293.3 | 292.9 |
+  | outgoing, 30,000 ppm, saturated  | 177.6 | 192.2 | 207.4 | 222.3 | 235.6 | 247.4 | 258.3 | 270.6 | 287.2 | 290.9 |
+  | downward at surface, saturated   | 163.4 | 205.4 | 258.6 | 333.1 | 426.4 | 512.6 | 589.6 | 669.0 | 848.9 | 1310.9 |
+  | downward at surface, drier aloft | 161.1 | 203.2 | 255.7 | 327.9 | 420.8 | 512.0 | 589.6 | 669.0 | 848.9 | 1310.9 |
+  | albedo over 0.12                 | 0.165 | 0.161 | 0.157 | 0.153 | 0.147 | 0.141 | 0.134 | 0.128 | 0.122 | 0.129 |
+  | albedo over 0.25                 | 0.265 | 0.258 | 0.249 | 0.239 | 0.228 | 0.214 | 0.200 | 0.187 | 0.166 | 0.148 |
+
+  The values read off the paper's figure by pixel earlier the same day were within 1 W/m² of
+  these. The files' sunlight is a beam of 1373 W/m²; the paper's figure is the albedo
+  applied to 342 W/m², so compare albedos, not absorbed fluxes.
+- **Longwave cooling of each layer** (W/m², the net flux's difference between the layer's
+  edges, top layer first; pre-industrial gases):
+
+  | column             | working layers                     | thin-top layers                   |
+  | ------------------ | ---------------------------------- | --------------------------------- |
+  | 270 K, drier aloft | 25.6, 4.9, 14.8, 26.3, 27.2, 26.6  | 17.5, 8.1, 4.9, 23.4, 44.9, 26.6  |
+  | 290 K, drier aloft | 25.3, 31.7, 39.8, 34.6, 29.5, 32.5 | 18.8, 6.5, 31.7, 52.3, 51.7, 32.5 |
+  | 290 K, saturated   | 36.5, 28.3, 35.9, 29.1, 26.2, 29.5 | 28.1, 8.4, 28.3, 46.4, 44.9, 29.5 |
+  | 300 K, drier aloft | 45.0, 54.1, 44.2, 35.7, 35.0, 33.3 | 19.5, 25.5, 54.1, 56.5, 58.5, 33.3 |
+  | 300 K, saturated   | 55.7, 50.9, 38.0, 32.4, 30.0, 26.8 | 29.7, 26.0, 50.9, 49.0, 51.4, 26.8 |
+
+  A hint, not a finding: the offline anchor's global mean on observed columns
+  (`output/m2.16.5/lw/a1.txt`) was 29.1, 14.1, 35.3, 39.4, 29.3 and 31.9 on the working
+  layers. Layer 2's 14 stands beside 28 to 54 here at 290 and 300 K, the two temperature
+  bins that hold two thirds of the globe's area. The columns are unlike (a pseudo-adiabat
+  against observed air, whose humidity aloft had O-75's hole), so only the model's
+  radiation on their columns can say whether layer 2 cools too little. It is the first test
+  from outside that bears on FAULTS.md's row 9 (layers 2 to 4 too warm). The top layer's
+  aim of 23 W/m² (O-60, from memory) can be checked the same way.
+- **Sun angle.** Clear sky at 290 K over a surface of 0.12, at 7.5°, 22.5°, 37.5°, 52.5°,
+  67.5° and 82.5° from the zenith: the planet's albedo is 0.131, 0.133, 0.138, 0.149, 0.172
+  and 0.242, the share of the beam reaching the surface 0.80, 0.80, 0.78, 0.76, 0.71 and
+  0.57, the share absorbed in the air 0.16, 0.16, 0.17, 0.18, 0.20 and 0.26. A check from
+  outside for `radiation.sun_angle` (O-70) and for the shortwave's water absorption and
+  Rayleigh term, which are fitted in runs (O-25). The model has no offline check of the
+  shortwave yet.
+- **CO₂ alone**, saturated column at 290 K: from 3,000 to 5,000 ppm the outgoing longwave
+  falls by 2.9 W/m² (3.9 per doubling), from 5,000 to 30,000 ppm by 13.3 (5.1 per
+  doubling). The model's CO₂ band has been checked from 420 to 840 ppm only.
+- **The stratosphere's water** follows the cold trap in their columns: the mixing ratio at
+  the 215 K tropopause, which rises as the surface warms, grows 1.5, 2.7 and 21 times from
+  290 K to 300, 310 and 330 K (Goldblatt & Watson 2012, their section 2e). A check for the
+  top layer's humidity on warm worlds (O-60).
+- **What it cannot give.** The humidity of the drier columns is not in the files (only
+  their fluxes), so only the saturated columns can be fed to the model exactly. Every set
+  but the first carries methane and nitrous oxide, which the model lacks (O-67); the
+  water-only set is the clean one. One column is not a global mean.
+- **The test proposed.** A script that writes `radiation-check` column files from the
+  `.atm` files on any set of layers, then a comparison of the outgoing longwave, the
+  downward longwave at the surface, each layer's cooling and the drop for more CO₂:
+  seconds per column, no model run. Best done at the start of the next anchor, on both
+  sets of layers.
 
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 

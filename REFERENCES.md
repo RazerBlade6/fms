@@ -139,7 +139,10 @@ These are currently only for the `fms-climate` module.
   [doi:10.1038/ngeo2296](https://doi.org/10.1038/ngeo2296))
   — line-by-line clear-sky outgoing longwave and absorbed sunlight of moist
   columns from 250 to 400 K at the surface (their Fig. 4): the benchmark for
-  hot columns.
+  hot columns. Its model output
+  ([archive](https://static-content.springer.com/esm/art%3A10.1038%2Fngeo1892/MediaObjects/41561_2013_BFngeo1892_MOESM249_ESM.zip),
+  revised 7 August 2014; for testing radiation codes, with a citation; the
+  author's copyright, not redistributed here) gives the fluxes on 40 levels.
 - **Goldblatt, C. & Watson, A. J. (2012).** The runaway greenhouse:
   implications for future climate change, geoengineering and planetary
   atmospheres. _Phil. Trans. R. Soc. A_ 370, 4197–4216.
