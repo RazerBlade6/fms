@@ -34,9 +34,12 @@ under the table.
 | 13 | Hot columns lose too much heat                              | 350 W/m² at 330 K                                                                                                  | flat near 280–300 (theory, unchecked) | The single top layer warms with the surface; matters for hot worlds                                                                                                                                                           | Watching                                                                                              | O-65             |
 | 14 | Too little heat carried poleward; the top too flat          | coupled, atmosphere and ocean: 4.1 PW at 40° N, 3.7 at 40° S; net at the top −8 to −25 W/m² in the tropics, +14 to +35 beyond 50° | 5.7; 5.7; 0              | The winds, limited by the layers (O-50), drive the ocean's share too (O-43); cloud sits in the wrong places (O-71). Unchanged by O-72; O-73's switch lowers it 6 to 9%, refitted too                                                     | Found 2026-11-23; the two radiation mechanisms wait for it                                            | O-70, O-71       |
 | 15 | Coupled planet too cold outside the south                   | globe −0.5 K; land −2.3; tropical ocean −1.0 (coupled)                                                             | 0                                     | Row 9's loss: 2.5 W/m² too much leaves at the top with the sea prescribed, and with the feedback nearer the observed (row 11) that costs more kelvin; the warm Southern Ocean (row 1) no longer hides it                    | New with O-72 (decision 17)                                                                           | O-72, O-63       |
+| 16 | Upper troposphere too dry; its reference had a hole | layer 2: 0.279 g/kg, reported as 1.04 of NCEP's | 0.328 (NCEP extended above 300 hPa; 0.267 as built) | The references count NCEP's missing humidity above 300 hPa as zero; the thresholds' fit and the longwave anchor both stand on it (about 1 W/m² of clear-sky outgoing longwave) | Found 2026-11-24; not mended (redoes the anchor: the user's decision) | O-75 |
 
-Proposed order for the next turns (mine, for review): the loss at the top (rows 9 and 15),
-since it now sets the coupled planet's temperature and its cause is not found; then the
+Proposed order for the next turns (mine, for review): first the hole in the humidity
+reference (row 16), since the anchor and every later fit stand on it; then the loss at the
+top (rows 9 and 15), since it now sets the coupled planet's temperature and its cause is
+not found; then the
 heat carried poleward (row 14) with the user's choice of layers (O-62) and O-73's switch,
 since rows 1, 2, 4, 5 and 6 hang on the winds; then the Southern Ocean's cloud (row 1) with
 the two radiation mechanisms already built.
@@ -361,8 +364,9 @@ pinned test. Experiments are in
     references count it as zero there. The top layer was mended for this long ago; layer
     2, a third of which lies above 300 hPa, was not. Its target is 0.2668 g/kg as built
     and 0.3283 with the top layer's own extension, so the model's upper troposphere is
-    about 15% too dry where the reports say 4% too moist, and every fit has been drying it
-    further and pushing the middle threshold to its bound to make up below. The observed
+    about 15% too dry where the reports say 4% too moist, and the fits hold it there: the
+    last two lowered the top threshold to dry layer 2 and ran the middle one to its bound
+    to keep layers 3 and 4 moist. The observed
     columns the gases' longwave constants were anchored on have the same hole: with it
     filled, the working set's clear-sky outgoing longwave on those columns is 0.97 W/m²
     lower, so the constants are about 1 W/m² too opaque. By my estimate the two errors
