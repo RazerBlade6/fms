@@ -169,6 +169,19 @@ before it, and O-73's switch) the Arctic comes out too warm in autumn with no su
 so the summer melt (FAULTS.md row 6) looks like the Arctic's next fault once the winter
 is right. That is a reading, not tested.
 
+
+**2026-11-24, the anchor's first runs on these layers.** With the reference rebuilt on them
+(top layer σ 0 to 0.125: NCEP's mass mean 212.63 K) and the longwave refitted outside runs
+(O-76), three years from a cold start at 2,562 cells with the sea prescribed
+(`output/m2.16.5/thin/s946`, `s920`) put the top layer at 216.86 K with
+`moisture.stratosphere_factor` 0.946 and at 212.50 K with 0.920, so 0.921 is taken. With the
+top layer on its aim the layer under it (σ 0.125 to 0.25) is 5.8 K too warm (2.7 K at
+0.946), and layers 3 and 4 are 2.3 and 3.4 K too warm. The line-by-line test had shown why:
+the radiation gives that layer no longwave cooling where line by line gives 8 to 12 W/m²
+(O-76). The jets keep most of what the thin top gave: 29.9 m/s at 45° S and 27.6 at 45° N
+(27.9 and 26.8 at 0.946; observed 28.0 at 49.5° S and 24.7 at 36.9° N). Thresholds and
+closures not refitted yet.
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
