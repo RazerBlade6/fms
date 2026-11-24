@@ -3,8 +3,8 @@
 The working list of M2.16: every known fault of the model's Earth, ranked by what the maps
 need (surface temperature, rain, seasons, ice, winds). One turn of the work takes the
 highest fault with a traceable cause, changes one mechanism, tests it alone, and, if it is
-adopted, reruns the chain (`scripts/earth_chain.py`). Details and numbers behind each row
-are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entry cited; the scorecard is
+adopted, reruns the chain (`scripts/earth_chain.py`). Details and numbers behind each
+fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the scorecard is
 [EARTH.md](EARTH.md).
 
 State: the working set is the evening set of 2026-11-24, fitted on the thin-top layers
@@ -16,31 +16,326 @@ the humidity mend and keeping `surface_layer.top_profile` are the user's decisio
 that day. The set without the switch is that file at commit 472c360; the old layers' set
 is that file at commit 76113a7. Figures are the chain's three members at 2,562 cells with
 the sea prescribed unless marked 10,242 (one year), six members (the forcing and
-feedback) or coupled (year 9 at 10,242 cells); the evening chain is O-80. The rows keep
-their numbers of 2026-11-23, which the overnight log uses; rows 14 to 17 are new, and the
-order for the next turns is proposed under the table.
+feedback) or coupled (year 9 at 10,242 cells); the evening chain is O-80. The faults keep
+their numbers of 2026-11-23, which the overnight log and the other documents use as
+"row N" (the list was a table until 2026-11-24); faults 14 to 17 are new, and the order
+for the next turns is proposed after the list.
 
 ## Open
 
-| #  | Fault                                                       | Model                                                                                                              | Observed                              | Cause or suspect                                                                                                                                                                                                              | State                                                                                                 | Entry            |
-| -- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------- |
-| 1 | Southern Ocean too warm, no ice there | 281.9 K; ice 0.3 M km² (coupled; was 280.8 K and 0.7) | 274.9 K; 8.9 | The ocean's transports, and at 50° to 70° S the planet takes in 30 to 37 W/m² too much at the top (too little cloud; O-70, O-71). Sun angle alone took 2 K off | Not started; `radiation.sun_angle` and `moisture.clouds.inversion_cover` built, off | O-47, O-70 |
-| 2 | Polar winter too cold | Arctic winter, coupled: December +7.6, January +3.1, February −1.5, March −1.3 K (was −3.1 to −5.4 K on the afternoon set, −10.3 before), with 14.4 M km² of winter ice (was 16.7; 17.8); with the sea prescribed not re-measured on this set | 0; 13.3 | About half was the bottom layer's top, mended (O-72). The rest, and most of the coupled error: too little heat and moisture arrives (row 14); coupled, the bottom layer there holds 0.41 of NCEP's humidity. In a one-year test the rotation band's strength (O-79, not adopted) takes Antarctica's annual cold bias from −2.4 to +0.1 K with the sea prescribed | Coupled eased on the thin-top set (O-77); with the evening set coupled it is no longer too cold in early winter (the warm autumn is row 6, O-80); prescribed-sea figure still to be re-measured | O-69, O-72, O-77, O-80 |
-| 3 | Too much rain, most of all at 20° to 30° | 3.35 mm/day; 2.71 at 20° to 30° (was 3.36; 2.72 on the afternoon set; 3.27; 2.78 before) | 2.69; 1.91 | Evaporation still takes too much of the surface's heat (row 8); the Hadley cells (row 4) | Rain slightly worse on the thin-top set | O-24, O-22, O-80 |
-| 4 | Hadley cells weak and narrow | 64 and 43 (59 and 41 at 10,242; was 59 and 40, and 53 and 37); 39 and 45 coupled (was 28 and 48); edges 26.3° S and 29.0° N (28.2° and 28.9° at 10,242; was 29.6° and 30.2°) | 84 and 75 (read at σ 0.4); 31.7° and 32.5° | The width: in part row 9's cause (with O-73's switch the edges reach 28.5° and 31°). The strength: not investigated | Edges nearer on the thin-top set (were 25° to 28°); the northern cell weaker (was 48) | O-50, O-73 |
-| 5 | Northern jet too far north, southern too fast | 44° N (45° at 10,242); 28 m/s (was 30) | 37°; 28 m/s | The latitude: row 9's cause (10° of the 15° go with O-73's switch). The speed: the top layer's shape (row 10); a thin top layer gives 28.5 m/s (O-62) | The speed mended by the thin-top layers (the user's choice, 2026-11-24; was 39 m/s); the northern jet still 7° to 8° too far north (was 17°); with `radiation.shortwave_pressure_path` in the working set (O-78, O-80) both speeds are on the observed (28.1 and 24.5 m/s; 28.8 and 24.9 at 10,242), and the northern jet's latitude does not move; coupled the jets are 23.3 and 22.6 m/s and the southern one 11° too far north | O-42, O-73, O-62, O-78, O-80 |
-| 6 | Arctic ice melts out in summer | 0.0 M km² at its least (coupled; 0.1 at 2,562 cells; was 2.7 on a planet 1.2 K too cold, and 0.7 before); the Arctic is +9.0 K in November and +7.6 in December | 4.3 | Not investigated; the winter side is row 2 | Back in force with the evening set (O-80); not investigated; now the one clear failure of the exit rule's coupled item | O-36, O-38, O-80 |
-| 7 | Land's pattern | 282.8 K (282.4 at 10,242); map RMSE 2.9 K at 10,242 (was 3.7), 4.5 coupled (was 5.1 on the afternoon set, 4.7 before) | 282.4; 0 | Siberia +1.4 K, Antarctica −0.8, India −1.6, the Sahel −2.7, Tibet −2.7 at 10,242 cells (+5.1 at 2,562) (were +0.1, −1.9, −2.1, −2.4); the coupled map was worse because the coupled planet was colder (row 15) | Pattern with the sea prescribed the best so far; coupled the best of the three sets (O-80) | O-61, O-72, O-73, O-80 |
-| 8 | Surface gives too little sensible heat | 8.8 W/m² (6.4 at 10,242; was 13.1 and 11.0 on the afternoon set, 15.6 before); latent 96.3 | 20.7; 82 | O-72 gave 18.2 before the refit; the refit of thresholds and closures took most of it back, and why is not traced. With the shortwave's switch the two lowest layers absorb 6.1 W/m² more sunlight, the bottom layer is 0.6 K warmer and takes less from the surface (O-80) | Worse again with the switch | O-61, O-72, O-80 |
-| 9 | Layers 2 to 4 too warm (layer 4 most), and the clear sky loses 4 W/m² too much | +1.7, +1.2, +3.5 K; clear-sky outgoing longwave 270.2; net −1.47 (−1.30 at 10,242) (was +6.2, +2.4, +3.8 K; 269.5; −3.35 on the afternoon set; +2.6, +1.4, +1.1 K; 268.0; −1.5 on the old layers) | 0; 266.0; +1.0 | On the evening set the state accounts for 4.6 W/m² of clear-sky outgoing longwave: layer 4's warmth 1.9, layer 3's dryness 1.5, layer 2's dryness 0.8, layer 5's warmth 0.5; the net's gain of 1.9 W/m² is the longwave cloud effect's (27.5 against 25.5 ± 1.5), through the thresholds' refit, not the clear sky's (O-80). On the afternoon set the whole 3.5 W/m² of clear-sky excess was the state's (layer 4's warmth 2.0, layer 3's dryness 1.0, layer 2's warmth 0.7, layer 3's warmth 0.4; O-77). Layer 2 gets no longwave cooling (row 17): in the runs it took in 4.4 W/m² of sunlight and lost 2.1 by longwave on the afternoon set, and takes in 2.3 and loses 0.8 on the evening set. Layer 4 is too warm at every latitude although the radiation cools it more than line by line does: its heating by condensation and convection, or the flow, not traced. The surface gave the air 6 W/m² too much latent and sensible heat on the afternoon set and gives it 2.4 too much on the evening set (105.1 against the published 102.7). O-73's switch is not usable on these layers (it blows up, O-62). Tested 2026-11-24 (O-77): none of twelve convection, condensation, re-evaporation and surface-exchange constants moves layers 3 and 4 by more than 0.5 K; the spacing of the layers alone gives 0.5 K of layer 4's warmth; pressure-weighting the shortwave's water path cools layers 2, 3 and 4 by 4.9, 1.5 and 0.7 K but leaves the clear-sky outgoing longwave higher after the thresholds are refitted (about 1.2 W/m² in the test, 0.7 in the evening chain; O-78, O-80); the anchor's averaging term is 2.6, not 2.1, worth 0.5 W/m² at the next anchor. Layer 4 does not answer to its own radiative heating either (5.1 W/m² less longwave cooling moves it 0.15 K, O-79): something adjusts to hold it, and its warmth is still without a cause | The top fault; located in the state; layer 2's and most of layer 3's warmth mended by the switch, now in the working set (O-78, O-80); half of the loss is hidden by cloud (the longwave cloud effect is 0.5 out of tolerance), not mended; layer 4's warmth and the dryness of layers 2 and 3 still without a cause; suspects left: where the longwave's cooling falls (row 17) and the moist surface air of the tropics | O-77, O-78, O-79, O-80, O-73, O-68, O-63 |
-| 10 | Top layer's shape | tropics +5.5 to +7.4 K, polar caps −14.2 to −15.9 K (the layer above σ 0.125) | 0 | One layer above σ 0.125 (0.25 on the old layers) without the stratosphere's circulation. With O-73's switch the caps are colder still and the jets faster | Limit, accepted; the thin top layer changed its depth, not its shape | O-60, O-73 |
-| 11 | Feedback to warming | 1.78 ± 0.02 W/m² per K (six members; 1.62 at 10,242); 2.89 K per CO₂ doubling coupled after nine years (were 1.79; 1.65; 3.05) | 1.7 | The shortwave cloud term changed with O-72 | Near its aim since O-72; no longer a limit to accept | O-25, O-72, O-80 |
-| 12 | Too little cloud cover | 0.526 (was 0.567) | 0.674 | Two sheets cannot give both the cover and the longwave the clouds send down; the longwave was chosen | Limit, trade accepted 2026-11-23; 0.07 outside its band; and the longwave cloud effect is now 0.5 outside its tolerance (27.5 against 25.5 ± 1.5; O-80) | O-25, O-80 |
-| 13 | Hot columns lose too much heat                              | 350 W/m² at 330 K, after stalling at 261 from 300 to 310 K                                                                                                  | 292 to 298 at 330 K; 276 at 310 K (line by line, Goldblatt et al. 2013) | The single top layer warms with the surface; matters for hot worlds                                                                                                                                                           | Watching                                                                                              | O-65             |
-| 14 | Too little heat carried poleward; the top too flat | coupled, atmosphere and ocean: 4.1 PW at 40° N, 3.7 at 40° S; net at the top −8 to −25 W/m² in the tropics, +14 to +35 beyond 50° | 5.7; 5.7; 0 | The winds, limited by the layers (O-50), drive the ocean's share too (O-43); cloud sits in the wrong places (O-71). Unchanged by O-72; O-73's switch lowers it 6 to 9%, refitted too; the thin top layer, with the jets at their observed speeds, leaves it 21 to 32% low (O-62), so the jets' speed is not the cause | Found 2026-11-23; the two radiation mechanisms wait for it; not re-measured coupled on the thin-top set; with the sea prescribed at 10,242 cells the atmosphere carries 3.98 PW at 40° N and 3.99 at 30° S against 5.44 and 5.93 observed; unchanged by the switch (O-80; the 4.7 at 40° S of the afternoon set was read at another latitude) | O-70, O-71, O-80 |
-| 15 | Coupled planet too cold outside the south | globe +0.1 K; land −1.4; tropical ocean −1.3 (coupled; was −1.2; −3.3; −2.1 on the afternoon set, −0.5; −2.3; −1.0 before): inside the exit rule's bounds; 30° S to 30° N is still 2 K too cold all year, balanced by the warm Southern Ocean and Arctic | 0 | Row 9's loss, now smaller (net −1.3 W/m² at 10,242 cells), and with the feedback nearer the observed (row 11) that costs more kelvin; the warm Southern Ocean (row 1) no longer hides it | Eased with the evening set (O-80) | O-72, O-63, O-77, O-80 |
-| 16 | Upper troposphere too dry; its reference had a hole | layers 2 and 3 hold 0.036 and 0.233 g/kg, 0.62 and 0.71 of NCEP's (was 0.049 and 0.255, 0.85 and 0.78) | 0.058 and 0.328 (NCEP, extended above 300 hPa) | The references count NCEP's missing humidity above 300 hPa as zero; the thresholds' fit and the longwave anchor both stand on it (about 1 W/m² of clear-sky outgoing longwave) | The hole mended 2026-11-24 (the user's decision; O-75) and the anchor and the chain redone on it (O-77); against the mended targets layers 2 and 3 were 15% and 22% too dry on the afternoon set (now 0.62 and 0.71 of NCEP's) and the thresholds' fit still runs its bottom threshold to the bound; it did so a fourth time in O-78's test and a fifth with the evening set (O-80); at the bound the bottom layer is still 5.4% too moist, so the bound is not what stops it (my reading); the trade-wind column case shows what the low bottom threshold leans on: without deep convection its boundary layer settles at a relative humidity of 0.90 and any threshold below that rains it out (1.38 mm/day at 0.82); with deep convection on it does not rain (O-81) | O-75, O-77, O-80, O-81 |
-| 17 | Longwave cooling falls in the wrong layers | on a saturated column at 290 K: layer 2 cools 19.5 W/m², layer 3 51.4; water alone sends 10 to 23 too much down to the surface; on the thin-top layers at 290 K with pre-industrial gases layer 2 cools −0.1 W/m² against line by line's 8.4, layer 4 65.2 against 46.4 | 28.3; 35.9 (line by line, Goldblatt et al. 2013) | The water bands' four shares pile the cooling into the layer near 255 K; the CO₂ band emits to space from too high and adds too little downward. The outgoing longwave itself is within 6 W/m² from 260 to 290 K | Found 2026-11-24 with `scripts/line_by_line_check.py`. Tried as a target of the anchor the same day: the fit could not hold it with the observed downward longwave, so it stays a check; what would mend it is a new mechanism (O-76); an offline emulation of a pressure exponent on the longwave's water gave no gain (O-77); what is left is more strengths in the water bands and the CO₂ band. `radiation.water_rotation` (the rotation band's own strength, built 2026-11-24 on the user's decision, off by default) meets line by line's cooling offline (RMS 5.9 W/m² against 11.3) but fails the rule set beforehand: the observed downward longwave falls 4.8 W/m²; in one diagnostic year it puts layer 3 on NCEP's temperature and takes Antarctica's cold bias away, but leaves the loss at the top 2.2 W/m² larger (O-79); with the new constants the same column's outgoing longwave is 8.3 and 11.1 W/m² higher on four and six layers than on two (2.3 and 4.9 with the old constants), so the defaults hold on the default layers only (O-81) | O-76, O-79, O-81 |
+Each fault is a short list: where the model stands now against the observed, the earlier
+figures, the cause or suspect, what was tested, its state, and the entries of
+OBSERVATIONS.md behind it. A figure given as a difference (+1.7 K) is the model less the
+observed.
+
+### At a glance
+
+- **1. Southern Ocean too warm, no ice there.** Not started; the exit rule accepts it as
+  a limit (it goes to the ocean's stage).
+- **2. Polar winter too cold.** Eased coupled: no longer too cold in early winter (the
+  warm autumn is fault 6); with the sea prescribed still to be re-measured.
+- **3. Too much rain.** Open; slightly worse on the thin-top set.
+- **4. Hadley cells weak and narrow.** The edges are nearer; the strength is not
+  investigated, and the exit rule accepts it as a limit.
+- **5. Northern jet too far north, southern too fast.** The speeds are mended; the
+  northern jet is still 7° to 8° too far north.
+- **6. Arctic ice melts out in summer.** Not investigated; the one clear failure of the
+  exit rule's coupled item.
+- **7. Land's pattern.** The best so far.
+- **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
+- **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
+  layer 4's warmth and the dryness of layers 2 and 3 are without a cause.
+- **10. Top layer's shape.** A limit, accepted.
+- **11. Feedback to warming.** Near its aim.
+- **12. Too little cloud cover.** A limit, accepted; the longwave cloud effect is now 0.5
+  outside its tolerance.
+- **13. Hot columns lose too much heat.** Watching; the exit rule accepts it as a limit.
+- **14. Too little heat carried poleward; the top too flat.** Open; the two radiation
+  mechanisms wait for it.
+- **15. Coupled planet too cold outside the south.** Eased; inside the exit rule's bounds.
+- **16. Upper troposphere too dry; its reference had a hole.** The hole is mended; layers
+  2 and 3 are still dry, and the thresholds' fit still runs to its bottom bound.
+- **17. Longwave cooling falls in the wrong layers.** Open; mending it needs a new
+  mechanism (`radiation.water_rotation` is built and off).
+
+### 1. Southern Ocean too warm, no ice there
+
+- **Now (coupled):** 281.9 K against 274.9 K observed; ice 0.3 M km² against 8.9.
+- **Before:** 280.8 K and 0.7 M km².
+- **Cause:**
+  - The ocean's transports.
+  - At 50° to 70° S the planet takes in 30 to 37 W/m² too much at the top, from too
+    little cloud (O-70, O-71).
+  - Sun angle alone took 2 K off.
+- **State:** not started. `radiation.sun_angle` and `moisture.clouds.inversion_cover` are
+  built and off.
+- **Entries:** O-47, O-70.
+
+### 2. Polar winter too cold
+
+- **Now (Arctic winter, coupled):** December +7.6 K, January +3.1, February −1.5, March
+  −1.3; winter ice 14.4 M km² against 13.3 observed.
+- **Before:** −3.1 to −5.4 K on the afternoon set, −10.3 before; ice 16.7, and 17.8
+  before.
+- **Not re-measured on this set:** the figure with the sea prescribed.
+- **Cause:**
+  - About half was the bottom layer's top, mended (O-72).
+  - The rest, and most of the coupled error: too little heat and moisture arrives (fault
+    14). Coupled, the bottom layer there holds 0.41 of NCEP's humidity.
+  - In a one-year test the rotation band's strength (O-79, not adopted) takes
+    Antarctica's annual cold bias from −2.4 to +0.1 K with the sea prescribed.
+- **State:**
+  - Coupled, eased on the thin-top set (O-77).
+  - With the evening set, coupled, it is no longer too cold in early winter; the warm
+    autumn is fault 6 (O-80).
+  - The prescribed-sea figure is still to be re-measured.
+- **Entries:** O-69, O-72, O-77, O-80.
+
+### 3. Too much rain, most of all at 20° to 30°
+
+- **Now:** 3.35 mm/day against 2.69 observed; at 20° to 30°, 2.71 against 1.91.
+- **Before:** 3.36 and 2.72 on the afternoon set; 3.27 and 2.78 before.
+- **Cause:** evaporation still takes too much of the surface's heat (fault 8); the Hadley
+  cells (fault 4).
+- **State:** rain slightly worse on the thin-top set.
+- **Entries:** O-24, O-22, O-80.
+
+### 4. Hadley cells weak and narrow
+
+- **Now, strength:** 64 and 43 against 84 and 75 observed (read at σ 0.4); 59 and 41 at
+  10,242 cells; 39 and 45 coupled.
+- **Now, edges:** 26.3° S and 29.0° N against 31.7° and 32.5° observed; 28.2° and 28.9°
+  at 10,242 cells.
+- **Before:** strength 59 and 40, and 53 and 37 before that; coupled 28 and 48; edges
+  29.6° and 30.2°.
+- **Cause:**
+  - The width: in part fault 9's cause (with O-73's switch the edges reach 28.5° and
+    31°).
+  - The strength: not investigated.
+- **State:** edges nearer on the thin-top set (they were 25° to 28°); the northern cell
+  weaker (it was 48).
+- **Entries:** O-50, O-73.
+
+### 5. Northern jet too far north, southern too fast
+
+- **Now, latitude:** 44° N (45° at 10,242 cells) against 37° observed. The northern jet
+  is still 7° to 8° too far north (it was 17°).
+- **Now, speed:** 28 m/s against 28 m/s observed (it was 30, and 39 before the thin-top
+  layers). With `radiation.shortwave_pressure_path` in the working set (O-78, O-80) both
+  speeds are on the observed: 28.1 and 24.5 m/s (28.8 and 24.9 at 10,242 cells).
+- **Coupled:** the jets are 23.3 and 22.6 m/s, and the southern one is 11° too far north.
+- **Cause:**
+  - The latitude: fault 9's cause (10° of the 15° go with O-73's switch).
+  - The speed: the top layer's shape (fault 10); a thin top layer gives 28.5 m/s (O-62).
+- **State:**
+  - The speed is mended by the thin-top layers (the user's choice, 2026-11-24).
+  - The northern jet's latitude does not move with the shortwave's switch.
+- **Entries:** O-42, O-73, O-62, O-78, O-80.
+
+### 6. Arctic ice melts out in summer
+
+- **Now (coupled):** 0.0 M km² at its least against 4.3 observed (0.1 at 2,562 cells).
+  The Arctic is +9.0 K in November and +7.6 in December.
+- **Before:** 2.7 on a planet 1.2 K too cold, and 0.7 before that.
+- **Cause:** not investigated. The winter side is fault 2.
+- **State:** back in force with the evening set (O-80); not investigated. It is now the
+  one clear failure of the exit rule's coupled item.
+- **Entries:** O-36, O-38, O-80.
+
+### 7. Land's pattern
+
+- **Now:** land's mean 282.8 K (282.4 at 10,242 cells) against 282.4 observed. The map's
+  RMSE is 2.9 K at 10,242 cells and 4.5 coupled, against 0.
+- **Before:** 3.7 at 10,242 cells; coupled 5.1 on the afternoon set and 4.7 before.
+- **Where (10,242 cells):** Siberia +1.4 K, Antarctica −0.8, India −1.6, the Sahel −2.7,
+  Tibet −2.7 (+5.1 at 2,562 cells). They were +0.1, −1.9, −2.1, −2.4.
+- **Cause:** the coupled map was worse because the coupled planet was colder (fault 15).
+- **State:** with the sea prescribed the pattern is the best so far; coupled it is the
+  best of the three sets (O-80).
+- **Entries:** O-61, O-72, O-73, O-80.
+
+### 8. Surface gives too little sensible heat
+
+- **Now:** sensible heat 8.8 W/m² (6.4 at 10,242 cells) against 20.7 observed; latent
+  heat 96.3 against 82.
+- **Before:** 13.1 and 11.0 on the afternoon set; 15.6 before.
+- **Cause:**
+  - O-72 gave 18.2 before the refit; the refit of thresholds and closures took most of
+    it back, and why is not traced.
+  - With the shortwave's switch the two lowest layers absorb 6.1 W/m² more sunlight; the
+    bottom layer is 0.6 K warmer and takes less from the surface (O-80).
+- **State:** worse again with the switch.
+- **Entries:** O-61, O-72, O-80.
+
+### 9. Layers 2 to 4 too warm (layer 4 most), and the clear sky loses 4 W/m² too much
+
+- **Now:**
+  - Layers 2, 3 and 4: +1.7, +1.2 and +3.5 K, against 0.
+  - Clear-sky outgoing longwave: 270.2 W/m² against 266.0 observed.
+  - Net at the top: −1.47 W/m² (−1.30 at 10,242 cells) against +1.0.
+- **Before:**
+  - On the afternoon set: +6.2, +2.4, +3.8 K; 269.5; −3.35.
+  - On the old layers: +2.6, +1.4, +1.1 K; 268.0; −1.5.
+- **Where the loss is:**
+  - On the evening set the state accounts for 4.6 W/m² of clear-sky outgoing longwave:
+    layer 4's warmth 1.9, layer 3's dryness 1.5, layer 2's dryness 0.8, layer 5's warmth
+    0.5.
+  - The net's gain of 1.9 W/m² is the longwave cloud effect's (27.5 against 25.5 ± 1.5),
+    through the thresholds' refit, not the clear sky's (O-80).
+  - On the afternoon set the whole 3.5 W/m² of clear-sky excess was the state's: layer
+    4's warmth 2.0, layer 3's dryness 1.0, layer 2's warmth 0.7, layer 3's warmth 0.4
+    (O-77).
+- **What is known of the layers:**
+  - Layer 2 gets no longwave cooling (fault 17). In the runs it took in 4.4 W/m² of
+    sunlight and lost 2.1 by longwave on the afternoon set, and takes in 2.3 and loses
+    0.8 on the evening set.
+  - Layer 4 is too warm at every latitude although the radiation cools it more than line
+    by line does. Its heating by condensation and convection, or the flow, is not traced.
+  - Layer 4 does not answer to its own radiative heating either: 5.1 W/m² less longwave
+    cooling moves it 0.15 K (O-79). Something adjusts to hold it, and its warmth is still
+    without a cause.
+  - The surface gave the air 6 W/m² too much latent and sensible heat on the afternoon
+    set and gives it 2.4 too much on the evening set (105.1 against the published 102.7).
+- **Tested (2026-11-24, O-77):**
+  - None of twelve convection, condensation, re-evaporation and surface-exchange
+    constants moves layers 3 and 4 by more than 0.5 K.
+  - The spacing of the layers alone gives 0.5 K of layer 4's warmth.
+  - Pressure-weighting the shortwave's water path cools layers 2, 3 and 4 by 4.9, 1.5
+    and 0.7 K, but leaves the clear-sky outgoing longwave higher after the thresholds
+    are refitted: about 1.2 W/m² in the test, 0.7 in the evening chain (O-78, O-80).
+  - The anchor's averaging term is 2.6, not 2.1, worth 0.5 W/m² at the next anchor.
+  - O-73's switch is not usable on these layers: it blows up (O-62).
+- **State:**
+  - The top fault; located in the state.
+  - Mended by the switch, now in the working set: layer 2's warmth and most of layer 3's
+    (O-78, O-80).
+  - Not mended: half of the loss is hidden by cloud (the longwave cloud effect is 0.5
+    out of tolerance).
+  - Still without a cause: layer 4's warmth and the dryness of layers 2 and 3.
+  - Suspects left: where the longwave's cooling falls (fault 17) and the moist surface
+    air of the tropics.
+- **Entries:** O-77, O-78, O-79, O-80, O-73, O-68, O-63.
+
+### 10. Top layer's shape
+
+- **Now (the layer above σ 0.125):** tropics +5.5 to +7.4 K, polar caps −14.2 to −15.9
+  K, against 0.
+- **Cause:** one layer above σ 0.125 (0.25 on the old layers) without the stratosphere's
+  circulation. With O-73's switch the caps are colder still and the jets faster.
+- **State:** a limit, accepted. The thin top layer changed its depth, not its shape.
+- **Entries:** O-60, O-73.
+
+### 11. Feedback to warming
+
+- **Now:** 1.78 ± 0.02 W/m² per K over six members (1.62 at 10,242 cells) against 1.7
+  observed. Coupled, 2.89 K per CO₂ doubling after nine years.
+- **Before:** 1.79; 1.65; 3.05.
+- **Cause:** the shortwave cloud term changed with O-72.
+- **State:** near its aim since O-72; no longer a limit to accept.
+- **Entries:** O-25, O-72, O-80.
+
+### 12. Too little cloud cover
+
+- **Now:** 0.526 against 0.674 observed (it was 0.567).
+- **Cause:** two sheets cannot give both the cover and the longwave the clouds send down;
+  the longwave was chosen.
+- **State:**
+  - A limit; the trade was accepted on 2026-11-23.
+  - The cover is 0.07 outside its band.
+  - The longwave cloud effect is now 0.5 outside its tolerance (27.5 against 25.5 ± 1.5;
+    O-80).
+- **Entries:** O-25, O-80.
+
+### 13. Hot columns lose too much heat
+
+- **Now:** 350 W/m² at 330 K, after stalling at 261 from 300 to 310 K. Line by line
+  (Goldblatt et al. 2013) gives 292 to 298 at 330 K and 276 at 310 K.
+- **Cause:** the single top layer warms with the surface. It matters for hot worlds.
+- **State:** watching.
+- **Entries:** O-65.
+
+### 14. Too little heat carried poleward; the top too flat
+
+- **Now (coupled, atmosphere and ocean):** 4.1 PW at 40° N and 3.7 at 40° S, against 5.7
+  and 5.7 observed. Not re-measured coupled on the thin-top set.
+- **Now (sea prescribed, 10,242 cells, the atmosphere):** 3.98 PW at 40° N and 3.99 at
+  30° S, against 5.44 and 5.93 observed. Unchanged by the switch (O-80; the 4.7 at 40° S
+  of the afternoon set was read at another latitude).
+- **Net at the top:** −8 to −25 W/m² in the tropics, +14 to +35 beyond 50°, against 0.
+- **Cause:**
+  - The winds, limited by the layers (O-50), drive the ocean's share too (O-43).
+  - Cloud sits in the wrong places (O-71).
+  - Unchanged by O-72. O-73's switch lowers it 6 to 9%, refitted too.
+  - The thin top layer, with the jets at their observed speeds, leaves it 21 to 32% low
+    (O-62), so the jets' speed is not the cause.
+- **State:** found 2026-11-23; the two radiation mechanisms wait for it.
+- **Entries:** O-70, O-71, O-80.
+
+### 15. Coupled planet too cold outside the south
+
+- **Now (coupled):** globe +0.1 K, land −1.4, tropical ocean −1.3, against 0: inside the
+  exit rule's bounds. 30° S to 30° N is still 2 K too cold all year, balanced by the warm
+  Southern Ocean and Arctic.
+- **Before:** −1.2, −3.3, −2.1 on the afternoon set; −0.5, −2.3, −1.0 before.
+- **Cause:**
+  - Fault 9's loss, now smaller (net −1.3 W/m² at 10,242 cells). With the feedback
+    nearer the observed (fault 11) that costs more kelvin.
+  - The warm Southern Ocean (fault 1) no longer hides it.
+- **State:** eased with the evening set (O-80).
+- **Entries:** O-72, O-63, O-77, O-80.
+
+### 16. Upper troposphere too dry; its reference had a hole
+
+- **Now:** layers 2 and 3 hold 0.036 and 0.233 g/kg, 0.62 and 0.71 of NCEP's, against
+  0.058 and 0.328 (NCEP, extended above 300 hPa).
+- **Before:** 0.049 and 0.255 g/kg, 0.85 and 0.78 of NCEP's.
+- **Cause:** the references count NCEP's missing humidity above 300 hPa as zero; the
+  thresholds' fit and the longwave anchor both stand on it (about 1 W/m² of clear-sky
+  outgoing longwave).
+- **State:**
+  - The hole was mended on 2026-11-24 (the user's decision; O-75), and the anchor and the
+    chain redone on it (O-77).
+  - Against the mended targets layers 2 and 3 were 15% and 22% too dry on the afternoon
+    set (now 0.62 and 0.71 of NCEP's).
+  - The thresholds' fit still runs its bottom threshold to the bound; it did so a fourth
+    time in O-78's test and a fifth with the evening set (O-80). At the bound the bottom
+    layer is still 5.4% too moist, so the bound is not what stops it (my reading).
+  - The trade-wind column case shows what the low bottom threshold leans on: without
+    deep convection its boundary layer settles at a relative humidity of 0.90 and any
+    threshold below that rains it out (1.38 mm/day at 0.82); with deep convection on it
+    does not rain (O-81).
+- **Entries:** O-75, O-77, O-80, O-81.
+
+### 17. Longwave cooling falls in the wrong layers
+
+- **Now (a saturated column at 290 K, against line by line, Goldblatt et al. 2013):**
+  - Layer 2 cools 19.5 W/m² against 28.3; layer 3 cools 51.4 against 35.9.
+  - Water alone sends 10 to 23 too much down to the surface.
+  - On the thin-top layers at 290 K with pre-industrial gases: layer 2 cools −0.1 W/m²
+    against line by line's 8.4, layer 4 65.2 against 46.4.
+- **Cause:** the water bands' four shares pile the cooling into the layer near 255 K; the
+  CO₂ band emits to space from too high and adds too little downward. The outgoing
+  longwave itself is within 6 W/m² from 260 to 290 K.
+- **Tried:**
+  - As a target of the anchor (2026-11-24): the fit could not hold it with the observed
+    downward longwave, so it stays a check; what would mend it is a new mechanism
+    (O-76).
+  - An offline emulation of a pressure exponent on the longwave's water: no gain (O-77).
+  - `radiation.water_rotation` (the rotation band's own strength, built 2026-11-24 on the
+    user's decision, off by default): it meets line by line's cooling offline (RMS 5.9
+    W/m² against 11.3) but fails the rule set beforehand, as the observed downward
+    longwave falls 4.8 W/m². In one diagnostic year it puts layer 3 on NCEP's temperature
+    and takes Antarctica's cold bias away, but leaves the loss at the top 2.2 W/m² larger
+    (O-79).
+- **State:**
+  - Found 2026-11-24 with `scripts/line_by_line_check.py`.
+  - What is left is more strengths in the water bands and the CO₂ band.
+  - With the new constants the same column's outgoing longwave is 8.3 and 11.1 W/m²
+    higher on four and six layers than on two (2.3 and 4.9 with the old constants), so
+    the defaults hold on the default layers only (O-81).
+- **Entries:** O-76, O-79, O-81.
+
+### Order of the next turns
 
 Proposed order for the next turns (mine, for review): the switch of the defaults is done
 (the user's decisions of 2026-11-24, by menu, on my recommendation in O-80, section 10;
@@ -52,7 +347,7 @@ is on its temperature and the jets on their speeds, but the clear sky still lose
 too much, cloud covers 2 of it, and the Arctic loses its summer ice). The user also kept
 the bottom threshold's bound where it is. Next are the exit rule's rechecks (aquaplanets,
 other rotation rates); then, if time allows (mine, for review), the Arctic's summer ice
-(row 6).
+(fault 6).
 
 ## On target, to be kept
 
@@ -68,9 +363,9 @@ longer on target: the longwave cloud effect (27.5 W/m²; 27.8, against 25.5 ± 1
 310.8). Coupled: the globe, land and the tropical ocean are now inside; the Arctic Ocean
 is now outside (+2.8 K against a tolerance of 2) and the Southern Ocean is outside.
 
-Out of tolerance, and rows above: the net at the top and the clear-sky outgoing longwave
-(row 9), cloud cover (row 12), the longwave cloud effect (rows 9 and 12), the Arctic Ocean
-and the Arctic's summer ice (row 6) and the Southern Ocean (row 1).
+Out of tolerance, and the faults above: the net at the top and the clear-sky outgoing
+longwave (fault 9), cloud cover (fault 12), the longwave cloud effect (faults 9 and 12),
+the Arctic Ocean and the Arctic's summer ice (fault 6) and the Southern Ocean (fault 1).
 
 ## Exit rule
 
@@ -80,16 +375,16 @@ default:
 
 1. With the sea prescribed, the rows under "On target, to be kept" are inside the
    tolerances `scripts/earth_chain.py` already checks, and the net at the top is within
-   1.5 W/m² of +1.0 (today −1.3: row 9 must be found or accepted).
+   1.5 W/m² of +1.0 (today −1.3: fault 9 must be found or accepted).
 2. Coupled, year 9: the globe within 1 K, land and the tropical ocean within 1.5 K, the
    land map's error at most 4.5 K, the rain map's correlation at least 0.55, and no
    season of the Arctic or of northern land more than 6 K off (today: the globe +0.1,
    land −1.4, tropical ocean −1.3, map error 4.52, correlation 0.61, worst Arctic month +9.0
    (November), worst month of 50° to 70° N −3.4).
 3. Accepted as limits and written up, not mended in M2.16: the Southern Ocean and its ice
-   (row 1; it goes to the ocean's stage), the top layer's shape and the jets' speed (rows
-   10 and 5, unless the layers change), cloud cover (row 12), hot columns (row 13), the
-   Hadley cells' strength (row 4).
+   (fault 1; it goes to the ocean's stage), the top layer's shape and the jets' speed
+   (faults 10 and 5, unless the layers change), cloud cover (fault 12), hot columns (fault
+   13), the Hadley cells' strength (fault 4).
 4. The rechecks pass: the aquaplanets, two other rotation rates, and doubled CO₂ with a
    coupled warming between 2 and 4.5 K.
 5. At the deadline (2026-11-30), whatever is still outside 1 and 2 is listed in EARTH.md
