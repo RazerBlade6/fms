@@ -18,3 +18,12 @@ radiation.co2_wing = 16.97
 radiation.co2_width = 177.2
 moisture.clouds.albedo = 0.4036,0.3079
 moisture.clouds.critical_humidity = 0.2535,0.35
+# The defaults when this set was fitted, for the keys it does not set (the defaults changed on 2026-11-24):
+radiation.water_weights = 0.25,0.25,0.25,0.25
+radiation.ozone_absorption = 0.046
+radiation.capped_top_profile = false
+radiation.shortwave_pressure_path = false
+moisture.condensation_humidity = 0.45,0.7,0.9
+moisture.stratosphere_factor = 1.0
+surface_layer.top_profile = false
+surface_layer.air_lapse_rate = 0.0

@@ -47,7 +47,8 @@ pub fn steps_per_day(day: f64, dt_max: f64) -> u64 {
 pub struct DynamicsArgs {
     /// Interior layer interfaces in σ = p/p_s, top down, comma-separated
     /// (e.g. `0.4,0.85` for three layers with a thin bottom one). Default:
-    /// `0.5` (two layers), or the climate's four layers for `fms-climate run`.
+    /// `0.5` (two layers), or for `fms-climate run` the climate's six layers,
+    /// `0.125,0.25,0.4,0.6,0.85`.
     #[arg(long, value_delimiter = ',', num_args = 1..)]
     pub levels: Option<Vec<f64>>,
     /// Design maximum wind for the time step (m s⁻¹). The run stops if a

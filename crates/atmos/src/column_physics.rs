@@ -154,12 +154,11 @@ const DAY: f64 = 86_400.0;
 
 mod diagnostics;
 
-/// The climate's interior layer interfaces (σ): four layers. The bottom one
-/// (~1.4 km) is the boundary layer. The top is split at 250 hPa so that the
-/// Hadley outflow (σ 0.25–0.5) is not averaged with the stratosphere, which
-/// inflates its moist static energy and suppresses the subtropical eddy
-/// momentum flux.
-pub const CLIMATE_LEVELS: [f64; 3] = [0.25, 0.5, 0.85];
+/// The climate's interior layer interfaces (σ): six layers, thin at the top
+/// (the four layers 0.25, 0.5, 0.85 before 2026-11-24). The bottom one
+/// (~1.4 km) is the boundary layer. See `reference/earth/anchored.params` and
+/// docs/climate/OBSERVATIONS.md (O-80).
+pub const CLIMATE_LEVELS: [f64; 5] = [0.125, 0.25, 0.4, 0.6, 0.85];
 /// Index of each cell's ocean tile.
 const OCEAN: usize = 0;
 /// Index of each cell's land tile.
@@ -210,7 +209,7 @@ pub struct LandParams {
 impl Default for LandParams {
     fn default() -> Self {
         Self {
-            albedo: 0.2,
+            albedo: 0.2395,
             roughness: 0.1,
             soil_depth: 1.0,
             soil_heat_capacity: 2.5e6,
@@ -4122,6 +4121,41 @@ pub struct SingleColumn {
     pub surface_temperature: f64,
 }
 
+/// Sets the constants the two-layer single column was calibrated with
+/// (together with its own cloud albedo,
+/// [`SingleColumn::SINGLE_COLUMN_CLOUD_ALBEDO`]): the model's defaults before
+/// the switch of 2026-11-24 (M2.16.5), for every parameter that switch
+/// changed. The 3-D model's defaults are tuned on six layers and do not apply
+/// to it.
+fn keep_single_column_constants(params: &mut PhysicsParams) {
+    let r = &mut params.radiation;
+    r.co2_width = 160.0;
+    r.co2_wing = 30.0;
+    r.water_opacity = 60.0;
+    r.water_edge = 0.02;
+    r.water_spread = 10.0;
+    r.water_weights = [0.25; 4];
+    r.continuum_opacity = 0.03;
+    r.ozone_absorption = 0.046;
+    r.water_absorption = 0.062;
+    r.capped_top_profile = false;
+    r.shortwave_pressure_path = false;
+    r.rayleigh = 0.06;
+    let m = &mut params.moisture;
+    m.condensation_humidity = [0.45, 0.7, 0.9];
+    m.clouds.albedo = [0.4, 0.5];
+    m.clouds.emissivity = [0.8, 1.0];
+    m.clouds.critical_humidity = [0.45, 0.5];
+    m.clouds.convective = 0.15;
+    m.exact_condensation_level = false;
+    m.stratosphere_factor = 1.0;
+    params.land.albedo = 0.2;
+    let s = &mut params.surface_layer;
+    s.top_profile = false;
+    s.wetness_in_buoyancy = false;
+    s.air_lapse_rate = 0.0;
+}
+
 /// A single column's equilibrium.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Equilibrium {
@@ -4148,13 +4182,16 @@ impl SingleColumn {
     pub const SINGLE_COLUMN_CLOUD_ALBEDO: f64 = 0.27;
 
     /// An Earth-like column under the global-mean sunlight of a planet with
-    /// mean stellar flux `s0`, with [`Self::SINGLE_COLUMN_CLOUD_ALBEDO`].
+    /// mean stellar flux `s0`, with [`Self::SINGLE_COLUMN_CLOUD_ALBEDO`] and
+    /// the constants it was calibrated with, not the 3-D model's defaults
+    /// ([`keep_single_column_constants`]).
     pub fn earth(s0: f64) -> Self {
         let mut params = PhysicsParams {
             ocean: OceanParams::slab(1.0),
             ..PhysicsParams::default()
         };
         params.radiation.cloud_albedo = Self::SINGLE_COLUMN_CLOUD_ALBEDO;
+        keep_single_column_constants(&mut params);
         Self {
             params,
             gas: Gas::EARTH_AIR,

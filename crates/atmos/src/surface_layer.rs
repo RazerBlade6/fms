@@ -111,7 +111,8 @@ pub struct SurfaceLayerParams {
     pub wetness_in_buoyancy: bool,
     /// The lapse rate `Γ` (K m⁻¹) along which the bottom layer's mean
     /// temperature is brought down to the surface air ([`surface_air`]);
-    /// 0 for the dry adiabat, the layer well mixed down to the surface (0).
+    /// 0 for the dry adiabat, the layer well mixed down to the surface
+    /// (0.0065, the standard atmosphere's).
     pub air_lapse_rate: f64,
 }
 
@@ -127,9 +128,9 @@ impl Default for SurfaceLayerParams {
             drag_factor: 1.0,
             top_lapse_factor: 1.0,
             top_excess: 0.04,
-            top_profile: false,
-            wetness_in_buoyancy: false,
-            air_lapse_rate: 0.0,
+            top_profile: true,
+            wetness_in_buoyancy: true,
+            air_lapse_rate: 0.0065,
         }
     }
 }
@@ -970,6 +971,7 @@ mod tests {
                 let p = SurfaceLayerParams {
                     top_excess: excess,
                     air_lapse_rate: 0.0065,
+                    top_profile: false,
                     ..SurfaceLayerParams::default()
                 };
                 let top = TopCorrection::from_params(&p, 6.5e-3, &levels, gas, 9.81);
@@ -1040,6 +1042,7 @@ mod tests {
         let air_lapse_rate = 0.0065;
         let off = SurfaceLayerParams {
             air_lapse_rate,
+            top_profile: false,
             ..SurfaceLayerParams::default()
         };
         let off = TopCorrection::from_params(&off, lapse, &levels, gas, g);
@@ -1096,9 +1099,12 @@ mod tests {
     }
 
     #[test]
-    fn by_default_the_surface_air_is_the_bottom_layer_on_the_dry_adiabat() {
-        let p = SurfaceLayerParams::default();
-        assert_eq!(p.air_lapse_rate, 0.0);
+    fn at_a_zero_lapse_rate_the_surface_air_is_the_bottom_layer_on_the_dry_adiabat() {
+        assert_eq!(SurfaceLayerParams::default().air_lapse_rate, 0.0065);
+        let p = SurfaceLayerParams {
+            air_lapse_rate: 0.0,
+            ..SurfaceLayerParams::default()
+        };
         let gas = Gas::EARTH_AIR;
         for levels in surface_air_levels() {
             for ps in [1.0e5, 9.0e4, 6.5e4] {
@@ -1119,7 +1125,10 @@ mod tests {
             air_lapse_rate: crate::williamson::GRAVITY / gas.heat_capacity,
             ..SurfaceLayerParams::default()
         };
-        let dry = SurfaceLayerParams::default();
+        let dry = SurfaceLayerParams {
+            air_lapse_rate: 0.0,
+            ..SurfaceLayerParams::default()
+        };
         for levels in surface_air_levels() {
             for ps in [1.0e5, 9.0e4, 6.5e4] {
                 for theta in [250.0, 288.3, 310.0] {
@@ -1141,7 +1150,10 @@ mod tests {
             air_lapse_rate: radiation.lapse_rate,
             ..SurfaceLayerParams::default()
         };
-        let dry = SurfaceLayerParams::default();
+        let dry = SurfaceLayerParams {
+            air_lapse_rate: 0.0,
+            ..SurfaceLayerParams::default()
+        };
         let (gas, g) = (Gas::EARTH_AIR, crate::williamson::GRAVITY);
         let exponent = gas.gas_constant * radiation.lapse_rate / g - gas.kappa();
         for levels in surface_air_levels() {
@@ -1174,7 +1186,10 @@ mod tests {
 
     #[test]
     fn the_surface_buoyancy_takes_the_humidity_the_surface_supplies() {
-        let off = SurfaceLayerParams::default();
+        let off = SurfaceLayerParams {
+            wetness_in_buoyancy: false,
+            ..SurfaceLayerParams::default()
+        };
         let on = SurfaceLayerParams {
             wetness_in_buoyancy: true,
             ..off

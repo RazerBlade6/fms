@@ -704,12 +704,12 @@ mod tests {
         assert_eq!(p.ocean.ice.unwrap().freezing, 271.0);
         set(&mut p, "ocean.ekman.sverdrup", "false").unwrap();
         assert!(!p.ocean.ekman.unwrap().sverdrup);
-        assert!(!p.radiation.capped_top_profile);
-        set(&mut p, "radiation.capped_top_profile", "true").unwrap();
         assert!(p.radiation.capped_top_profile);
+        set(&mut p, "radiation.capped_top_profile", "false").unwrap();
+        assert!(!p.radiation.capped_top_profile);
         assert_eq!(
             get(&p, "radiation.capped_top_profile").as_deref(),
-            Some("true")
+            Some("false")
         );
         assert!(set(&mut p, "radiation.capped_top_profile", "1").is_err());
         assert!(!p.radiation.top_interface_profile);
@@ -727,12 +727,12 @@ mod tests {
         assert!(p.radiation.sun_angle);
         assert_eq!(get(&p, "radiation.sun_angle").as_deref(), Some("true"));
         assert!(set(&mut p, "radiation.sun_angle", "1").is_err());
-        assert!(!p.radiation.shortwave_pressure_path);
-        set(&mut p, "radiation.shortwave_pressure_path", "true").unwrap();
         assert!(p.radiation.shortwave_pressure_path);
+        set(&mut p, "radiation.shortwave_pressure_path", "false").unwrap();
+        assert!(!p.radiation.shortwave_pressure_path);
         assert_eq!(
             get(&p, "radiation.shortwave_pressure_path").as_deref(),
-            Some("true")
+            Some("false")
         );
         assert!(set(&mut p, "radiation.shortwave_pressure_path", "1").is_err());
         assert!(!p.moisture.clouds.inversion_cover);
@@ -743,7 +743,7 @@ mod tests {
             Some("true")
         );
         assert!(set(&mut p, "moisture.clouds.inversion_cover", "1").is_err());
-        assert_eq!(p.moisture.stratosphere_factor, 1.0);
+        assert_eq!(p.moisture.stratosphere_factor, 0.921);
         set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
         assert_eq!(p.moisture.stratosphere_factor, 0.9);
         assert_eq!(
@@ -765,19 +765,19 @@ mod tests {
             get(&p, "moisture.clouds.anvil_temperature").as_deref(),
             Some("220.0")
         );
-        assert_eq!(p.surface_layer.air_lapse_rate, 0.0);
-        set(&mut p, "surface_layer.air_lapse_rate", "6.5e-3").unwrap();
         assert_eq!(p.surface_layer.air_lapse_rate, 0.0065);
+        set(&mut p, "surface_layer.air_lapse_rate", "0").unwrap();
+        assert_eq!(p.surface_layer.air_lapse_rate, 0.0);
         assert_eq!(
             get(&p, "surface_layer.air_lapse_rate").as_deref(),
-            Some("0.0065")
+            Some("0.0")
         );
-        assert!(!p.surface_layer.top_profile);
-        set(&mut p, "surface_layer.top_profile", "true").unwrap();
         assert!(p.surface_layer.top_profile);
+        set(&mut p, "surface_layer.top_profile", "false").unwrap();
+        assert!(!p.surface_layer.top_profile);
         assert_eq!(
             get(&p, "surface_layer.top_profile").as_deref(),
-            Some("true")
+            Some("false")
         );
         assert!(set(&mut p, "surface_layer.top_profile", "1").is_err());
         set(&mut p, "ocean.eddies.max_slope", "0.003").unwrap();
@@ -896,7 +896,7 @@ mod tests {
                 Override {
                     name: "land.albedo".into(),
                     value: "0.3".into(),
-                    default: "0.2".into()
+                    default: "0.2395".into()
                 },
             ]
         );
@@ -913,7 +913,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(done[0].value, "0.1,0.2,0.3,0.4");
-        assert_eq!(done[0].default, "0.25,0.25,0.25,0.25");
+        assert_eq!(
+            done[0].default,
+            "0.0260684499,0.0769300909,0.227026882,0.6699745773"
+        );
         for bad in ["0.1,0.2,0.3,0.5", "0.6,0.5,0.0,-0.1", "0.2,0.2,0.2,0.2"] {
             let mut p = PhysicsParams::default();
             let set = format!("radiation.water_weights={bad}");

@@ -1,0 +1,29 @@
+# The model's defaults before the switch of 2026-11-24 (M2.16.5), for every parameter that
+# switch changed; every other parameter kept its default. They went with the old default
+# layers, four of them (interior interfaces 0.25, 0.5, 0.85), so the old default model is
+#   fms-climate run --params reference/earth/before-m2.16.params --levels 0.25,0.5,0.85
+# The new defaults are reference/earth/anchored.params on six layers
+# (docs/climate/OBSERVATIONS.md, O-80).
+radiation.co2_width = 160.0
+radiation.co2_wing = 30.0
+radiation.water_opacity = 60.0
+radiation.water_edge = 0.02
+radiation.water_spread = 10.0
+radiation.water_weights = 0.25,0.25,0.25,0.25
+radiation.continuum_opacity = 0.03
+radiation.ozone_absorption = 0.046
+radiation.water_absorption = 0.062
+radiation.capped_top_profile = false
+radiation.shortwave_pressure_path = false
+radiation.rayleigh = 0.06
+moisture.condensation_humidity = 0.45,0.7,0.9
+moisture.clouds.albedo = 0.4,0.5
+moisture.clouds.emissivity = 0.8,1.0
+moisture.clouds.critical_humidity = 0.45,0.5
+moisture.clouds.convective = 0.15
+moisture.exact_condensation_level = false
+moisture.stratosphere_factor = 1.0
+land.albedo = 0.2
+surface_layer.top_profile = false
+surface_layer.wetness_in_buoyancy = false
+surface_layer.air_lapse_rate = 0.0

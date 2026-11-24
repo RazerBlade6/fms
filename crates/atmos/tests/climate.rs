@@ -163,9 +163,9 @@ fn state_hash(s: &fms_atmos::LayeredState) -> u64 {
 /// The aquaplanet's state after [`run`]`(8, 5.0)`. Pinned from the
 /// aquaplanet before land tiles existed (M2 step 10.2.2). If a test of it
 /// fails, first ask whether the change was meant to alter the ocean-only
-/// climate; only then paste in the new value. Last changed at M2.15.6: the
-/// Helmholtz operator from a precomputed per-cell stencil (rounding-level).
-const AQUAPLANET_GOLDEN: u64 = 0x8686_9ffc_515b_37af;
+/// climate; only then paste in the new value. Last changed at M2.16.5: the
+/// switch of the defaults to the working set on six layers.
+const AQUAPLANET_GOLDEN: u64 = 0x7a68_46e3_c157_ecc4;
 
 #[test]
 fn a_world_without_land_is_the_aquaplanet_bit_for_bit() {
@@ -890,6 +890,7 @@ fn the_boundary_tops_bound_returns_the_excess_as_heat() {
             let params = PhysicsParams {
                 surface_layer: SurfaceLayerParams {
                     top_excess,
+                    top_profile: false,
                     ..SurfaceLayerParams::default()
                 },
                 ..PhysicsParams::default()
@@ -1501,7 +1502,8 @@ fn the_start_does_not_depend_on_the_capped_top_profile() {
             .map(|&p| GRAVITY * ridge(p).1)
             .collect(),
     );
-    let off = PhysicsParams::default();
+    let mut off = PhysicsParams::default();
+    off.radiation.capped_top_profile = false;
     let mut on = off;
     on.radiation.capped_top_profile = true;
     let (a, ts_a) = initial_state(&model, &planet, &off);

@@ -1,4 +1,4 @@
-//! `fms-climate run`: the layered model (four layers by default, the bottom one
+//! `fms-climate run`: the layered model (six layers by default, the bottom one
 //! the boundary layer) driven by radiation and moist physics over slab
 //! ocean and land tiles and the world's terrain, on the world's planet
 //! (orbit, CO₂, surface pressure). Spins up, then averages the final year: zonal means, a global
@@ -151,7 +151,10 @@ pub struct ClimateArgs {
     /// the mean of the layer the air leaves by at most this share of that
     /// layer's own (0 for upwind); where the dynamics' mean of the two
     /// layers is further, the difference is returned as heat between them.
-    /// `inf` turns the bound off: the model as it was before it.
+    /// `inf` turns the bound off: the model as it was before it. With
+    /// `surface_layer.top_profile` (on by default) the shares come from the
+    /// in-layer profiles instead and this value is not used, except that
+    /// `inf` still turns the bound off.
     #[arg(long, value_name = "X", default_value_t = SurfaceLayerParams::default().top_excess)]
     boundary_top_excess: f64,
     /// Without currents (`--no-ocean-ekman`, `--no-ocean-eddies` and
@@ -317,10 +320,18 @@ fn describe_top_excess(excess: f64) -> String {
 
 /// The corrections to the heat the dynamics carry across interfaces, for the
 /// run's description: the bound on the boundary layer's top
-/// ([`describe_top_excess`]), and with `radiation.top_interface_profile` the
-/// transport across the top layer's base at the in-layer profile's value.
+/// ([`describe_top_excess`], or from the in-layer profiles with
+/// `surface_layer.top_profile`), and with `radiation.top_interface_profile`
+/// the transport across the top layer's base at the in-layer profile's value.
 fn describe_interfaces(params: &PhysicsParams) -> String {
-    let mut text = describe_top_excess(params.surface_layer.top_excess);
+    let excess = params.surface_layer.top_excess;
+    let mut text = if params.surface_layer.top_profile && excess != f64::INFINITY {
+        "; heat across the boundary layer's top bounded by the leaving layer's in-layer \
+         profile at the interface"
+            .into()
+    } else {
+        describe_top_excess(excess)
+    };
     if params.radiation.top_interface_profile {
         text.push_str("; heat across the top layer's base at the in-layer profile's value");
     }
@@ -2165,7 +2176,7 @@ mod tests {
         assert_eq!(
             crate::overrides::describe(&done),
             "\nparameter override: moisture.clouds.freeze_dry_humidity = 0.001 (default 0.002)\
-             \nparameter override: land.albedo = 0.25 (default 0.2)"
+             \nparameter override: land.albedo = 0.25 (default 0.2395)"
         );
         // None is the run as before, and a run's fingerprint follows them.
         let plain = parse(&[]);
@@ -2188,7 +2199,7 @@ mod tests {
         };
         assert_ne!(fingerprint(&none), fingerprint(&params));
         let mut same = none;
-        settable::set(&mut same, "land.albedo", "0.2").unwrap();
+        settable::set(&mut same, "land.albedo", "0.2395").unwrap();
         assert_eq!(fingerprint(&none), fingerprint(&same));
         let error = parse(&["--set", "land.albedoo=1"])
             .physics_with_overrides(420.0, OceanSpinUp::default())
@@ -2220,6 +2231,8 @@ mod tests {
         assert!(describe_top_excess(f64::INFINITY).contains("no bound"));
         // `radiation.top_interface_profile` adds its clause, and only it.
         let mut params = PhysicsParams::default();
+        assert!(describe_interfaces(&params).contains("in-layer profile at the interface"));
+        params.surface_layer.top_profile = false;
         assert_eq!(
             describe_interfaces(&params),
             describe_top_excess(params.surface_layer.top_excess)

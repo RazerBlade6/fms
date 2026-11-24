@@ -158,11 +158,11 @@ impl Default for CloudParams {
     fn default() -> Self {
         Self {
             sigma: [0.3, 0.9],
-            albedo: [0.4, 0.5],
-            emissivity: [0.8, 1.0],
-            critical_humidity: [0.45, 0.5],
+            albedo: [0.5868, 0.314],
+            emissivity: [1.0, 1.0],
+            critical_humidity: [0.312, 0.6064],
             overcast_humidity: [0.85, 1.0],
-            convective: 0.15,
+            convective: 0.07751,
             max_convective: 0.6,
             freeze_dry_humidity: 3.0e-3,
             inversion_cover: false,
@@ -237,7 +237,7 @@ impl MoistureParams {
 impl Default for MoistureParams {
     fn default() -> Self {
         Self {
-            condensation_humidity: [0.45, 0.7, 0.9],
+            condensation_humidity: [0.68, 0.77, 0.82],
             condensation_time: 4.0 * 3600.0,
             orographic_humidity: 0.5,
             convection_humidity: 0.7,
@@ -245,8 +245,8 @@ impl Default for MoistureParams {
             reevaporation: 0.5,
             snow_temperature: (271.15, 275.15),
             clouds: CloudParams::default(),
-            exact_condensation_level: false,
-            stratosphere_factor: 1.0,
+            exact_condensation_level: true,
+            stratosphere_factor: 0.921,
             convection_below_top_layer: false,
         }
     }
@@ -1464,12 +1464,12 @@ mod tests {
         }
     }
 
-    /// The factor is 1 by default, and the floor is the stratosphere's
+    /// The factor is 0.921 by default; at 1 the floor is the stratosphere's
     /// temperature itself: only the product of the two matters.
     #[test]
-    fn the_stratosphere_factor_is_one_by_default() {
-        let p = MoistureParams::default();
-        assert_eq!(p.stratosphere_factor, 1.0);
+    fn the_stratosphere_factor_is_0_921_by_default_and_only_the_product_matters() {
+        assert_eq!(MoistureParams::default().stratosphere_factor, 0.921);
+        let p = with_factor(1.0);
         let r = RadiationParams::default();
         let (one, half) = (with_factor(1.0), with_factor(0.5));
         for levels in layer_sets().into_iter().chain(deep_layer_sets()) {
@@ -1790,10 +1790,7 @@ mod tests {
         assert_eq!(inversion_share(-10.0), 0.0);
         assert_eq!(inversion_share(50.0), 1.0);
         assert!((inversion_share(5.0) - 0.44).abs() < 1e-15);
-        let (radiation, levels) = (
-            RadiationParams::default(),
-            Levels::new(&crate::column_physics::CLIMATE_LEVELS),
-        );
+        let (radiation, levels) = (RadiationParams::default(), Levels::new(&[0.25, 0.5, 0.85]));
         let (on, off) = (inversion_on(), MoistureParams::default());
         let (s_on, s_off) = (
             setting(&on, &radiation, &levels),

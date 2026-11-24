@@ -46,7 +46,8 @@ pub struct RadiationCheckArgs {
     #[arg(long)]
     columns: PathBuf,
     /// Interior layer interfaces in σ = p/p_s, top down, comma-separated, as
-    /// `run --levels`. Default: the climate's layers. The columns file must
+    /// `run --levels`. Default: the climate's six layers,
+    /// `0.125,0.25,0.4,0.6,0.85`. The columns file must
     /// state the same ones.
     #[arg(long, value_delimiter = ',', num_args = 1..)]
     levels: Option<Vec<f64>>,
@@ -873,10 +874,10 @@ mod tests {
             .collect();
         assert_eq!(bands, [-75.0, 5.0]);
         let pinned = [
-            ("clear_olr", 232.090_687_610_952),
-            ("clear_surface_down", 345.780_552_724_293),
-            ("olr_drop_2xco2", 6.352_964_982_597),
-            ("olr_rise_plus_1k", 1.363_085_226_661),
+            ("clear_olr", 252.914_084_117_229_52),
+            ("clear_surface_down", 320.909_837_915_373_43),
+            ("olr_drop_2xco2", 3.406_794_701_758_052),
+            ("olr_rise_plus_1k", 1.857_173_074_628_917_7),
         ];
         let got: Vec<(&str, f64)> = pinned.iter().map(|&(n, _)| (n, get(n).0)).collect();
         eprintln!("{got:?}");

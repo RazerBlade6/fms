@@ -1,4 +1,4 @@
-//! The layered model (the climate's four layers unless `FMS_LEVELS` gives
+//! The layered model (the climate's six layers unless `FMS_LEVELS` gives
 //! other interior interfaces, comma-separated) driven by radiation and moist
 //! physics over a slab aquaplanet (Earth's orbit and CO₂): global means,
 //! cloud effects, the energy and water budgets, and zonal means. For

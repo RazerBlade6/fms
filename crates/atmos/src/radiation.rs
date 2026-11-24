@@ -14,11 +14,8 @@
 //!   ([`co2_band_width`]), and the forcing is logarithmic in CO₂ because the
 //!   band edges move outward into regions that emit from the warm lower
 //!   atmosphere or surface (Wilson & Gea-Banacloche 2012; Jeevanjee et al.
-//!   2021). `l` is calibrated, not the spectroscopic 10.2 cm⁻¹: two layers
-//!   can't resolve the stratosphere's cooling and readjustment, which adds
-//!   about a third to the instantaneous forcing, so `l` is set to give the
-//!   adjusted forcing (~3.7 W m⁻² per doubling) at the model's own
-//!   equilibrium.
+//!   2021). `l` is fitted, not the spectroscopic 10.2 cm⁻¹ (its default:
+//!   `reference/earth/anchored.params`, docs/climate/OBSERVATIONS.md O-80).
 //! - **Window**: 800–1200 cm⁻¹ (less any CO₂ band), absorbed only by the
 //!   water-vapour continuum (self-broadened, `∝ q e`).
 //! - **Water vapour**: the rest, in two parts: the cores of the rotation and
@@ -26,9 +23,8 @@
 //!   edges either side of the window (550–800, 1200–1400), where the CO₂
 //!   band's wings also lie. Within each, water's lines span orders of magnitude in
 //!   strength, so the band is split into four parts whose absorption
-//!   coefficients are [`RadiationParams::water_spread`] apart, a decade by
-//!   default, and whose shares of the band are
-//!   [`RadiationParams::water_weights`], a quarter each by default
+//!   coefficients are [`RadiationParams::water_spread`] apart and whose
+//!   shares of the band are [`RadiationParams::water_weights`]
 //!   ([`water_terms`]; a minimal k-distribution), each acting on the
 //!   pressure-weighted water column `∫ q (p/p₀) dp/g`.
 //!   As water increases the strong parts saturate and the weak ones take
@@ -233,39 +229,34 @@ pub struct RadiationParams {
 }
 
 impl Default for RadiationParams {
-    /// Longwave calibrated in a single column (`examples/rcm.rs`): an
-    /// observed global-mean Earth column (surface 288 K, layers 272 and
-    /// 226 K) radiates ~244 W m⁻² to space and loses ~2 W m⁻² more per
-    /// kelvin of warming at fixed relative humidity, and the model's own
-    /// equilibrium gains ~3.6 W m⁻² per CO₂ doubling. The cloud albedo is
-    /// calibrated in 3-D (`examples/climate.rs`): five years at 2.5k cells
-    /// give a global mean of ~287 K and a planetary albedo of ~0.29.
+    /// The working set tuned for Earth on the climate's six layers
+    /// (`reference/earth/anchored.params`, docs/climate/OBSERVATIONS.md O-80).
     fn default() -> Self {
         Self {
-            co2_width: 160.0,
-            co2_wing: 30.0,
+            co2_width: 179.459,
+            co2_wing: 16.2872,
             co2_reference: 400.0,
             co2_opacity: 50.0,
-            water_opacity: 60.0,
-            water_edge: 0.02,
+            water_opacity: 51.5335,
+            water_edge: 0.3,
             water_rotation: 1.0,
             water_rotation_edge: 350.0,
-            water_spread: 10.0,
-            water_weights: [0.25; 4],
-            continuum_opacity: 0.03,
+            water_spread: 9.34552,
+            water_weights: [0.0260684499, 0.0769300909, 0.2270268820, 0.6699745773],
+            continuum_opacity: 0.0118026,
             surface_humidity: 0.77,
-            ozone_absorption: 0.046,
-            water_absorption: 0.062,
+            ozone_absorption: 0.030,
+            water_absorption: 0.14,
             near_infrared: 0.35,
             lapse_rate: 6.5e-3,
-            capped_top_profile: false,
+            capped_top_profile: true,
             top_interface_profile: false,
             mu: 0.5,
             sun_angle: false,
-            shortwave_pressure_path: false,
+            shortwave_pressure_path: true,
             albedo: [0.08; 2],
             cloud_albedo: 0.33,
-            rayleigh: 0.06,
+            rayleigh: 0.08103,
         }
     }
 }
@@ -808,8 +799,8 @@ fn spectrum_with(w: f64, rotation: Option<f64>) -> Spectrum {
     }
 }
 
-/// The water band's k-distribution at the default spread of 10 and the
-/// default equal weights: (share of the band, absorption coefficient
+/// The water band's k-distribution at a spread of 10 and equal weights (the
+/// defaults before 2026-11-24): (share of the band, absorption coefficient
 /// relative to [`RadiationParams::water_opacity`]). [`water_terms`] of 10
 /// and four quarters is this, bit for bit.
 pub const WATER_TERMS: [(f64, f64); 4] = [(0.25, 10.0), (0.25, 1.0), (0.25, 0.1), (0.25, 0.01)];
@@ -2947,10 +2938,14 @@ mod tests {
         assert!(split.surface > 0.3 * split.intervals[1]);
     }
 
-    /// The default spread and weights give today's literals bit for bit.
+    /// A spread of 10 and equal weights give the literals bit for bit.
     #[test]
-    fn the_default_spread_is_a_decade_exactly() {
-        let p = RadiationParams::default();
+    fn a_spread_of_ten_with_equal_weights_is_a_decade_exactly() {
+        let p = RadiationParams {
+            water_spread: 10.0,
+            water_weights: [0.25; 4],
+            ..RadiationParams::default()
+        };
         for (a, b) in water_terms(p.water_spread, p.water_weights)
             .iter()
             .zip(&WATER_TERMS)
@@ -3043,6 +3038,15 @@ mod tests {
         }
     }
 
+    /// The defaults with the top profile not capped (the default before
+    /// 2026-11-24), the "off" of the tests of the cap.
+    fn uncapped() -> RadiationParams {
+        RadiationParams {
+            capped_top_profile: false,
+            ..RadiationParams::default()
+        }
+    }
+
     /// The level whose Exner function is layer `k`'s mean, as the profile
     /// computes it.
     fn mean_sigma(levels: &Levels, gas: Gas, k: usize) -> f64 {
@@ -3056,11 +3060,12 @@ mod tests {
         0.5 * (a + b) + 0.5 * (b - a) * GAUSS[g].0
     }
 
-    /// Off by default, and then the top layer follows the lapse rate
-    /// through its own mean, bit for bit.
+    /// On by default; off, the top layer follows the lapse rate through its
+    /// own mean, bit for bit.
     #[test]
-    fn the_top_profile_is_uncapped_by_default() {
-        let params = RadiationParams::default();
+    fn the_top_profile_is_capped_by_default_and_off_follows_its_own_mean() {
+        assert!(RadiationParams::default().capped_top_profile);
+        let params = uncapped();
         assert!(!params.capped_top_profile);
         let gas = Gas::EARTH_AIR;
         let (levels, t) = six();
@@ -3089,7 +3094,7 @@ mod tests {
         let (ps, g0) = (1.0e5, 9.81);
         let params = capped();
         let on = Profile::new(&params, gas, &levels, ps, g0, &t);
-        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        let off = Profile::new(&uncapped(), gas, &levels, ps, g0, &t);
         let beta = gas.gas_constant * params.lapse_rate / g0;
         let s1 = mean_sigma(&levels, gas, 1);
         let formula = |s: f64| (t[1] * fms_math::pow(s / s1, beta)).max(t[0]);
@@ -3136,7 +3141,7 @@ mod tests {
         let gas = Gas::EARTH_AIR;
         let (levels, t) = six();
         let (ps, g0) = (1.0e5, 9.81);
-        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        let off = Profile::new(&uncapped(), gas, &levels, ps, g0, &t);
         let meets = off.at_interface(0, 1);
         for t0 in [meets, meets + 10.0] {
             let mut warm = t;
@@ -3170,6 +3175,7 @@ mod tests {
                 let close = |a: f64, b: f64| (a - b).abs() <= 1e-13 * b;
                 let uncapped = RadiationParams {
                     lapse_rate,
+                    capped_top_profile: false,
                     ..RadiationParams::default()
                 };
                 let capped = RadiationParams {
@@ -3233,7 +3239,7 @@ mod tests {
         let theta: Vec<f64> = (0..n).map(|k| t[k] / exner[k]).collect();
         let temperature: Vec<f64> = (0..n).map(|k| theta[k] * exner[k]).collect();
         let centred = 0.5 * (theta[0] + theta[1]);
-        for params in [capped(), RadiationParams::default()] {
+        for params in [capped(), uncapped()] {
             let interface = TopInterface::new(&params, gas, &levels, g0);
             assert_eq!(
                 interface.heat(ps, (&theta, &exner[..n]), bottom[0], 0.0),
@@ -3267,7 +3273,7 @@ mod tests {
         let t = [255.0];
         let (ps, g0) = (1.0e5, 9.81);
         let on = Profile::new(&capped(), gas, &levels, ps, g0, &t);
-        let off = Profile::new(&RadiationParams::default(), gas, &levels, ps, g0, &t);
+        let off = Profile::new(&uncapped(), gas, &levels, ps, g0, &t);
         for g in 0..4 {
             assert_eq!(on.at_node(0, g), off.at_node(0, g));
             let s = node(&levels, 0, g);
@@ -3275,7 +3281,7 @@ mod tests {
         }
         assert_eq!(
             layer_saturation(&capped(), gas, &levels, ps, g0, &t),
-            layer_saturation(&RadiationParams::default(), gas, &levels, ps, g0, &t)
+            layer_saturation(&uncapped(), gas, &levels, ps, g0, &t)
         );
     }
 
@@ -3352,9 +3358,9 @@ mod tests {
             closes(&clear);
             assert_eq!(all, f);
             let (_, on) = clear_sky_split(&capped(), gas, column);
-            let (_, off) = clear_sky_split(&RadiationParams::default(), gas, column);
+            let (_, off) = clear_sky_split(&uncapped(), gas, column);
             assert_eq!(on.edges, off.edges);
-            let uncapped = column_fluxes(&RadiationParams::default(), gas, column);
+            let uncapped = column_fluxes(&uncapped(), gas, column);
             if let Humidity::Layers(q) = column.humidity {
                 // Each layer holds exactly the water it was given.
                 let ds = column.levels.dsigma();
@@ -3372,11 +3378,7 @@ mod tests {
     /// Six layers' profile (temperatures top first) with or without the
     /// capped top profile.
     fn six_profile<'l>(levels: &'l Levels, t: &'l [f64], capped_top: bool) -> Profile<'l> {
-        let params = if capped_top {
-            capped()
-        } else {
-            RadiationParams::default()
-        };
+        let params = if capped_top { capped() } else { uncapped() };
         Profile::new(&params, Gas::EARTH_AIR, levels, 1.0e5, 9.81, t)
     }
 
@@ -3621,7 +3623,7 @@ mod tests {
         // Uncapped, the sheet held at the top of layer 1 (a slab one number
         // thick above it): the budgets still close and the slab is layer 1's.
         let column = column(&moved[1]);
-        let params = RadiationParams::default();
+        let params = uncapped();
         let single = column_fluxes(&params, gas, &column);
         closes(&single);
         let mut scratch = RadiationScratch::new();
@@ -3849,8 +3851,8 @@ mod tests {
     }
 
     #[test]
-    fn the_shortwave_pressure_path_is_off_by_default() {
-        assert!(!RadiationParams::default().shortwave_pressure_path);
+    fn the_shortwave_pressure_path_is_on_by_default() {
+        assert!(RadiationParams::default().shortwave_pressure_path);
     }
 
     /// [`RadiationParams`] with the shortwave's pressure-weighted water path
