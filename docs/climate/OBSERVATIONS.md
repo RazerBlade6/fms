@@ -2359,7 +2359,9 @@ _Run on the evening of 2026-11-24, on the user's decisions of that day: to adopt
 chain with it that evening, at full speed. `reference/earth/anchored.params` holds the
 set. The fitted values await the user's review; it is not the default. How to handle the
 loss at the top stays open until the cap (2026-11-25 evening); section 10 is my
-recommendation for it, not a decision._ Both sets are on the thin-top layers (σ 0.125,
+recommendation for it, not a decision. The user's decisions on it came the same evening
+(by menu): switch the defaults to this set now, without the fallback refit, and keep the
+bottom threshold's bound where it is._ Both sets are on the thin-top layers (σ 0.125,
 0.25, 0.4, 0.6, 0.85). "Afternoon set" is the set of O-77 (`reference/earth/anchored.params`
 at commit 472c360; chain `output/m2.16.5/thin/chain`); "evening set" is the set of this
 entry (chain `output/m2.16.5/thin/chain2`, report `output/m2.16.5/thin/chain2/report.txt`).

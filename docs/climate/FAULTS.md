@@ -47,13 +47,14 @@ found the shortwave's water path (O-78), which the user adopted, and tested the 
 rotation band (O-79), which stays off. Both mechanisms of the turn are tested. The chain
 with the adopted switch is O-80: the coupled planet is on its temperature and the jets on
 their speeds, but the clear sky still loses 4 W/m² too much (cloud covers 2 of it) and
-the Arctic loses its summer ice. At the cap (2026-11-25 evening) the choice is the user's,
-and it has not been made. My recommendation, awaiting the user (O-80, section 10): do not
-run the fallback (the longwave's strength fitted in runs so the budget closes), which
-would now overshoot coupled; stop tracing the warm air aloft here; switch the defaults to
-this set with its faults listed; then the exit rule's rechecks (aquaplanets, other
-rotation rates) and, if time allows, the Arctic's summer ice (row 6). The bottom
-threshold's bound is left as it is.
+the Arctic loses its summer ice. The user's decisions of 2026-11-24, late evening (by menu,
+on my recommendation in O-80, section 10): switch the defaults now, which ends the tracing
+of the warm air aloft before its cap and drops the fallback (the longwave's strength
+fitted in runs so the budget closes; it would now overshoot coupled); and keep the bottom
+threshold's bound where it is. So the order is: the defaults switch to this set with the
+one re-baseline of the pinned tests and its faults listed in EARTH.md; then the exit
+rule's rechecks (aquaplanets, other rotation rates); then, if time allows (mine, for
+review), the Arctic's summer ice (row 6).
 
 ## On target, to be kept
 
