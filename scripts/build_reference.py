@@ -167,7 +167,7 @@ def write_zonal(path, header, rows, digits):
 # --- NCEP on the model's σ layers ---------------------------------------------
 KAPPA = 2 / 7
 P0 = 1000.0  # hPa
-SIGMA = (0.0, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)  # the model's layer interfaces, top to bottom
+SIGMA = (0.0, 0.125, 0.25, 0.4, 0.6, 0.85, 1.0)  # the model's layer interfaces, top to bottom
 LAYERS = len(SIGMA) - 1
 # The Hadley cell is read from the streamfunction at the interior interface
 # nearest σ = 0.5, ties to the upper one, as the model does
@@ -175,7 +175,14 @@ LAYERS = len(SIGMA) - 1
 HADLEY_ROW = min(range(LAYERS - 1), key=lambda i: abs(SIGMA[i + 1] - 0.5))
 HADLEY_SIGMA = SIGMA[HADLEY_ROW + 1]
 EARTH_RADIUS = 6.371e6
-HUMIDITY_TOP = 300.0  # hPa: NCEP has no humidity above; counts as zero
+# NCEP has no humidity above 300 hPa. Above it the humidity is extended
+# (extended_humidity): the 300 hPa relative humidity carried up through NCEP's
+# temperatures at EXTEND_LEVELS, linear in pressure between levels, nothing
+# above EXTEND_TOP.
+HUMIDITY_TOP = 300.0  # hPa: NCEP's top humidity level
+EXTEND_LEVELS = (100.0, 150.0, 200.0, 250.0)  # hPa: NCEP temperature levels the extension uses
+EXTEND_TOP = EXTEND_LEVELS[0]  # hPa: the extended humidity stops here
+EPSILON = 0.622
 
 
 def ncep_p(var):
@@ -185,6 +192,60 @@ def ncep_p(var):
     data = np.ma.filled(np.ma.asarray(d[var][:], dtype=float), np.nan)
     order = np.argsort(lev)
     return lev[order], data[:, order]
+
+
+def saturation_pressure(t):
+    """The model's (crates/atmos/src/radiation.rs): Magnus over water at or
+    above 0 °C, over ice below (Pa), of a temperature in K."""
+    c = t - 273.15
+    return np.where(c >= 0, 610.94 * np.exp(17.625 * c / (c + 243.04)),
+                    611.21 * np.exp(22.587 * c / (c + 273.86)))
+
+
+def specific_humidity(e, p):
+    """Specific humidity (kg/kg) of vapour pressure e at pressure p (both Pa)."""
+    e = np.minimum(e, 0.25 * p)
+    return EPSILON * e / (p - (1 - EPSILON) * e)
+
+
+def ncep_shum():
+    """NCEP's specific humidity in kg/kg: (levels ascending in hPa, (12, levels, lat, lon))."""
+    lev, q = ncep_p("shum")
+    units = netCDF4.Dataset(f"{RAW}/ncep_p_shum.nc")["shum"].units
+    if units != "grams/kg":
+        raise SystemExit(f"NCEP shum: expected grams/kg, found {units}")
+    return lev, q / 1000.0
+
+
+def extended_humidity(tlev, t, qlev, q):
+    """The specific humidity profile extended above NCEP's top humidity level
+    (HUMIDITY_TOP, 300 hPa): its relative humidity there, RH = q(300) /
+    q_sat(T(300), 300 hPa) by the model's Magnus formulas (over ice below
+    0 °C), carried up through NCEP's temperatures at EXTEND_LEVELS. With
+    `cumulative`'s 'zero' top it is linear in pressure between the levels and
+    nothing above EXTEND_TOP. t (K) on the levels tlev, q (kg/kg) on qlev, both
+    ascending in hPa with the months first: (levels, profile (12, levels, …),
+    RH at 300 hPa (12, …))."""
+    if qlev[0] != HUMIDITY_TOP:
+        raise SystemExit(f"NCEP humidity: expected the top level at {HUMIDITY_TOP} hPa, found {qlev[0]}")
+    at = {p: t[:, list(tlev).index(p)] for p in (HUMIDITY_TOP,) + EXTEND_LEVELS}
+    rh = q[:, 0] / specific_humidity(saturation_pressure(at[HUMIDITY_TOP]), HUMIDITY_TOP * 100)
+    up = list(EXTEND_LEVELS)
+    levels = np.array(up + list(qlev))
+    profile = np.concatenate([np.stack([rh * specific_humidity(saturation_pressure(at[p]), p * 100) for p in up], 1),
+                              q], 1)
+    return levels, profile, rh
+
+
+def extended_relative_humidity(rlev, r):
+    """NCEP's relative humidity r on rlev (ascending in hPa, months first) with
+    its HUMIDITY_TOP value carried up unchanged to EXTEND_TOP (through
+    EXTEND_LEVELS) and nothing above: (levels, profile)."""
+    if rlev[0] != HUMIDITY_TOP:
+        raise SystemExit(f"NCEP rhum: expected the top level at {HUMIDITY_TOP} hPa, found {rlev[0]}")
+    up = list(EXTEND_LEVELS)
+    return (np.array(up + list(rlev)),
+            np.concatenate([np.repeat(r[:, :1], len(up), axis=1), r], 1))
 
 
 def cumulative(lev, v, p, top):
@@ -226,26 +287,31 @@ def layer_means(lev, v, ps, top, sigma=SIGMA):
 
 def ncep_layers():
     """NCEP's monthly fields on the model's σ layers (SIGMA): lat, lon, surface
-    pressure (12, lat, lon) and {name: (layers, 12, lat, lon)}."""
+    pressure (12, lat, lon) and {name: (layers, 12, lat, lon)}. The humidities
+    are extended above 300 hPa, where NCEP has none: the specific humidity by
+    extended_humidity (g/kg), the relative humidity (a fraction) with its
+    300 hPa value carried up unchanged to 100 hPa; nothing above 100 hPa."""
     d = netCDF4.Dataset(f"{RAW}/ncep_pres.nc")
     lat, lon = np.asarray(d["lat"][:], dtype=float), np.asarray(d["lon"][:], dtype=float)
     ps = np.ma.filled(np.ma.asarray(d["pres"][:], dtype=float), np.nan)  # hPa
-    lev, t = ncep_p("air")
-    theta = (t + 273.15) * (P0 / lev[None, :, None, None]) ** KAPPA
-    out = {"potential_temperature": layer_means(lev, theta, ps, "theta"),
-           "temperature_mass_mean": layer_means(lev, t + 273.15, ps, "const")}
+    tlev, t = ncep_p("air")
+    theta = (t + 273.15) * (P0 / tlev[None, :, None, None]) ** KAPPA
+    out = {"potential_temperature": layer_means(tlev, theta, ps, "theta"),
+           "temperature_mass_mean": layer_means(tlev, t + 273.15, ps, "const")}
     exner = []
     for st, sb in zip(SIGMA[:-1], SIGMA[1:]):
         pt, pb = st * ps, sb * ps
         exner.append((pb ** (KAPPA + 1) - pt ** (KAPPA + 1)) / ((KAPPA + 1) * (pb - pt)) / P0**KAPPA)
     out["temperature"] = out["potential_temperature"] * np.stack(exner)
-    for name, var, scale in (("wind_east", "uwnd", 1.0), ("wind_north", "vwnd", 1.0),
-                             ("specific_humidity", "shum", 1.0), ("relative_humidity", "rhum", 0.01)):
+    for name, var in (("wind_east", "uwnd"), ("wind_north", "vwnd")):
         lev, v = ncep_p(var)
-        top = "const" if var in ("uwnd", "vwnd") else "zero"
-        if top == "zero" and lev[0] != HUMIDITY_TOP:
-            raise SystemExit(f"NCEP {var}: expected the top level at {HUMIDITY_TOP} hPa")
-        out[name] = layer_means(lev, v * scale, ps, top)
+        out[name] = layer_means(lev, v, ps, "const")
+    qlev, q = ncep_shum()
+    elev, eq, _ = extended_humidity(tlev, t + 273.15, qlev, q)
+    out["specific_humidity"] = layer_means(elev, eq * 1000.0, ps, "zero")
+    rlev, r = ncep_p("rhum")
+    elev, er = extended_relative_humidity(rlev, r * 0.01)
+    out["relative_humidity"] = layer_means(elev, er, ps, "zero")
     return lat, lon, ps, out
 
 

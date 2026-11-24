@@ -1,5 +1,5 @@
 {
- "_comment": "The three condensation thresholds (moisture.condensation_humidity, fitted element by element) against NCEP's global specific humidity of layers 2 to 6, one year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only; every other constant held at the candidate's value. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageH2.json.",
+ "_comment": "The three condensation thresholds (moisture.condensation_humidity, fitted element by element) against NCEP's global specific humidity of layers 2 to 6 on the thin-top layers (interior interfaces σ 0.125, 0.25, 0.4, 0.6, 0.85), the humidity above 300 hPa extended as scripts/build_reference.py does (the 300 hPa relative humidity carried up to 100 hPa; O-75); each tolerance is 3% of the target plus a quarter of what the extension adds to it (the target minus the same layer's value with the humidity above 300 hPa counted as zero), one year at the chain's --climate-frequency (2,562 cells by default) with the sea prescribed, from a settled restart; control runs only; every other constant held at the candidate's value. A template: scripts/earth_chain.py completes it (binary, run_options, reference_run, fixed, each parameter's start, out_dir, parallel, threads) before running scripts/tune_earth.py. Taken from output/m2.16.5/tune/stageH2.json, the targets and tolerances since replaced as above.",
  "parameters": [
   {
    "name": "moisture.condensation_humidity[0]",
@@ -23,23 +23,23 @@
  "targets": [
   {
    "source": "scorecard:Layers (NCEP)|layer 2 global specific humidity",
-   "target": 0.26682,
-   "tolerance": 0.008
+   "target": 0.05781,
+   "tolerance": 0.0162
   },
   {
    "source": "scorecard:Layers (NCEP)|layer 3 global specific humidity",
-   "target": 1.00935,
-   "tolerance": 0.0303
+   "target": 0.32833,
+   "tolerance": 0.0252
   },
   {
    "source": "scorecard:Layers (NCEP)|layer 4 global specific humidity",
-   "target": 2.25806,
-   "tolerance": 0.0677
+   "target": 1.19211,
+   "tolerance": 0.0359
   },
   {
    "source": "scorecard:Layers (NCEP)|layer 5 global specific humidity",
-   "target": 4.40629,
-   "tolerance": 0.1322
+   "target": 3.65091,
+   "tolerance": 0.1095
   },
   {
    "source": "scorecard:Layers (NCEP)|layer 6 global specific humidity",

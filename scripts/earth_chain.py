@@ -35,7 +35,7 @@ run: the steps, in this order (--steps picks a subset; --from starts at one):
   A failed run stops it with status 1 and its folder is kept. --out holding results of a step
   it is asked to run is refused (status 2); --from STEP resumes after the steps before STEP.
 
-  options: --binary (target/release/fms-climate)  --levels (0.25,0.4,0.55,0.7,0.85)
+  options: --binary (target/release/fms-climate)  --levels (0.125,0.25,0.4,0.6,0.85)
            --restart FILE (a settled restart at --climate-frequency; without it settling starts
            cold)  --steps LIST  --from STEP  --threads N for each run launched side by side
            (5; the coupled pair, only two runs, takes N + 2)  --solo-threads N for each run
@@ -83,6 +83,13 @@ import numpy as np
 sys.dont_write_bytecode = True   # the self-test imports scripts/tune_earth.py
 
 # ---------------------------------------------------------------- aims and fixed choices
+# NCEP's top layer (σ 0 to 0.125 on the thin-top layers, interior interfaces 0.125, 0.25, 0.4, 0.6,
+# 0.85), the global annual means of reference/earth/zonal_ncep_layers.csv as scripts/build_reference.py
+# builds it and scripts/scorecard.py averages it: temperature_mass_mean_k (the top layer's temperature
+# aim) and specific_humidity_g_kg (the top layer's humidity bound; the humidity above 300 hPa extended,
+# O-75). Rebuilding the reference on other layers changes both.
+NCEP_TOP_MASS_T = 212.63    # K
+NCEP_TOP_Q = 0.00698        # g/kg
 # What must stay on target after a chain: (label, scorecard measure or global_means field,
 # aim, tolerance, decimals). The value is the members' mean where there are members.
 ON_TARGET = [
@@ -93,7 +100,7 @@ ON_TARGET = [
     ("shortwave cloud effect (W/m2)", "global shortwave cloud effect", -45.7, 1.0, 1),
     ("downward longwave (W/m2)", "global downward longwave", 341.5, 2.0, 1),
     ("cloud cover", "global cloud cover", 0.674, 0.08, 3),
-    ("top layer temperature (K)", "layer 1 global temperature", 215.07, 0.5, 2),
+    ("top layer temperature (K)", "layer 1 global temperature", NCEP_TOP_MASS_T, 0.5, 2),
     ("land surface temperature (K)", "land surface temperature", 282.41, 0.5, 2),
     ("precipitable water (kg/m2)", "global precipitable water (NCEP)", 24.16, 1.0, 2),
     ("forcing of doubled CO2 (W/m2)", "tune.forcing_2xco2", 3.9, 0.15, 2),
@@ -377,10 +384,10 @@ BANDS_T1 = [("90S-60S", -90, -60), ("60S-30S", -60, -30), ("30S-30N", -30, 30), 
 BANDS_Q = [("60S-30S", -60, -30), ("30S-10S", -30, -10), ("10S-10N", -10, 10), ("10N-30N", 10, 30),
            ("30N-60N", 30, 60), ("global", -90, 90)]
 CMP_ROWS = [("TOP LAYER", None, None, 0),
-            ("temperature, global (K)", "layer 1 global temperature", "215.07 mass", 2),
+            ("temperature, global (K)", "layer 1 global temperature", f"{NCEP_TOP_MASS_T:.2f} mass", 2),
             ("  minus NCEP mass mean, global", "dT1 global", "0", 2)] + \
            [(f"  minus NCEP mass mean, {n}", f"dT1 {n}", "0", 2) for n, _, _ in BANDS_T1] + \
-           [("humidity (g/kg)", "layer 1 global specific humidity", "<=0.032", 4),
+           [("humidity (g/kg)", "layer 1 global specific humidity", f"<={NCEP_TOP_Q:g}", 4),
             ("sunlight absorbed (W/m2)", "top shortwave", "~17", 1), ("longwave (W/m2)", "top longwave", "", 1),
             ("convection (W/m2)", "top convection", "", 1), ("dynamics, the remainder (W/m2)", "top dyn", "", 1),
             ("RADIATION", None, None, 0),
@@ -1099,15 +1106,10 @@ def self_test():
                          and fixed | bases == set(cand) and all("start" in p for p in cfg["parameters"])
                          and not any(o in cfg["run_options"] for o in ("--params", "--out-dir", "--threads", "--set"))
                          and all(merged[b] == cand[b] for b in bases))
-            for k in ("parameters", "targets", "monitor", "budget", "stop_below"):
-                src = json.load(open(ab(f"output/m2.16.5/tune/{'stageH2' if step == 'thresholds' else 'stageC2'}.json"))) \
-                    if os.path.exists(ab("output/m2.16.5/tune/stageH2.json")) else None
-                if src is not None and k == "parameters":
-                    names_ok &= [{q: p[q] for q in ("name", "lower", "upper", "log")} for p in src[k]] == tpl[k]
-                elif src is not None:
-                    names_ok &= src[k] == tpl[k]
+        # The templates in reference/earth/tune are the source: they are not compared with the scratch
+        # configs they were first taken from (output/, not in git), which they have since left behind.
         checks["both configs complete, accepted by tune_earth.Problem, fixed and fitted apart, starts = "
-               "the candidate's (and the templates = stageH2/stageC2 where those exist)"] = names_ok
+               "the candidate's"] = names_ok
         checks["fitted names are the brief's"] = (
             bases_seen["thresholds"] == {"moisture.condensation_humidity"}
             and bases_seen["closures"] == {"moisture.clouds.critical_humidity", "moisture.clouds.albedo",
@@ -1262,7 +1264,7 @@ def self_test():
             and all(o(l, "--params") == sp("after-closures.params") for l in ("coupled-2562", "fine-spin")))
         checks["dry run: every model run has the common options"] = all(
             cmd[1] == "run" and o(l, "--terrain-frequency") == "160" and o(l, "--heightmap") == HEIGHTMAP
-            and o(l, "--levels") == "0.25,0.4,0.55,0.7,0.85" and cmd[-2] == "--out-dir"
+            and o(l, "--levels") == "0.125,0.25,0.4,0.6,0.85" and cmd[-2] == "--out-dir"
             for l, cmd in cmds if cmd[0].endswith("fms-climate"))
         alone = ["settle-thresholds", "settle-closures", "members-spin", "members-y3", "members-y4", "fine-spin",
                  "coupled-10242"]
@@ -1349,7 +1351,7 @@ def parser():
     r.add_argument("--params", required=True, help="the candidate params file")
     r.add_argument("--out", required=True, help="where everything goes")
     r.add_argument("--binary", default="target/release/fms-climate")
-    r.add_argument("--levels", default="0.25,0.4,0.55,0.7,0.85")
+    r.add_argument("--levels", default="0.125,0.25,0.4,0.6,0.85")
     r.add_argument("--restart", help="a settled restart at --climate-frequency to settle from")
     r.add_argument("--steps", help=f"comma-separated subset of {','.join(STEPS)}")
     r.add_argument("--from", dest="from_step", help="start at this step")

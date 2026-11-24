@@ -7,7 +7,7 @@ repository root, with the project virtualenv (numpy, netCDF4):
 The layers are the model's, scripts/build_reference.py's SIGMA, unless
 --sigma gives other interior interfaces (σ, top down, comma-separated, as
 `fms-climate run --levels`). The file's first line states them:
-"# sigma_interfaces 0.25 0.4 0.55 0.7 0.85" (space-separated; nothing after
+"# sigma_interfaces 0.125 0.25 0.4 0.6 0.85" (space-separated; nothing after
 the name for a single layer); the CSV header follows. radiation-check refuses
 a file whose interfaces are not its own.
 
@@ -24,12 +24,16 @@ One row per NCEP 2.5° grid point and calendar month (1991–2020 means; CERES
   `t_theta_lk`, the mass-weighted mean potential temperature times the layer's
   mean Exner function (the model's definition of a layer's temperature),
   `t_mass_lk`, the plain mass-weighted mean temperature, and `q_lk` (kg/kg),
-  the mass-weighted mean specific humidity, zero above 300 hPa (NCEP has
-  none above);
-- `q_l1_extended`: layer 1's humidity with the 300 hPa relative humidity
-  (over ice below 0 °C, by the model's Magnus formulas) carried up through
-  NCEP's 250, 200, 150 and 100 hPa temperatures, linear in pressure between
-  levels, and nothing above 100 hPa;
+  the mass-weighted mean specific humidity. NCEP has no humidity above
+  300 hPa; there it is extended as in reference/earth/zonal_ncep_layers.csv
+  (build_reference.extended_humidity): the 300 hPa relative humidity (over
+  ice below 0 °C, by the model's Magnus formulas) carried up through NCEP's
+  250, 200, 150 and 100 hPa temperatures, linear in pressure between levels,
+  and nothing above 100 hPa. Layers 2…n use that profile; layer 1's `q_l1`
+  alone counts the humidity above 300 hPa as zero, so that
+  `radiation-check --top-humidity ncep` reads it;
+- `q_l1_extended`: layer 1's humidity on the extended profile (what
+  `radiation-check --top-humidity extended`, its default, reads);
 - `ceres_clear_olr`, `ceres_olr` (W/m²): CERES EBAF clear-sky and all-sky
   outgoing longwave averaged over the box; `ncep_clear_dlw`, `ncep_dlw`
   (W/m²): NCEP's clear-sky (csdlf) and all-sky (dlwrf) downward longwave at
@@ -48,11 +52,10 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_prescribed_sea import era5_climatology  # noqa: E402
-from build_reference import KAPPA, P0, RAW, SIGMA, band_shares, ceres, field, layer_means, ncep_p  # noqa: E402
+from build_reference import (KAPPA, P0, RAW, SIGMA, band_shares, ceres, extended_humidity, field,  # noqa: E402
+                             layer_means, ncep_p, ncep_shum)
 
 OUT = "data/reference/columns.csv"
-EXTEND_TOP = 100.0  # hPa: the extended humidity stops here
-EPSILON = 0.622
 HALF = 1.25  # half the 2.5° box
 
 
@@ -60,19 +63,6 @@ def interfaces_line(interior):
     """A columns file's first line, without its end: the interior interfaces,
     exactly (repr)."""
     return " ".join(["# sigma_interfaces"] + [repr(float(x)) for x in interior])
-
-
-def saturation_pressure(t):
-    """The model's (crates/atmos/src/radiation.rs): Magnus over water at or
-    above 0 °C, over ice below (Pa)."""
-    c = t - 273.15
-    return np.where(c >= 0, 610.94 * np.exp(17.625 * c / (c + 243.04)),
-                    611.21 * np.exp(22.587 * c / (c + 273.86)))
-
-
-def specific_humidity(e, p):
-    e = np.minimum(e, 0.25 * p)
-    return EPSILON * e / (p - (1 - EPSILON) * e)
 
 
 def edges_of(centres, lo, hi):
@@ -110,7 +100,8 @@ def boxed(weights, f):
 
 def layers(ps, sigma):
     """Per point (layers, 12, lat, lon) on the interfaces `sigma` (0 to 1): t_theta,
-    t_mass, q; and q_l1_extended (12, lat, lon)."""
+    t_mass, q (layer 1 zero above 300 hPa, layers 2… on the extended profile);
+    q_l1_extended (12, lat, lon); and the 300 hPa relative humidity."""
     lev, t = ncep_p("air")
     t = t + 273.15
     theta = t * (P0 / lev[None, :, None, None]) ** KAPPA
@@ -118,20 +109,13 @@ def layers(ps, sigma):
     exner /= np.stack([(KAPPA + 1) * (sb - st) * ps for st, sb in zip(sigma[:-1], sigma[1:])]) * P0**KAPPA
     t_theta = layer_means(lev, theta, ps, "theta", sigma) * exner
     t_mass = layer_means(lev, t, ps, "const", sigma)
-    qlev, q = ncep_p("shum")
-    units = netCDF4.Dataset(f"{RAW}/ncep_p_shum.nc")["shum"].units
-    if units != "grams/kg":
-        raise SystemExit(f"NCEP shum: expected grams/kg, found {units}")
-    q = q / 1000.0
-    q_layers = layer_means(qlev, q, ps, "zero", sigma)
-    # Layer 1 extended: the 300 hPa relative humidity carried up to 100 hPa.
-    at = {p: t[:, list(lev).index(p)] for p in (300.0, 250.0, 200.0, 150.0, 100.0)}
-    rh = q[:, list(qlev).index(300.0)] / specific_humidity(saturation_pressure(at[300.0]), 300e2)
-    up = [100.0, 150.0, 200.0, 250.0]
-    ext_lev = np.array(up + list(qlev[qlev >= 300.0]))
-    ext = np.concatenate([np.stack([rh * specific_humidity(saturation_pressure(at[p]), p * 100) for p in up], 1),
-                          q[:, qlev >= 300.0]], 1)
-    q_ext = layer_means(ext_lev, ext, ps, "zero", sigma)[0]
+    qlev, q = ncep_shum()
+    # The 300 hPa relative humidity carried up to 100 hPa (build_reference.extended_humidity):
+    # the profile of every layer but q_l1, which counts the humidity above 300 hPa as zero.
+    ext_lev, ext, rh = extended_humidity(lev, t, qlev, q)
+    q_layers = layer_means(ext_lev, ext, ps, "zero", sigma)
+    q_ext = q_layers[0].copy()
+    q_layers[0] = layer_means(qlev, q, ps, "zero", sigma)[0]
     return t_theta, t_mass, q_layers, q_ext, rh
 
 
