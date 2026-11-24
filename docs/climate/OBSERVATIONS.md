@@ -1612,8 +1612,10 @@ so about a third of its mass sits above 300 hPa and is counted dry.
   from), and the feedback, since vapour aloft is where the water-vapour feedback is
   strongest.
 - On the thin-top layers the same hole is larger: the layer from σ 0.25 to 0.4 has the
-  same 1.23, and the one above it (σ 0.125 to 0.25) has a target of zero as built (0.065
-  g/kg extended). Any re-anchoring for those layers needs this mended first.
+  same 1.23, and the one above it (σ 0.125 to 0.25) has a target of zero as built (0.0578
+  g/kg extended by the builders' rule; the 0.065 first written here came from a scratch
+  calculation with a different saturation formula and weighting). Any
+  re-anchoring for those layers needs this mended first.
 - Caveat: the extension is an estimate from NCEP's own 300 hPa value, and that reanalysis
   is weakest in the upper troposphere's humidity. ERA5 has humidity on all levels and
   would settle it.
@@ -1621,6 +1623,10 @@ so about a third of its mass sits above 300 hPa and is counted dry.
   layer 1's is (every layer that reaches above 300 hPa, so the thin-top set is covered),
   rebuild the columns and the layers' reference, redo the offline fit of the longwave
   constants, then the chain. About half a day, most of it the chain.
+- Done 2026-11-24 (the mend only): both builders extend the humidity above 300 hPa for
+  every layer, and the reference was rebuilt on the thin-top layers. The targets for
+  layers 2 to 6 are 0.0578, 0.3283, 1.1921, 3.6509 and 7.9105 g/kg (layer 1: 0.00698
+  g/kg). The longwave anchor and the fits in runs are still to be redone.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 

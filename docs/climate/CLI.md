@@ -680,12 +680,18 @@ The columns come from one of two scripts, both run from the repository root:
 - `.venv/bin/python -I scripts/build_columns.py [--sigma LIST] [--out FILE]` builds
   observed columns (NCEP layers, ERA5 skin temperature) and writes
   `data/reference/columns.csv` unless `--out` names another file. The layers are the
-  model's (`SIGMA` in `scripts/build_reference.py`) unless `--sigma` gives other interior
+  thin-top ones (`SIGMA` in `scripts/build_reference.py`: interior interfaces 0.125, 0.25,
+  0.4, 0.6, 0.85) unless `--sigma` gives other interior
   interfaces (σ, top down, comma-separated, as `run --levels`);
 - `.venv/bin/python -I scripts/build_model_columns.py RUN OUT.csv` builds a model run's
   own annual-mean columns from its `climate/annual_cells.csv`, on the layers stated on
   line 1 of the run's `climate/summary.txt`. It also reads the gridded references in
   `reference/earth/grids`.
+
+NCEP has no humidity above 300 hPa. In the columns file, the humidity of layers 2 and
+below (`q_lk`) is extended above 300 hPa (the 300 hPa relative humidity carried up to
+100 hPa; O-75). `q_l1` alone counts it as zero, and `q_l1_extended` is layer 1 on the
+extended profile.
 
 The first line of a columns file states its interior interfaces, for example
 `# sigma_interfaces 0.25 0.4 0.55 0.7 0.85`. The tool refuses a file whose interfaces
@@ -714,7 +720,7 @@ surface (`clear_lw_heating_layer1` … `clear_lw_heating_layerN`,
 | `--set NAME=VALUE`, `--params FILE` | none | Physics parameters, as for `run` (the file first) |
 | `--co2 PPM` | 420 | CO₂ |
 | `--top-temperature` | `mass` | Layer 1's temperature: `mass` (plain mass-weighted mean) or `theta` (mean potential temperature times mean Exner function; 21 K warmer) |
-| `--top-humidity` | `extended` | Layer 1's humidity: `extended` (the 300 hPa relative humidity carried up to 100 hPa), `ncep` (zero above 300 hPa) or a value in kg/kg |
+| `--top-humidity` | `extended` | Layer 1's humidity: `extended` (the 300 hPa relative humidity carried up to 100 hPa), `ncep` (layer 1 with zero above 300 hPa; the other layers stay extended) or a value in kg/kg |
 | `--out FILE` | none | Also write the results as CSV |
 
 #### Against line-by-line results

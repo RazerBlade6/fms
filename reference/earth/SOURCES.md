@@ -13,8 +13,8 @@ Full citations are in [REFERENCES.md](../../REFERENCES.md).
 | `zonal_gpcp.csv` | Monthly zonal-mean precipitation (mm/day), 2.5° rows | GPCP v2.3, 1991–2020 (Adler et al. 2018) |
 | `zonal_ceres.csv` | Monthly zonal means, 1° rows: incoming sunlight, absorbed sunlight, outgoing longwave, shortwave and longwave cloud effects (W/m²), cloud fraction, clear-sky outgoing longwave and absorbed sunlight | CERES EBAF TOA Ed4.2.1, 2001–2020 (Loeb et al. 2018) |
 | `zonal_ncep_fluxes.csv` | Monthly zonal means on NCEP's Gaussian rows: latent and sensible heat (positive upward), eastward and northward stress on the surface (N/m²), downward, upward and clear-sky downward longwave, downward and upward shortwave at the surface (W/m²), precipitable water (kg/m², 2.5° rows interpolated to the Gaussian ones) | NCEP/NCAR Reanalysis 1, 1991–2020 (Kalnay et al. 1996) |
-| `zonal_ncep_layers.csv` | Monthly zonal means, 2.5° rows, on six σ layers (1 at the top; interior interfaces 0.25, 0.4, 0.55, 0.7, 0.85, `SIGMA` in `scripts/build_reference.py`): temperature (K), eastward and northward wind (m/s), specific humidity (g/kg), relative humidity (0–1), and the plain mass-weighted temperature for comparison | NCEP R1 pressure levels and surface pressure, 1991–2020 |
-| `circulation_ncep.csv` | First the layer set it and `zonal_ncep_layers.csv` were built on: `sigma_interface_1` … `sigma_interface_5` (the interior interfaces, top down) and `hadley_sigma`. Then annual means as `measure,value` in the names of the model's `circulation.csv`: Hadley cells (the streamfunction at the interior interface nearest σ = 0.5, ties to the upper one, as the model reads it: σ = 0.55), upper jets (layer 1, and NCEP's 200 and 250 hPa levels), lowest-layer westerlies; the rain belt (GPCP), at the model's months and by calendar month. The scorecard gives no observed value on the rows that depend on the layer set for a run on other layers | NCEP R1 layers above; GPCP |
+| `zonal_ncep_layers.csv` | Monthly zonal means, 2.5° rows, on six σ layers (1 at the top; interior interfaces 0.125, 0.25, 0.4, 0.6, 0.85, `SIGMA` in `scripts/build_reference.py`): temperature (K), eastward and northward wind (m/s), specific humidity (g/kg), relative humidity (0–1), and the plain mass-weighted temperature for comparison | NCEP R1 pressure levels and surface pressure, 1991–2020 |
+| `circulation_ncep.csv` | First the layer set it and `zonal_ncep_layers.csv` were built on: `sigma_interface_1` … `sigma_interface_5` (the interior interfaces, top down) and `hadley_sigma`. Then annual means as `measure,value` in the names of the model's `circulation.csv`: Hadley cells (the streamfunction at the interior interface nearest σ = 0.5, ties to the upper one, as the model reads it: σ = 0.4), upper jets (layer 2, and NCEP's 200 and 250 hPa levels), lowest-layer westerlies; the rain belt (GPCP), at the model's months and by calendar month. The scorecard gives no observed value on the rows that depend on the layer set for a run on other layers | NCEP R1 layers above; GPCP |
 | `regions.csv` | Annual means over the boxes in `regions.json`: all of the above, ERA5's terrain height, NCEP's skin temperature, the albedo and the area share; then ERA5's sea-level pressure and precipitation, NCEP's surface fluxes and precipitable water | All of these, with ERA5's land mask (NCEP's own for its fluxes) |
 | `sea_ice.csv` | Monthly sea-ice area and extent per hemisphere (million km²) | NSIDC Sea Ice Index v4, G02135, 1991–2020 (Fetterer et al.) |
 | `regions.json` | The region boxes, shared by the build and compare scripts | — |
@@ -82,18 +82,25 @@ needs numpy, netCDF4 and eccodes.
   surface are left out and the lowest one above it is held down to the surface.
   Temperature is the layer's mass-weighted potential temperature times its mean
   Exner function, as the model defines it. Above 10 hPa the 10 hPa temperature
-  is held (isothermal); humidity above 300 hPa counts as zero. Layer 1 (0–0.25)
-  takes in the stratosphere's high potential temperature, so its temperature
-  (global 236 K) is 21 K above its plain mass-weighted mean, and would be 7 K
-  lower if potential temperature, not temperature, were held above 10 hPa.
+  is held (isothermal). NCEP has no humidity above 300 hPa, so it is extended
+  (`extended_humidity` in `scripts/build_reference.py`, used by
+  `scripts/build_columns.py` too; O-75): the 300 hPa relative humidity
+  (specific humidity over saturation at the 300 hPa temperature, by the model's
+  Magnus formulas, over ice below 0 °C) is carried up through NCEP's
+  temperatures at 250, 200, 150 and 100 hPa, linear in pressure between
+  levels, with nothing above 100 hPa. The relative humidity column keeps its
+  300 hPa value up to 100 hPa. Layer 1 (σ 0–0.125) takes in the stratosphere's
+  high potential temperature, so its temperature by the model's definition
+  (global 235.5 K) is 23 K above its mass-weighted mean (212.6 K).
 - **Published surface budgets.** The scorecard's "(published)" rows use the
   best estimates of Wild et al. (2015, Clim. Dyn. 44, 3393–3429,
   doi:10.1007/s00382-014-2430-z), Table 3, "This study", globe: sensible heat
   20.7, latent heat 82.0, downward longwave 341.5 W/m².
 - **NCEP's momentum flux** is the stress on the air (westward under the
   southern westerlies); the tables give its negative, the stress on the surface.
-- **Upper jet.** Layer 1's mean wind takes in the stratosphere's: its northern
-  jet is 17 m/s at 39°, against 25 m/s at 37° on the 250 hPa level.
+- **Upper jet.** The reference reads the jets on layer 2 (σ 0.125–0.25): 28.3
+  m/s at 30° S and 25.0 m/s at 36.5° N, against 25 m/s at 37° on the 250 hPa
+  level. Layer 1's mean wind takes in the stratosphere's and is not used.
 - **16-bit grids.** A value in `grids/` or `prescribed_sea.npz` is within half
   a step of the float32 value it was built from (0.005 K, 0.01 W/m²). Against
   the earlier float32 grids, two runs' scorecards printed the same.

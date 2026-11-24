@@ -86,6 +86,13 @@ Observed values are from the references named in each heading. Sea ice is meanin
 
 ## The fitted set (awaiting review; not the default)
 
+Note, 2026-11-24: the reference files were rebuilt on the thin-top layers (σ 0.125,
+0.25, 0.4, 0.6, 0.85) with the humidity above 300 hPa extended (O-75). The set and the
+tables below are still the old layers' (σ 0.25, 0.4, 0.55, 0.7, 0.85); their layer rows
+were scored against the old reference, and the scorecard now prints no observed values on
+the layer rows for a run on the old layers. A set for the thin-top layers is being fitted
+and this section will be replaced when it is.
+
 `reference/earth/anchored.params` (use it with `run --params`, on six layers: `--levels
 0.25,0.4,0.55,0.7,0.85`). This is the working set of 2026-11-24, after
 `surface_layer.top_profile` (O-72) and the refit that followed; the set before it is
