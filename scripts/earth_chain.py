@@ -388,7 +388,7 @@ CMP_ROWS = [("TOP LAYER", None, None, 0),
             ("  minus NCEP mass mean, global", "dT1 global", "0", 2)] + \
            [(f"  minus NCEP mass mean, {n}", f"dT1 {n}", "0", 2) for n, _, _ in BANDS_T1] + \
            [("humidity (g/kg)", "layer 1 global specific humidity", f"<={NCEP_TOP_Q:g}", 4),
-            ("sunlight absorbed (W/m2)", "top shortwave", "~17", 1), ("longwave (W/m2)", "top longwave", "", 1),
+            ("sunlight absorbed (W/m2)", "top shortwave", "~17 above 250 hPa", 1), ("longwave (W/m2)", "top longwave", "", 1),
             ("convection (W/m2)", "top convection", "", 1), ("dynamics, the remainder (W/m2)", "top dyn", "", 1),
             ("RADIATION", None, None, 0),
             ("clear-sky outgoing longwave", "global clear-sky outgoing longwave", "266.0", 1),
@@ -517,8 +517,11 @@ class Run:
             lat = np.array([float(r["latitude_deg"]) for r in rows])
             w = np.cos(np.radians(lat))
             w /= w.sum()
+            # K/day to W/m2: 29.2 for a quarter of the column's mass, scaled to the top layer's own
+            # thickness (twice its mid-level's sigma, since it starts at sigma 0).
+            watts = 29.2 * 2.0 * float(rows[0]["sigma_mid"]) / 0.25
             for c in ("shortwave", "longwave", "convection", "physics_total"):
-                self.d["top " + c] = 29.2 * float(np.sum(w * np.array([float(r[c]) for r in rows])))
+                self.d["top " + c] = watts * float(np.sum(w * np.array([float(r[c]) for r in rows])))
         if "top physics_total" in self.d:
             self.d["top dyn"] = -self.d["top physics_total"]
         with open(os.path.join(p, "climate", "zonal_mean.csv"), newline="", encoding="utf-8") as f:

@@ -182,6 +182,13 @@ the radiation gives that layer no longwave cooling where line by line gives 8 to
 (27.9 and 26.8 at 0.946; observed 28.0 at 49.5° S and 24.7 at 36.9° N). Thresholds and
 closures not refitted yet.
 
+**2026-11-24, fitted.** After the thresholds and the closures were refitted on these layers
+(O-77), the jets are 30.1 m/s at 50.3° S and 26.6 at 46.3° N at 10,242 cells, and 30.2 at
+46.6° S and 26.7 at 44.1° N at 2,562 cells (observed 28.0 at 49.5° S and 24.7 at 36.9° N).
+The maps with the sea prescribed are the best so far: the land 2.93 K, the rain's
+correlation 0.730 and the sea-level pressure 4.55 hPa. The cost is the loss at the top
+(net −3.2 W/m² at 10,242 cells) and a colder coupled planet (globe −1.2 K); see O-77.
+
 ### O-28: More than two layers make the vertical modes non-normal
 
 _Accepted._ The arithmetic interface θ makes the gravity-wave matrix non-symmetric
@@ -998,6 +1005,15 @@ readers used here are in `output/m2.16.5/goldblatt/` (`toa.py`, `tables.py`, `la
     CO₂ band whose wings thin out with height instead of being opaque; more than four
     water strengths.
 
+**2026-11-24, the check repeated with the fitted set on the thin-top layers**
+(`output/m2.16.5/goldblatt/thin-fitted/report.txt`). Outgoing longwave, model minus line
+by line, 260 to 330 K, pre-industrial gases: +7.2, +6.0, +3.6, −0.4, −11.0, −22.9, −23.0
+and −4.2 W/m² (the old set on the old layers: +5.6, +4.3, +2.1, −1.2, −7.2, −11.9, +1.9
+and +43.3). Downward longwave at the surface: −9.0, +1.7, +1.0, +0.5, +18.0, +19.6, +21.2
+and +25.0. Each layer's cooling at 290 K (23.5, −0.1, 21.2, 65.2, 42.0 and 33.6 W/m²
+against line by line's 28.1, 8.4, 28.3, 46.4, 44.9 and 29.5) is in O-77. Still a check
+only, not a target.
+
 ### O-66: In runs the clear-sky downward longwave is 12 to 15 W/m² below the columns'
 
 _Open; M2.16.6._ In every run the clear-sky downward longwave at the surface is 12 to 15
@@ -1617,6 +1633,9 @@ fits all four layers.
   to the same temperatures. My forecast of a cooler upper troposphere was wrong in size.
   The switch stays at 0, and the loss at the top is still without a cause.
 
+2026-11-24, later: on the thin-top layers the warmth aloft is larger and is found at every
+latitude, not only in the tropics (O-77).
+
 ### O-75: Layer 2's humidity target has a hole in it: NCEP's missing humidity above 300 hPa counts as zero
 
 _Found 2026-11-24 while looking at why the thresholds' fit keeps running to a bound
@@ -1688,6 +1707,273 @@ so about a third of its mass sits above 300 hPa and is counted dry.
   every layer, and the reference was rebuilt on the thin-top layers. The targets for
   layers 2 to 6 are 0.0578, 0.3283, 1.1921, 3.6509 and 7.9105 g/kg (layer 1: 0.00698
   g/kg). The longwave anchor and the fits in runs are still to be redone.
+- Done 2026-11-24 (later): the anchor and the chain are redone on the mended reference
+  (O-77). Against the mended targets layers 2 and 3 hold 0.85 and 0.78 of NCEP's humidity
+  (members), and the thresholds' fit still ran its bottom threshold to the bound.
+
+### O-77: On the thin-top layers the fitted set loses 4 W/m² too much at the top, and the cause is the air aloft: too warm, and one layer too dry
+
+_Open; found 2026-11-24 with the refit chain on the thin-top layers
+(`output/m2.16.5/thin/chain`). The loss is located in the model's state; why the air aloft
+is too warm is not traced._
+
+**What was done.** After the reference was rebuilt on the thin-top layers with the humidity
+mended (O-75) and the longwave anchor refitted outside runs (O-76), the chain
+(`scripts/earth_chain.py run`: 2,562 cells with the sea prescribed, then 10,242 cells and
+coupled) was run on them, with `moisture.stratosphere_factor` 0.921 (O-62).
+
+- The thresholds' fit put its best evaluation (eval-019: 0.6545, 0.7171, 0.8000; cost
+  17.0) on the bottom threshold's lower bound (0.80), so the chain stopped. By the rule for
+  fits on a bound, a nearby evaluation inside the bounds was taken: eval-014 (0.6202,
+  0.749, 0.8683; cost 18.5), rounded to `moisture.condensation_humidity = 0.62,0.75,0.87`
+  (the old layers' set: 0.61, 0.93, 0.88). The same constants run twice differ by 1.3 in
+  cost, so the two are within the fit's noise. This is the third time the bottom threshold
+  has run to that bound. At the values taken, layers 2 to 6 hold 0.0457, 0.245, 1.244,
+  3.543 and 8.382 g/kg against targets 0.0578, 0.328, 1.192, 3.651 and 7.910: layer 3
+  about 25% too dry and layer 6 about 6% too moist, and the three thresholds cannot mend
+  both.
+- The closures' fit (resumed with `--from closures`): 48 evaluations, cost 72.6 down to
+  9.14 at eval-046 (the old chain's best was 5.0); no constant within 2% of a bound. The
+  largest misses left, in tolerances: the shortwave cloud effect over land −30.0 against
+  −33.8 ± 2 (1.9), cloud cover 0.571 against 0.674 ± 0.08 (1.3), the zonal RMS of the
+  longwave cloud effect 11.8 W/m² (1.2) and of the shortwave 12.2 (1.0), the shortwave
+  cloud effect over sea −52.6 against −50.6 ± 2 (1.0).
+- The fitted values are in `reference/earth/anchored.params` and EARTH.md. The layers,
+  the humidity mend and keeping `surface_layer.top_profile` are the user's decisions; the
+  fitted values are mine and await review.
+
+**The result against the old layers' set** (`output/m2.16.5/polar/chain-T`). Sea
+prescribed; "members" is the mean of three members at 2,562 cells, "10,242" one year at
+10,242 cells.
+
+| row | aim ± tolerance | old members | old 10,242 | new members | new 10,242 |
+| --- | --- | --- | --- | --- | --- |
+| net at the top, W/m² | 1.00 ± 1.5 | −1.46 OUT | −1.60 OUT | −3.35 OUT | −3.20 OUT |
+| clear-sky outgoing longwave | 266.0 ± 1.0 | 268.0 OUT | 266.9 | 269.5 OUT | 268.2 OUT |
+| outgoing longwave | 240.4 | 242.6 | 242.0 | 244.8 | 242.6 |
+| absorbed sunlight | 241.4 ± 1.5 | 241.2 | 240.4 | 241.4 | 239.4 OUT |
+| longwave cloud effect | 25.5 ± 1.5 | 25.4 | 24.9 | 24.7 | 25.6 |
+| shortwave cloud effect | −45.7 ± 1.0 | −45.9 | −46.3 | −45.7 | −47.3 OUT |
+| downward longwave at the surface | 341.5 ± 2.0 | 342.8 | 344.1 OUT | 341.7 | 342.3 |
+| clear-sky downward longwave (observed 311.0) | not a target | 309.9 | 311.3 | 307.5 | 308.3 |
+| cloud cover | 0.674 ± 0.08 | 0.576 OUT | 0.582 OUT | 0.567 OUT | 0.572 OUT |
+| top layer temperature, K | 212.63 now, 215.07 old, ± 0.5 | 215.48 | 214.99 | 212.85 | 212.13 |
+| land surface temperature, K | 282.41 ± 0.5 | 282.14 | 282.05 | 282.18 | 281.89 OUT (by 0.02) |
+| precipitable water, kg/m² | 24.16 ± 1.0 | 24.42 | 25.08 | 25.13 | 25.53 OUT |
+| forcing of doubled CO₂, W/m² | 3.90 ± 0.15 | 3.97 | 4.15 OUT | 4.05 (six members) | 4.32 OUT (one pair) |
+| feedback, W/m² per K (aim 1.7) | not a target | 1.89 | 1.80 | 1.81 | 1.65 |
+| rain, mm/day (observed 2.69) | not a target | 3.27 | 3.27 | 3.36 | 3.36 |
+| rain at 20° to 30° (1.91) | not a target | 2.78 | 2.89 | 2.72 | 2.84 |
+| latent heat, W/m² (82.0) | not a target | 93.5 | 94.4 | 96.3 | 97.1 |
+| sensible heat, W/m² (20.7) | not a target | 15.6 | 14.6 | 13.1 | 11.0 |
+| convection's share of the rain | not a target | 0.58 | 0.54 | 0.39 | 0.32 |
+| top layer humidity, g/kg | at most 0.00698 | 0.017 | | 0.0022 | |
+| largest jump across the lowest interface, K | none | 37.2 | 41.5 | 39.7 | 38.5 |
+
+Layers 2 to 6 against NCEP (members; 10,242): temperature minus NCEP +6.2, +2.4, +3.8, +0.3
+and −0.6 K (+6.3, +2.3, +3.6, +0.1, −0.6), where the old layers' set had +2.6, +1.4, +1.1,
+−0.6 and −1.0 on its layers; humidity over NCEP's 0.85, 0.78, 1.07, 0.99, 1.07 (0.88,
+0.82, 1.10, 1.00, 1.08), where the old set's were 1.04, 0.92, 0.98, 0.99 and 1.04 against
+the old reference with its hole.
+
+Winds, maps and regions at 10,242 cells, sea prescribed:
+
+| row | observed | old | new |
+| --- | --- | --- | --- |
+| south upper jet, m/s at latitude | 28.0 at 49.5° S | 39.8 at 47.9° S | 30.1 at 50.3° S |
+| north upper jet | 24.7 at 36.9° N | 26.6 at 52.5° N | 26.6 at 46.3° N |
+| the same at 2,562 cells (members) | | S 39.0 at 44.6° S; N 29.4 at 54.5° N | S 30.2 at 46.6° S; N 26.7 at 44.1° N |
+| south surface westerlies (10 m), m/s | 6.90 | 6.64 | 6.78 |
+| south peak surface stress, N/m² | 0.187 | 0.139 | 0.144 |
+| north peak surface stress | 0.074 | 0.043 | 0.064 |
+| Hadley strength south, north, 10⁹ kg/s | 83.9, 75.1 (read at σ 0.4; the old reference's 79.7, 72.2) | 57, 48 | 53, 37 (members 59, 40) |
+| Hadley edges | 31.7° S, 32.5° N | 25.1° S, 27.8° N | 29.6° S, 30.2° N |
+| heat carried poleward, PW at 40° S, 40° N, 70° N | 6.52, 5.44, 1.69 | 4.36, 4.24, 1.25 | 4.68, 4.03, 1.33 |
+| land map RMSE against ERA5, K | 0 | 3.66 | 2.93 |
+| sea-level pressure map RMSE, hPa | 0 | 4.93 | 4.55 |
+| rain map correlation with GPCP | 1 | 0.643 | 0.730 |
+| rain belt's swing, ° | 10.0 | 5.6 | 7.1 |
+| Siberia, K minus ERA5 | 0 | +2.3 | +0.1 |
+| Antarctica south of 60° S | 0 | −3.7 | −1.9 |
+| India | 0 | −2.7 | −2.1 |
+| Tibet | 0 | −2.8 | −1.2 |
+| Sahel | 0 | not recorded | −2.4 |
+| rain, Sahara, mm/day | 0.18 | 0.91 | 1.16 |
+| rain, Sahel | 1.59 | 2.37 | 3.26 |
+| rain, India | 3.07 | 3.09 | 4.11 |
+| rain, Amazon | 6.35 | 4.62 | 5.72 |
+| net heat into the sea, W/m² | +2.2 | not recorded | −4.0 |
+
+Coupled (the nine-year preset, year 9, 10,242 cells):
+
+| row | observed | old | new |
+| --- | --- | --- | --- |
+| globe, K | 288.28 | 287.76 (−0.5) | 287.08 (−1.2) |
+| land | 282.41 | 280.15 (−2.3) | 279.14 (−3.3) |
+| tropical ocean | 300.19 | 299.22 (−1.0) | 298.09 (−2.1) |
+| Arctic Ocean | 261.95 | 258.56 (−3.4) | 260.12 (−1.8) |
+| Southern Ocean | 274.90 | 281.09 (+6.2) | 280.84 (+5.9) |
+| north ice area, annual, max, min, M km² | 9.4, 13.3, 4.3 | 10.6, 17.8, 0.7 | 10.6, 16.7, 2.7 |
+| south ice area, annual, max | 8.9, 14.5 | 0.7, 1.6 | 0.7, 1.5 |
+| land map RMSE, K | 0 | 4.67 | 5.14 |
+| rain map correlation | 1 | 0.56 | 0.55 |
+| largest jump across the lowest interface, K | – | 40.5 | 47.6 |
+| net at the top, W/m² | – | −0.1 | −0.2 |
+| clear-sky downward longwave, W/m² | 311.0 | 306.8 (2,562 cells) | 295.8 (295.3 at 2,562) |
+| precipitable water, kg/m² | 24.16 | 23.19 (2,562 cells) | 22.10 (21.71 at 2,562) |
+| seasonal range, land 40° to 70° N, K | 32.8 | not scored | 33.1 |
+| coupled warming for doubled CO₂ (2,562 cells, year 9), K | – | 2.92 | 3.05 |
+
+Coupled, skin temperature minus ERA5 by month (model months start 20 March;
+`output/m2.16.5/polar/cpl.py`): the Arctic (70° to 90° N) between +1.8 K (May) and −5.4 K
+(March), −3.1 to −5.4 K from December to March (the old set: autumn 5 to 8 K too warm,
+late winter 8 to 12 K too cold); 50° to 70° N −1.5 to −6.2 K all year; 30° S to 30° N
+−2.7 to −3.2 K all year; 50° to 70° S +5.0 to +7.2 K all year. Coupled, layers 2 to 6 hold
+0.66, 0.54, 0.81, 0.88 and 0.97 of NCEP's humidity.
+
+The set gains the jets' speeds, the land, pressure and rain maps with the sea prescribed,
+the Hadley cells' edges, Siberia and Antarctica, and the coupled Arctic and its summer
+ice. It loses at the top, and the coupled planet is colder.
+
+**Where the loss at the top comes from.** With the sea prescribed the new set loses 4.3
+W/m² too much at the top (net −3.35 against +1.0), all of it longwave: absorbed sunlight
+is on its aim (241.4) and the outgoing longwave is 244.8 against 240.4; the clear-sky part
+is 269.5 against its aim of 266.0, 3.5 too much. The longwave constants are not the
+cause: on the observed columns the same constants give the outgoing longwave within 0.4
+W/m² of its aim (263.57 against 263.93; O-76). The cause is the model's own state. Test
+(`output/m2.16.5/thin/attribute.py`, no run involved: the radiation on member a's
+annual-mean columns, then with one part of the state at a time moved to the observed
+columns' global mean; output in `output/m2.16.5/thin/attribute-member-a.txt`):
+
+| part of the state moved to the observed | change of clear-sky outgoing longwave, W/m² | change of clear-sky downward longwave at the surface |
+| --- | --- | --- |
+| layer 4 temperature, 261.19 to 257.45 K | −2.02 | −0.01 |
+| layer 3 humidity, 0.256 to 0.328 g/kg | −0.98 | +0.01 |
+| layer 2 temperature, 224.74 to 218.41 K | −0.70 | 0.00 |
+| layer 3 temperature, 239.61 to 237.23 K | −0.41 | 0.00 |
+| layer 2 humidity, 0.050 to 0.058 g/kg | −0.23 | 0.00 |
+| layer 5 temperature, 274.43 to 274.13 K | −0.23 | −0.01 |
+| layer 5 humidity, 3.60 to 3.65 g/kg | −0.10 | +0.13 |
+| layer 1 (top) temperature and humidity | −0.13 | 0.00 |
+| layer 4 humidity, 1.283 to 1.192 g/kg | +0.48 | −0.05 |
+| layer 6 temperature, 283.80 to 284.37 K | +0.43 | +2.29 |
+| layer 6 humidity, 8.49 to 7.91 g/kg | +0.25 | −2.75 |
+| surface, 288.19 to 288.28 K | +0.13 | 0.00 |
+| all of them together | −3.47 | −0.42 |
+
+So the state's errors account for 3.5 W/m² of clear-sky outgoing longwave, the whole of
+the excess: the air between σ 0.125 and 0.6 is too warm (layer 4 by 3.7 K, layer 3 by 2.4,
+layer 2 by 6.3) and layer 3 is 22% too dry. (The offline figure on annual-mean columns is
+3.4 W/m² below the run's own, 265.95 against 269.39: the averaging, as in O-63; the
+differences in the table do not depend on it.)
+
+Temperature minus NCEP by latitude band, member a (the 10,242-cell run is within 1 K of it
+everywhere; `output/m2.16.5/thin/tband.py`):
+
+| band | layer 1 | layer 2 | layer 3 | layer 4 | layer 5 | layer 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 90° to 60° S | −13.9 | −3.9 | −3.5 | +6.6 | +2.3 | −2.0 |
+| 60° to 30° S | −5.1 | +6.4 | +2.0 | +4.1 | −0.9 | −0.9 |
+| 30° to 10° S | +5.9 | +9.1 | +3.2 | +2.9 | −0.2 | 0.0 |
+| 10° S to 10° N | +8.3 | +6.3 | +1.9 | +2.7 | +1.7 | +0.1 |
+| 10° to 30° N | +7.4 | +8.2 | +3.0 | +2.9 | +0.2 | −0.5 |
+| 30° to 60° N | −2.7 | +9.3 | +4.9 | +4.3 | −0.3 | −1.0 |
+| 60° to 90° N | −15.5 | −4.9 | −1.3 | +4.6 | +1.0 | −0.8 |
+| globe | +0.1 | +6.3 | +2.4 | +3.7 | +0.3 | −0.6 |
+
+Layer 4 (σ 0.4 to 0.6) is too warm at every latitude with the surface and the two layers
+under it right.
+
+What is and is not known about why:
+
+- Layer 2 (σ 0.125 to 0.25): the radiation gives it no longwave cooling. On the
+  line-by-line column at 290 K with pre-industrial gases and the new set, the model cools
+  the six layers by 23.5, −0.1, 21.2, 65.2, 42.0 and 33.6 W/m² against line by line's
+  28.1, 8.4, 28.3, 46.4, 44.9 and 29.5 (`output/m2.16.5/goldblatt/thin-fitted`; O-76,
+  FAULTS.md row 17).
+  The runs' own heating says the same (`output/m2.16.5/thin/heat.py`, global means, member
+  a; `heat-by-term.txt` beside it): layer 2 takes in 4.4 W/m² of sunlight and loses 2.1 by
+  longwave; convection takes another 2.0 from it and the flow 0.7 (at 10,242 cells: 4.5,
+  2.3, 3.5, and the flow adds 1.0). So layer 2's warmth is the radiation's, and what would
+  mend it is a new mechanism (O-76).
+- Layer 4: not the radiation. On the same column the model cools layer 4 by 65 W/m² where
+  line by line gives 46, so the radiation cools it too much, and it is still too warm. Its
+  warmth is therefore the heating by condensation and convection, or the flow; not traced
+  yet. In the run, layer 4 gains 15.0 W/m² from sunlight, 9.3 from convection and 11.5
+  from large-scale condensation, and loses 39.3 by longwave; the flow takes the last 3.5.
+- Not the thresholds either. Across the 20 runs of the thresholds' fit (thresholds from
+  0.61 to 0.70, 0.68 to 0.93 and 0.80 to 0.91) layer 3 stays between 239.2 and 239.7 K
+  and layer 4 between 260.6 and 261.0 K. What the thresholds did change is who does the
+  heating: between σ 0.4 and 0.85 large-scale condensation now gives 36.8 W/m² and
+  convection 33.2, where the old layers' set had 20.7 and 47.6 (the sum is the same within
+  2 W/m²), and convection's share of the rain fell from 0.58 to 0.39.
+- Not the choice of thresholds inside the bounds. Before the closures are refitted the
+  bottom threshold moves the net at the top by 4.6 W/m² per 0.1 (the two runs with it at
+  0.80 had a net of +0.1 and +0.5), but through the low cloud: the shortwave cloud effect
+  moves 7.2 W/m² per 0.1. The closures' fit then aims the clouds at CERES again and takes
+  that back; what is left after it is the clear-sky outgoing longwave, which the bottom
+  threshold moves by 1.2 W/m² per 0.1 in the other direction.
+- The surface side says the same thing: with the sea prescribed the surface gives the air
+  109.4 W/m² of latent and sensible heat together (96.3 + 13.1) against the published
+  102.7 (82.0 + 20.7), and the net heat into the sea at 10,242 cells is −4.0 W/m² against
+  +2.2 observed. The prescribed sea supplies about 6 W/m² too much, the air carries it up
+  as too much rain (3.36 mm/day against 2.69) and it leaves at the top. Coupled, the sea
+  cools until that stops: the tropical ocean ends 2.1 K too cold and the globe 1.2 K.
+- The same was true of the old layers' set in a smaller amount (layers 2 to 4 +2.6, +1.4,
+  +1.1 K; net −1.5; coupled globe −0.5 K; FAULTS.md rows 9 and 15), and O-74 had already
+  shown that diluting convection's parcel does not cool these layers (large-scale
+  condensation heats in its place).
+- For comparison, the old constants on the thin-top layers (before the re-anchor;
+  `polar/l6thin-T-10k`, 10,242 cells, sea prescribed) gave net +1.08 with the clear-sky
+  outgoing longwave at 263.6 (2.4 under its aim) and the clear-sky downward longwave at
+  314.9 (3.9 over NCEP's): the old constants were too opaque for these layers, and that
+  hid the same state error. Coupled, that combination was 1.4 K too warm with the Arctic
+  6.3 K too warm (O-62).
+
+**The forcing of doubled CO₂ and `radiation.co2_wing`.** The forcing at a fixed sea (2,562
+cells), member by member: 4.22, 4.26 and 3.76 (the chain's three: mean 4.08, standard
+error 0.16, outside 3.9 ± 0.15 by 0.03) and 3.98, 4.13 and 3.93 (three more, run because
+three could not tell 4.08 from 3.9; `output/m2.16.5/thin/members2`, each a year after the
+last, as the chain makes them). Six members: 4.05 ± 0.08 W/m², inside 3.9 ± 0.15 (at its
+upper edge). Its parts (six-member means and standard errors): the clear-sky longwave
+4.23 ± 0.06 (the old set's was 4.30 ± 0.07), absorbed sunlight +0.25 ± 0.10 (old −0.44 ±
+0.18), the longwave cloud effect −0.43 ± 0.09 (old +0.11 ± 0.13); the top layer cools 2.31
+K (old 1.59). The feedback over six members is 1.79 ± 0.01 W/m² per K (old 1.89; aim 1.7).
+The one pair at 10,242 cells gives 4.32 (the old set's gave 4.15; single pairs wobble by
+about 0.2, O-64). Six-member means of the chain's other rows: net −3.36, clear-sky
+outgoing longwave 269.5, absorbed sunlight 241.3, longwave cloud effect 24.8, shortwave
+−45.8, downward longwave 341.7, cloud cover 0.568, top layer 212.87 K, land 282.27 K,
+precipitable water 25.10 kg/m².
+
+Decision (mine, awaiting the user's review): `radiation.co2_wing` stays at
+the anchor's value, 16.2558. The plan was to move it only if the forcing was outside its
+tolerance; on six members it is not, and CO₂'s own part of the forcing (the clear-sky
+longwave) is the same as the old set's within the noise, so the difference from 3.97 is in
+the cloud terms. So on these layers `co2_wing` is fixed outside runs (by the anchor's aim
+for the fall of outgoing longwave under doubled CO₂ on the observed columns, 3.805 W/m²,
+which is the old set's own figure) and the forcing in runs is a check, no longer a fit
+target.
+
+**A fault in the chain's report, mended.** `scripts/earth_chain.py` turned the top layer's
+heating terms from K/day into W/m² with a factor fixed for a layer a quarter of the column
+thick (29.2). On the thin-top layers that doubled the four rows "sunlight absorbed",
+"longwave", "convection" and "dynamics" of the top layer: the report of
+`output/m2.16.5/thin/chain` shows 35.7, −41.7, 3.4 and 2.6 W/m² where the true values are
+17.9, −20.8, 1.7 and 1.3. The factor now follows the top layer's own thickness, and the
+aim beside "sunlight absorbed" reads "~17 above 250 hPa". No other row is affected; the
+report file in the chain's folder was not regenerated.
+
+**Against the provisional exit rule** (FAULTS.md, "Exit rule"). Item 1, sea prescribed at
+10,242 cells: net −3.2 (rule: within 1.5 of +1.0), out by 2.7; also out at 10,242:
+absorbed sunlight by 0.5, shortwave cloud effect by 0.6, precipitable water by 0.4,
+clear-sky outgoing longwave by 1.2 and cloud cover; the forcing is in tolerance over six
+members. Item 2, coupled year 9 at 10,242 cells: globe −1.2 K (rule 1 K), out; land −3.3
+(1.5), out; tropical ocean −2.1 (1.5), out; land map 5.14 K (4.5), out; rain map
+correlation 0.548 (0.55), on the line; worst Arctic month −5.4 K (6), in (the old set's
+was −10); worst month of 50° to 70° N −6.2 K (6), on the line.
+
+The next turn of the work is tracing layer 4's heating by term: the runs' heating by
+latitude and layer from the radiation, the convection, the condensation and the flow.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 

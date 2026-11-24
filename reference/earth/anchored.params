@@ -1,17 +1,20 @@
-# M2.16.5 working set (2026-11-24, after surface_layer.top_profile; NOT the model's default yet),
-# for --levels 0.25,0.4,0.55,0.7,0.85.
-# See docs/climate/OBSERVATIONS.md, O-60, O-61, O-63, O-64, O-68, O-69, O-72 and O-25, and what
-# is still wrong with it in docs/climate/FAULTS.md. Adopted unattended on 2026-11-24 (FAULTS.md,
-# overnight log, decision 17), for the user's review; the set before it is this file at commit
-# a4737bf.
+# M2.16.5 working set (2026-11-24, on the thin-top layers with the humidity reference mended;
+# NOT the model's default yet), for --levels 0.125,0.25,0.4,0.6,0.85.
+# See docs/climate/OBSERVATIONS.md, O-62, O-75, O-76 and O-77 (and O-60, O-61, O-63, O-64, O-72),
+# and what is still wrong with it in docs/climate/FAULTS.md. The layers and the mend of the
+# humidity reference are the user's decisions of 2026-11-24; the fitted values await their
+# review. The set for the old layers (0.25,0.4,0.55,0.7,0.85) is this file at commit 76113a7.
 #
-# Fixed outside any run: the water bands, the continuum and the CO2 band's width, by a damped
-# least-squares fit against observed columns on six layers (fms-climate radiation-check on
-# scripts/build_columns.py's file: CERES clear-sky outgoing longwave, less 2.3 W/m2 for its
-# cloud-free sampling and 2.1 for the averaging of the columns, and NCEP clear-sky downward
-# longwave, per 10 K bin of 2 m temperature), CO2's share of the greenhouse effect (Kiehl &
-# Trenberth 1997) and the rise of outgoing longwave per kelvin on an idealised column (Koll &
-# Cronin 2018). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4). The
+# Fixed outside any run: the water bands' strength, the continuum and the CO2 band's width and
+# wing, by a damped least-squares fit against observed columns on these six layers
+# (scripts/anchor_longwave.py on scripts/build_columns.py's file: CERES clear-sky outgoing
+# longwave, less 2.3 W/m2 for its cloud-free sampling and 2.1 for the averaging of the columns,
+# and NCEP clear-sky downward longwave, per 10 K bin of 2 m temperature), CO2's share of the
+# greenhouse effect (Kiehl & Trenberth 1997), the fall of outgoing longwave under doubled CO2 on
+# those columns (3.805 W/m2, the old layers' set's own figure) and the rise of outgoing longwave
+# per kelvin on an idealised column (Koll & Cronin 2018). The water bands' spread, shares and
+# edge are the old layers' set's. Line-by-line columns (Goldblatt et al. 2013) are a check, not a
+# target (O-76). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4). The
 # surface air's lapse rate is the standard atmosphere's 6.5 K/km, the one the radiation's
 # in-layer profile already uses; what crosses the bottom layer's top (resolved flow and entrained
 # air) carries the leaving layer's value at that interface along the same profile
@@ -19,15 +22,21 @@
 #
 # Fitted in runs (Earth, sea prescribed, 2,562 cells; scripts/earth_chain.py repeats the two
 # marked *), each group against what it controls:
-#   moisture.stratosphere_factor     the top layer's global temperature, 215.07 K (NCEP's mass mean);
-#   radiation.co2_wing               the forcing of doubled CO2 at a fixed sea, 3.9 W/m2;
-# * moisture.condensation_humidity   NCEP's humidity of layers 2 to 6 (global means);
+#   moisture.stratosphere_factor     the top layer's global temperature, 212.63 K (NCEP's mass
+#                                    mean above sigma 0.125);
+# * moisture.condensation_humidity   NCEP's humidity of layers 2 to 6 (global means, extended
+#                                    above 300 hPa, O-75). The fit's best put the bottom
+#                                    threshold on its lower bound; a nearby evaluation inside the
+#                                    bounds, within the fit's noise of it, was taken (O-77);
 # * radiation.rayleigh, radiation.water_absorption, land.albedo
 #                                    CERES clear-sky absorbed sunlight (global, land, sea) and the
 #                                    sunlight absorbed at the surface;
 # * moisture.clouds.*                CERES cloud effects (global, land, sea, by latitude), the
 #                                    all-sky downward longwave at the surface (341.5 W/m2) and,
 #                                    softly, the total cloud cover (0.674 +- 0.08).
+# Checked in runs, not fitted: the forcing of doubled CO2 at a fixed sea, 4.05 +- 0.08 W/m2 over
+# six members against 3.9 +- 0.15 (radiation.co2_wing was fitted to it on the old layers; here it
+# is the anchor's).
 # Not aimed at by any of them: the net at the top, outgoing longwave, clear-sky downward
 # longwave, land temperature, rain, the winds and the feedback.
 moisture.exact_condensation_level = true
@@ -35,20 +44,20 @@ surface_layer.wetness_in_buoyancy = true
 surface_layer.air_lapse_rate = 0.0065
 surface_layer.top_profile = true
 radiation.capped_top_profile = true
-moisture.stratosphere_factor = 0.946
-moisture.condensation_humidity = 0.61,0.93,0.88
+moisture.stratosphere_factor = 0.921
+moisture.condensation_humidity = 0.62,0.75,0.87
 moisture.clouds.emissivity = 1,1
-moisture.clouds.critical_humidity = 0.4189,0.605
-moisture.clouds.albedo = 0.5582,0.3296
-moisture.clouds.convective = 0.5555
-land.albedo = 0.2469
-radiation.rayleigh = 0.08008
-radiation.water_absorption = 0.1129
-radiation.water_opacity = 60.8289
+moisture.clouds.critical_humidity = 0.312,0.6064
+moisture.clouds.albedo = 0.5868,0.314
+moisture.clouds.convective = 0.07751
+land.albedo = 0.2395
+radiation.rayleigh = 0.08103
+radiation.water_absorption = 0.115
+radiation.water_opacity = 50.8559
 radiation.water_spread = 9.34552
 radiation.water_weights = 0.0260684499,0.0769300909,0.2270268820,0.6699745773
 radiation.water_edge = 0.3
-radiation.continuum_opacity = 0.013642
-radiation.co2_width = 193.378
-radiation.co2_wing = 17.5098
+radiation.continuum_opacity = 0.0117903
+radiation.co2_width = 178.497
+radiation.co2_wing = 16.2558
 radiation.ozone_absorption = 0.030

@@ -609,9 +609,10 @@ beside it, and the difference is moved as heat between those two layers. Off, th
 is bit for bit as before. It was built on 2026-11-24 as a test and is not in the working
 set (O-73).
 
-`reference/earth/anchored.params` is a parameter file for Earth on six layers
-(`--levels 0.25,0.4,0.55,0.7,0.85`), not the model's default. Its header says which of
-its constants are fixed outside runs and which are fitted in runs.
+`reference/earth/anchored.params` is a parameter file for Earth on the thin-top six layers
+(`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default; the set for the old layers
+(`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7. Its header says which
+of its constants are fixed outside runs and which are fitted in runs.
 `reference/earth/fit2.params` is an older fitted set for four layers.
 
 To compare an Earth run with observations (temperature, rain, radiation, cloud, wind and sea
