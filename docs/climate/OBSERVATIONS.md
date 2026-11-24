@@ -2148,12 +2148,18 @@ layer 4's 3.7 K, and the rest is the moist physics' or the radiation's.
   layers' constants on these layers give a net of +1.5 W/m² in a one-year test), or the
   switch of defaults with the loss listed as a known fault.
 
+**2026-11-24, evening chain.** The chain with the switch in the working set is O-80. The
+net with the sea prescribed is −1.47 W/m² (−1.30 at 10,242 cells) and the coupled globe
+is +0.1 K. The clear-sky loss is not mended (clear-sky outgoing longwave 270.2); the clouds
+cover about 2 W/m² of it, through the thresholds' refit.
+
 ### O-78: The shortwave counts water vapour by plain mass, so thin air absorbs too much sunlight; pressure-weighting it mends layer 2, layer 3 and the jets, not the loss at the top
 
 _Found 2026-11-24 by reading the code; a switch built and tested the same day, off by
 default. Adopted by the user on 2026-11-24 (by menu, after the tests below): it joins the
 working set with the next refit chain. Until that chain has run,
-`reference/earth/anchored.params` is still without it._ The near
+`reference/earth/anchored.params` is still without it. Since the evening chain of
+2026-11-24 it is in the working set (O-80)._ The near
 infrared's absorption by water vapour runs along the plain water path from the top
 (kg/m²), with no pressure weighting, while the longwave uses the pressure-weighted path
 `∫ q (p/p₀) dp/g`. So a kilogram of water in thin upper air absorbs as much sunlight as
@@ -2210,6 +2216,14 @@ drier at its colder temperature, so the clear-sky outgoing longwave ends about 1
 higher. Layer 4's warmth is hardly touched (−0.3 to −0.7 K for 1.5 to 2.9 W/m² less
 sunlight: it is held stiffly by something else). Whether to adopt it is the user's
 decision; it is not in the working set.
+
+**2026-11-24, evening: in the working set (O-80).** The switch has been in the working
+set since the evening chain. What the test predicted held: both jets are on their observed
+speeds (28.8 and 24.9 m/s at 10,242 cells; observed 28.0 and 24.7), and the clear-sky
+outgoing longwave is higher, by 0.7 W/m² in the chain (the test said about 1.2). One thing
+the test did not show: the sensible heat fell from 13.1 to 8.8 W/m² (11.0 to 6.4 at 10,242
+cells), because the two lowest layers absorb 6.1 W/m² more sunlight, the bottom layer is
+0.6 K warmer and takes less from the surface.
 
 ### O-79: Water's rotation band given its own strength puts the longwave's cooling where line by line has it, but fails the offline test on the observed downward longwave, and does not move layer 4
 
@@ -2337,6 +2351,403 @@ Readings:
   higher (drier air aloft and a thinner spectrum elsewhere), the net 2.2 lower.
 
 So the option stays at its default, 1. It is not proposed for adoption as fitted here.
+
+### O-80: With the shortwave's switch in the working set the coupled planet is on its temperature and the jets on their speeds, but the gain at the top is the clouds', the clear sky loses 0.7 W/m² more, and the Arctic loses its summer ice
+
+_Run on the evening of 2026-11-24, on the user's decisions of that day: to adopt
+`radiation.shortwave_pressure_path` into the working set (O-78) and to run the refit
+chain with it that evening, at full speed. `reference/earth/anchored.params` holds the
+set. The fitted values await the user's review; it is not the default. How to handle the
+loss at the top stays open until the cap (2026-11-25 evening); section 10 is my
+recommendation for it, not a decision._ Both sets are on the thin-top layers (σ 0.125,
+0.25, 0.4, 0.6, 0.85). "Afternoon set" is the set of O-77 (`reference/earth/anchored.params`
+at commit 472c360; chain `output/m2.16.5/thin/chain`); "evening set" is the set of this
+entry (chain `output/m2.16.5/thin/chain2`, report `output/m2.16.5/thin/chain2/report.txt`).
+Figures are the means of the chain's three members at 2,562 cells with the sea prescribed,
+unless marked 10,242 (one year), six members or coupled.
+
+**1. What was done.** The binary is `dev` at ca7a619. The chain started from
+`output/m2.16.5/thin/chain2-start.params`, the afternoon set with:
+- `radiation.shortwave_pressure_path` on;
+- `radiation.water_absorption` 0.14 (it was 0.115). With the switch its unit is per root
+  of kg/m² of pressure-weighted water, and 0.14 restored the clear-sky absorbed sunlight
+  in O-78's one-year test;
+- the longwave's four constants refitted outside runs with the anchor's averaging term at
+  2.6 W/m², as measured on these layers (O-77; it was 2.1). This is the "control" fit of
+  O-79's table: on the observed columns the outgoing longwave is 263.17 W/m² against its
+  aim of 263.43, the downward longwave 306.63 against NCEP's 310.97 and CO₂'s share 31.16
+  (aim 30.5 ± 2); against line by line the per-layer cooling's RMS is 11.28 W/m² (reported,
+  not in the cost);
+- `moisture.stratosphere_factor` left at 0.921 (not refitted for the switch);
+- `radiation.water_rotation` at its default, 1 (O-79: not adopted).
+
+The chain (`scripts/earth_chain.py run`) started at 18:40.
+- **The thresholds' fit** put its best (evaluation 14: 0.7187, 0.7499, 0.8000; cost 19.03)
+  on the bottom threshold's lower bound (0.80), so the chain stopped (status 3). This is
+  the fifth time: three by the afternoon, a fourth in O-78's test, now this. By the rule
+  for a fit on a bound, the nearest evaluation inside the bounds was taken: evaluation 5
+  (0.6757, 0.7738, 0.8220; cost 21.48), rounded to
+  `moisture.condensation_humidity = 0.68,0.77,0.82` (the afternoon set has 0.62, 0.75,
+  0.87). The two differ by 2.45 in cost and identical runs differ by 1.3, so this time the
+  in-bounds choice is not within the fit's noise of the best (it is about 1.2 beyond it).
+  At the values taken layers 2 to 6 hold 0.0356, 0.232, 1.223, 3.592 and 8.376 g/kg
+  against targets 0.0578, 0.328, 1.192, 3.651 and 7.910. At the best, on the bound, they
+  hold 0.0378, 0.240, 1.230, 3.553 and 8.335: the bottom layer is still 5.4% too moist
+  there (5.9% at the values taken) and layers 2 and 3 still 35% and 27% too dry. So the
+  bound is not what keeps the fit from its targets, and widening it would buy little (my
+  reading).
+- **The closures' fit** (resumed with `--from closures` at 18:58) ran 15 of its 48
+  evaluations (the start, 8 for the Jacobian, 6 trial steps) and stopped by its own rule
+  (six trials in a row on a fresh Jacobian found no lower cost) with the start as its
+  best, cost 10.42 (the afternoon's fit ended at 9.14; the six trials cost 10.6 to 12.2).
+  So the clouds' five constants, `land.albedo` and `radiation.rayleigh` are the afternoon
+  set's, unchanged, and `radiation.water_absorption` stays 0.14. No constant is within 2%
+  of a bound. Its misses at that point, in tolerances: cloud cover 0.525 against
+  0.674 ± 0.08 (1.9), the shortwave cloud effect over land −31.0 against −33.8 ± 2 (1.4),
+  the longwave cloud effect 27.4 against 25.5 ± 1.5 (1.3), the zonal RMS of the longwave
+  cloud effect 12.8 W/m² (1.3) and of the shortwave 9.8 (0.8), and the shortwave cloud
+  effect over sea −52.05 against −50.6 ± 2 (0.7). The clear-sky absorbed sunlight is on
+  its aims (287.0 against 287.2 globally, 248.5 against 248.1 over land, 302.9 against
+  303.0 over sea) and the sunlight absorbed at the surface is 162.1 against 162.
+- Then three members, the 10,242-cell run and the coupled runs (ended 20:36), and three
+  more members for the forcing (section 8).
+
+**2. The constants that changed.** Only these differ from the afternoon set:
+
+| constant | afternoon set | evening set |
+| --- | --- | --- |
+| radiation.shortwave_pressure_path | false (the default) | true |
+| moisture.condensation_humidity | 0.62, 0.75, 0.87 | 0.68, 0.77, 0.82 |
+| radiation.water_absorption | 0.115 | 0.14 |
+| radiation.water_opacity | 50.8559 | 51.5335 |
+| radiation.continuum_opacity | 0.0117903 | 0.0118026 |
+| radiation.co2_width | 178.497 | 179.459 |
+| radiation.co2_wing | 16.2558 | 16.2872 |
+
+Unchanged: `moisture.stratosphere_factor` 0.921, `moisture.clouds.critical_humidity`
+0.312, 0.6064, `moisture.clouds.albedo` 0.5868, 0.314, `moisture.clouds.convective`
+0.07751, `moisture.clouds.emissivity` 1, 1, `land.albedo` 0.2395, `radiation.rayleigh`
+0.08103, `radiation.water_spread` 9.34552, `radiation.water_weights`,
+`radiation.water_edge` 0.3, `radiation.ozone_absorption` 0.030,
+`surface_layer.air_lapse_rate` 0.0065, and the switches
+`moisture.exact_condensation_level`, `surface_layer.wetness_in_buoyancy`,
+`surface_layer.top_profile` and `radiation.capped_top_profile`.
+`reference/earth/anchored.params` now holds the evening set (I wrote it; its header is
+done). It needs a binary with the switch (commit 432c6a5 or later).
+
+**3. Kept on target: afternoon against evening.** Sea prescribed; "members" is the mean
+of the chain's three members at 2,562 cells, "10,242" one year at 10,242 cells.
+
+| row | aim ± tolerance | afternoon members | afternoon 10,242 | evening members | evening 10,242 |
+| --- | --- | --- | --- | --- | --- |
+| net at the top, W/m² | 1.00 ± 1.5 | −3.35 OUT | −3.20 OUT | −1.47 OUT (by 1.0) | −1.30 OUT (by 0.8) |
+| clear-sky outgoing longwave | 266.0 ± 1.0 | 269.5 OUT | 268.2 OUT | 270.2 OUT (by 3.2) | 269.0 OUT (by 2.0) |
+| absorbed sunlight | 241.4 ± 1.5 | 241.4 | 239.4 OUT | 241.3 | 239.9 (on the edge, in) |
+| longwave cloud effect | 25.5 ± 1.5 | 24.7 | 25.6 | 27.5 OUT (by 0.5) | 27.8 OUT (by 0.8) |
+| shortwave cloud effect | −45.7 ± 1.0 | −45.7 | −47.3 OUT | −45.9 | −46.7 OUT (by 0.01) |
+| downward longwave at the surface | 341.5 ± 2.0 | 341.7 | 342.3 | 340.4 | 340.9 |
+| cloud cover | 0.674 ± 0.08 | 0.567 OUT | 0.572 OUT | 0.526 OUT | 0.528 OUT |
+| top layer temperature, K | 212.63 ± 0.5 | 212.85 | 212.13 | 212.34 | 211.63 OUT (by 0.5) |
+| land surface temperature, K | 282.41 ± 0.5 | 282.18 | 281.89 OUT (by 0.02) | 282.77 | 282.38 |
+| precipitable water, kg/m² | 24.16 ± 1.0 | 25.13 | 25.53 OUT | 24.87 | 25.31 OUT (by 0.15) |
+| forcing of doubled CO₂, W/m² | 3.90 ± 0.15 | 4.05 (six members) | 4.32 OUT (one pair) | 3.92 ± 0.06 (six members; section 8) | 4.04 (one pair) |
+
+Read beside it (members' mean; 10,242):
+
+| row | observed | afternoon | evening |
+| --- | --- | --- | --- |
+| clear-sky downward longwave, W/m² | 311.0 | 307.5; 308.3 | 310.1; 310.8 |
+| outgoing longwave | 240.4 | 244.8; 242.6 | 242.8; 241.2 |
+| feedback, W/m² per K | 1.7 | 1.81; 1.65 (three members) | 1.81; 1.62 (three members; six in section 8) |
+| sensible heat, W/m² | 20.7 | 13.1; 11.0 | 8.8; 6.4 |
+| latent heat | 82.0 | 96.3; 97.1 | 96.3; 97.8 |
+| net heat into the sea | +2.2 | not recorded; −4.0 | −1.9; −1.5 |
+| rain, mm/day | 2.69 | 3.36; 3.36 | 3.35; 3.39 |
+| rain at 20° to 30° | 1.91 | 2.72; 2.84 | 2.71; 2.77 |
+| convection's share of the rain | – | 0.39; 0.32 | 0.42; 0.37 |
+| layer 2 to 6 temperature minus NCEP, K | 0 | +6.2, +2.4, +3.8, +0.3, −0.6; +6.3, +2.3, +3.6, +0.1, −0.6 | +1.7, +1.2, +3.5, +0.7, +0.1; +1.9, +1.4, +3.5, +0.5, +0.1 |
+| layer 2 to 6 humidity over NCEP's | 1 | 0.85, 0.78, 1.07, 0.99, 1.07; 0.88, 0.82, 1.10, 1.00, 1.08 | 0.62, 0.71, 1.04, 0.99, 1.06; 0.66, 0.75, 1.06, 1.00, 1.07 |
+| the same in g/kg (members) | 0.058, 0.328, 1.192, 3.651, 7.910 | 0.049, 0.255, 1.280, 3.602, 8.493 | 0.036, 0.233, 1.236, 3.605, 8.413 |
+| top layer humidity, g/kg | at most 0.00698 | 0.0022 | 0.0017 |
+| high cloud; low cloud (one 2,562 run each: the closures' best) | – | 0.217; 0.474 | 0.246; 0.392 |
+| largest jump across the lowest interface, K | – | 39.7; 38.5 | 40.0; 39.3 |
+
+So the longwave cloud effect, which was on target, is now out of it (by 0.5 and 0.8),
+and the clear-sky downward longwave, which was not, is back (310.1 against 311.0).
+
+Temperature minus NCEP by band, evening set, member a (`output/m2.16.5/thin/tband.py`;
+the afternoon's table is in O-77):
+
+| band | layer 1 | layer 2 | layer 3 | layer 4 | layer 5 | layer 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 90° to 60° S | −14.2 | −6.5 | −3.6 | +6.8 | +3.1 | −0.9 |
+| 60° to 30° S | −5.3 | +2.1 | +0.7 | +3.8 | −0.3 | −0.3 |
+| 30° to 10° S | +5.5 | +3.4 | +1.7 | +2.5 | −0.2 | +0.5 |
+| 10° S to 10° N | +7.4 | +1.1 | +1.0 | +2.3 | +1.6 | +0.5 |
+| 10° to 30° N | +6.8 | +2.8 | +1.5 | +2.5 | +0.3 | 0.0 |
+| 30° to 60° N | −2.9 | +5.4 | +3.2 | +4.0 | +0.3 | 0.0 |
+| 60° to 90° N | −15.9 | −7.4 | −2.0 | +4.8 | +1.3 | −0.4 |
+| globe | −0.3 | +1.8 | +1.1 | +3.4 | +0.6 | 0.0 |
+
+Layer 4 is unchanged (+3.4 K for member a; +3.7 in the afternoon), at every latitude.
+
+**4. Where the net's gain comes from: the clouds, not the clear sky.** The net with the
+sea prescribed went from −3.35 to −1.47 W/m² (members), a gain of 1.9. Its parts
+(members' means, afternoon to evening): the clear-sky outgoing longwave 269.5 to 270.2
+(0.7 more lost), the longwave cloud effect 24.7 to 27.5 (2.7 more held back), the
+outgoing longwave 244.8 to 242.8, absorbed sunlight 241.4 to 241.3, the shortwave cloud
+effect −45.7 to −45.9, clear-sky absorbed sunlight 287.1 to 287.2. So the whole gain is
+the longwave cloud effect's, which now stands 2.0 above its aim (out of its tolerance by
+0.5 at 2,562 cells and 0.8 at 10,242). With the longwave cloud effect on its aim the net
+would be about −3.5, where it was. The clear-sky loss of O-77 is not mended; it is 0.7
+W/m² larger, as O-78's test said it would be (it said about 1.2), and the clouds now
+cover about 2 W/m² of it.
+
+It is the thresholds' refit that does it, not the switch by itself. The thresholds' fit's
+own start and best show it (one-year runs at 2,562 cells with the switch on, the clouds'
+constants the same in all three; `output/m2.16.5/thin/chain2/fit-thresholds/report.txt`):
+
+| | thresholds 0.62, 0.75, 0.87 (the afternoon's) | the fit's best, on the bound (0.7187, 0.7499, 0.80) | taken (0.68, 0.77, 0.82): the closures' start run |
+| --- | --- | --- | --- |
+| net at the top, W/m² | −3.71 | −0.99 | −1.72 |
+| longwave cloud effect | 25.2 | 29.2 | 27.4 |
+| shortwave cloud effect | −45.8 | −46.7 | −45.95 |
+| clear-sky outgoing longwave | 270.0 | 270.4 | 270.2 |
+| cloud cover | 0.559 | 0.517 | 0.525 |
+| clear-sky downward longwave | 307.4 | 310.2 | 310.1 |
+
+A higher top threshold lets the air aloft stand moister before it rains out, so there is
+more high cloud; a lower bottom threshold dries the bottom layer, so there is less low
+cloud (high 0.217 to 0.246, low 0.474 to 0.392). More high cloud holds back more
+longwave; the shortwave cloud effect stays where it was because the two changes cancel in
+it. The thresholds are fitted to humidity alone and the net is not a target of any fit,
+so no constant was moved to close the budget; but the effect is that cloud covers for the
+clear sky. The closures' fit, which has the longwave cloud effect as a target
+(25.5 ± 1.5), could not bring it back without losing more elsewhere (cloud cover is
+already 1.9 tolerances low).
+
+The state behind the clear-sky loss, as in O-77's test (`output/m2.16.5/thin/attribute.py`
+on member a's annual-mean columns; output
+`output/m2.16.5/thin/attribute-chain2-member-a.txt`): one part of the state at a time
+moved to the observed columns' global mean.
+
+| part of the state moved to the observed | change of clear-sky outgoing longwave, W/m² (evening) | the same, afternoon set (O-77) |
+| --- | --- | --- |
+| layer 4 temperature, 260.89 to 257.45 K | −1.87 | −2.02 |
+| layer 3 humidity, 0.230 to 0.328 g/kg | −1.46 | −0.98 |
+| layer 2 humidity, 0.035 to 0.058 g/kg | −0.78 | −0.23 |
+| layer 5 temperature, 274.73 to 274.13 K | −0.46 | −0.23 |
+| layer 3 temperature, 238.38 to 237.23 K | −0.19 | −0.41 |
+| layer 2 temperature, 220.21 to 218.41 K | −0.18 | −0.70 |
+| layer 5 humidity | −0.10 | −0.10 |
+| layer 1 (top) temperature and humidity | +0.03 | −0.13 |
+| layer 4 humidity, 1.227 to 1.192 g/kg | +0.20 | +0.48 |
+| layer 6 humidity, 8.40 to 7.91 g/kg | +0.19 | +0.25 |
+| layer 6 temperature and the surface | −0.13 | +0.56 |
+| all of them together | −4.60 | −3.47 |
+
+So the state now accounts for 4.6 W/m² of clear-sky outgoing longwave (the excess over
+the aim is 4.2 at 2,562 cells). The warmth of layers 2 and 3 has gone from 1.1 W/m² to
+0.4; the dryness of layers 2 and 3 has grown from 1.2 to 2.2 and is now as large as layer
+4's warmth (1.9). In the same test the clear-sky downward longwave at the surface is
+within 2.5 W/m² of what the observed state would give (the bottom layer's humidity, 6%
+too high, adds 2.3).
+
+Each layer's heating by term, globe, W/m² of the layer, member a
+(`output/m2.16.5/thin/heat.py`):
+
+| layer | sunlight, afternoon | sunlight, evening | longwave, afternoon | longwave, evening |
+| --- | --- | --- | --- | --- |
+| 1 (top) | 17.9 | 16.9 | −20.8 | −20.5 |
+| 2 | 4.4 | 2.3 | −2.1 | −0.8 |
+| 3 | 7.0 | 5.3 | −16.4 | −15.5 |
+| 4 | 15.0 | 14.2 | −39.3 | −38.4 |
+| 5 | 20.6 | 23.7 | −49.3 | −50.5 |
+| 6 (bottom) | 13.1 | 16.1 | −59.5 | −58.0 |
+
+The air absorbs the same sunlight in all (78.0 and 78.6 W/m²), but the two lowest layers
+absorb 6.1 W/m² more and the four above them 5.5 less. That is why the sensible heat fell
+(next section).
+
+**5. What it costs with the sea prescribed.**
+- Sensible heat: 8.8 W/m² (members; 6.4 at 10,242 cells) against 20.7 observed; the
+  afternoon set had 13.1 (11.0). The bottom layer now absorbs 3.0 W/m² more sunlight and
+  layer 5 3.1 more, the bottom layer is 0.6 K warmer (+0.1 K against NCEP, was −0.6) and
+  it takes that much less from the surface: its heating from the boundary layer's
+  exchange fell from 20.1 to 14.4 W/m². Latent heat is unchanged (96.3). Latent and
+  sensible together are 105.1 W/m² against the published 102.7 (the afternoon set: 109.4),
+  and the net heat into the sea is −1.5 W/m² at 10,242 cells against +2.2 (the afternoon
+  set: −4.0).
+- Cloud cover: 0.526 (0.528 at 10,242) against 0.674 ± 0.08; the afternoon set had 0.567
+  (0.572). Low cloud fell with the bottom threshold.
+- The longwave cloud effect is out of its tolerance (27.5; 27.8 against 25.5 ± 1.5),
+  section 4.
+- Layers 2 and 3 are drier against NCEP: 0.62 and 0.71 of it (were 0.85 and 0.78),
+  although the top threshold rose; they are colder (by 4.5 and 1.2 K), and cold air holds
+  less. Their relative humidity in the members is 0.35 and 0.37.
+- The top layer at 10,242 cells is 211.63 K, 1.0 under its aim (out by 0.5);
+  `moisture.stratosphere_factor` was not refitted.
+- Not changed: layer 4's warmth (+3.5 K), rain (3.35 mm/day against 2.69), the Hadley
+  cells' strength, the northern jet's latitude, the heat carried poleward (section 6).
+
+**6. Winds, maps and regions, sea prescribed.** At 10,242 cells unless marked.
+
+| row | observed | afternoon | evening |
+| --- | --- | --- | --- |
+| south upper jet, m/s at latitude | 28.0 at 49.5° S | 30.1 at 50.3° S | 28.8 at 53.3° S |
+| north upper jet | 24.7 at 36.9° N | 26.6 at 46.3° N | 24.9 at 45.2° N |
+| the same at 2,562 cells (members) | | S 30.2 at 46.6° S; N 26.7 at 44.1° N | S 28.1 at 46.7° S; N 24.5 at 44.0° N |
+| south surface westerlies (10 m), m/s | 6.90 | 6.78 | 7.06 |
+| south peak surface stress, N/m² | 0.187 | 0.144 | 0.150 |
+| north peak surface stress | 0.074 | 0.064 | 0.065 |
+| Hadley strength south, north, 10⁹ kg/s | 83.9, 75.1 | 53, 37 (members 59, 40) | 59, 41 (members 64, 43) |
+| Hadley edges | 31.7° S, 32.5° N | 29.6° S, 30.2° N | 28.2° S, 28.9° N (members 26.3° S, 29.0° N) |
+| heat carried poleward by the atmosphere, PW at 30° S, 40° N, 70° N | 5.93, 5.44, 1.69 | 3.92, 4.03, 1.33 | 3.99, 3.98, 1.30 |
+| land map RMSE against ERA5, K | 0 | 2.93 (members 3.39) | 2.93 (members 3.27) |
+| sea-level pressure map RMSE, hPa | 0 | 4.55 | 4.21 |
+| rain map correlation with GPCP | 1 | 0.730 (members 0.712) | 0.735 (members 0.708) |
+| rain belt's swing, ° | 10.0 | 7.1 | 8.4 |
+| Siberia, K minus ERA5 | 0 | +0.1 | +1.4 |
+| Antarctica south of 60° S | 0 | −1.9 | −0.8 |
+| India | 0 | −2.1 | −1.6 |
+| Tibet | 0 | −1.2 (members +5.5) | −2.7 (members +5.1) |
+| Sahel | 0 | −2.4 | −2.7 |
+| rain, Sahara, mm/day | 0.18 | 1.16 | 1.40 |
+| rain, Sahel | 1.59 | 3.26 | 3.67 |
+| rain, India | 3.07 | 4.11 | 3.68 |
+| rain, Amazon | 6.35 | 5.72 | 5.75 |
+
+(The afternoon's "4.68 PW at 40° S" in O-77 and EARTH.md was read at a different latitude
+from this table's 30° S; `output/m2.16.5/polar/transport.py` prints 30° S, and both sets
+are given at it here.)
+
+The jets' speeds are on the observed on both grids (28.8 and 24.9 m/s against 28.0 and
+24.7 at 10,242 cells; 28.1 and 24.5 at 2,562), as O-78's test said. The northern jet is
+still 8° too far north (7° at 2,562 cells) and the southern one is now 3.8° too far south
+at 10,242 cells (it was 0.8°).
+
+**7. Coupled (the nine-year preset, year 9).** At 10,242 cells unless marked.
+
+| row | observed | afternoon | evening |
+| --- | --- | --- | --- |
+| globe, K | 288.28 | 287.08 (−1.2) | 288.37 (+0.1) |
+| land | 282.41 | 279.14 (−3.3) | 281.03 (−1.4) |
+| tropical ocean | 300.19 | 298.09 (−2.1) | 298.91 (−1.3) |
+| Arctic Ocean | 261.95 | 260.12 (−1.8) | 264.72 (+2.8) |
+| Southern Ocean | 274.90 | 280.84 (+5.9) | 281.88 (+7.0) |
+| Antarctica south of 60° S, K minus ERA5 | 0 | +3.8 | +6.7 |
+| north ice area, annual, max, min, M km² | 9.4, 13.3, 4.3 | 10.6, 16.7, 2.7 | 7.4, 14.4, 0.0 |
+| south ice area, annual, max | 8.9, 14.5 | 0.7, 1.5 | 0.3, 0.7 |
+| land map RMSE, K | 0 | 5.14 | 4.52 |
+| land map RMSE, monthly, K | 0 | 6.26 | 5.53 |
+| rain map correlation | 1 | 0.548 | 0.611 |
+| sea-level pressure map RMSE, hPa | 0 | 4.66 | 4.53 |
+| largest jump across the lowest interface, K | – | 47.6 | 44.2 |
+| net at the top, W/m² | – | −0.2 | +0.25 |
+| clear-sky downward longwave, W/m² | 311.0 | 295.8 | 305.8 |
+| precipitable water, kg/m² | 24.16 | 22.10 | 23.47 |
+| sensible heat, W/m² | 20.7 | 12.2 | 7.6 |
+| seasonal range, land 40° to 70° N, K | 32.8 | 33.1 | 31.3 |
+| upper jets, south and north, m/s | 28.0, 24.7 | 27.5, 25.2 | 23.3 at 38.5° S, 22.6 at 47.5° N |
+| Hadley strength, south and north, 10⁹ kg/s | 83.9, 75.1 | 28, 48 | 39, 45 |
+| humidity of layers 2 to 6 over NCEP's | 1 | 0.66, 0.54, 0.81, 0.88, 0.97 | 0.46, 0.57, 0.87, 0.94, 1.02 |
+| the same rows at 2,562 cells: globe, land, Arctic Ocean, Southern Ocean, K minus ERA5 | 0 | −1.0, −3.1, −2.0, +6.5 | +0.3, −1.2, +2.1, +7.4 |
+| north ice at 2,562 cells: annual, max, min | 9.4, 13.3, 4.3 | 10.5, 16.7, 1.1 | 7.3, 13.2, 0.1 |
+| coupled warming for doubled CO₂ (2,562 cells, year 9), K | – | 3.05 | 2.89 |
+
+The evening set, coupled at 10,242 cells: skin temperature minus ERA5 by month (model
+months start 20 March; `output/m2.16.5/polar/cpl.py`), April to March:
+
+| band | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec | Jan | Feb | Mar |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 70° to 90° N | +0.6 | +2.5 | +1.6 | −0.5 | −0.2 | +1.3 | +4.7 | +9.0 | +7.6 | +3.1 | −1.5 | −1.3 |
+| 50° to 70° N | −2.2 | −1.3 | −1.5 | −1.7 | −1.3 | −1.0 | −0.5 | +0.9 | +2.1 | +1.1 | −1.2 | −3.4 |
+| 30° S to 30° N | −2.0 | −2.2 | −2.1 | −1.8 | −1.8 | −2.1 | −2.1 | −2.0 | −1.9 | −1.9 | −1.9 | −2.0 |
+| 50° to 70° S | +8.3 | +8.3 | +7.9 | +7.7 | +7.6 | +7.3 | +6.9 | +6.3 | +6.2 | +6.8 | +7.6 | +8.1 |
+
+(The afternoon set: the Arctic between +1.8 in May and −5.4 in March; 50° to 70° N −1.5 to
+−6.2; 30° S to 30° N −2.7 to −3.2; 50° to 70° S +5.0 to +7.2.)
+
+Four readings:
+- The coupled globe is on its temperature (+0.1 K; +0.3 at 2,562 cells), land and the
+  tropical ocean are inside 1.5 K, and the coupled land map and rain map are the best of
+  the three sets (4.52 K and 0.611; the old layers' set had 4.67 and 0.56). The globe's
+  +0.1 is a balance, not a fit everywhere: 30° S to 30° N is 2 K too cold all year and the
+  Southern Ocean 7 K too warm.
+- The Arctic has lost its summer ice: 0.0 M km² at its least (0.1 at 2,562 cells) against
+  4.3 observed; the afternoon set kept 2.7, but on a planet 1.2 K too cold. With open
+  water in autumn the Arctic is 9.0 K too warm in November and 7.6 in December. The winter
+  maximum is nearer (14.4 against 13.3; was 16.7). FAULTS row 6 is back in force. (The old
+  constants on these layers, with a net of +1.1 W/m² prescribed, were 1.4 K too warm
+  coupled with the Arctic 6.3 K too warm; O-62.)
+- The Southern Ocean is 1.0 K warmer than with the afternoon set (+7.0 K) and its ice
+  smaller still.
+- Coupled, the jets are weaker than with the sea prescribed (23.3 and 22.6 m/s), and the
+  southern one sits 11° too far north (38.5° S against 49.5°), as before (40.9° S).
+
+**8. The forcing of doubled CO₂ (six members).** The forcing at a fixed sea (2,562 cells),
+member by member: 3.63, 4.09, 3.98 (the chain's three: mean 3.90, standard error 0.14)
+and 3.93, 3.97, 3.93 (three more, `output/m2.16.5/thin/members3`, each a year after the
+last, as the chain makes them; run because three members left the afternoon's forcing
+uncertain by 0.16). Six members: 3.92 ± 0.06 W/m², inside 3.9 ± 0.15 and on its aim (the
+afternoon set: 4.05 ± 0.08, at the upper edge). Its parts (six-member means and standard
+errors): the clear-sky longwave 4.22 ± 0.07 (afternoon 4.23 ± 0.06), absorbed sunlight
++0.46 ± 0.05 (+0.25 ± 0.10), the longwave cloud effect −0.76 ± 0.05 (−0.43 ± 0.09); the
+top layer cools 1.94 K (2.31). The feedback over six members is 1.78 ± 0.02 W/m² per K
+(afternoon 1.79 ± 0.01; aim 1.7); its parts: clear-sky longwave 2.33 per K, the longwave
+cloud effect −0.98, the shortwave cloud effect +1.04. Forcing over feedback: 2.20 K
+(afternoon 2.26). The one pair at 10,242 cells gives a forcing of 4.04 (afternoon 4.32)
+and a feedback of 1.62 (1.65). `radiation.co2_wing` stays the anchor's (16.2872); the
+forcing in runs is a check, as since O-77.
+
+Six-member means of the "kept on target" rows (`output/m2.16.5/thin/members3/report.txt`):
+net −1.48 ± 0.05, clear-sky outgoing longwave 270.3, absorbed sunlight 241.2, longwave
+cloud effect 27.5, shortwave −45.9, downward longwave 340.3, cloud cover 0.526, top layer
+212.37 K, land 282.75 K, precipitable water 24.82 kg/m², forcing 3.92. They agree with the
+three-member means of section 3 to 0.1.
+
+**9. Against the provisional exit rule (FAULTS.md).**
+1. Sea prescribed, 10,242 cells: net −1.30 (rule: within 1.5 of +1.0): out by 0.8 (the
+   afternoon set was out by 2.7). Also out at 10,242: the clear-sky outgoing longwave by
+   2.0, the longwave cloud effect by 0.8, the shortwave cloud effect by 0.01, the top
+   layer's temperature by 0.5, precipitable water by 0.15, and cloud cover (a limit
+   already accepted). In: absorbed sunlight (on the edge), the downward longwave, land
+   (282.38 K), the forcing (4.04, one pair).
+2. Coupled year 9, 10,242: globe +0.1 K (rule 1 K): in; land −1.4 (1.5): in; tropical
+   ocean −1.3 (1.5): in; land map 4.52 K (4.5): out by 0.02; rain map correlation 0.611
+   (0.55): in; worst Arctic month +9.0 K, November (6): out (the afternoon set: −5.4, in);
+   worst month of 50° to 70° N −3.4 K (6): in (the afternoon set: −6.2).
+- One of the rechecks (item 4): coupled warming for doubled CO₂ 2.89 K at 2,562 cells,
+  inside 2 to 4.5.
+
+The coupled item has one clear failure now, the Arctic's autumn (and with it the summer
+ice).
+
+**10. What this means for the cap's choice (mine, for the user's review; the choice is
+the user's and has not been made).** The two options written down for the cap
+(2026-11-25 evening) were the fallback agreed on 2026-11-23 (the longwave's strength
+fitted in runs so the budget closes with the sea prescribed) or the switch of defaults
+with the loss listed as a known fault. This evening's result changes how they weigh:
+- The fallback would now overshoot coupled. From the afternoon set to the evening set the
+  net with the sea prescribed rose 1.9 W/m², the coupled globe warmed 1.3 K and the Arctic
+  Ocean 4.6 K. At that rate (my estimate, not a run), closing the prescribed-sea budget
+  from −1.3 to +1.0 W/m² (2.3 W/m² more held back) would leave the coupled globe about
+  1.7 K too warm, outside the exit rule's 1 K; closing it only to the edge of its
+  tolerance (−0.5) would leave the globe about 0.6 K too warm and the Arctic Ocean about
+  2 K warmer than this set's +2.8, with its summer ice already gone. The old constants on
+  these layers did the first of these (net +1.1 prescribed; coupled +1.4 K, Arctic
+  +6.3 K; O-62).
+- So my recommendation, awaiting the user, is not to run the fallback, to stop tracing
+  the warm air aloft here, and to switch the defaults to the evening set with its faults
+  listed: the clear sky loses 4 W/m² too much and cloud covers 2 of it (layer 4's warmth
+  and the dryness of layers 2 and 3, both without a cause); the sensible heat; cloud
+  cover; the Arctic's summer ice and warm autumn. The days left before the deadline
+  (2026-11-30) then go to the exit rule's rechecks (aquaplanets, other rotation rates) on
+  the new defaults, and to the Arctic's summer ice if time allows.
+- On the bottom threshold's bound (0.80, reached five times): I recommend leaving it. At
+  the bound the bottom layer is still 5.4% too moist (5.9% at the values taken), so the
+  bound is not what stops the fit, and going lower removes more low cloud (cover is
+  already 0.15 under the observed).
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 

@@ -613,8 +613,8 @@ The parameter `radiation.shortwave_pressure_path` (true or false, false is the d
 makes the near-infrared's water vapour absorb along the pressure-weighted water path, the
 one the longwave uses, instead of the plain water path. Thin upper air then absorbs less
 sunlight per kilogram of water, and `radiation.water_absorption` needs refitting. Off, the
-shortwave is bit for bit as before. It was built on 2026-11-24 as a test and is not in the
-working set (O-78).
+shortwave is bit for bit as before. It was built on 2026-11-24 and has been in the working
+set since that day (the user's decision; O-78, O-80); it is still off by default.
 
 The parameters `radiation.water_rotation` (1 is the default) and
 `radiation.water_rotation_edge` (cm⁻¹, 350 is the default) give water's pure rotation band
@@ -627,7 +627,9 @@ default, the spectrum is not cut there and the longwave is bit for bit as before
 2026-11-24 as a test and are not in the working set (O-79).
 
 `reference/earth/anchored.params` is a parameter file for Earth on the thin-top six layers
-(`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default; the set for the old layers
+(`--levels 0.125,0.25,0.4,0.6,0.85`), not the model's default. It has
+`radiation.shortwave_pressure_path` on, so it needs a build that knows that parameter; the
+set without the switch is that file at commit 472c360, and the set for the old layers
 (`--levels 0.25,0.4,0.55,0.7,0.85`) is that file at commit 76113a7. Its header says which
 of its constants are fixed outside runs and which are fitted in runs.
 `reference/earth/fit2.params` is an older fitted set for four layers.

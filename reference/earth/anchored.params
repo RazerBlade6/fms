@@ -1,42 +1,55 @@
-# M2.16.5 working set (2026-11-24, on the thin-top layers with the humidity reference mended;
-# NOT the model's default yet), for --levels 0.125,0.25,0.4,0.6,0.85.
-# See docs/climate/OBSERVATIONS.md, O-62, O-75, O-76 and O-77 (and O-60, O-61, O-63, O-64, O-72),
-# and what is still wrong with it in docs/climate/FAULTS.md. The layers and the mend of the
-# humidity reference are the user's decisions of 2026-11-24; the fitted values await their
-# review. The set for the old layers (0.25,0.4,0.55,0.7,0.85) is this file at commit 76113a7.
+# M2.16.5 working set (2026-11-24 evening, on the thin-top layers with the humidity reference
+# mended and the shortwave's water counted along the pressure-weighted path; NOT the model's
+# default yet), for --levels 0.125,0.25,0.4,0.6,0.85. It needs a binary that knows
+# radiation.shortwave_pressure_path (commit 432c6a5 or later).
+# See docs/climate/OBSERVATIONS.md, O-80 (this set), O-78 (the shortwave's switch), O-77, O-76,
+# O-75 and O-62 (and O-60, O-61, O-63, O-64, O-72), and what is still wrong with it in
+# docs/climate/FAULTS.md. The layers, the mend of the humidity reference and the shortwave's
+# switch are the user's decisions of 2026-11-24; the fitted values await their review. The set
+# without the switch is this file at commit 472c360; the set for the old layers
+# (0.25,0.4,0.55,0.7,0.85) is this file at commit 76113a7.
 #
 # Fixed outside any run: the water bands' strength, the continuum and the CO2 band's width and
 # wing, by a damped least-squares fit against observed columns on these six layers
 # (scripts/anchor_longwave.py on scripts/build_columns.py's file: CERES clear-sky outgoing
-# longwave, less 2.3 W/m2 for its cloud-free sampling and 2.1 for the averaging of the columns,
-# and NCEP clear-sky downward longwave, per 10 K bin of 2 m temperature), CO2's share of the
-# greenhouse effect (Kiehl & Trenberth 1997), the fall of outgoing longwave under doubled CO2 on
-# those columns (3.805 W/m2, the old layers' set's own figure) and the rise of outgoing longwave
-# per kelvin on an idealised column (Koll & Cronin 2018). The water bands' spread, shares and
-# edge are the old layers' set's. Line-by-line columns (Goldblatt et al. 2013) are a check, not a
-# target (O-76). Ozone's absorption of sunlight is Kiehl & Trenberth's (their Table 4). The
-# surface air's lapse rate is the standard atmosphere's 6.5 K/km, the one the radiation's
-# in-layer profile already uses; what crosses the bottom layer's top (resolved flow and entrained
-# air) carries the leaving layer's value at that interface along the same profile
-# (surface_layer.top_profile), with no chosen number.
+# longwave, less 2.3 W/m2 for its cloud-free sampling and 2.6 for the averaging of the columns
+# (measured on these layers, O-77; it was 2.1), and NCEP clear-sky downward longwave, per 10 K
+# bin of 2 m temperature), CO2's share of the greenhouse effect (Kiehl & Trenberth 1997), the
+# fall of outgoing longwave under doubled CO2 on those columns (3.805 W/m2, the old layers'
+# set's own figure) and the rise of outgoing longwave per kelvin on an idealised column (Koll &
+# Cronin 2018). The water bands' spread, shares and edge are the old layers' set's.
+# Line-by-line columns (Goldblatt et al. 2013) are a check, not a target (O-76). Ozone's
+# absorption of sunlight is Kiehl & Trenberth's (their Table 4). The surface air's lapse rate
+# is the standard atmosphere's 6.5 K/km, the one the radiation's in-layer profile already uses;
+# what crosses the bottom layer's top (resolved flow and entrained air) carries the leaving
+# layer's value at that interface along the same profile (surface_layer.top_profile), with no
+# chosen number. The near-infrared's water vapour absorbs along the pressure-weighted water
+# path the longwave uses (radiation.shortwave_pressure_path; Lacis & Hansen 1974's effective
+# water amount without their temperature factor), with no chosen number.
 #
 # Fitted in runs (Earth, sea prescribed, 2,562 cells; scripts/earth_chain.py repeats the two
 # marked *), each group against what it controls:
 #   moisture.stratosphere_factor     the top layer's global temperature, 212.63 K (NCEP's mass
-#                                    mean above sigma 0.125);
+#                                    mean above sigma 0.125); not refitted for the switch (the
+#                                    members give 212.34 K);
 # * moisture.condensation_humidity   NCEP's humidity of layers 2 to 6 (global means, extended
 #                                    above 300 hPa, O-75). The fit's best put the bottom
-#                                    threshold on its lower bound; a nearby evaluation inside the
-#                                    bounds, within the fit's noise of it, was taken (O-77);
+#                                    threshold on its lower bound (0.80) for the fifth time; a
+#                                    nearby evaluation inside the bounds was taken, 2.5 above the
+#                                    best in cost where identical runs differ by 1.3 (O-80);
 # * radiation.rayleigh, radiation.water_absorption, land.albedo
 #                                    CERES clear-sky absorbed sunlight (global, land, sea) and the
-#                                    sunlight absorbed at the surface;
+#                                    sunlight absorbed at the surface. radiation.water_absorption
+#                                    is per root of kg/m2 of pressure-weighted water with the
+#                                    switch; 0.14 was set from a one-year test (O-78) and the fit
+#                                    kept it;
 # * moisture.clouds.*                CERES cloud effects (global, land, sea, by latitude), the
 #                                    all-sky downward longwave at the surface (341.5 W/m2) and,
-#                                    softly, the total cloud cover (0.674 +- 0.08).
-# Checked in runs, not fitted: the forcing of doubled CO2 at a fixed sea, 4.05 +- 0.08 W/m2 over
-# six members against 3.9 +- 0.15 (radiation.co2_wing was fitted to it on the old layers; here it
-# is the anchor's).
+#                                    softly, the total cloud cover (0.674 +- 0.08). With the
+#                                    switch the fit found nothing better than the values fitted
+#                                    without it, so they are unchanged (O-80).
+# Checked in runs, not fitted: the forcing of doubled CO2 at a fixed sea, 3.92 +- 0.06 W/m2 over
+# six members against 3.9 +- 0.15.
 # Not aimed at by any of them: the net at the top, outgoing longwave, clear-sky downward
 # longwave, land temperature, rain, the winds and the feedback.
 moisture.exact_condensation_level = true
@@ -44,20 +57,21 @@ surface_layer.wetness_in_buoyancy = true
 surface_layer.air_lapse_rate = 0.0065
 surface_layer.top_profile = true
 radiation.capped_top_profile = true
+radiation.shortwave_pressure_path = true
 moisture.stratosphere_factor = 0.921
-moisture.condensation_humidity = 0.62,0.75,0.87
+moisture.condensation_humidity = 0.68,0.77,0.82
 moisture.clouds.emissivity = 1,1
 moisture.clouds.critical_humidity = 0.312,0.6064
 moisture.clouds.albedo = 0.5868,0.314
 moisture.clouds.convective = 0.07751
 land.albedo = 0.2395
 radiation.rayleigh = 0.08103
-radiation.water_absorption = 0.115
-radiation.water_opacity = 50.8559
+radiation.water_absorption = 0.14
+radiation.water_opacity = 51.5335
 radiation.water_spread = 9.34552
 radiation.water_weights = 0.0260684499,0.0769300909,0.2270268820,0.6699745773
 radiation.water_edge = 0.3
-radiation.continuum_opacity = 0.0117903
-radiation.co2_width = 178.497
-radiation.co2_wing = 16.2558
+radiation.continuum_opacity = 0.0118026
+radiation.co2_width = 179.459
+radiation.co2_wing = 16.2872
 radiation.ozone_absorption = 0.030
