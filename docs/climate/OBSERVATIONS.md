@@ -1255,11 +1255,55 @@ The heat carried poleward is implied by the top's and the surface's budgets.
   layer above σ 0.25 is colder over the caps, and the jets are faster (north 32.5 m/s
   against 24.7) and the southern jet's peak moves to 38° S. Layers alone can mend that
   part (O-62).
-- Not adopted. A refit chain was started on 2026-11-24 at 04:22 with
-  `output/m2.16.5/polar/params/TI.params` (the working set,
-  `moisture.stratosphere_factor` 0.938, the switch on); its result will be added here.
-  Whether it enters the working set is the user's decision, together with the choice of
-  layers.
+- Not adopted. Whether it enters the working set is the user's decision, together with
+  the choice of layers.
+- 2026-11-24, after a refit chain (`output/m2.16.5/polar/chain-TI`, from
+  `params/TI.params`: the working set, `moisture.stratosphere_factor` 0.938, the switch
+  on; against the working set's own chain, `chain-T`). The refit takes back nothing of
+  what the tests showed, gains or costs, and adds three costs. The thresholds' fit ran
+  to the middle one's upper bound again; an evaluation inside the bounds was taken
+  (0.59, 0.93, 0.88). The closures: cloud thresholds 0.4149 and 0.6563, cloud albedos
+  0.5975 and 0.3252, convective cloud 0.5879, land albedo 0.2513, Rayleigh 0.08143,
+  water's absorption of sunlight 0.1165. The set is
+  `output/m2.16.5/polar/chain-TI/after-closures.params`.
+  - Kept or gained, at 10,242 cells with the sea prescribed: layer 2 at 30° to 60°
+    +2.1 K south and +3.5 north of NCEP (+6.2 and +6.9 without); peak eastward stress
+    0.153 and 0.071 N/m² (0.139 and 0.043; observed 0.187 and 0.074); the pressure
+    map's error 4.40 hPa (4.93); the land map's 3.31 K (3.66); the rain map's
+    correlation 0.681 (0.643); the shortwave cloud effect's map error 17.8 W/m² (20.7);
+    the northern jet at 44.0° (52.5°; observed 36.9°); the Hadley cells' northern edge
+    at 31.2° (27.8°; observed 33.9°); Arctic winter's skin −0.2 K (−3.0).
+  - Kept or gained, coupled at 10,242 cells: the globe +0.01 K (−0.52), land −1.34
+    (−2.26), the tropical ocean −0.71 (−0.97); the land map's error 4.55 K (4.67). The
+    Arctic's cold late winter is mostly gone: the three months from 20 December are
+    +1.0, −4.7 and −3.3 K against ERA5 (−11.5, −12.4 and −12.9 without).
+  - Costs known from the tests, unchanged by the refit: the atmosphere carries less
+    heat poleward, 3.87 PW at 40° N (4.24 without; 5.44 implied by CERES and NCEP) and
+    3.30 at 30° S (3.71; 5.93); the southern jet sits at 37.9° S (47.9° without;
+    observed 49.5°) and the northern one runs at 33.6 m/s (26.6; observed 24.7); layers
+    3 and 4 are 0.4 and 0.7 K warmer over the globe, so clear-sky outgoing longwave is
+    268.7 W/m² in the members (268.0) and the net at the top −1.88 (−1.46): the loss at
+    the top is larger, not smaller.
+  - New costs. (1) Sensible heat falls to 13.9 W/m² in the members (15.6 without;
+    12.9 against 14.6 at 10,242 cells; observed 20.7). (2) Cloud cover falls to 0.549
+    (0.576; observed 0.674) while the clouds brighten, and the convective cloud
+    constant ends 2.1% of its range from its upper bound (the chain stops at 2%): the
+    closures are trading cover against brightness a step further (O-25, O-71). (3) The
+    coupled Arctic swings the other way: the three months from 20 September are +4.7,
+    +8.5 and +8.7 K too warm (+2.6, +2.4 and −4.3 without), the summer ice goes to
+    nothing (0.0 M km²; 0.7 without; observed 4.3), and under doubled CO₂ at 2,562 cells
+    the northern ice all but disappears the year round (0.2 M km² in the mean, 1.1 at
+    its most; 3.6 and 10.2 without) with the Arctic Ocean 11.4 K warmer for 2.62 K over
+    the globe (9.6 K for 2.92 K without). Full models keep their winter ice at doubled
+    CO₂, as far as I know (not checked against a source that night).
+  - Also: the forcing of doubled CO₂ is 3.83 W/m² in the members (3.97 without; aim 3.9)
+    and 3.51 in the one pair at 10,242 cells (4.15); the feedback is unchanged (1.90
+    W/m² per K; 1.92 at 10,242).
+  - Reading (mine): the diagnosis stands and the surface winds and maps are better with
+    the sea prescribed, but the switch does nothing for the two faults above it in the
+    list (the loss at the top, the heat carried poleward) and makes both a little worse,
+    and coupled it leaves the Arctic too easy to melt. Why the coupled Arctic warms while
+    less heat arrives from the south is not traced.
 
 
 - 2026-11-24, on the thin-top layers (O-62): with the switch on, three years from a cold
