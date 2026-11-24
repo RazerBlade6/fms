@@ -45,8 +45,8 @@
   },
   {
    "name": "radiation.water_absorption",
-   "lower": 0.04,
-   "upper": 0.13,
+   "lower": 0.05,
+   "upper": 0.16,
    "log": false
   }
  ],

@@ -2129,7 +2129,9 @@ layer 4's 3.7 K, and the rest is the moist physics' or the radiation's.
 ### O-78: The shortwave counts water vapour by plain mass, so thin air absorbs too much sunlight; pressure-weighting it mends layer 2, layer 3 and the jets, not the loss at the top
 
 _Found 2026-11-24 by reading the code; a switch built and tested the same day, off by
-default and not in the working set. Adopting it is the user's decision._ The near
+default. Adopted by the user on 2026-11-24 (by menu, after the tests below): it joins the
+working set with the next refit chain. Until that chain has run,
+`reference/earth/anchored.params` is still without it._ The near
 infrared's absorption by water vapour runs along the plain water path from the top
 (kg/m²), with no pressure weighting, while the longwave uses the pressure-weighted path
 `∫ q (p/p₀) dp/g`. So a kilogram of water in thin upper air absorbs as much sunlight as

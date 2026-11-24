@@ -41,10 +41,13 @@ under the table.
 Proposed order for the next turns (mine, for review): the user's decision of 2026-11-24 is
 to hold the switch of defaults for one more turn on the warm air aloft, until 2026-11-25
 evening. That turn has so far ruled out the constants and the layers' spacing and found
-the shortwave's water path (O-78), whose adoption is the user's decision. Next in it: the
-longwave's distribution of cooling with height (row 17), which needs a new mechanism and
-so the user's decision, and the bottom layer's humidity, on which the thresholds' fit has
-now stopped four times; then the heat carried poleward (row 14) and the Southern Ocean's
+the shortwave's water path (O-78), which the user adopted the same day (it joins the
+working set with the next chain). Next in it, also by the user's decision of that day: a
+test of the longwave's distribution of cooling with height (row 17; the rotation band of
+water given its own strength, off by default, judged offline against line by line and
+the observed columns before any run; adopting it stays the user's decision). After it
+(mine, for review): the bottom layer's humidity, on which the thresholds' fit has now
+stopped four times; then the heat carried poleward (row 14) and the Southern Ocean's
 cloud (row 1).
 
 ## On target, to be kept

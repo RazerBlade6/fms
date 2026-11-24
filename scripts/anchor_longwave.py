@@ -25,7 +25,8 @@ its root-mean-square error equals its tolerance:
 The layers are the columns file's. --start is a parameter file: its radiation.* constants are the
 starting point and everything in it is passed to every evaluation. --free names what is fitted, from
 water_opacity, water_spread, share_ratio (one ratio between successive shares) or ratio_1, ratio_2,
-ratio_3 (each on its own), water_edge, continuum_opacity, co2_width, co2_wing. --weight scales a
+ratio_3 (each on its own), water_edge, water_rotation (the rotation band's own strength, below
+--rotation-edge), continuum_opacity, co2_width, co2_wing. --weight scales a
 block's cost (0 leaves it out). Writes PREFIX.params (the constants, as overrides) and PREFIX.txt (the
 measures). A constant that ends within 2% of a bound is marked: such a fit is compensating.
 """
@@ -51,11 +52,11 @@ TOLERANCE = {"olr": 1.5, "dlr": 4.0, "share": 2.0, "slopes": 0.2, "lbl-olr": 2.0
 BLOCKS = ["olr", "dlr", "share", "drop", "slopes", "lbl-olr", "lbl-cooling"]
 LBL_GASES = ("B0", "preind")
 
-NAMES = ["water_opacity", "water_spread", "ratio_1", "ratio_2", "ratio_3", "water_edge", "continuum_opacity",
-         "co2_width", "co2_wing"]
+NAMES = ["water_opacity", "water_spread", "ratio_1", "ratio_2", "ratio_3", "water_edge", "water_rotation",
+         "continuum_opacity", "co2_width", "co2_wing"]
 LINEAR = {"co2_width"}
 BOUNDS = {"water_opacity": (0.3, 200.0), "water_spread": (2.0, 30.0), "ratio_1": (0.3, 8.0), "ratio_2": (0.3, 8.0),
-          "ratio_3": (0.3, 8.0), "share_ratio": (0.5, 6.0), "water_edge": (0.002, 1.0),
+          "ratio_3": (0.3, 8.0), "share_ratio": (0.5, 6.0), "water_edge": (0.002, 1.0), "water_rotation": (0.3, 300.0),
           "continuum_opacity": (0.003, 0.1), "co2_width": (100.0, 260.0), "co2_wing": (6.0, 40.0)}
 
 
@@ -83,10 +84,16 @@ def overrides(v):
     w = shares(v)
     text = [f"{x:.10f}" for x in w[:3]]
     text.append(f"{1.0 - sum(float(t) for t in text):.10f}")
-    return {"radiation.water_opacity": f"{v['water_opacity']:.6g}", "radiation.water_spread": f"{v['water_spread']:.6g}",
-            "radiation.water_weights": ",".join(text), "radiation.water_edge": f"{v['water_edge']:.6g}",
-            "radiation.continuum_opacity": f"{v['continuum_opacity']:.6g}",
-            "radiation.co2_width": f"{v['co2_width']:.6g}", "radiation.co2_wing": f"{v['co2_wing']:.6g}"}
+    out = {"radiation.water_opacity": f"{v['water_opacity']:.6g}", "radiation.water_spread": f"{v['water_spread']:.6g}",
+           "radiation.water_weights": ",".join(text), "radiation.water_edge": f"{v['water_edge']:.6g}",
+           "radiation.continuum_opacity": f"{v['continuum_opacity']:.6g}",
+           "radiation.co2_width": f"{v['co2_width']:.6g}", "radiation.co2_wing": f"{v['co2_wing']:.6g}"}
+    # The rotation band's own strength (radiation.water_rotation; 1 = the band is not set apart) is named
+    # only when it is in play, so that a binary older than the parameter still runs the rest.
+    if v.get("rotation_in_play") or v["water_rotation"] != 1.0:
+        out["radiation.water_rotation"] = f"{v['water_rotation']:.6g}"
+        out["radiation.water_rotation_edge"] = f"{v['water_rotation_edge']:.6g}"
+    return out
 
 
 def start_values(params):
@@ -98,6 +105,8 @@ def start_values(params):
     w = [float(t) for t in params["radiation.water_weights"].split(",")]
     v = {k.split(".", 1)[1]: float(params[k]) for k in need if k != "radiation.water_weights"}
     v.update(ratio_1=w[1] / w[0], ratio_2=w[2] / w[1], ratio_3=w[3] / w[2])
+    v["water_rotation"] = float(params.get("radiation.water_rotation", 1.0))
+    v["water_rotation_edge"] = float(params.get("radiation.water_rotation_edge", 350.0))
     return v
 
 
@@ -327,6 +336,8 @@ def main():
     ap.add_argument("--free", default="water_opacity,continuum_opacity,co2_width,co2_wing")
     ap.add_argument("--iterations", type=int, default=12)
     ap.add_argument("--averaging", type=float, default=2.1)
+    ap.add_argument("--rotation-edge", type=float,
+                    help="radiation.water_rotation_edge (cm-1); default: --start's, or 350")
     ap.add_argument("--drop", type=float, default=3.805)
     ap.add_argument("--drop-tolerance", type=float, default=0.05)
     ap.add_argument("--weight", action="append", default=[], metavar="BLOCK=W")
@@ -371,6 +382,9 @@ def main():
            "lbl_temps": temps, "threads": a.threads}
 
     v = start_values(read_params(a.start))
+    if a.rotation_edge is not None:
+        v["water_rotation_edge"] = a.rotation_edge
+    v["rotation_in_play"] = "water_rotation" in free
     if "share_ratio" in free:
         v["share_ratio"] = (v["ratio_1"] * v["ratio_2"] * v["ratio_3"]) ** (1 / 3)
     fwd = lambda k, x: x if k in LINEAR else math.log(x)  # noqa: E731
