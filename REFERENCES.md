@@ -132,6 +132,20 @@ These are currently only for the `fms-climate` module.
   [doi:10.1175/1520-0477(1997)078<0197:EAGMEB>2.0.CO;2](<https://doi.org/10.1175/1520-0477(1997)078%3C0197:EAGMEB%3E2.0.CO;2>)
   — shortwave absorbed in the atmosphere by gas (Table 4) and the clear-sky
   greenhouse effect by gas (Table 3), for the ozone and CO₂ constants.
+- **Goldblatt, C., Robinson, T. D., Zahnle, K. J. & Crisp, D. (2013).** Low
+  simulated radiation limit for runaway greenhouse climates. _Nature Geosci._
+  6, 661–667. [doi:10.1038/ngeo1892](https://doi.org/10.1038/ngeo1892)
+  (corrigendum: _Nature Geosci._ 7, 931,
+  [doi:10.1038/ngeo2296](https://doi.org/10.1038/ngeo2296))
+  — line-by-line clear-sky outgoing longwave and absorbed sunlight of moist
+  columns from 250 to 400 K at the surface (their Fig. 4): the benchmark for
+  hot columns.
+- **Goldblatt, C. & Watson, A. J. (2012).** The runaway greenhouse:
+  implications for future climate change, geoengineering and planetary
+  atmospheres. _Phil. Trans. R. Soc. A_ 370, 4197–4216.
+  [doi:10.1098/rsta.2012.0004](https://doi.org/10.1098/rsta.2012.0004)
+  — the limits on a moist atmosphere's outgoing longwave, and the cold trap's
+  weakening as the surface warms.
 
 ## Moisture, convection and clouds
 
