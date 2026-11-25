@@ -3107,6 +3107,246 @@ pushed. Readings marked "my reading" are mine._
 - The jets' latitude is fault 5.
 - None of this changes a default.
 
+### O-83: The Arctic keeps too much heat for three reasons; snow on sea ice at 0.80, the value CERES gives, brings the summer ice back and cools the globe by half a kelvin
+
+_The budget was read on 2026-11-25 from the runs of O-80, with no new runs. The snow test
+was run the same evening on the user's go-ahead, with the binary
+`output/m2.16.5/bin/fms-climate-recheck` (the defaults of O-81). On 2026-11-26 the user
+adopted `ocean.ice.snow_albedo` = 0.80 and asked for the refit chain overnight. The default
+in the code is not yet changed. Scripts, tables and kept runs are in
+`output/m2.16.5/arctic/` (`budget.py`, `FACTS7.md`, `snow/`). Nothing pushed. Readings
+marked "my reading" are mine._
+
+**1. What was read, and against what.**
+
+- The cap north of 70.3° N, 2.94% of the globe: sea ice, about a third land, some open
+  water. The anchor for the snow test is pure sea ice, 84.4° to 90° N.
+- References: CERES EBAF (top of the atmosphere), NCEP (surface fluxes; a reanalysis, known
+  to have too little Arctic cloud), ERA5 (temperatures), NSIDC (ice). All are brought to
+  the model's mid-months.
+- Model months start at the March equinox: month 1 is 20 March to 20 April, month 3 is
+  21 May to 21 June, month 5 is 22 July to 21 August.
+- The script is `output/m2.16.5/arctic/budget.py`; the full tables are
+  `budget-coupled-10242.txt` (coupled, year 9) and `budget-fine-10242.txt` (sea and ice
+  prescribed at the observed, 10,242 cells).
+
+**2. What the coupled ice does in year 9 on the defaults.**
+
+- More ice than observed until month 3, then none by month 5, and back two months late.
+- Northern ice area by model month, model against NSIDC (M km²): 14.4/13.0, 13.9/11.8,
+  11.7/10.0, 6.0/7.4, 0.4/5.2, 0.0/4.3, 0.0/5.3, 0.5/7.7, 5.6/10.1, 9.5/11.8, 12.3/12.9,
+  14.2/13.3.
+- Near the pole (86° to 89° N), the ice is 1.44 to 1.57 m thick at winter's end (months 1
+  and 2), 1.28 m in month 3, 0.5 m in month 4, 0.01 to 0.02 m in month 5, and none in
+  months 6 and 7. It is 0.05 m in month 8, then 0.38, 0.72, 0.99 and 1.22 m in months 9 to
+  12. The ice starts from nothing each November.
+- Snow on the ice at winter's end is 37 kg/m² over the cap (42 to 60 near the pole), and
+  gone by month 3 (6.0, then 1.3). With the sea prescribed it is 94 kg/m² and lasts a month
+  longer.
+- Net heat into the surface near the pole: +74 to +78 W/m² in month 3, +109 to +131 in
+  month 4, +130 to +136 in month 5. Melting 1.5 m of ice takes 175 W/m² for one month.
+- Autumn: open water in months 6 and 7 loses 73 and 88 W/m² against NCEP's 35 and 49. The
+  surface is +4.6, +9.0 and +7.6 K too warm in months 7, 8 and 9.
+
+**3. With the ice held at the observed (sea prescribed): three causes, without the melt's
+feedback.**
+
+| model month | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| clear-sky planetary albedo, model | 0.48 | 0.44 | 0.35 | 0.28 | 0.26 |
+| the same, CERES | 0.57 | 0.54 | 0.47 | 0.37 | 0.32 |
+| clear-sky absorbed sunlight, model less CERES (W/m²) | +16.9 | +35.1 | +54.8 | +43.7 | +21.4 |
+| absorbed sunlight, all sky, model less CERES | +12.0 | +24.1 | +33.7 | +29.2 | +26.2 |
+| surface albedo, model | 0.61 | 0.61 | 0.50 | 0.39 | 0.35 |
+| the same, NCEP | 0.73 | 0.68 | 0.61 | 0.55 | 0.50 |
+| outgoing longwave, model less CERES | −20.9 | −27.7 | −27.8 | −23.5 | −16.6 |
+| longwave cloud effect, model | 35.6 | 42.2 | 41.7 | 37.5 | 32.7 |
+| the same, CERES | 7.7 | 8.2 | 10.3 | 13.2 | 15.6 |
+| longwave down at the surface, model less NCEP | +26.1 | +28.7 | +32.0 | +30.6 | +23.7 |
+| of it, clear sky | +24 | +17 | +13 | +11 | +7 |
+| net into the surface, model less NCEP | +17.8 | +13.3 | +26.7 | +33.1 | +20.1 |
+
+- Outgoing longwave is 17 to 32 W/m² too low in every month of the year. The longwave cloud
+  effect is 33 to 44 W/m² against CERES's 8 to 17, in every month.
+- Cloud over the cap, annual: high 0.42, low 0.33, total 0.61 (coupled: 0.39, 0.34, 0.59).
+  CERES's total is 0.63 to 0.84 by month, the model's 0.53 to 0.70.
+- Cloud's share of the longwave reaching the surface is 29 to 46 W/m² (45 in months 3 to 6)
+  against NCEP's 26 to 32.
+- Winter (months 10 to 12): sensible and latent heat go down onto the surface, 13 to 18
+  W/m², where NCEP has 0 to 2. The surface loses 37, 40 and 21 W/m² against NCEP's 47, 45
+  and 39.
+- Surface temperature is +5.4 and +4.7 K in months 1 and 2, and within 2.3 K otherwise. The
+  model's "surface air" (the bottom layer brought down dry-adiabatically) is 2.6 to 9.1 K
+  above ERA5's 2 m air; under an inversion the two are not the same thing.
+- Whole year, top of the atmosphere over the cap: the model loses 77 W/m² (coupled 75)
+  where CERES has 115.
+  - With the surface's net (+7.6; coupled −2.0; NCEP −3.4), the atmosphere brings in 85
+    W/m² (1.27 PW across 70.3° N; coupled 73, 1.10 PW) against the observed 112 (1.67 PW).
+  - That is 24% to 34% too little (fault 14), while the cap keeps 38 to 40 W/m² too much
+    of its own.
+
+**4. Where the albedo comes from.**
+
+- `crates/ocean/src/ice.rs` and `lib.rs`, `ice_albedo`: snow on sea ice has albedo 0.65 in
+  both bands once it is over 15 kg/m² (`ocean.ice.snow_albedo`, `snow_critical`). Bare ice
+  rises with thickness (scale 0.3 m) to 0.57 visible and 0.31 near-infrared (broadband
+  0.48).
+- These are the defaults of the sea-ice scheme the model follows (Codron 2012; Bhatnagar
+  et al. 2026), not fitted to anything here.
+- Land snow is 0.65 too (`land.snow_albedo`, "a mean over fresh and old snow and what
+  vegetation shows through"); ice sheets are 0.82.
+- My arithmetic, not a run: in months 1 and 2 the cap is about 60% snow-covered sea ice,
+  25% snow-covered land, 5% ice sheet and 10% open water, which gives the model's 0.60.
+  - CERES's clear-sky albedo needs the cap's surface about 0.12 to 0.14 brighter: about
+    0.80 for snow on both ice and land, or about 0.86 for snow on ice alone.
+  - Cold dry snow on Arctic sea ice is measured at 0.80 to 0.87 (from memory of Perovich
+    et al. 2002; not in docs/sources).
+
+**5. The test's anchor at 2,562 cells: 0.80 meets CERES in months 1 and 2.**
+
+Sea and ice prescribed, one year, over pure sea ice (84.4° to 90° N).
+
+| snow albedo | clear-sky albedo from space, month 1 | month 2 | month 3 | month 4 | snow left in month 3 (kg/m²) | net into the surface, months 3 / 4 (W/m²) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.65 (control, thin/chain2/member-a) | 0.533 | 0.460 | 0.390 | 0.347 | 10 | 67.1 / 124.2 |
+| 0.75 | 0.598 | 0.526 | 0.469 | 0.348 | 48 | 49.8 / 114.4 |
+| 0.80 | 0.633 | 0.542 | 0.463 | 0.365 | 39 | 54.7 / 104.4 |
+| 0.85 | 0.670 | 0.613 | 0.582 | 0.460 | 92 | 12.6 / 71.0 |
+| CERES | 0.620 | 0.572 | 0.539 | 0.468 | | |
+
+- CERES is met at about 0.78 in month 1 and 0.82 in month 2: 0.80.
+- Months 3 and 4 stay too dark at 0.80 (0.463 and 0.365 against 0.539 and 0.468). Once the
+  snow is gone the surface is the bare ice's 0.48 to 0.51, where CERES implies about 0.65
+  (the 0.85 run meets CERES in month 4 with a surface albedo of 0.67). That is a second
+  parameter (`ocean.ice.albedo_limit`), not touched.
+- Global, sea prescribed: absorbed sunlight 241.51, 241.19, 240.96 and 240.74 W/m², and net
+  at the top −1.36, −1.60, −1.90 and −2.09 W/m², at 0.65, 0.75, 0.80 and 0.85.
+
+**6. Coupled at 2,562 cells: 0.80 brings the ice back, but it is not settled.**
+
+Nine years from a cold start (control `thin/chain2/coupled-2562`).
+
+| snow albedo | 0.65 | 0.75 | 0.80 | 0.85 | observed |
+| --- | --- | --- | --- | --- | --- |
+| least northern ice (M km²) | 0.1 | 1.8 | 4.7 | 7.1 | 4.3 |
+| most northern ice | 13.2 | 14.1 | 15.4 | 15.2 | 13.3 |
+| ice thickness, month 1 (m) | 1.31 | 1.54 | 2.10 | 2.78 | |
+| snow on the ice, month 1 (kg/m²) | 49 | 56 | 80 | 131 | |
+| worst Arctic month against ERA5 (K) | +8.2 (month 8) | +4.1 (month 8) | −6.9 (month 12) | −8.7 (month 9) | |
+| Arctic, months 7 to 9 | +4.7, +8.2, +6.6 | +2.2, +4.1, +2.0 | −0.2, −1.3, −1.5 | −5.2, −5.0, −8.7 | |
+| Arctic, months 10 to 12 and 1 | +1.0, −1.1, −1.8, +0.4 | +0.5, −1.3, −1.2, −1.9 | −5.3, −6.7, −6.9, −5.9 | −6.8, −8.3, −8.3, −8.2 | |
+| Arctic Ocean, annual (K) | +2.1 | −0.6 | −5.9 | −8.6 | |
+| globe (K) | +0.27 | +0.12 | −0.10 | −0.23 | |
+| land (K) | −1.15 | −1.27 | −1.40 | −1.62 | |
+| tropical ocean (K) | −1.30 | −1.21 | −1.31 | −1.43 | |
+| land map RMSE (K) | 4.77 | 4.75 | 4.79 | 4.76 | |
+| rain map correlation | 0.593 | 0.551 | 0.608 | 0.599 | |
+| southern ice, most / least | 0.67 / 0.09 | 0.82 / 0.09 | 1.01 / 0.20 | 0.80 / 0.22 | 14.5 / 2.4 |
+
+- Not settled at year 9:
+  - At 0.80 the most ice goes 12.2, 12.7, 12.9, 13.1, 14.1, 14.5, 15.2, 15.4 M km² over
+    years 2 to 9, and the month-1 thickness is 1.59 to 2.10 m.
+  - At 0.85 the thickness goes 1.68 to 2.78 m.
+  - At 0.75 the thickness holds at 1.5 to 1.6 m and the most ice rises 12.1 to 14.1.
+- With the ice prescribed at the observed (`thin/chain2/fine`), the cap's surface is +0.9 to
+  +2.3 K against ERA5 in months 10 to 12. So the coupled cold of 0.80 comes with its extra
+  and thicker ice, not from the atmosphere over the observed ice.
+- From memory, not in docs/sources: ERA5's surface over Arctic sea ice in winter is too warm
+  by several kelvin because it carries no snow layer on the ice (Batrak and Mueller 2019).
+  Part of a cold difference against it in winter is the reference's.
+
+**7. At 10,242 cells, the grid with the final say: at 0.80 the summer ice is back and
+settled, and the globe is half a kelvin colder.**
+
+- The anchor (`fine.sh`; `outcome-10242.txt`): sea prescribed, one year from
+  `thin/chain2/fine-spin.fmsrst`, over 84.4° to 90° N. Clear-sky albedo from space in
+  months 1 to 4 is 0.632, 0.564, 0.538, 0.382 against CERES's 0.620, 0.572, 0.539, 0.468
+  (default 0.65: 0.524, 0.463, 0.403, 0.346).
+  - Months 1 to 3 are met. Month 4 (bare ice) stays 0.09 too dark.
+- Sea prescribed, global: absorbed sunlight 239.96 to 239.54 W/m², net at the top −1.30 to
+  −1.67 W/m².
+- Coupled, nine years from a cold start (control `thin/chain2/coupled-10242`):
+
+| | default 0.65 | 0.80 | observed or bound |
+| --- | --- | --- | --- |
+| least northern ice (M km²) | 0.0 | 2.7 | 4.3 |
+| most northern ice | 14.4 | 15.7 | 13.3 |
+| ice thickness in month 1 (m) | 1.33 | 1.64 | |
+| snow on the ice in month 1 (kg/m²) | 37 | 70 | |
+| Arctic by model month (K) | +0.6 +2.6 +1.7 −0.5 −0.2 +1.3 +4.6 +9.0 +7.6 +3.1 −1.5 −1.3 | −2.5 −2.6 −0.3 −0.5 −1.0 −0.1 +1.0 +2.4 −2.4 −3.6 −1.8 −2.4 | |
+| worst Arctic month (K) | +9.0 (month 8) | −3.6 (month 10) | within 6 |
+| Arctic Ocean, annual (K) | +2.77 | −1.84 | within 2 |
+| globe (K) | +0.09 | −0.44 | within 1 |
+| land (K) | −1.38 | −1.94 | within 1.5 |
+| tropical ocean (K) | −1.28 | −1.75 | within 1.5 |
+| land map RMSE (K) | 4.52 | 4.64 | at most 4.5 |
+| rain map correlation | 0.611 | 0.562 | at least 0.55 |
+| Southern Ocean (K) | +6.98 | +6.75 | |
+| southern ice, most / least | 0.72 / 0.09 | 0.90 / 0.14 | 14.5 / 2.4 |
+
+- Settled, unlike at 2,562 cells: the month-1 thickness is 1.68, 1.66, 1.69, 1.66, 1.63 and
+  1.64 m in years 4 to 9, and the most ice is 15.4 to 15.8 M km² from year 5. The least ice
+  varies 2.1 to 4.8.
+- The rain map's correlation at 2,562 cells was 0.593, 0.551, 0.608, 0.599 for 0.65 to
+  0.85. It moves by 0.03 to 0.05 from run to run, so 0.562 against 0.611 is within that
+  (my reading).
+
+**8. The user's decision (2026-11-26) and what was checked before the chain.**
+
+- The user, on the 10,242-cell result: "adopt 0.80 and run the chain overnight. Go ahead and
+  start now." `ocean.ice.snow_albedo` = 0.80 is adopted. The default in the code is not yet
+  changed; it changes together with whatever the chain refits, after the user has seen it.
+- Before the chain, the two fits' targets were read from the one-year test at 0.80 (sea
+  prescribed, 2,562 cells, from `thin/chain2/members-spin.fmsrst`; `arctic/snow/sea-a080`)
+  beside chain2's three members at 0.65 (member-a is the same year with the default).
+- Thresholds fit (NCEP's global humidity of layers 2 to 6):
+  - Cost 21.9 at 0.80 against 22.5, 21.5 and 22.9 for members a, b and c. Every target
+    moves by 0.01 to 0.16 of its tolerance.
+  - The snow's albedo does not act on these targets, so the thresholds step was not run.
+    `moisture.condensation_humidity` stays 0.68, 0.77, 0.82.
+  - My decision: rerunning it would refit noise, and it has ended on its lower bound five
+    times.
+- Closures fit, before any refit: cost 10.8 at 0.80 against 10.2, 11.1 and 10.2. What moves:
+  - Clear-sky absorbed sunlight, global: 286.67 against 287.20 (target 287.2 ± 1.0).
+  - Sea: 302.19 against 302.86 (target 303.0 ± 1.5).
+  - Land: 248.92 against 249.14 (target 248.1 ± 1.5).
+  - Sunlight absorbed at the surface: 161.88 against 162.52 (target 162 ± 3).
+  - Nothing else moves by more than 0.14 of its tolerance (the hinge on the lowest
+    interface's jump is not active).
+- So the refit has little to pull on: half a W/m² of clear-sky sunlight, half a tolerance.
+  - Coupled at 10,242 cells the globe cooled by 0.53 K. The planet's feedback of 1.78 W/m²
+    per K turns half a W/m² into about 0.3 K (my arithmetic, without the ice's own
+    feedback).
+  - The chain alone is unlikely to bring land (−1.94 K) and the tropical ocean (−1.75 K)
+    back inside 1.5 K. I had told the user it "should bring the globe back" and that I
+    could not promise it.
+- The chain is in `output/m2.16.5/arctic/chain3` (`chain3.sh`, `chain3-start.params`,
+  `chain3.log`). It started at the closures step on 2026-11-26 at 02:07, at full speed.
+  Baselines are `thin/chain2/member-a`, `fine` and `coupled-10242`.
+
+**9. My reading.**
+
+- Three things make the Arctic keep too much heat. Each is present with the observed ice,
+  so each is a cause and not the melt's own feedback:
+  - Snow that is too dark, on the ice and on the land. This is the largest in the melt
+    season: +35 to +55 W/m² of clear-sky sunlight in months 2 to 4.
+  - Cloud that traps three to four times the observed longwave all year (a black sheet at
+    σ 0.3 with a cover of 0.4, where the Arctic's cloud is mostly low).
+  - Warm air over the ice in winter, giving it 13 to 18 W/m² where the observed is near
+    none.
+- Against them, the atmosphere brings in a quarter to a third too little heat (fault 14).
+- In the coupled run the result is ice of 1.5 m at winter's end under a third of the snow,
+  which melts out by August. The open water then warms and delays the freeze to November,
+  which is the warm autumn.
+- The default of 0.65 was two errors cancelling: a dark snow warming an Arctic that is
+  brought too little heat. Brightening the snow removes one of the two, and the Arctic
+  goes from too warm to cool in most months at 10,242 cells.
+- Still open:
+  - Bare ice is 0.09 too dark in month 4 (`ocean.ice.albedo_limit`, not touched).
+  - The land's snow albedo (`land.snow_albedo`, not touched).
+  - The high cloud sheet.
+  - The winter's warm air.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and

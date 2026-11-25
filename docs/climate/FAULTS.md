@@ -46,9 +46,10 @@ observed.
 - **5. Northern jet too far north, southern too fast.** The speeds are mended; the
   northern jet is still 7° to 8° too far north, and the aquaplanets' jets sit at 43° to
   47° (O-82).
-- **6. Arctic ice melts out in summer.** The heat budget is read (2026-11-25): snow too
-  dark, cloud trapping too much longwave, warm winter air. No mechanism tested yet; the
-  one clear failure of the exit rule's coupled item.
+- **6. Arctic ice melts out in summer.** The snow on sea ice was too dark. At 0.80 (it
+  is 0.65; the value CERES gives) the coupled ice keeps 2.7 M km² in summer and no Arctic
+  month is more than 3.6 K off, but the globe is 0.5 K colder. Adopted by the user on
+  2026-11-26; the chain with it is running and the default is not yet changed.
 - **7. Land's pattern.** The best so far.
 - **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
 - **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
@@ -150,8 +151,8 @@ observed.
 
 ### 6. Arctic ice melts out in summer
 
-- **Now (coupled):** 0.0 M km² at its least against 4.3 observed (0.1 at 2,562 cells).
-  The Arctic is +9.0 K in November and +7.6 in December.
+- **Now (coupled, the defaults):** 0.0 M km² at its least against 4.3 observed (0.1 at
+  2,562 cells). The Arctic is +9.0 K in November and +7.6 in December.
 - **Before:** 2.7 on a planet 1.2 K too cold, and 0.7 before that.
 - **Cause (the heat budget of 2026-11-25 over the cap north of 70°, with the ice held at
   the observed, so not the melt's own feedback):**
@@ -170,14 +171,34 @@ observed.
 - **What the coupled ice does:** it starts from nothing each November, is 1.5 m thick at
   winter's end under 37 kg/m² of snow (94 with the sea prescribed), and is gone by month 5
   (22 July to 21 August). The open water then delays the freeze, which is the warm autumn.
+- **Tested (2026-11-25): the snow on sea ice brighter** (`ocean.ice.snow_albedo`, 0.65 by
+  default; a test, one parameter):
+  - The anchor is CERES's clear-sky albedo over pure sea ice (84.4° to 90° N), with the
+    sea and its ice prescribed. At 0.80 the model meets it for the three months from late
+    March: 0.632, 0.564, 0.538 against 0.620, 0.572, 0.539 at 10,242 cells (0.524, 0.463,
+    0.403 at 0.65).
+  - Coupled at 10,242 cells, year 9, at 0.80:
+    - The least ice is 2.7 M km² (it was 0.0; observed 4.3).
+    - The most ice is 15.7 M km² (it was 14.4; observed 13.3).
+    - The worst Arctic month is −3.6 K (it was +9.0); the Arctic Ocean is −1.8 K over the
+      year (it was +2.8).
+    - The ice is settled: 1.63 to 1.69 m thick at winter's end since year 4.
+  - The cost: the globe is −0.44 K (it was +0.09), land −1.94 K (−1.38) and the tropical
+    ocean −1.75 K (−1.28), both outside 1.5 K; the land map's error is 4.64 K (4.52).
+  - At 2,562 cells the same value goes too far (least ice 4.7, worst month −6.9 K, the
+    ice still growing at year 9); 10,242 cells has the final say.
+  - Month 4 (late June to late July) stays 0.09 too dark: that is bare ice
+    (`ocean.ice.albedo_limit`), not touched.
 - **State:**
-  - Back in force with the evening set (O-80).
-  - The budget is read; no mechanism is tested (facts in
-    `output/m2.16.5/arctic/FACTS7.md`, not yet an O-entry).
-  - Candidates (mine): the snow's albedo, anchored to CERES's clear-sky albedo over the
-    cap; then the high cloud sheet.
-  - It is the one clear failure of the exit rule's coupled item.
-- **Entries:** O-36, O-38, O-80.
+  - 0.80 is adopted (the user, 2026-11-26). The chain with it runs from the closures step
+    (`output/m2.16.5/arctic/chain3`); the default changes once the user has seen its
+    result.
+  - The chain has little to pull on (my reading): with the sea prescribed the brighter
+    snow takes 0.5 W/m² of clear-sky sunlight from the globe, half the fit's tolerance. It
+    is unlikely to bring land and the tropical ocean back inside 1.5 K by itself.
+  - Next candidates (mine), each alone: bare ice's albedo against CERES in months 4 and 5;
+    the land's snow (`land.snow_albedo`, also 0.65); then the high cloud sheet.
+- **Entries:** O-36, O-38, O-80, O-83.
 
 ### 7. Land's pattern
 
@@ -399,8 +420,9 @@ Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82)
 Proposed by me, for review.
 
 - **Next:**
-  1. The Arctic's summer ice (fault 6). The heat budget is read (2026-11-25); which
-     candidate to test is the user's to decide.
+  1. The Arctic's summer ice (fault 6). The snow on sea ice at 0.80 is adopted (the user,
+     2026-11-26; O-83) and the chain with it is running. Then the default's switch, and
+     what the colder globe needs.
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.
