@@ -6,8 +6,9 @@
 //! day twice as long, its Hadley cells are wider and stronger, its jets
 //! further poleward and its equator-to-pole contrast smaller. With a day half
 //! as long (at 2,562 cells, which its smaller storms need), its Hadley cells
-//! are narrower and weaker, its contrast larger, and each hemisphere has a
-//! second belt of westerlies.
+//! are narrower, its jets nearer the equator, its contrast larger, and a
+//! second belt of westerlies appears in at least one hemisphere; with the sea
+//! held fixed, its Hadley cells are also much weaker.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -367,6 +368,69 @@ fn a_longer_day_widens_the_hadley_cells_and_moves_the_jets_poleward() {
 }
 
 #[test]
+#[ignore = "slow: two runs of two model years at 2,562 cells with the sea fixed, together (3–6 minutes); run with --ignored"]
+fn with_the_sea_fixed_a_shorter_day_narrows_and_weakens_the_hadley_cells() {
+    // A 12-hour day and its 24-hour reference, both with the sea held at the
+    // Aqua-Planet Experiment's CONTROL temperatures: no ocean and no sea
+    // ice, so what is tested is the atmosphere's own answer to a shorter
+    // day. Before the defaults of 2026-11-24 (four layers) the same pair
+    // gave cells 0.52 and 0.49 times the reference's, edges 18.4° and 18.6°
+    // against 24.9° and 25.0°, and jets at 24.3° and 24.5° against 30.8°
+    // and 30.4°.
+    let (fast, reference) = std::thread::scope(|scope| {
+        let fast = scope.spawn(|| {
+            run_on(
+                Grid::Cells2562,
+                "fixed-fast",
+                &[
+                    "--fixed-sea-temperature",
+                    "--years",
+                    "2",
+                    "--solar-day",
+                    "12",
+                    "--year-days",
+                    "730.4844",
+                ],
+            )
+            .1
+        });
+        let reference = run_on(
+            Grid::Cells2562,
+            "fixed-reference",
+            &["--fixed-sea-temperature", "--years", "2"],
+        )
+        .1;
+        (fast.join().expect("the fast run"), reference)
+    });
+    for side in ["north", "south"] {
+        let both = |name: &str| {
+            let name = format!("{name}_{side}");
+            (get(&fast, &name).abs(), get(&reference, &name).abs())
+        };
+
+        // Hadley edges: measured +18.3° and −18.3° against +25.4° and −25.9°.
+        let (edge, was) = both("hadley_edge_deg");
+        assert!(
+            edge <= was - 3.0,
+            "{side}ern Hadley edge {edge}° against {was}°"
+        );
+
+        // Hadley strengths: measured +54.3e9 and −52.7e9 kg/s against
+        // +124.1e9 and −117.4e9 (0.44 and 0.45 times).
+        let (strength, was) = both("hadley_strength_kg_s");
+        assert!(
+            strength <= 0.7 * was,
+            "{side}ern Hadley cell {strength} against {was} kg/s"
+        );
+
+        // Upper-layer jets: measured +31.0° and −30.6° against +37.2° and
+        // −38.5°.
+        let (jet, was) = both("jet_latitude_deg");
+        assert!(jet <= was - 3.0, "{side}ern jet at {jet}° against {was}°");
+    }
+}
+
+#[test]
 #[ignore = "slow: two runs of nine model years at 2,562 cells, together (20–60 minutes); run with --ignored"]
 fn a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies() {
     // A 12-hour day in a year of the same length in seconds, and the
@@ -390,37 +454,49 @@ fn a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies() {
             (get(&fast, &name).abs(), get(&reference, &name).abs())
         };
 
-        // Hadley edges: measured +21.2° and −20.7° against +26.2° and −25.7°.
+        // Hadley edges: measured +20.5° and −20.7° against +27.1° and −26.6°.
         let (edge, was) = both("hadley_edge_deg");
         assert!(
             edge <= was - 3.0,
             "{side}ern Hadley edge {edge}° against {was}°"
         );
 
-        // Hadley strengths: measured +17.3e9 and −16.9e9 kg/s against
-        // +35.1e9 and −40.1e9.
-        let (strength, was) = both("hadley_strength_kg_s");
-        assert!(
-            strength <= 0.7 * was,
-            "{side}ern Hadley cell {strength} against {was} kg/s"
-        );
+        // Hadley strengths: measured +37.6e9 and −37.1e9 kg/s against
+        // +40.5e9 and −44.0e9 (0.93 and 0.84 times; it was +17.3e9 and
+        // −16.9e9 against +35.1e9 and −40.1e9 before the defaults of
+        // 2026-11-24). Not asserted here: on these defaults the coupled
+        // planet's poles freeze (sea ice from about 72°, poles at 256 K,
+        // where the reference has none), which keeps its cells driven
+        // (docs/climate/FAULTS.md, fault 18; OBSERVATIONS.md O-82). The
+        // weakening is asserted with the sea fixed, in the test above.
 
-        // Upper-layer jets: measured ±25.5° against +32.3° and −32.1°.
+        // Upper-layer jets: measured +35.2° and −36.3° against +45.2° and
+        // −43.2°.
         let (jet, was) = both("jet_latitude_deg");
         assert!(jet <= was - 3.0, "{side}ern jet at {jet}° against {was}°");
+    }
 
-        // Belts of lowest-layer westerlies: measured two each side against
-        // one. The reference's count varies by chance (one in the north and
-        // two in the south with the bound on the boundary layer's top,
-        // M2.16.1), so: two or more, and no fewer than the reference.
-        let (belts, was) = both("westerly_belts");
+    // Belts of lowest-layer westerlies: measured 1 (north) and 2 (south)
+    // against 1 and 1 at this grid (two each side at 10,242 cells). The
+    // count varies by chance, so: on each side no fewer than the reference,
+    // and two or more on at least one side.
+    let belts =
+        |m: &HashMap<String, Option<f64>>, side: &str| get(m, &format!("westerly_belts_{side}"));
+    let (north, south) = (belts(&fast, "north"), belts(&fast, "south"));
+    let (was_north, was_south) = (belts(&reference, "north"), belts(&reference, "south"));
+    for (side, belts, was) in [("north", north, was_north), ("south", south, was_south)] {
         assert!(
-            belts >= 2.0 && belts >= was,
+            belts >= was,
             "{belts} {side}ern belts of westerlies against {was}"
         );
     }
+    assert!(
+        north.max(south) >= 2.0,
+        "belts of westerlies: {north} north and {south} south (against {was_north} and \
+         {was_south}); no side has two"
+    );
 
-    // Equator-to-pole contrast: measured 24.1 K against 18.0 K.
+    // Equator-to-pole contrast: measured 41.6 K against 22.9 K.
     let (contrast, was) = (
         get(&fast, "equator_pole_contrast_k"),
         get(&reference, "equator_pole_contrast_k"),

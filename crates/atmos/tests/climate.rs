@@ -1904,21 +1904,19 @@ fn the_equilibrium_climate_is_an_earthlike_aquaplanet() {
         mean("atm.water_vapour"),
         asr - olr
     );
-    // An ice-free aquaplanet with Earth's clouds runs warmer than Earth
-    // (288 K), whose ice, snow and land brighten the clear sky; measured
-    // 290.7 K (O-23). Earth: 240 W/m² each way, albedo 0.29–0.30, cloud
-    // 0.6–0.7. "Upper" is the top layer (above 125 hPa on the climate's six
-    // layers; above 250 hPa on the four these figures were measured on) and
-    // "lower" the boundary layer.
-    // Measured: OLR 230.7, albedo 0.322, cloud 0.71, RH 0.12/0.83, P 3.8 mm/day.
-    assert!((288.0..294.0).contains(&ts), "T_s {ts}");
-    assert!((225.0..250.0).contains(&olr), "OLR {olr}");
-    assert!((0.27..0.33).contains(&albedo), "albedo {albedo}");
-    assert!((0.55..0.75).contains(&cloud), "cloud {cloud}");
-    assert!(
-        (rh[0] - 0.12).abs() < 0.04 && (rh[1] - 0.83).abs() < 0.04,
-        "RH {rh:?}"
-    );
+    // An ocean planet without ice or land is darker and warmer than Earth
+    // (288 K, albedo 0.29 to 0.30), whose ice, snow and land brighten it.
+    // "Upper" is the top layer (above 125 hPa on six layers), which is
+    // nearly dry, and "lower" the boundary layer. Measured on the defaults
+    // of 2026-11-24: T_s 292.99 K, OLR 253.4 W/m², albedo 0.255, cloud
+    // 0.58, RH 0.01 (top layer) and 0.80 (boundary layer), P 4.04 mm/day.
+    // Before them, on four layers with the old cloud constants: 290.7 K,
+    // OLR 230.7, albedo 0.322, cloud 0.71, RH 0.12 and 0.83, P 3.8.
+    assert!((289.0..296.0).contains(&ts), "T_s {ts}");
+    assert!((240.0..262.0).contains(&olr), "OLR {olr}");
+    assert!((0.23..0.29).contains(&albedo), "albedo {albedo}");
+    assert!((0.50..0.70).contains(&cloud), "cloud {cloud}");
+    assert!(rh[0] < 0.05 && (rh[1] - 0.80).abs() < 0.04, "RH {rh:?}");
     // Too wet (O-24), but bounded.
     assert!((3.0..6.0).contains(&precipitation), "P {precipitation}");
     // Nearly settled: little heat still going into the atmosphere and slab
