@@ -237,6 +237,9 @@ row). The aims are a forcing of about 3.9 W/mÂ² and a feedback of about 1.7 W/mÂ
 
 (The before-M2.16 forcing and feedback have both M2.16.3 fixes on.)
 
+At 10,242 cells the coupled warming after nine years is 3.11 K (288.36 to 291.47 K; O-82),
+inside the exit rule's 2 to 4.5 K.
+
 ### What it does not fix or makes worse
 
 Against the afternoon set (the same layers, without the switch), the set gains on the

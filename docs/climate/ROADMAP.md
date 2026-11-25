@@ -5,8 +5,8 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next:** M2.16: the exit rule's rechecks on the new defaults
-([FAULTS.md](FAULTS.md)), then the close-out.
+**Next:** M2.16: the Arctic's summer ice ([FAULTS.md](FAULTS.md), fault 6), then the
+close-out; the tuning pass ends on 2026-12-02.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI

@@ -2937,6 +2937,175 @@ covers 2 of it; the Arctic's summer ice; sensible heat; cloud cover; the Souther
 layer 4; the dry air aloft and the moist bottom layer). Benchmarks on six layers are not
 made, and the companion paper's outline (it says four layers) is not touched.
 
+### O-82: The exit rule's rechecks on the new defaults: the planets hold except for the jets' latitude and a 12-hour planet that now freezes its poles
+
+_Run on 2026-11-25 at full speed, on the user's word, on the defaults of O-81 (10,242
+cells the default grid). The user decided the same day: the rechecks count as passed, with
+two known faults (fault 5 and the new fault 18), and the two failing tests are changed.
+The kept runs are in `output/m2.16.5/rechecks/`, the figures in `FACTS6.md`. Nothing
+pushed. Readings marked "my reading" are mine._
+
+**1. What was run.**
+
+- Item 4 of the exit rule in FAULTS.md, in two stages, with one binary: dev at ea100eb
+  (`output/m2.16.5/bin/fms-climate-recheck`).
+- Stage A: the slow tests that are normally skipped, as written (642 and 2,562 cells),
+  16:04 to 16:29.
+- Stage B: the same four planets and coupled Earth with doubled CO₂ at 10,242 cells, nine
+  years each, one at a time, with the tests' own pass bands applied by a script
+  (`rechecks/evaluate.py`). 16:29 to 20:17, with 18 minutes of pauses; each run took about
+  41 to 46 minutes and all five ran to the end.
+- When the 12-hour-day test failed, its two runs were repeated with outputs kept
+  (`aqua-2562`, `fast-2562`), and a short test with fixed sea temperatures separated the
+  atmosphere from the coupled planet.
+
+**2. The slow tests as written: five pass, two fail.**
+
+- Pass, the three planets of the cli test (642 cells, nine years):
+  - Reference: Hadley cells 36.4 and −37.1 (10⁹ kg/s), edges +27.5° and −26.9°, jets 24.1
+    and 24.4 m/s at +30.0° and −31.0°, contrast 25.1 K (old defaults 16.3 K).
+  - Reference: the rain belt's swing is 6.08° (old 3.66°); tropical rain is 1.29 times the
+    subtropical (old 1.12).
+  - No tilt: seasonal range 0.385 K, Hadley cells 39.6 and −45.8 (13.6% apart), edges +28.4°
+    and −25.7°, jets 26.1 and 26.5 m/s, contrast 40.1 K.
+  - 48-hour day: Hadley cells 63.8 and −63.8 (1.75 and 1.72 times the reference; needs 1.5;
+    old 83.8 and 112.3), edges +35.3° and −35.0°, jets 33.5 and 34.6 m/s at +40.7° and
+    −39.8°, contrast 17.7 K against 25.1 K.
+- Pass: the fixed-sea aquaplanet has trades and a rain belt (rain at 5° and 25°: 7.38 and
+  1.95 mm/day north, 7.67 and 1.82 south), and a stratified atmosphere stays nearly at rest
+  over Earth (14.8 s).
+- Fail: the 12-hour day (2,562 cells, 950 s). The assertion that stopped it: the northern
+  Hadley cell is 37.6 against 40.5 (10⁹ kg/s), and it must be at most 0.7 times.
+- Fail: the five-year aquaplanet (2,562 cells, 321 s). The assertion that stopped it:
+  outgoing longwave 253.4 W/m² against a band of 225 to 250.
+  - Final year: surface 292.99 K (band 288 to 294, ok), absorbed sunlight 253.5 W/m².
+  - Albedo 0.255 (band 0.27 to 0.33) and the upper layer's relative humidity 0.01 (needs
+    0.12 ± 0.04) would also fail; the "upper" layer is now the thin top layer.
+  - Cloud 0.58 and rain 4.04 mm/day are inside their bands; the boundary layer's humidity
+    is 0.80.
+  - Old defaults measured: 290.7 K, outgoing longwave 230.7, albedo 0.322, cloud 0.71,
+    humidity 0.12 and 0.83, rain 3.8 mm/day.
+
+**3. At 10,242 cells, with the tests' own bands.**
+
+| planet         | checks passed | what failed                                  |
+| -------------- | ------------- | -------------------------------------------- |
+| reference      | 21 of 22      | southern jet's latitude, 46.66 (22 to 45)    |
+| no tilt        | 13 of 13      | none                                         |
+| 48-hour day    | 6 of 7        | southern jet's latitude, 46.0 (needs 5 more) |
+| 12-hour day    | 7 of 9        | Hadley cells' strength, both sides           |
+| Earth, 2 × CO₂ | 3.11 K        | none (band 2 to 4.5 K)                       |
+
+- Reference (nine years): surface 293.70 K, albedo 0.269, cloud 0.60 (high 0.24, low 0.49),
+  rain 3.76 mm/day, no sea ice, poles 278.2 and 278.5 K, equator 301.9 K.
+  - Hadley cells 43.0 and −48.0, edges +28.9° and −28.8°, trades' edges +33.2° and −33.4°.
+  - Jets 25.9 and 26.8 m/s at +44.6° and −46.7°; contrast 22.9 K.
+  - Rain belt swing 4.20°; tropical rain 5.14 against subtropical 3.38 mm/day (1.52 times).
+  - Old defaults at 10,242 cells (O-53): Hadley 35 to 37, edges +27.4° and −26.0°, jets
+    29 to 32 m/s at 32°, contrast 19.0 K, one belt each side.
+- No tilt: seasonal range 0.42 K, rain belt swing 1.10° (mean 0.001°), Hadley cells 59.3 and
+  −56.1 (5.4% apart), edges +26.0° and −26.2° (0.21° from mirroring).
+  - Jets 28.5 and 28.6 m/s at +49.6° and −49.4°; surface temperature mirrored to 0.30 K
+    within 60°; contrast 36.9 K.
+  - Global surface 293.15 K, albedo 0.269, poles 258.7 and 257.8 K, sea ice from about 75°,
+    equator 303.8 K.
+  - Old defaults at 2,562 cells (O-52): ice poleward of about 72°, poles 247 to 249 K,
+    global 290.8 K, contrast 41.5 K.
+- 48-hour day, against the reference:
+  - Hadley edges +35.9° and −35.7° against +28.9° and −28.8° (pass); cells 71.1 and −84.8
+    against 43.0 and −48.0 (1.65 and 1.77 times; pass).
+  - Northern jet at 50.9° against 44.6° (pass); southern at 46.0° against 46.7° (fail).
+  - Contrast 18.5 K against 22.9 K (pass); jets 34.8 and 34.9 m/s; one belt each side.
+  - Global surface 294.02 K, albedo 0.266, no sea ice, poles 280.6 and 280.9 K.
+- 12-hour day, against the reference:
+  - Hadley edges +19.8° and −20.4° (pass); cells 37.1 and −34.8, which is 0.86 and 0.73
+    times (fail, needs at most 0.7).
+  - Jets at +38.7° and −39.7° (pass); two belts of westerlies each side against one (pass);
+    contrast 37.6 K against 22.9 K (pass); jets 22.9 and 24.1 m/s.
+  - Global surface 292.88 K, albedo 0.275, sea ice 0.028 of the globe, over half cover from
+    77°, poles 259.4 and 260.7 K, equator 305.2 K (reference 301.9 K).
+  - Old defaults at 10,242 cells (O-53): Hadley 19 to 22 against 35 to 37, edges ±20.0°,
+    jets 25 m/s at 23°, contrast 22.4 K against 19.0 K, two belts.
+
+**4. The 12-hour day.**
+
+- The kept pair at 2,562 cells, year 9, reference then 12-hour planet (old defaults'
+  12-hour planet in brackets):
+  - Hadley cells 40.5 and −44.0, then 37.6 and −37.1 (0.93 and 0.84 times; old 17.3 and
+    −16.9). Edges +27.1° and −26.6°, then +20.5° and −20.7°.
+  - Jets 25.5 and 24.7 m/s at +45.2° and −43.2°, then 20.2 and 21.1 at +35.2° and −36.3°.
+  - Belts of westerlies 1 and 1, then 1 and 2. Contrast in the lowest layer 22.9 K, then
+    41.6 K (old 24.1 K).
+  - Global surface 293.67 K, then 292.74 K. Equator 302.2 K, then 305.0 K.
+  - Albedo 0.267, then 0.274. Sea ice none (poles 278.7 K), then 0.044 of the globe (cover
+    0.18 at 70°, 0.69 at 76°, 1.00 at 82° and 87°; poles 256.0 K).
+- The reference's own bands applied to the 2,562-cell reference: all pass but the
+  northern jet's latitude, 45.19° against 22° to 45°.
+- The fixed-sea test (APE sea temperatures, two years, 2,562 cells, `rechecks/fixed-sst.sh`):
+
+| run                | Hadley N / S   | edges         | jets' latitude | jets, m/s   | belts | contrast |
+| ------------------ | -------------- | ------------- | -------------- | ----------- | ----- | -------- |
+| old model, 24 h    | 98.6 / −101.0  | +24.9 / −25.0 | +30.8 / −30.4  | 61.6 / 61.4 | 1 / 1 | 23.6 K   |
+| old model, 12 h    | 50.8 / −49.8   | +18.4 / −18.6 | +24.3 / −24.5  | 37.8 / 38.9 | 1 / 1 | 26.3 K   |
+| new defaults, 24 h | 124.1 / −117.4 | +25.4 / −25.9 | +37.2 / −38.5  | 37.2 / 35.4 | 1 / 1 | 28.3 K   |
+| new defaults, 12 h | 54.3 / −52.7   | +18.3 / −18.3 | +31.0 / −30.6  | 25.3 / 26.0 | 1 / 2 | 29.5 K   |
+
+- Ratio of the 12-hour to the 24-hour Hadley cell: old model 0.52 and 0.49; new defaults
+  0.44 and 0.45; coupled new defaults 0.93 and 0.84.
+- My reading: the coupled planet's cells do not weaken enough because its poles freeze and
+  its tropics warm (2.8 K warmer than the reference's). With the sea fixed the cells
+  halve, so the atmosphere's answer to rotation is intact.
+- My reading: the freeze is a small shift across a threshold. On the old defaults that
+  planet's poles were only a few kelvin above freezing (its equator-to-pole contrast at
+  the surface was 27 to 30 K). The cause is not investigated; the suspect is the
+  too-small poleward heat transport (FAULTS.md fault 14).
+
+**5. The jets.**
+
+- The three failed jet checks are the latitude of the upper wind's maximum: the
+  reference's southern jet at 10,242 cells (46.66°), the 48-hour planet's southern jet
+  (46.0°), and the northern jet of the 2,562-cell reference (45.19°).
+- The reference's upper wind is a broad plateau: at 2,562 cells 23.1, 25.0, 25.1 and 22.0
+  m/s at 37°, 42°, 48° and 53°, so the latitude of its maximum is poorly defined.
+- With the sea fixed (table above) the new atmosphere's jets are 6 to 8° further poleward
+  and 40% slower than the old model's at the same sea temperatures.
+- My reading: these are the known fault of the jet sitting too far poleward (fault 5). The
+  fixed-sea runs show it is the atmosphere's own, without Earth's geography or sea.
+
+**6. Doubled CO₂ (coupled Earth, 840 ppm, nine years).**
+
+- Global surface 288.36 to 291.47 K: a warming of 3.11 K at 10,242 cells (the exit rule's
+  band is 2 to 4.5 K); at 2,562 cells it is 2.89 K.
+- Land 281.21 to 285.45 K (+4.24 K); sea 291.31 to 293.95 K (+2.64 K).
+- Sea ice 0.033 to 0.014 of the globe.
+- Rain 3.18 to 3.45 mm/day (+8.7%, 2.8% per K).
+- Water vapour 23.5 to 28.0 kg/m² (+19.4%, 6.3% per K).
+- Cloud cover 0.544 to 0.530; absorbed sunlight 237.1 to 243.5 W/m².
+- The control is `thin/chain2/coupled-10242`, the same model bit for bit.
+
+**7. Decisions (the user, 2026-11-25, after seeing the results).**
+
+- The rechecks count as passed, with two known faults listed in FAULTS.md: the jets'
+  latitude (fault 5, already listed) and the 12-hour planet's frozen poles (new, fault 18).
+- The two failing tests are changed, the same day (on branch `recheck-tests`):
+  - The 12-hour day's weaker Hadley cells are asserted in a new test with the sea fixed.
+    The coupled test keeps the narrower cells, the jets nearer the equator, the larger
+    contrast, and a second belt of westerlies on at least one side.
+  - The five-year aquaplanet test (`the_equilibrium_climate_is_an_earthlike_aquaplanet`)
+    gets bands for an ocean planet without ice:
+    - surface temperature 289 to 296 K; outgoing longwave 240 to 262 W/m²;
+    - albedo 0.23 to 0.29; cloud 0.50 to 0.70;
+    - top-layer relative humidity under 0.05; boundary-layer relative humidity 0.80 ± 0.04;
+    - rain 3 to 6 mm/day.
+  - My reading: the old bands were Earth's own numbers and the old cloud constants; an
+    ocean planet with no ice or land is darker than Earth.
+
+**8. What is left.**
+
+- Fault 18 (the 12-hour planet's frozen poles) is not investigated.
+- The jets' latitude is fault 5.
+- None of this changes a default.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
@@ -3449,6 +3618,11 @@ _Recorded at M2.14.5._ Coupled ocean, no tilt, circular orbit, 2,562 cells, year
   are 7.5° wide) and the cells' count differs (2 north, 4 south); temperature mirrors
   to 0.17 K within 60°.
 
+_2026-11-25 (O-82):_ on the defaults of O-81 at 10,242 cells every check of the no-tilt
+test passes: seasonal range 0.42 K, Hadley cells 59.3 and −56.1 (5.4% apart), edges +26.0°
+and −26.2°, jets 28.5 and 28.6 m/s at +49.6° and −49.4°, sea ice from about 75°, poles 258.7
+and 257.8 K, global surface 293.15 K.
+
 ### O-53: The aquaplanet at other rotation rates
 
 _Recorded at M2.14.6 and M2.14.7._ The reference aquaplanet (O-51) with only the
@@ -3490,3 +3664,8 @@ A 12-hour day:
   the jet threshold.
 - 642 cells do not resolve it: the overturning breaks into 4–9 weak cells each side
   and the contrast is 61 K.
+
+_2026-11-25 (O-82):_ on the defaults of O-81 the 48-hour day passes but for the southern
+jet's latitude at 10,242 cells. The coupled 12-hour planet now freezes its poles and its
+Hadley cells are 0.93 and 0.84 (2,562 cells) and 0.86 and 0.73 (10,242 cells) of the
+reference's, while with the sea fixed they are 0.44 and 0.45; see O-82 and FAULTS.md fault 18.

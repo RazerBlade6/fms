@@ -7,19 +7,25 @@ adopted, reruns the chain (`scripts/earth_chain.py`). Details and numbers behind
 fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the scorecard is
 [EARTH.md](EARTH.md).
 
-State: the working set is the evening set of 2026-11-24, fitted on the thin-top layers
-with `radiation.shortwave_pressure_path` on (the user's decision of 2026-11-24, O-78). It
-is now the model's default, on six layers (the user's decision of 2026-11-24; O-81);
-`reference/earth/anchored.params` holds the same values, and the old defaults are
-`reference/earth/before-m2.16.params`. The layers,
-the humidity mend and keeping `surface_layer.top_profile` are the user's decisions of
-that day. The set without the switch is that file at commit 472c360; the old layers' set
-is that file at commit 76113a7. Figures are the chain's three members at 2,562 cells with
-the sea prescribed unless marked 10,242 (one year), six members (the forcing and
-feedback) or coupled (year 9 at 10,242 cells); the evening chain is O-80. The faults keep
-their numbers of 2026-11-23, which the overnight log and the other documents use as
-"row N" (the list was a table until 2026-11-24); faults 14 to 17 are new, and the order
-for the next turns is proposed after the list.
+**State**
+
+- **The model:** the evening set of 2026-11-24, fitted on the thin-top layers with
+  `radiation.shortwave_pressure_path` on (O-78, O-80). It is the model's default, on six
+  layers and 10,242 cells (O-81).
+- **Files:** `reference/earth/anchored.params` holds the same values; the old defaults are
+  `reference/earth/before-m2.16.params`. The set without the shortwave's switch is
+  `anchored.params` at commit 472c360; the old layers' set is that file at commit 76113a7.
+- **The user's decisions of 2026-11-24:** the layers, the humidity mend, keeping
+  `surface_layer.top_profile`, the shortwave's switch, and making the set the default.
+- **Dates (the user, 2026-11-25):** the tuning pass ends on 2026-12-02; the exit rule
+  stands provisionally.
+- **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
+  marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
+  10,242 cells). The evening chain is O-80.
+- **Numbers:** the faults keep their numbers of 2026-11-23, which the overnight log and
+  the other documents use as "row N" (the list was a table until 2026-11-24). Faults 14 to
+  18 are newer; fault 18 is of another planet, found by the exit rule's rechecks. The
+  order of the next turns is after the list.
 
 ## Open
 
@@ -38,9 +44,11 @@ observed.
 - **4. Hadley cells weak and narrow.** The edges are nearer; the strength is not
   investigated, and the exit rule accepts it as a limit.
 - **5. Northern jet too far north, southern too fast.** The speeds are mended; the
-  northern jet is still 7° to 8° too far north.
-- **6. Arctic ice melts out in summer.** Not investigated; the one clear failure of the
-  exit rule's coupled item.
+  northern jet is still 7° to 8° too far north, and the aquaplanets' jets sit at 43° to
+  47° (O-82).
+- **6. Arctic ice melts out in summer.** The heat budget is read (2026-11-25): snow too
+  dark, cloud trapping too much longwave, warm winter air. No mechanism tested yet; the
+  one clear failure of the exit rule's coupled item.
 - **7. Land's pattern.** The best so far.
 - **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
 - **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
@@ -57,6 +65,8 @@ observed.
   2 and 3 are still dry, and the thresholds' fit still runs to its bottom bound.
 - **17. Longwave cooling falls in the wrong layers.** Open; mending it needs a new
   mechanism (`radiation.water_rotation` is built and off).
+- **18. A planet with a 12-hour day freezes its poles.** New with these defaults; listed
+  as a known fault (the user's decision, 2026-11-25), not investigated.
 
 ### 1. Southern Ocean too warm, no ice there
 
@@ -124,22 +134,49 @@ observed.
   layers). With `radiation.shortwave_pressure_path` in the working set (O-78, O-80) both
   speeds are on the observed: 28.1 and 24.5 m/s (28.8 and 24.9 at 10,242 cells).
 - **Coupled:** the jets are 23.3 and 22.6 m/s, and the southern one is 11° too far north.
+- **On the aquaplanets (O-82):**
+  - The upper wind is a broad plateau from about 37° to 50°, with its maximum at 43° to
+    47° on the reference planet (32° on the old defaults).
+  - With fixed sea temperatures the new atmosphere's jets are at 37° to 38° and 35 to 37
+    m/s, where the old model's were at 31° and 61 m/s: the fault is the atmosphere's own
+    (my reading).
 - **Cause:**
   - The latitude: fault 9's cause (10° of the 15° go with O-73's switch).
   - The speed: the top layer's shape (fault 10); a thin top layer gives 28.5 m/s (O-62).
 - **State:**
   - The speed is mended by the thin-top layers (the user's choice, 2026-11-24).
   - The northern jet's latitude does not move with the shortwave's switch.
-- **Entries:** O-42, O-73, O-62, O-78, O-80.
+- **Entries:** O-42, O-73, O-62, O-78, O-80, O-82.
 
 ### 6. Arctic ice melts out in summer
 
 - **Now (coupled):** 0.0 M km² at its least against 4.3 observed (0.1 at 2,562 cells).
   The Arctic is +9.0 K in November and +7.6 in December.
 - **Before:** 2.7 on a planet 1.2 K too cold, and 0.7 before that.
-- **Cause:** not investigated. The winter side is fault 2.
-- **State:** back in force with the evening set (O-80); not investigated. It is now the
-  one clear failure of the exit rule's coupled item.
+- **Cause (the heat budget of 2026-11-25 over the cap north of 70°, with the ice held at
+  the observed, so not the melt's own feedback):**
+  - The snow is too dark, on the ice and on the land. Clear-sky albedo from space is 0.48
+    against CERES's 0.57 in month 1 (20 March to 20 April) and 0.35 against 0.47 in month
+    3; 35 to 55 W/m² too much clear-sky sunlight is absorbed in months 2 to 4. Snow has
+    albedo 0.65 on sea ice and on land (the sea-ice scheme's default, not fitted here).
+  - Cloud traps too much longwave all year. The longwave cloud effect is 33 to 44 W/m²
+    against CERES's 8 to 17, and the cap emits 17 to 32 W/m² too little. The model's cloud
+    there is more high than low (0.42 against 0.33).
+  - Warm air over the ice in winter: 13 to 18 W/m² of heat goes down onto the surface,
+    where NCEP has 0 to 2.
+  - Against them: the atmosphere brings in 1.10 to 1.27 PW across 70° N against 1.67
+    observed (fault 14).
+  - The winter side is fault 2.
+- **What the coupled ice does:** it starts from nothing each November, is 1.5 m thick at
+  winter's end under 37 kg/m² of snow (94 with the sea prescribed), and is gone by month 5
+  (22 July to 21 August). The open water then delays the freeze, which is the warm autumn.
+- **State:**
+  - Back in force with the evening set (O-80).
+  - The budget is read; no mechanism is tested (facts in
+    `output/m2.16.5/arctic/FACTS7.md`, not yet an O-entry).
+  - Candidates (mine): the snow's albedo, anchored to CERES's clear-sky albedo over the
+    cap; then the high cloud sheet.
+  - It is the one clear failure of the exit rule's coupled item.
 - **Entries:** O-36, O-38, O-80.
 
 ### 7. Land's pattern
@@ -335,13 +372,38 @@ observed.
     the defaults hold on the default layers only (O-81).
 - **Entries:** O-76, O-79, O-81.
 
+### 18. A planet with a 12-hour day freezes its poles
+
+Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82).
+
+- **Now (coupled, year 9):**
+  - Sea ice from about 72° at 2,562 cells and 77° at 10,242; poles at 256 to 261 K. The
+    24-hour reference has no ice and poles at 278 K.
+  - The equator is 305 K against the reference's 302 K.
+  - Its Hadley cells are 0.93 and 0.84 of the reference's at 2,562 cells, and 0.86 and
+    0.73 at 10,242; the test wanted at most 0.7.
+- **Before (old defaults):** no ice; the planet was 2.5 K warmer than its reference; cells
+  0.49 and 0.42 of the reference's.
+- **Cause:**
+  - Not investigated. The suspect is the too-small poleward heat transport (fault 14).
+  - The atmosphere's own answer to rotation is intact: with the sea fixed its cells are
+    0.44 and 0.45 of the reference's (0.52 and 0.49 on the old model).
+  - On the old defaults the planet's poles were only a few kelvin above freezing, so the
+    freeze is a small shift across a threshold (my reading).
+- **State:** listed as a known fault (the user's decision, 2026-11-25); the test now
+  asserts the weaker cells with the sea fixed.
+- **Entries:** O-82, O-53.
+
 ### Order of the next turns
 
 Proposed by me, for review.
 
 - **Next:**
-  1. The exit rule's rechecks (aquaplanets, other rotation rates).
-  2. Then, if time allows (mine, for review): the Arctic's summer ice (fault 6).
+  1. The Arctic's summer ice (fault 6). The heat budget is read (2026-11-25); which
+     candidate to test is the user's to decide.
+- **Done, the exit rule's rechecks** (2026-11-25; O-82):
+  - Accepted as passing by the user, with faults 5 and 18 listed.
+  - Two slow tests changed to fit the defaults.
 - **Done, the switch of the defaults** (the user's decisions of 2026-11-24, by menu, on my
   recommendation in O-80, section 10; O-81):
   - 588 tests pass, and the switched model reproduces O-80's kind of runs bit for bit.
@@ -387,7 +449,8 @@ cells, then at 10,242 (evening set, O-80).
 ## Exit rule
 
 The user accepted the draft below on 2026-11-24 as fine provisionally, to be revisited if
-something changes. M2.16 closes when, at 10,242 cells with the working set made the
+something changes, and kept it on 2026-11-25 with the tuning pass ending on 2026-12-02.
+M2.16 closes when, at 10,242 cells with the working set made the
 default:
 
 1. With the sea prescribed, the rows under "On target, to be kept" are inside the
@@ -403,8 +466,9 @@ default:
    (faults 10 and 5, unless the layers change), cloud cover (fault 12), hot columns (fault
    13), the Hadley cells' strength (fault 4).
 4. The rechecks pass: the aquaplanets, two other rotation rates, and doubled CO₂ with a
-   coupled warming between 2 and 4.5 K.
-5. At the deadline (2026-11-30), whatever is still outside 1 and 2 is listed in EARTH.md
+   coupled warming between 2 and 4.5 K. Done 2026-11-25 (O-82): accepted as passing by
+   the user, with faults 5 and 18 listed; the coupled warming is 3.11 K at 10,242 cells.
+5. At the deadline (2026-12-02; the user, 2026-11-25; it was 2026-11-30), whatever is still outside 1 and 2 is listed in EARTH.md
    as a known fault, mechanisms not adopted stay off, and the defaults switch to the
    working set with the one test re-baseline.
 
