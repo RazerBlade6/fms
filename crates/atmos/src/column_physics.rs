@@ -4184,7 +4184,6 @@ impl SingleColumn {
     /// An Earth-like column under the global-mean sunlight of a planet with
     /// mean stellar flux `s0`, with [`Self::SINGLE_COLUMN_CLOUD_ALBEDO`] and
     /// the constants it was calibrated with, not the 3-D model's defaults
-    /// ([`keep_single_column_constants`]).
     pub fn earth(s0: f64) -> Self {
         let mut params = PhysicsParams {
             ocean: OceanParams::slab(1.0),

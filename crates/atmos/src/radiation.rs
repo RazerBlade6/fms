@@ -1125,7 +1125,7 @@ impl<'l> Profile<'l> {
 /// layer 1, at the centred `θ̂ = (θ₀ + θ₁)/2` ([`crate::layered`]). The top
 /// layer's mean holds the stratosphere, so `θ̂` lies far above what the air
 /// at the interface has. In its place the air carries the potential
-/// temperature, at the interface, of the in-layer profile ([`Profile`],
+/// temperature, at the interface, of the in-layer profile
 /// the radiation's own, with [`RadiationParams::lapse_rate`] and
 /// [`RadiationParams::capped_top_profile`]) of the layer it leaves, from
 /// the layers' temperatures `Tₖ = θₖ Πₖ`. With `W = p_s σ̇` the mass flux
