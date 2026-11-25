@@ -468,9 +468,9 @@ default:
 4. The rechecks pass: the aquaplanets, two other rotation rates, and doubled CO₂ with a
    coupled warming between 2 and 4.5 K. Done 2026-11-25 (O-82): accepted as passing by
    the user, with faults 5 and 18 listed; the coupled warming is 3.11 K at 10,242 cells.
-5. At the deadline (2026-12-02; the user, 2026-11-25; it was 2026-11-30), whatever is still outside 1 and 2 is listed in EARTH.md
-   as a known fault, mechanisms not adopted stay off, and the defaults switch to the
-   working set with the one test re-baseline.
+5. At the deadline (2026-12-02; the user, 2026-11-25; it was 2026-11-30), whatever is
+   still outside 1 and 2 is listed in EARTH.md as a known fault, mechanisms not adopted
+   stay off, and the defaults switch to the working set with the one test re-baseline.
 
 ## Overnight log, 2026-11-23 to 24
 

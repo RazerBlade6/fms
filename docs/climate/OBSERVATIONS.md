@@ -3087,7 +3087,8 @@ pushed. Readings marked "my reading" are mine._
 
 - The rechecks count as passed, with two known faults listed in FAULTS.md: the jets'
   latitude (fault 5, already listed) and the 12-hour planet's frozen poles (new, fault 18).
-- The two failing tests are changed, the same day (on branch `recheck-tests`):
+- The two failing tests are changed, the same day (commit 83667ce; all three slow tests
+  pass):
   - The 12-hour day's weaker Hadley cells are asserted in a new test with the sea fixed.
     The coupled test keeps the narrower cells, the jets nearer the equator, the larger
     contrast, and a second belt of westerlies on at least one side.
