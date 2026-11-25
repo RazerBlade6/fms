@@ -47,9 +47,10 @@ observed.
   northern jet is still 7° to 8° too far north, and the aquaplanets' jets sit at 43° to
   47° (O-82).
 - **6. Arctic ice melts out in summer.** The snow on sea ice was too dark. At 0.80 (it
-  is 0.65; the value CERES gives) the coupled ice keeps 2.7 M km² in summer and no Arctic
-  month is more than 3.6 K off, but the globe is 0.5 K colder. Adopted by the user on
-  2026-11-26; the chain with it is running and the default is not yet changed.
+  is 0.65; the value CERES gives) the coupled ice keeps about 3 M km² in summer and the
+  warm autumn is gone, but land is 1.8 to 1.9 K too cold. Adopted by the user on
+  2026-11-26. The chain found nothing to refit (O-84); which set becomes the default is
+  the user's to decide.
 - **7. Land's pattern.** The best so far.
 - **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
 - **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
@@ -189,16 +190,36 @@ observed.
     ice still growing at year 9); 10,242 cells has the final say.
   - Month 4 (late June to late July) stays 0.09 too dark: that is bare ice
     (`ocean.ice.albedo_limit`), not touched.
+- **The chain with 0.80 (night of 2026-11-26; O-84):**
+  - It found nothing to refit. Only the anvils' strength moved
+    (`moisture.clouds.convective`, 0.0775 to 0.0596), and that is the one direction the
+    fit's targets cannot see.
+  - On independent members the refit is no better at its own targets: cost 11.06 ± 0.59
+    against 11.33 ± 0.24 with the closures kept (the defaults: 11.00 ± 0.26).
+  - The refit takes the forcing of doubled CO₂ out of tolerance: 4.13 ± 0.02 W/m² against
+    3.88 ± 0.10 with the closures kept (aim 3.9 ± 0.15).
+  - Coupled at 10,242 cells, year 9, the closures kept (two realisations) and refitted:
+    - Land: −1.94 and −1.77 K; refitted −1.39 (bound 1.5).
+    - The tropical ocean: −1.75 and −1.40 K; refitted −1.28 (bound 1.5).
+    - The globe: −0.44 and −0.32 K; refitted −0.04.
+    - The land map's error: 4.64 and 4.86 K; refitted 4.56 (bound 4.5; the defaults 4.52).
+  - The Arctic is the same in both sets over years 5 to 9: least ice 2.9 to 3.3 M km²
+    (observed 4.3), most 15.5 to 15.7 (observed 13.3), worst month of the five-year mean
+    −2.9 to −4.5 K (it was +9.1).
+  - One year is a noisy judge of the Arctic: its worst month in a single settled year is
+    2.4 to 7.6 K off, and two runs of the same set differ by 3 K in it.
 - **State:**
-  - 0.80 is adopted (the user, 2026-11-26). The chain with it runs from the closures step
-    (`output/m2.16.5/arctic/chain3`); the default changes once the user has seen its
-    result.
-  - The chain has little to pull on (my reading): with the sea prescribed the brighter
-    snow takes 0.5 W/m² of clear-sky sunlight from the globe, half the fit's tolerance. It
-    is unlikely to bring land and the tropical ocean back inside 1.5 K by itself.
+  - 0.80 is adopted (the user, 2026-11-26); the default in the code is still 0.65.
+  - Open, the user's to decide: the closures kept (my recommendation: the refit has no
+    observation behind it and costs the forcing) or refitted (land and the tropical ocean
+    back inside 1.5 K).
+  - With the closures kept, the cold of land is fault 9 showing: the net at the top is
+    −1.8 W/m² with the sea prescribed, where the aim is +1.0, and the dark snow was hiding
+    part of it.
+  - Winter ice is too extensive with 0.80 (15.4 to 16.5 M km² against 13.3).
   - Next candidates (mine), each alone: bare ice's albedo against CERES in months 4 and 5;
     the land's snow (`land.snow_albedo`, also 0.65); then the high cloud sheet.
-- **Entries:** O-36, O-38, O-80, O-83.
+- **Entries:** O-36, O-38, O-80, O-83, O-84.
 
 ### 7. Land's pattern
 
@@ -421,8 +442,10 @@ Proposed by me, for review.
 
 - **Next:**
   1. The Arctic's summer ice (fault 6). The snow on sea ice at 0.80 is adopted (the user,
-     2026-11-26; O-83) and the chain with it is running. Then the default's switch, and
-     what the colder globe needs.
+     2026-11-26; O-83) and the chain with it is run (O-84). Open: which set becomes the
+     default (the closures kept or refitted), then the default's switch.
+  2. Proposed (mine): judge the exit rule's Arctic months on the mean of years 5 to 9, not
+     on year 9 alone (O-84).
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.

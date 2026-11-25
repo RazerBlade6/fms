@@ -3347,6 +3347,281 @@ settled, and the globe is half a kelvin colder.**
   - The high cloud sheet.
   - The winter's warm air.
 
+### O-84: The chain with the brighter snow finds nothing to refit: the fit's gain does not show in independent members and its one move takes the CO₂ forcing out; coupled, the snow alone leaves land 1.8 to 1.9 K too cold
+
+_Run in the night of 2026-11-26 at full speed, on the user's word ("adopt 0.80 and run the
+chain overnight"), with the binary `output/m2.16.5/bin/fms-climate-recheck` (the defaults
+of O-81). The chain ran from the closures step and ended cleanly. I added two short runs to
+read its result: three members with the closures kept, and a second realisation of one
+coupled run. Nothing is changed in the code; the default of `ocean.ice.snow_albedo` is
+still 0.65. Which set becomes the default is the user's decision, not yet made. Runs and
+tables are in `output/m2.16.5/arctic/` (`chain3/`, `snow-members/`, `twin-a080-10242/`,
+`FACTS8.md`). Nothing pushed. Readings marked "my reading" are mine._
+
+**1. What was run, and the three sets compared throughout.**
+
+- "defaults": the model's defaults (O-80's set), snow on sea ice 0.65. Runs: `thin/chain2`.
+- "snow, closures kept": the defaults with `ocean.ice.snow_albedo` = 0.80 and nothing else
+  (`arctic/chain3-start.params`). Runs: `arctic/snow` (the test of O-83) and
+  `arctic/snow-members`.
+- "snow, closures refitted": the same, with the eight closure constants as the chain's fit
+  left them (`arctic/chain3/after-closures.params`). Runs: `arctic/chain3`.
+- `arctic/chain3`: `scripts/earth_chain.py run --from closures`, 02:07 to 03:50 (103
+  minutes), exit 0, no run failed, no fitted value on a bound.
+  - Steps: settle two years (2,562 cells, sea prescribed), the closures fit (29
+    evaluations), three members, the fine grid (three years from a cold start, then one
+    trio), coupled at 2,562 cells (present and doubled CO₂) and at 10,242 cells.
+  - Report: `arctic/chain3/report.txt`.
+  - The thresholds step was not run (decided before the launch, O-83 section 8).
+- `arctic/snow-members`: three members with the snow at 0.80 and the closures kept, from
+  chain3's settled restart, 03:53 to 04:03, exit 0. Run by me after the chain, to separate
+  what the snow does from what the refit does (the forcing above all). Report:
+  `arctic/snow-members/report.txt`.
+- `arctic/twin-a080-10242`: a second realisation of the coupled run "snow, closures kept"
+  at 10,242 cells, to measure how much year 9 scatters from run to run. The snow's albedo
+  is 0.8000001: nothing physical, the weather diverges. Run by me, 04:13 to 04:43, exit 0.
+- Reading scripts: `arctic/snow/outcome.py`, `arctic/years.py`, `polar/cpl.py`. Their
+  outputs: `arctic/chain3-outcome-10242.txt`, `chain3-outcome-2562.txt`,
+  `chain3-years-10242.txt`, `chain3-bands-10242.txt`, `chain3-tropics-years.txt`,
+  `chain3-closures-cost.txt`.
+
+**2. The closures fit: only the anvils' strength moves, and it is the direction the fit
+cannot see.**
+
+- Cost 12.03 at the start to 9.52 at its best (evaluation 28 of 29; two steps accepted,
+  17.4% and 4.2% lower). It stopped because no step leaves the current point.
+- The constants, start to fitted (rounded to 4 significant figures in the params file):
+
+| constant | defaults | fitted | change |
+| --- | --- | --- | --- |
+| `moisture.clouds.critical_humidity` | 0.312, 0.6064 | 0.3155, 0.5995 | +1.1%, −1.1% |
+| `moisture.clouds.albedo` | 0.5868, 0.314 | 0.5864, 0.3135 | −0.1%, −0.2% |
+| `moisture.clouds.convective` (the anvils' strength) | 0.07751 | 0.0596 | −23% |
+| `land.albedo` | 0.2395 | 0.2376 | −0.8% |
+| `radiation.rayleigh` | 0.08103 | 0.08009 | −1.2% |
+| `radiation.water_absorption` | 0.14 | 0.1403 | +0.2% |
+
+- Only the anvils' strength moves by more than about 1%.
+- The fit's own report names it as the direction its targets cannot tell apart: the weakest
+  direction of the Jacobian is 0.95 `moisture.clouds.convective`, with a singular value of
+  0.125 where the next are 1.08 and 1.14.
+- It is 5.2% of its (logarithmic) range from its lower bound; the chain's rule calls a
+  value "on a bound" within 2%.
+
+**3. On independent members the refit is no better at what it was fitted against.**
+
+The fit's cost (its 13 targets, no prior) of each member: one year each, sea prescribed,
+2,562 cells, each set's members a year apart.
+
+| set | members' costs | mean | standard error |
+| --- | --- | --- | --- |
+| defaults (six members) | 10.20, 11.14, 10.20, 11.39, 11.69, 11.36 | 11.00 | 0.26 |
+| snow, closures kept (three) | 11.76, 11.32, 10.92 | 11.33 | 0.24 |
+| snow, closures refitted (three) | 11.57, 9.88, 11.72 | 11.06 | 0.59 |
+
+- The refit's members cost 11.06 ± 0.59 against 11.33 ± 0.24 with the closures kept: no
+  difference that the members can show.
+- The fit's 9.52 was the lowest of 29 single years; identical constants a year apart differ
+  by 0.4 to 1.0 in cost.
+- The snow by itself costs the fit's targets 0.33 ± 0.35 (11.33 against 11.00): nothing
+  measurable either.
+- The targets that the snow moves, mean of each set's members (defaults / snow, closures
+  kept / snow, closures refitted):
+  - Clear-sky absorbed sunlight, global: 287.17 / 286.40 / 286.82 (aim 287.2 ± 1.0).
+  - Land: 248.92 / 248.17 / 248.92 (aim 248.1 ± 1.5).
+  - Sea: 302.90 / 302.13 / 302.40 (aim 303.0 ± 1.5).
+  - Sunlight absorbed at the surface: 162.37 / 161.55 / 161.76 (aim 162 ± 3).
+- The cloud targets do not move beyond their scatter:
+  - Shortwave cloud effect: −45.93 / −45.92 / −45.97.
+  - Longwave cloud effect: 27.55 / 27.67 / 27.40.
+  - Cloud cover: 0.526 / 0.527 / 0.530.
+  - Downward longwave: 340.27 / 340.08 / 340.48.
+
+**4. The sea prescribed, what is kept on target: the refit takes the forcing of doubled
+CO₂ out of its tolerance; the snow alone does not.**
+
+The chain's table (the sea prescribed). The first column of figures is the aim and its
+tolerance.
+
+| | aim, tolerance | defaults (three members, six for the forcing and feedback; fine) | snow, closures kept (three members) | snow, closures refitted (three members; fine) |
+| --- | --- | --- | --- | --- |
+| net at the top (W/m²) | 1.0, 1.5 | −1.47; −1.30 | −1.79 | −1.93; −1.62 |
+| clear-sky outgoing longwave | 266.0, 1.0 | 270.2; 269.0 | 269.9 | 270.2; 269.2 |
+| absorbed sunlight | 241.4, 1.5 | 241.3; 239.9 | 240.5 | 240.8; 240.1 |
+| longwave cloud effect | 25.5, 1.5 | 27.5; 27.8 | 27.7 | 27.4; 27.5 |
+| shortwave cloud effect | −45.7, 1.0 | −45.9; −46.7 | −45.9 | −46.0; −46.5 |
+| downward longwave | 341.5, 2.0 | 340.4; 340.9 | 340.1 | 340.5; 341.9 |
+| cloud cover | 0.674, 0.08 | 0.526; 0.528 | 0.527 | 0.530; 0.532 |
+| top layer temperature (K) | 212.63, 0.5 | 212.34; 211.63 | 212.33 | 212.41; 211.69 |
+| land temperature (K) | 282.41, 0.5 | 282.77; 282.38 | 282.49 | 282.63; 282.74 |
+| precipitable water (kg/m²) | 24.16, 1.0 | 24.87; 25.31 | 24.86 | 24.87; 25.47 |
+| forcing of doubled CO₂ (W/m²) | 3.9, 0.15 | 3.92 ± 0.06; 4.04 | 3.88 ± 0.10 | 4.13 ± 0.02; 4.27 |
+| feedback (W/m² per K) | 1.7 | 1.78 ± 0.02; 1.62 | 1.76 ± 0.03 | 1.68 ± 0.03; 1.68 |
+
+- The forcing by member: defaults 3.63, 4.09, 3.98, 3.93, 3.97, 3.93; snow, closures kept
+  3.71, 3.88, 4.06; snow, closures refitted 4.16, 4.15, 4.09 (fine grid, one trio: 4.27,
+  where the defaults gave 4.04).
+- With the closures refitted the forcing is outside its tolerance at both grids (by 0.08
+  and by 0.22); with the closures kept it is where it was. So the forcing's rise comes with
+  the refit, not with the snow.
+- Nine members with the old closures (six and three) average 3.91 with a spread of 0.15 a
+  member. The three refitted ones are 0.22 above that, about twice the standard error of
+  three members (my arithmetic).
+- Out of tolerance in every set, as before: the net, the clear-sky outgoing longwave, the
+  longwave cloud effect, cloud cover (faults 9 and 12). The net is 0.3 to 0.5 further from
+  its aim with the snow.
+- At the fine grid with the closures refitted: the shortwave cloud effect is back inside
+  (−46.5; it was out by 0.01). The top layer's temperature and precipitable water stay out
+  as before.
+
+**5. Coupled at 10,242 cells, year 9 (the exit rule's item 2).**
+
+| | defaults | snow, closures kept | snow, closures refitted | observed or bound |
+| --- | --- | --- | --- | --- |
+| globe (K) | +0.09 | −0.44 | −0.04 | within 1 |
+| land (K) | −1.38 | −1.94 | −1.39 | within 1.5 |
+| tropical ocean (K) | −1.28 | −1.75 | −1.28 | within 1.5 |
+| land map RMSE (K) | 4.52 | 4.64 | 4.56 | at most 4.5 |
+| rain map correlation | 0.611 | 0.562 | 0.594 | at least 0.55 |
+| worst Arctic month (K) | +9.0 (month 8) | −3.6 (month 10) | −6.8 (month 12) | within 6 |
+| worst month of 50° to 70° N (K) | −3.4 (month 12) | −5.8 (month 12) | −4.2 (month 1) | within 6 |
+| Arctic Ocean, annual (K) | +2.77 | −1.84 | −2.70 | within 2 (the chain's table) |
+| least northern ice (M km²) | 0.0 | 2.7 | 4.0 | 4.3 |
+| most northern ice | 14.4 | 15.7 | 15.4 | 13.3 |
+| Southern Ocean (K) | +6.98 | +6.75 | +7.38 | accepted as a limit |
+| southern ice, most / least | 0.72 / 0.09 | 0.90 / 0.14 | 0.32 / 0.09 | 14.5 / 2.4 |
+| net at the top (W/m²) | +0.25 | +0.66 | −0.02 | |
+
+- Arctic by model month, year 9 (K; month 1 is 20 March to 20 April):
+  - defaults: +0.6 +2.6 +1.7 −0.5 −0.2 +1.3 +4.6 +9.0 +7.6 +3.1 −1.5 −1.3.
+  - snow, closures kept: −2.5 −2.6 −0.3 −0.5 −1.0 −0.1 +1.0 +2.4 −2.4 −3.6 −1.8 −2.4.
+  - snow, closures refitted: +0.3 +0.5 −1.2 −0.6 −1.0 −0.9 −0.2 +0.2 −1.7 −3.9 −5.5 −6.8.
+- Northern ice by model month, year 9 (M km²; observed 13.0 11.8 10.0 7.4 5.2 4.3 5.3 7.7
+  10.1 11.8 12.9 13.3):
+  - snow, closures kept: 15.5 15.0 13.6 9.8 4.7 2.9 2.7 5.6 9.4 12.0 14.6 15.7.
+  - snow, closures refitted: 15.1 14.6 13.4 10.6 6.3 4.3 4.0 6.6 9.6 12.0 14.2 15.4.
+
+**6. Year 9 alone is a noisy judge of the Arctic: years 5 to 9.**
+
+Each run is settled in its ice from year 5 (thickness at winter's end and most ice level).
+
+| | defaults | snow, closures kept | snow, closures refitted |
+| --- | --- | --- | --- |
+| most ice, mean of years 5 to 9 (M km²) | 14.5 | 15.7 | 15.5 |
+| least ice, mean; single years | 0.0; 0.0 to 0.0 | 2.9; 2.1 to 3.8 | 2.9; 2.2 to 4.0 |
+| ice thickness in month 1 (m) | 1.37 | 1.66 | 1.63 |
+| worst Arctic month of the five-year mean (K) | +9.1 (month 8) | −2.9 (month 12) | −4.5 (month 12) |
+| worst Arctic month of each single year (K) | +9.3, +8.8, +8.8, +9.7, +9.0 | −3.7, −5.9, +2.4, +5.1, −3.6 | +5.2, −4.3, −3.3, −7.6, −6.8 |
+| globe, mean of years 5 to 9 (K; from the zonal file) | 288.41 | 288.01 | 288.21 |
+| globe, single years 5 to 9 | 288.36, 288.44, 288.43, 288.46, 288.36 | 288.05, 288.07, 288.07, 288.02, 287.83 | 288.18, 288.24, 288.18, 288.24, 288.23 |
+| 30° S to 30° N, years 5 to 9 (K, all surfaces) | 297.12, 297.23, 297.18, 296.98, 296.86 | 297.06, 297.07, 296.95, 296.63, 296.47 | 297.08, 297.22, 297.05, 296.86, 296.88 |
+
+- Arctic by model month, mean of years 5 to 9 (K):
+  - defaults: −0.6 +3.3 +1.5 −0.5 −0.2 +1.7 +4.9 +9.1 +8.0 +3.9 −0.1 −2.5.
+  - snow, closures kept: −2.2 −2.2 −0.9 −0.6 −0.9 −0.1 +0.9 +2.7 −0.4 −2.2 −2.7 −2.9.
+  - snow, closures refitted: −2.0 −0.9 −0.3 −0.5 −0.8 −0.3 +1.1 +2.9 +0.8 −1.8 −4.0 −4.5.
+- With the snow at 0.80 the Arctic's worst month of a single settled year is anywhere from
+  2.4 to 7.6 K off, in either set. With the defaults it is +8.8 to +9.7 every year (open
+  water in November, no weather in it).
+- So "−6.8 K" for the refitted set and "−3.6 K" for the kept set are two draws of the same
+  thing. Over five years the two Arctics are alike: least ice 2.9 M km² in both, the winter
+  1.5 K colder with the refit, inside the years' scatter.
+- The least ice of 4.0 M km² in the refitted set's year 9 is likewise one year; its
+  five-year mean is 2.9, as the kept set's.
+- The globe: the refitted set is 0.20 K warmer than the kept set over years 5 to 9. In
+  year 9 it is 0.40 K warmer, because the kept set has its coldest year there, 0.2 K under
+  its own years 5 to 8. At 2,562 cells, year 9: +0.01 K against −0.10 K.
+- The tropics cool through years 6 to 9 in all three runs (by 0.35 to 0.6 K), so year 9 is
+  not a steady state there.
+- With the sea prescribed the refitted set's net is lower than the kept set's (−1.93
+  against −1.79 W/m²), which would make the coupled planet colder, not warmer. So the
+  coupled warmth of the refit is not explained by the sea-prescribed budget.
+- It is not run-to-run scatter either: the second realisation of the kept set (section 7)
+  gives the same five-year globe as the first to 0.03 K.
+- So the weaker anvils warm the coupled planet by about 0.2 K in a way the sea-prescribed
+  runs do not show (my reading; the mechanism is not looked into).
+
+**7. The second realisation: how much year 9 scatters from run to run.**
+
+The same set ("snow, closures kept") run twice (the snow's albedo 0.80 and 0.8000001),
+coupled, nine years from a cold start; year 9 of each, and the refitted set beside them.
+
+| | first | second | difference | refitted set |
+| --- | --- | --- | --- | --- |
+| globe (K) | −0.44 | −0.32 | 0.12 | −0.04 |
+| land (K) | −1.94 | −1.77 | 0.17 | −1.39 |
+| tropical ocean (K) | −1.75 | −1.40 | 0.35 | −1.28 |
+| Arctic Ocean, annual (K) | −1.84 | −3.62 | 1.78 | −2.70 |
+| Southern Ocean (K) | +6.75 | +7.00 | 0.25 | +7.38 |
+| land map RMSE (K) | 4.64 | 4.86 | 0.22 | 4.56 |
+| rain map correlation | 0.562 | 0.568 | 0.006 | 0.594 |
+| least northern ice (M km²) | 2.7 | 4.0 | 1.3 | 4.0 |
+| most northern ice | 15.7 | 16.5 | 0.8 | 15.4 |
+| worst Arctic month (K) | −3.6 (month 10) | −6.7 (month 11) | 3.1 | −6.8 (month 12) |
+| worst month of 50° to 70° N (K) | −5.8 (month 12) | −5.3 (month 1) | 0.5 | −4.2 (month 1) |
+| southern ice, most / least | 0.90 / 0.14 | 1.26 / 0.27 | | 0.32 / 0.09 |
+
+- Second realisation, years 5 to 9:
+  - Globe: 288.09, 288.14, 288.03, 288.01, 287.95 (mean 288.04; the first 288.01; the
+    refitted set 288.21).
+  - Least ice: 1.9, 2.6, 3.8, 4.1, 4.0 (mean 3.3; the first 2.9).
+  - Most ice: 14.8, 15.4, 16.0, 16.4, 16.5, still rising (the first held 15.4 to 15.8).
+  - Thickness in month 1: 1.56, 1.42, 1.63, 1.64, 1.72 m.
+- Second realisation, Arctic by model month, year 9 (K): −3.1 −1.5 −2.0 −0.9 −1.2 −1.0 −1.5
+  −1.8 −0.8 −2.5 −6.7 −5.8. The worst month of each of years 5 to 9: +6.3, −4.2, −4.3,
+  −7.1, −6.7.
+- So at 10,242 cells one year 9 against another of the same set differs by:
+  - 0.1 to 0.2 K on the globe and on land,
+  - 0.35 K on the tropical ocean,
+  - 0.2 K in the land map's error,
+  - 1.3 M km² in the least ice,
+  - 1.8 K on the Arctic Ocean,
+  - 3 K in the Arctic's worst month.
+- Against that scatter, with the closures kept:
+  - Land is outside 1.5 K in both realisations (−1.94, −1.77).
+  - The tropical ocean is outside in one of two (−1.75, −1.40).
+  - The land map's error is 4.64 and 4.86 against a bound of 4.5 (4.52 with the defaults,
+    4.56 with the refit).
+- The refitted set is warmer than both: by 0.28 to 0.40 K on the globe, 0.38 to 0.55 K on
+  land, 0.12 to 0.47 K on the tropical ocean.
+
+**8. Coupled at 2,562 cells, year 9.**
+
+| | defaults | snow, closures kept | snow, closures refitted |
+| --- | --- | --- | --- |
+| globe (K) | +0.27 | −0.10 | +0.01 |
+| land (K) | −1.15 | −1.40 | −1.29 |
+| tropical ocean (K) | −1.30 | −1.31 | −1.37 |
+| Arctic Ocean (K) | +2.07 | −5.94 | −3.67 |
+| least / most northern ice (M km²) | 0.1 / 13.2 | 4.7 / 15.4 | 3.4 / 14.0 |
+| worst Arctic month (K) | +8.2 (month 8) | −6.9 (month 12) | −5.5 (month 12) |
+| land map RMSE (K) | 4.77 | 4.79 | 4.74 |
+| rain map correlation | 0.593 | 0.608 | 0.582 |
+| warming for doubled CO₂ (K) | 2.89 | not run | 3.08 |
+
+**9. My reading.**
+
+- The chain did what it is for and found nothing to refit. The fit's lower cost does not
+  show in independent members, its one sizeable move is the constant its targets cannot
+  see, and that move takes the forcing of doubled CO₂ out of its tolerance. By the working
+  rule (anchor, do not compensate) the closures should stay as they are: the adopted
+  change is the snow's albedo alone.
+- What the snow then costs is the coupled planet's temperature: in year 9 at 10,242 cells
+  land is −1.94 K and the tropical ocean −1.75 K, outside the exit rule's 1.5 K.
+  - The cause is not the snow: with the sea prescribed the net at the top is −1.5 to −1.9
+    W/m², where the aim is +1.0 (fault 9, the clear sky).
+  - The dark snow was hiding part of that in the coupled planet.
+- The refitted set would put those two back inside (land −1.39, tropical ocean −1.28), and
+  its warmth is real: 0.2 K on the globe over years 5 to 9, beyond the 0.03 K between the
+  two realisations of the kept set.
+  - But it comes through a constant with no observation behind its move, and with the
+    forcing at 4.13 ± 0.02 against 3.9 ± 0.15.
+  - The fit's targets cannot tell the anvils' 0.0775 from 0.0596; the forcing can, and it
+    prefers 0.0775.
+- Which set becomes the default is the user's decision (the closures kept, or refitted).
+- The exit rule's check of the Arctic's seasons on one year cannot tell 3 K from 7 K. A
+  mean over years 5 to 9 can (−2.9 and −4.5 K here, against +9.1 before).
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
