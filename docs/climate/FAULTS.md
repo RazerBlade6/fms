@@ -10,8 +10,9 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
 **State**
 
 - **The model:** the evening set of 2026-11-24, fitted on the thin-top layers with
-  `radiation.shortwave_pressure_path` on (O-78, O-80). It is the model's default, on six
-  layers and 10,242 cells (O-81).
+  `radiation.shortwave_pressure_path` on (O-78, O-80), and since 2026-11-26 the snow on
+  sea ice at 0.80 (O-83, O-84). It is the model's default, on six layers and 10,242 cells
+  (O-81).
 - **Files:** `reference/earth/anchored.params` holds the same values; the old defaults are
   `reference/earth/before-m2.16.params`. The set without the shortwave's switch is
   `anchored.params` at commit 472c360; the old layers' set is that file at commit 76113a7.
@@ -21,8 +22,9 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   stands provisionally.
 - **The user's decisions of 2026-11-26:** snow on sea ice at 0.80 becomes the default
   with the closures kept as they are (the chain's refit is not taken; O-84), and the exit
-  rule judges the Arctic's months on the mean of years 5 to 9. The switch of the default
-  in the code is under way.
+  rule judges the Arctic's months on the mean of years 5 to 9. The default is switched in
+  the code (2026-11-26): it reproduces the test runs byte for byte, and one slow test's
+  window was widened by a month (the rain belt's extreme moves with the weather there).
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -232,7 +234,11 @@ observed.
 - **State:**
   - 0.80 is adopted with the closures kept (the user, 2026-11-26: "Keep snow alone"). The
     refit is not taken: it has no observation behind it and costs the forcing.
-  - The switch of the default in the code is under way.
+  - The default is switched in the code (2026-11-26).
+  - Rechecked on it: the forcing of doubled CO₂ at 10,242 cells is 3.85 W/m² (aim 3.9 ±
+    0.15); the coupled warming for doubled CO₂ is 3.13 K at 2,562 cells and 3.5 to 3.6 K
+    at 10,242 (it was 3.11 K), inside 2 to 4.5 K. The two aquaplanets that carry sea ice
+    are still to be rerun at 10,242 cells.
   - With the closures kept, the cold of land is fault 9 showing: the net at the top is
     −1.8 W/m² with the sea prescribed, where the aim is +1.0, and the dark snow was hiding
     part of it.
@@ -472,9 +478,9 @@ Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82)
 Proposed by me, for review.
 
 - **Next:**
-  1. The switch of the default: snow on sea ice at 0.80, the closures kept (the user,
-     2026-11-26; O-83, O-84), with the tests that follow it and the rechecks that involve
-     sea ice.
+  1. Done 2026-11-26: the switch of the default to snow on sea ice at 0.80, the closures
+     kept (the user's decision; O-83, O-84). Left of its rechecks: the two aquaplanets
+     that carry sea ice, at 10,242 cells.
   2. Then, proposed by me and open with the user: the surface air's humidity and the
      land's evaporation (fault 8, which feeds faults 3 and 9), and a bounded test of the
      bare ice (fault 6). The papers behind the targets are in O-85.
