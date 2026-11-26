@@ -354,7 +354,9 @@ the freezing point (271.35 K) at the base.
   fraction) into the water. Surface melt takes snow, then ice, then warms the
   ocean. Snow below the waterline floods into ice.
 - **Albedo** per band rises with thickness from the water's towards 0.57 visible
-  and 0.31 near-infrared over a 0.3 m scale, blending to snow's 0.65 with cover.
+  and 0.31 near-infrared over a 0.3 m scale, blending to snow's 0.80 with cover.
+  The snow's 0.80 meets CERES's clear-sky albedo over snow-covered Arctic sea ice
+  in the first sunlit months (O-83); the scheme's own 0.65 was too dark.
 
 ## Circulation diagnostics (`circulation`)
 

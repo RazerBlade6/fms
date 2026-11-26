@@ -45,7 +45,10 @@ pub struct IceParams {
     /// Snow above this (kg m⁻²) is a separate layer, and covers the ice's
     /// albedo completely.
     pub snow_critical: f64,
-    /// Albedo of snow, in both bands.
+    /// Albedo of snow on sea ice, in both bands. 0.80 is the value at which
+    /// the clear-sky albedo over snow-covered Arctic sea ice meets CERES's in
+    /// the first sunlit months (OBSERVATIONS.md O-83); the scheme's own 0.65
+    /// left the Arctic's snow too dark.
     pub snow_albedo: f64,
     /// Share of the snow landing on a cell's ice that the wind blows into
     /// the water, at no ice cover; it falls with the cover.
@@ -93,7 +96,7 @@ impl Default for IceParams {
             snow_density: 300.0,
             snow_conductivity: 0.31,
             snow_critical: 0.05 * 300.0,
-            snow_albedo: 0.65,
+            snow_albedo: 0.80,
             snow_blown: 0.4,
             min_thickness: 0.01,
             thin: 0.15,

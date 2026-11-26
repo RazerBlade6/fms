@@ -11,6 +11,11 @@
 # without the switch is this file at commit 472c360; the set for the old layers
 # (0.25,0.4,0.55,0.7,0.85) is this file at commit 76113a7.
 #
+# Since 2026-11-26 (the user's decision) the snow on sea ice has albedo 0.80, anchored outside
+# any fit on CERES's clear-sky albedo over snow-covered Arctic sea ice (O-83); it was the
+# sea-ice scheme's 0.65 (ocean.ice.snow_albedo). The closures were not refitted for it: the
+# chain found nothing to refit (O-84). The set before it is this file at commit c620f5b.
+#
 # Fixed outside any run: the water bands' strength, the continuum and the CO2 band's width and
 # wing, by a damped least-squares fit against observed columns on these six layers
 # (scripts/anchor_longwave.py on scripts/build_columns.py's file: CERES clear-sky outgoing
@@ -77,3 +82,4 @@ radiation.continuum_opacity = 0.0118026
 radiation.co2_width = 179.459
 radiation.co2_wing = 16.2872
 radiation.ozone_absorption = 0.030
+ocean.ice.snow_albedo = 0.80
