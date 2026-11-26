@@ -104,16 +104,23 @@ observed.
   - With the evening set, coupled, it is no longer too cold in early winter; the warm
     autumn is fault 6 (O-80).
   - The prescribed-sea figure is still to be re-measured.
-- **Entries:** O-69, O-72, O-77, O-80.
+  - With the snow at 0.80 the coupled Arctic is 2.9 to 4.5 K colder than ERA5 in its
+    worst winter month (O-84). The reference is soft there: ERA5's ice surface is 5 to
+    10 K too warm in clear, cold winter conditions (Batrak & Müller 2019; O-85).
+- **Entries:** O-69, O-72, O-77, O-80, O-84, O-85.
 
 ### 3. Too much rain, most of all at 20° to 30°
 
 - **Now:** 3.35 mm/day against 2.69 observed; at 20° to 30°, 2.71 against 1.91.
 - **Before:** 3.36 and 2.72 on the afternoon set; 3.27 and 2.78 before.
+- **By land and sea (O-85, against Rodell et al. 2015):**
+  - Land: rain 2.64 mm/day against 2.17; evaporation 2.23 against 1.32; 0.42 left to run
+    off against 0.9. Land returns 84% of its rain where 61% is observed.
+  - Sea: rain 3.63 against 2.9 to 3.0; evaporation 3.76 against 3.1 to 3.4.
 - **Cause:** evaporation still takes too much of the surface's heat (fault 8); the Hadley
   cells (fault 4).
 - **State:** rain slightly worse on the thin-top set.
-- **Entries:** O-24, O-22, O-80.
+- **Entries:** O-24, O-22, O-80, O-85.
 
 ### 4. Hadley cells weak and narrow
 
@@ -169,8 +176,13 @@ observed.
     there is more high than low (0.42 against 0.33).
   - Warm air over the ice in winter: 13 to 18 W/m² of heat goes down onto the surface,
     where NCEP has 0 to 2.
-  - Against them: the atmosphere brings in 1.10 to 1.27 PW across 70° N against 1.67
-    observed (fault 14).
+  - Against them: the atmosphere brings in 1.10 to 1.27 PW across 70° N against about
+    1.5 observed (Serreze et al. 2007: 100 to 103 W/m²; the 1.67 I gave first was my own
+    residual; O-85). That is 15% to 27% short (fault 14).
+  - Checked against papers (O-85): the cloud's excess is at the top (the active sensors
+    give 19 W/m² for the year over the Arctic Ocean, CERES 13). At the surface the model's
+    cloud adds about what is measured (29 to 46 against 42 and 38); NCEP, used first, has
+    too little cloud.
   - The winter side is fault 2.
 - **What the coupled ice does:** it starts from nothing each November, is 1.5 m thick at
   winter's end under 37 kg/m² of snow (94 with the sea prescribed), and is gone by month 5
@@ -191,8 +203,14 @@ observed.
     ocean −1.75 K (−1.28), both outside 1.5 K; the land map's error is 4.64 K (4.52).
   - At 2,562 cells the same value goes too far (least ice 4.7, worst month −6.9 K, the
     ice still growing at year 9); 10,242 cells has the final say.
-  - Month 4 (late June to late July) stays 0.09 too dark: that is bare ice
-    (`ocean.ice.albedo_limit`), not touched.
+  - Months 4 to 6 (late June to late September) stay 0.06 to 0.09 too dark over pure ice
+    (`ocean.ice.albedo_limit`, not touched).
+  - The papers bound that (O-85): the model's bare ice is 0.48 and has no ponds. Measured
+    bare ice is 0.55 (first-year) to 0.65 (multiyear), but with ponds the area average is
+    0.4 to 0.5 by August. CERES near the pole asks for 0.55 to 0.6, the top of the range.
+  - The snow's 0.80 is inside the measured range (cold 0.8 to 0.9, melting 0.7 to 0.75).
+  - Snow on the ice at winter's end: 108 to 114 kg/m² with the ice prescribed, against 110
+    measured (Warren et al. 1999); 70 to 79 coupled.
 - **The chain with 0.80 (night of 2026-11-26; O-84):**
   - It found nothing to refit. Only the anvils' strength moved
     (`moisture.clouds.convective`, 0.0775 to 0.0596), and that is the one direction the
@@ -219,9 +237,11 @@ observed.
     −1.8 W/m² with the sea prescribed, where the aim is +1.0, and the dark snow was hiding
     part of it.
   - Winter ice is too extensive with 0.80 (15.4 to 16.5 M km² against 13.3).
-  - Next candidates (mine), each alone: bare ice's albedo against CERES in months 4 and 5;
-    the land's snow (`land.snow_albedo`, also 0.65); then the high cloud sheet.
-- **Entries:** O-36, O-38, O-80, O-83, O-84.
+  - Next candidates (mine), each alone: bare ice within the measured range (0.48 to
+    0.55), with the coupled snow's amount and its early melt as part of the question; the
+    land's snow (`land.snow_albedo`, 0.65; Manabe's bucket model had 0.70); then the high
+    cloud sheet.
+- **Entries:** O-36, O-38, O-80, O-83, O-84, O-85.
 
 ### 7. Land's pattern
 
@@ -245,8 +265,17 @@ observed.
     it back, and why is not traced.
   - With the shortwave's switch the two lowest layers absorb 6.1 W/m² more sunlight; the
     bottom layer is 0.6 K warmer and takes less from the surface (O-80).
-- **State:** worse again with the switch.
-- **Entries:** O-61, O-72, O-80.
+- **By land and sea (O-85, against Wild et al. 2015):**
+  - Land: latent heat 64 W/m² against 38 ± 3; sensible heat 13 against 32 (25 to 36).
+  - Sea: latent heat 109 against 100; sensible heat 7 against 16.
+- **Suspects (mine, 2026-11-26; O-85):**
+  - The surface air's humidity is taken as the bottom layer's mean, while its temperature
+    is brought down along a lapse rate. Over the warm sea the surface air sits at 87% to
+    90% relative humidity against 79% observed (Dai 2006).
+  - Land evaporates 84% of its rain against 61% observed: the soil bucket (Manabe's 15 cm
+    and 0.75) has no resistance from plants or dry soil.
+- **State:** worse again with the switch. Neither suspect is tested.
+- **Entries:** O-61, O-72, O-80, O-85.
 
 ### 9. Layers 2 to 4 too warm (layer 4 most), and the clear sky loses 4 W/m² too much
 
@@ -446,8 +475,9 @@ Proposed by me, for review.
   1. The switch of the default: snow on sea ice at 0.80, the closures kept (the user,
      2026-11-26; O-83, O-84), with the tests that follow it and the rechecks that involve
      sea ice.
-  2. Then, proposed by me: bare ice's albedo against CERES (fault 6), and one bounded
-     turn on the cold land (fault 9).
+  2. Then, proposed by me and open with the user: the surface air's humidity and the
+     land's evaporation (fault 8, which feeds faults 3 and 9), and a bounded test of the
+     bare ice (fault 6). The papers behind the targets are in O-85.
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.

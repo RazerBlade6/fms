@@ -3622,6 +3622,207 @@ coupled, nine years from a cold start; year 9 of each, and the refitted set besi
 - The exit rule's check of the Arctic's seasons on one year cannot tell 3 K from 7 K. A
   mean over years 5 to 9 can (−2.9 and −4.5 K here, against +9.1 before).
 
+### O-85: Ten papers against our targets: the snow's 0.80 holds, the bare ice's 0.48 already stands for ponded ice, the Arctic imports 1.5 PW and not 1.67, and the surface air and the land are too moist
+
+_On 2026-11-26 the user asked for papers "so that we aren't accidentally targeting
+incorrect values" and put ten in `docs/sources/M2.16/` from a list of mine. Text extracts
+were made beside the PDFs. Two reader agents pulled the values with verbatim quotes and
+pages into `output/m2.16.5/papers/ARCTIC.md` and `SURFACE.md`, and I checked quotes
+against the extracts. Page numbers are the extracts' page markers, not the journals'. No
+run was made for this; the model's figures come from kept runs, named where used. The
+citations are in the root `REFERENCES.md`. Readings marked "my reading" or "mine" are
+mine._
+
+**1. Snow on sea ice: 0.80 is inside what was measured.**
+
+- Perovich et al. 2002 (SHEBA, multiyear ice, wavelength-integrated):
+  - Cold dry snow is 0.8 to 0.9 in April and May ("the albedo was high (0.8 – 0.9) and
+    spatially uniform", page 9).
+  - 0.82 to 0.88 on 17 April under a clear sky.
+  - Melting snow is 0.7 to 0.75 on 3 June.
+  - For a given surface the albedo is 5 to 10% greater under cloud than under a clear sky
+    (page 10).
+- Perovich & Polashenski 2012 (first-year ice at Barrow): cold snow is 0.85; snow-covered
+  seasonal and multiyear ice have the same albedo.
+- The climate model the 2002 paper uses as its example (CSM) has 0.82 for cold snow and
+  0.75 for melting snow.
+- The model has one value for cold and melting snow in both bands. 0.80 (adopted
+  2026-11-26, O-83) lies between the measured cold (0.8 to 0.9) and melting (0.7 to 0.75)
+  values.
+
+**2. Bare ice: the model's 0.48 stands for ice with its ponds; CERES near the pole is not
+the whole story.**
+
+- Measured, bare (unponded) melting ice:
+  - Multiyear is 0.6 to 0.7, steady through the melt ("no systematic change in albedo"
+    over five weeks, Perovich et al. 2002 page 7).
+  - First-year is about 0.55, "about 0.1 lower than multiyear ice" (Perovich &
+    Polashenski 2012 page 1).
+- Measured, melt ponds:
+  - 0.1 to 0.4, falling through the summer.
+  - Pond fraction is over 20% of the floes at SHEBA, 0.3 to 0.4 at its peak on multiyear
+    ice and over 0.7 on level first-year ice (2012 page 1).
+- Measured, the area average:
+  - Multiyear is 0.8 to 0.9 (dry snow), 0.8 to 0.7 (melting snow), 0.7 to 0.5 in a week as
+    ponds form (from mid-June at SHEBA), 0.5 to 0.4 as they grow (0.4 by early August),
+    back to 0.8 by the end of September (2002 page 13).
+  - First-year ice is lower all through the melt (as low as 0.2).
+- CSM's "melting ice" is 0.5.
+- The model has no ponds. Its thick bare ice is 0.57 visible and 0.31 near-infrared, 0.48
+  broadband (`ocean.ice.albedo_limit`). That is the measured area average of ponded
+  multiyear ice in late summer (0.4 to 0.5), not bare ice (0.55 to 0.7).
+- Read from a kept run (`arctic/snow/sea-a080-10242`: sea and ice prescribed, snow 0.80,
+  10,242 cells, over 84.4° to 90° N), clear-sky albedo from space, model against CERES:
+  - Month 4 (21 June to 22 July): 0.38 against 0.47.
+  - Month 5 (22 July to 21 August): 0.34 against 0.42.
+  - Month 6 (21 August to 21 September): 0.40 against 0.46.
+  - So the darkness lasts all summer there, not only in month 4.
+- In that run the ice cover of the region is 0.88 to 0.91 in months 4 to 6, and the snow
+  on the ice is 108, 114, 87, 8, 0 kg/m² in months 1 to 5.
+- My reading: near the pole CERES asks for a summer surface about 0.1 brighter than the
+  model's (so an ice-and-pond value near 0.55 to 0.6).
+  - That is brighter than SHEBA's line (0.4 to 0.5, with more ponds than its
+    surroundings, and well south of the pole) and at the top of the measured range.
+  - Kay & L'Ecuyer 2013 suspect cloud left in CERES's clear-sky scenes over ice, which
+    would make CERES too bright.
+  - So a test of the bare ice should stay inside the measured range (0.48 now; 0.50 is
+    CSM's; 0.55 is bare first-year ice) and not be fitted to CERES at the pole alone.
+
+**3. Snow on the ice: the amount is right where the ice is prescribed, short where it is
+coupled.**
+
+- Warren et al. 1999 (Soviet drifting stations, multiyear ice, 1954 to 1991):
+  - The snow is deepest in May: 34 cm or 11.0 g/cm² (110 kg/m²).
+  - Density is 250 kg/m³ in September, rising to 320 in May, 300 on average.
+  - "Snow accumulates rapidly in September and October, moderately in November, very
+    slowly in December and January, then moderately again from February to May".
+  - It melts from mid-June to mid-July and "is usually absent during the second half of
+    July and all of August".
+- The model, over 84.4° to 90° N with the ice prescribed and the snow at 0.80: 108 and 114
+  kg/m² in months 1 and 2 (20 March to 21 May), 87 in month 3, 8 in month 4, none in month
+  5. The peak matches Warren's 110.
+- The model, coupled (10,242 cells, snow 0.80): 70 to 79 kg/m² over the cap in month 1
+  (37 with the old 0.65).
+  - Short of 110, on ice that forms later in the autumn than observed.
+- The model's snow density is 300 kg/m³ (`ocean.ice.snow_density`), Warren's average.
+- The model's snow is nearly gone in month 4 (8 kg/m², under the 15 kg/m² that covers the
+  ice). Warren has it melting through the first half of that month.
+- Part of month 4's darkness is the snow going two to three weeks early (my reading).
+
+**4. The Arctic's heat import: 100 to 103 W/m², not my 112.**
+
+- Serreze et al. 2007, the cap north of 70° N (15.4 million km², 72% ocean), annual:
+  - The atmosphere's energy transport converges 100 W/m² (ERA-40) or 103 (NCEP/NCAR);
+    other estimates they quote are 98, 99 and 103.
+  - Net loss at the top is 110 W/m² (ERA-40).
+  - By month the convergence is 108 (117) in January, 94 (81) in July, least in May (66).
+- 100 W/m² over 15.4 million km² is 1.54 PW (my arithmetic).
+- In O-83 I gave "the observed 112 W/m² (1.67 PW)", my own residual from CERES's top and
+  NCEP's surface. The published figure is 100 to 103 W/m², about 1.5 PW.
+- The model brings in 85 W/m² with the sea prescribed and 73 coupled (O-83): 15% to 27%
+  short of 100, not 24% to 34%.
+
+**5. ERA5's ice surface is too warm in winter, so the Arctic's winter check has a soft
+reference.**
+
+- Batrak & Müller 2019:
+  - Reanalyses and forecasts, ERA5 among them, are 5 to 10 °C too warm at the ice surface
+    in the coldest areas under clear winter skies (October to February, against satellite
+    ice surface temperature), and 5 to 15 °C in clear events at a drifting camp.
+  - Cause: no snow layer on the ice, so too much heat is conducted up. ERA5 assumes 1.5 m
+    of ice and no snow.
+  - The paper gives no all-sky mean bias and nothing for 2 m air temperature.
+- The model's Arctic is −2.9 to −4.5 K against ERA5's skin temperature in its worst
+  winter month over years 5 to 9 (O-84).
+  - Part or all of that can be the reference's own bias (my reading), so a cold winter
+    difference of this size is not evidence that the model is too cold.
+  - The 6 K bound of the exit rule is not affected; a warm difference in winter would
+    weigh more than a cold one.
+
+**6. Arctic cloud: too much longwave trapped at the top (confirmed), but probably not too
+much sent down.**
+
+- Kay & L'Ecuyer 2013, the Arctic Ocean north of 70° N, annual:
+  - Cloud's longwave effect at the top is +13 W/m² from CERES-EBAF and +19 from the
+    active sensors (2B-FLXHR-LIDAR); its shortwave effect is −25 and −31.
+  - Cloud fraction is 0.68 in the year (0.83 in October, 0.57 in June; CloudSat and
+    CALIPSO).
+  - At the surface cloud adds +42 W/m² of longwave over the year (2B-FLXHR-LIDAR); SHEBA
+    measured +38.
+  - Downwelling longwave at the surface, annual, is 248 W/m² (70° to 82° N; from a table
+    whose columns the reader agent identified by the header, so to be checked).
+- The model over the cap: longwave cloud effect at the top 33 to 44 W/m² by month (O-83);
+  over 84.4° to 90° N, 32 to 48 against CERES's 3 to 8.
+  - That is two to three times even the active sensors' 19. The finding stands.
+- The model's cloud adds 29 to 46 W/m² to the longwave reaching the surface (O-83).
+  - That is what the active sensors and SHEBA find (42 and 38), where NCEP has 26 to 32.
+  - So "26 to 32 W/m² too much longwave down at the surface" in O-83 was measured against
+    a reanalysis with too little cloud; of it only the clear-sky part (+7 to +24 by month)
+    may be the model's.
+  - CERES EBAF-Surface (asked of the user on 2026-11-26) will settle it.
+
+**7. The surface air over the sea: 79% observed, about 90% in the model's tropics.**
+
+- Dai 2006 (ships, buoys and stations, 1976 to 2004):
+  - Relative humidity of surface air is 75% to 82% over most oceans in all seasons, about
+    79% in the ocean mean, 65% over land, 74% for the globe.
+  - It varies by under 5% through the year over the oceans.
+- The model's surface air over the tropical and subtropical sea is at 0.87 to 0.90 (found
+  2026-11-24, `output/m2.16.5/thin/FACTS2.md`; that note's "observed 0.83 to 0.85" came
+  from our own columns, where the surface value is derived, not measured).
+- So the model's surface air over the warm sea is about 10 points too moist against Dai.
+- In the code the surface air's humidity is the bottom layer's mean
+  (`crates/atmos/src/surface_layer.rs`, `surface_air`: "The air's specific humidity is the
+  layer's either way"), while its temperature is brought down along a lapse rate.
+- Molteni 2003 does not say in its text how SPEEDY takes surface air from its lowest
+  layer; it points to an Appendix A on a web page, which we do not hold.
+
+**8. The water cycle and the surface's heat: the land evaporates too much.**
+
+- Rodell et al. 2015, world land, observed and optimized (mm/day):
+  - Precipitation 2.16 and 2.18; evapotranspiration 1.33 and 1.32; runoff 0.92 and 0.86.
+  - So land returns 61% to 62% of its rain.
+  - World ocean: precipitation 2.89 and 3.03; evaporation 3.08 and 3.37.
+  - World precipitation 2.68 and 2.79.
+- The model (sea prescribed, 2,562 cells, `arctic/snow-members/member-a`):
+  - Land precipitation 2.64 and evaporation 2.23 mm/day (84% returned; 0.42 left to run
+    off).
+  - Sea precipitation 3.63 and evaporation 3.76.
+  - Global precipitation 3.34.
+- Against Rodell:
+  - Land evaporation is 0.9 mm/day too high (two thirds more than observed).
+  - Land rain is 0.5 too high.
+  - Runoff is half of the observed.
+  - Sea evaporation is 0.4 to 0.7 too high.
+- Heat (Wild et al. 2015, already held and read for this, against the same run):
+  - Land latent 64.4 W/m² against 38 ± 3 (their "We adopt this value of 38.0 Wm−2").
+  - Land sensible 13.5 against 32 (25 to 36).
+  - Sea latent 108.7 against 100 ("16/100 Wm−2 over oceans").
+  - Sea sensible 6.8 against 16.
+- Manabe 1969 is where the land's bucket comes from:
+  - A field capacity of 15 cm, evaporation at the potential rate above 0.75 of it and in
+    proportion below.
+  - The model's `land.soil_water_capacity` 150 kg/m² and `land.critical_wetness` 0.75 are
+    those numbers.
+  - His snow-covered land has an albedo of 0.70 at any depth (the model's
+    `land.snow_albedo` is 0.65).
+
+**9. What it changes (mine).**
+
+- Kept: the snow on sea ice at 0.80.
+- Re-aimed: the bare-ice test.
+  - Its range is the measured one (0.48 to about 0.55).
+  - The coupled snow amount (70 to 79 against 110 kg/m²) and the melt's timing are part of
+    the same question.
+- Corrected: the Arctic's heat import (1.5 PW, not 1.67); the surface's longwave over the
+  Arctic (the model's cloud share is about right; NCEP's was low).
+- Softened: the Arctic's cold winter months against ERA5.
+- Strengthened: the two surface avenues.
+  - The surface air over the warm sea is 10 points too moist.
+  - Land evaporates two thirds more than observed.
+- Still wanted: SPEEDY's Appendix A; CERES EBAF-Surface; Persson et al. 2002 (measured
+  fluxes over the ice); Trenberth, Fasullo & Kiehl 2009; Milly 1992.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and

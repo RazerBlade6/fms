@@ -179,7 +179,9 @@ These are currently only for the `fms-climate` module.
   physical parametrizations. I: Model climatology and variability in
   multi-decadal experiments. _Clim. Dyn._ 20, 175–191.
   [doi:10.1007/s00382-002-0268-2](https://doi.org/10.1007/s00382-002-0268-2)
-  — SPEEDY: clouds from relative humidity and convective rain.
+  — SPEEDY: clouds from relative humidity and convective rain. How it takes
+  the surface air from its lowest layer is in its web Appendix A, not in the
+  paper ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
 - **Vavrus, S. & Waliser, D. (2008).** An improved parameterization for
   simulating Arctic cloud amount in the CCSM3 climate model. _J. Climate._
   [doi:10.1175/2008JCLI2299.1](https://doi.org/10.1175/2008JCLI2299.1)
@@ -303,3 +305,65 @@ Kept in `reference/earth` (see its SOURCES.md) and compared against by
   the v4 user guide gives for the series; no version-4 DOI confirmed)
   — monthly sea-ice area and extent per hemisphere, and the Arctic pole-hole
   sizes (user guide, Table 8).
+
+## Earth's Arctic, surface fluxes and water cycle
+
+Measurements and budgets the model's Earth is checked against
+([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+
+- **Perovich, D. K., Grenfell, T. C., Light, B. & Hobbs, P. V. (2002).**
+  Seasonal evolution of the albedo of multiyear Arctic sea ice. _J. Geophys.
+  Res._ 107(C10), 8044.
+  [doi:10.1029/2000JC000438](https://doi.org/10.1029/2000JC000438)
+  — measured albedo of snow, bare ice and ponds on multiyear ice through a
+  year; checks `ocean.ice.snow_albedo` and `ocean.ice.albedo_limit`
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Perovich, D. K. & Polashenski, C. (2012).** Albedo evolution of seasonal
+  Arctic sea ice. _Geophys. Res. Lett._ 39, L08501.
+  [doi:10.1029/2012GL051432](https://doi.org/10.1029/2012GL051432)
+  — the same for first-year ice
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Warren, S. G., Rigor, I. G., Untersteiner, N., Radionov, V. F., Bryazgin,
+  N. N., Aleksandrov, Y. I. & Colony, R. (1999).** Snow depth on Arctic sea
+  ice. _J. Climate_ 12, 1814–1829.
+  [doi:10.1175/1520-0442(1999)012<1814:SDOASI>2.0.CO;2](<https://doi.org/10.1175/1520-0442(1999)012%3C1814:SDOASI%3E2.0.CO;2>)
+  (not printed in the paper; confirmed with Crossref.) — snow depth and mass
+  on Arctic sea ice by season
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Serreze, M. C., Barrett, A. P., Slater, A. G., Steele, M., Zhang, J. &
+  Trenberth, K. E. (2007).** The large-scale energy budget of the Arctic. _J.
+  Geophys. Res._ 112, D11122.
+  [doi:10.1029/2006JD008230](https://doi.org/10.1029/2006JD008230)
+  — the Arctic's energy budget north of 70° N; the atmosphere's heat import
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Batrak, Y. & Müller, M. (2019).** On the warm bias in atmospheric
+  reanalyses induced by the missing snow over Arctic sea-ice. _Nat. Commun._
+  10, 4170.
+  [doi:10.1038/s41467-019-11975-3](https://doi.org/10.1038/s41467-019-11975-3)
+  — reanalyses, ERA5 among them, are too warm at the ice surface in winter
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Kay, J. E. & L'Ecuyer, T. (2013).** Observational constraints on Arctic
+  Ocean clouds and radiative fluxes during the early 21st century. _J.
+  Geophys. Res. Atmos._ 118, 7219–7236.
+  [doi:10.1002/jgrd.50489](https://doi.org/10.1002/jgrd.50489)
+  — Arctic Ocean cloud cover and cloud radiative effects at the top and the
+  surface ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Dai, A. (2006).** Recent climatology, variability, and trends in global
+  surface humidity. _J. Climate_ 19, 3589–3606.
+  [doi:10.1175/JCLI3816.1](https://doi.org/10.1175/JCLI3816.1)
+  (DOI from Crossref; the paper doesn't print it. The file name says 2005.)
+  — observed relative and specific humidity of surface air over land and sea
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Rodell, M., Beaudoing, H. K., L'Ecuyer, T. S., et al. (2015).** The
+  observed state of the water cycle in the early twenty-first century. _J.
+  Climate_ 28, 8289–8318.
+  [doi:10.1175/JCLI-D-14-00555.1](https://doi.org/10.1175/JCLI-D-14-00555.1)
+  — precipitation, evaporation and runoff over land and ocean
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Manabe, S. (1969).** Climate and the ocean circulation. I. The
+  atmospheric circulation and the hydrology of the Earth's surface. _Mon. Wea.
+  Rev._ 97, 739–774.
+  [doi:10.1175/1520-0493(1969)097<0739:CATOC>2.3.CO;2](<https://doi.org/10.1175/1520-0493(1969)097%3C0739:CATOC%3E2.3.CO;2>)
+  (DOI from Crossref; the paper doesn't print it.) — the soil bucket the land
+  model's capacity and critical wetness come from
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
