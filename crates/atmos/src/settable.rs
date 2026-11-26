@@ -381,6 +381,7 @@ settable!(SurfaceLayerParams {
     top_profile,
     wetness_in_buoyancy,
     air_lapse_rate,
+    air_humidity_profile,
 });
 
 settable!(LandParams {
@@ -780,6 +781,14 @@ mod tests {
             Some("false")
         );
         assert!(set(&mut p, "surface_layer.top_profile", "1").is_err());
+        assert!(!p.surface_layer.air_humidity_profile);
+        set(&mut p, "surface_layer.air_humidity_profile", "true").unwrap();
+        assert!(p.surface_layer.air_humidity_profile);
+        assert_eq!(
+            get(&p, "surface_layer.air_humidity_profile").as_deref(),
+            Some("true")
+        );
+        assert!(set(&mut p, "surface_layer.air_humidity_profile", "1").is_err());
         set(&mut p, "ocean.eddies.max_slope", "0.003").unwrap();
         set(&mut p, "ocean.gyres.depth", "800").unwrap();
         assert_eq!(p.ocean.gyres.unwrap().depth, 800.0);
@@ -943,6 +952,7 @@ mod tests {
         set(&mut p, "moisture.clouds.anvil_temperature", "219.5").unwrap();
         set(&mut p, "surface_layer.air_lapse_rate", "0.0065").unwrap();
         set(&mut p, "surface_layer.top_profile", "true").unwrap();
+        set(&mut p, "surface_layer.air_humidity_profile", "true").unwrap();
         for params in [PhysicsParams::default(), p] {
             let text = list_text(&params);
             let mut back = PhysicsParams {
@@ -974,7 +984,7 @@ mod tests {
         assert_eq!(count("radiation."), 24);
         assert_eq!(count("moisture.clouds."), 10);
         assert_eq!(count("moisture."), 10 + 10);
-        assert_eq!(count("surface_layer."), 12);
+        assert_eq!(count("surface_layer."), 13);
         assert_eq!(count("land."), 14);
         assert_eq!(count("orography."), 5);
         assert_eq!(count("ocean.ice."), 24);
@@ -982,7 +992,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 24 + 20 + 12 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 24 + 20 + 13 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

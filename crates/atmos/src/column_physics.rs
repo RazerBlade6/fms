@@ -144,7 +144,7 @@ use crate::radiation::{
 };
 use crate::surface_layer::{
     RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
-    entrainment_velocity, exchange, exchange_over, supply, surface_air,
+    entrainment_velocity, exchange, exchange_over, supply, surface_air, surface_air_humidity,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -2155,6 +2155,9 @@ impl<'a> ColumnPhysics<'a> {
                 );
                 // Heights of the layer's mean level and top (hypsometric).
                 let t = theta * exner[bottom];
+                // The surface air's specific humidity: the layer's, or its
+                // relative humidity at the surface air's temperature.
+                let q_air = surface_air_humidity(sl, q, t, mean_sigma[bottom] * ps, air, ps);
                 let scale = rd * t / g;
                 let height = scale * log_mean;
                 let depth = -scale * log_top;
@@ -2165,7 +2168,7 @@ impl<'a> ColumnPhysics<'a> {
                     wind,
                     height,
                     theta: air_theta,
-                    humidity: q,
+                    humidity: q_air,
                     surface_temperature: ts,
                     ps,
                     surface_exner,
@@ -2182,7 +2185,7 @@ impl<'a> ColumnPhysics<'a> {
                     };
                 let tile = |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| {
                     let x = exchange_at(ts, surface, wetness);
-                    let deficit = x.surface_saturation - q;
+                    let deficit = x.surface_saturation - q_air;
                     let momentum = x.momentum(density);
                     TileFlux {
                         sensible: density * cp * x.heat * x.speed * (ts - air),
@@ -2208,8 +2211,8 @@ impl<'a> ColumnPhysics<'a> {
                         let water = latent * density * x.moisture * x.speed;
                         let qs = x.surface_saturation;
                         let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
-                        let water = water * supply(qs - q, wetness);
-                        (heat * (t - air) + water * (qs - q), heat + water * dqs)
+                        let water = water * supply(qs - q_air, wetness);
+                        (heat * (t - air) + water * (qs - q_air), heat + water * dqs)
                     };
                 let fraction = this.land_fraction[i];
                 let mut tiles = [TileFlux::default(); 3];
@@ -4154,6 +4157,7 @@ fn keep_single_column_constants(params: &mut PhysicsParams) {
     s.top_profile = false;
     s.wetness_in_buoyancy = false;
     s.air_lapse_rate = 0.0;
+    s.air_humidity_profile = false;
 }
 
 /// A single column's equilibrium.

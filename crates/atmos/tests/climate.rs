@@ -786,6 +786,83 @@ fn surface_air_on_a_lapse_rate_is_colder_and_takes_more_heat_and_water() {
 }
 
 #[test]
+fn with_the_humidity_profile_open_water_evaporates_less_into_moister_surface_air() {
+    // The same state over an open sea warmer than the air, the surface air
+    // on 6.5 K/km (the default): with `surface_layer.air_humidity_profile`
+    // the surface air takes the bottom layer's relative humidity at its own
+    // temperature, moister than the layer's mean, so the sea's humidity
+    // deficit is smaller and it evaporates less. The default (off) is the
+    // model before, bit for bit.
+    let planet = Planet::earth();
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let n_cells = mesh.n_cells();
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        Levels::new(&CLIMATE_LEVELS),
+        mesh.vertices()
+            .iter()
+            .map(|p| 2.0 * planet.rotation_rate() * p.z)
+            .collect(),
+        vec![0.0; n_cells],
+    );
+    let (mut state, ts) = initial_state(&model, &planet, &PhysicsParams::default());
+    let dt = LayeredSemiImplicit::stable_dt(&model, 120.0, 0.6);
+    let dt = DAY / (DAY / dt).ceil();
+    // Winds for the exchange.
+    let layers = state.u.len();
+    for (k, u) in state.u.iter_mut().enumerate() {
+        for (e, u) in u.iter_mut().enumerate() {
+            *u = 8.0 * fms_math::sin(0.37 * e as f64) * (layers - k) as f64 / layers as f64;
+        }
+    }
+    let sea: Vec<f64> = mesh
+        .cell_centers()
+        .iter()
+        .map(|p| ts + 8.0 + 6.0 * (1.0 - p.z * p.z))
+        .collect();
+    let latent = |params: PhysicsParams| {
+        let physics = ColumnPhysics::new(
+            &model,
+            &planet,
+            params.with_step(dt, planet.solar_day()),
+            0.0,
+            &state,
+            sea.clone(),
+        );
+        physics
+            .cell_fields()
+            .into_iter()
+            .find(|f| f.name == "atm.latent_heat_flux")
+            .expect("no latent heat flux")
+            .values
+    };
+    let with = |air_humidity_profile: bool| PhysicsParams {
+        surface_layer: SurfaceLayerParams {
+            air_humidity_profile,
+            ..SurfaceLayerParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let default = latent(PhysicsParams::default());
+    let off = latent(with(false));
+    let on = latent(with(true));
+    assert_eq!(default, off, "off is the default");
+    for i in 0..n_cells {
+        assert!(off[i] > 0.0, "{i}: the sea evaporates");
+        assert!(on[i] > 0.0 && on[i] < off[i], "{i}: {} {}", on[i], off[i]);
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    eprintln!(
+        "latent heat over the sea: {:.2} W/m² off, {:.2} W/m² with the profile",
+        mean(&off),
+        mean(&on)
+    );
+}
+
+#[test]
 fn six_layers_run_with_the_surface_air_on_a_lapse_rate() {
     // Ten days on the six layers with land, the surface air brought down
     // along 6.5 K/km: no blow-up, and every field finite.

@@ -114,6 +114,18 @@ pub struct SurfaceLayerParams {
     /// 0 for the dry adiabat, the layer well mixed down to the surface
     /// (0.0065, the standard atmosphere's).
     pub air_lapse_rate: f64,
+    /// Whether the surface air's specific humidity in the surface exchange
+    /// is the bottom layer's relative humidity at the surface air's
+    /// temperature and pressure ([`surface_air_humidity`]; false: the
+    /// layer's mean specific humidity, the model before). A layer 150 hPa
+    /// thick is drier in the mean than the air at its bottom, so with the
+    /// mean the evaporation sees air that is too dry. The convective parcel
+    /// still takes the layer's humidity. Only where
+    /// [`air_lapse_rate`](Self::air_lapse_rate) is not 0 (at 0 the layer is
+    /// well mixed and its humidity is the surface air's). A test of
+    /// 2026-11-26, off by default (docs/climate/OBSERVATIONS.md O-85,
+    /// section 7).
+    pub air_humidity_profile: bool,
 }
 
 impl Default for SurfaceLayerParams {
@@ -131,6 +143,7 @@ impl Default for SurfaceLayerParams {
             top_profile: true,
             wetness_in_buoyancy: true,
             air_lapse_rate: 0.0065,
+            air_humidity_profile: false,
         }
     }
 }
@@ -440,7 +453,9 @@ pub enum Surface {
 /// dry adiabat again). With `Γ` the radiation's lapse rate,
 /// [`crate::radiation::RadiationParams::lapse_rate`], `T_a` is the
 /// radiation's temperature at the layer's bottom edge. The air's specific
-/// humidity is the layer's either way.
+/// humidity is the layer's, or with
+/// [`SurfaceLayerParams::air_humidity_profile`] the layer's relative humidity
+/// at `T_a` ([`surface_air_humidity`]).
 pub fn surface_air(
     params: &SurfaceLayerParams,
     gas: Gas,
@@ -458,6 +473,39 @@ pub fn surface_air(
     (air, air / surface_exner)
 }
 
+/// The surface air's specific humidity (kg kg⁻¹) under a bottom layer of
+/// specific humidity `humidity` (`q_L`), mean temperature
+/// `layer_temperature` (`T_L = θ_L Π̄_L`) and mean pressure `layer_pressure`
+/// (`p̄_L = σ̄_L p_s`, Pa), for surface air at `air_temperature` (`T_a` of
+/// [`surface_air`], K) and surface pressure `ps` (Pa). The surface exchange
+/// takes it as the air's humidity.
+///
+/// With [`SurfaceLayerParams::air_humidity_profile`] and
+/// [`SurfaceLayerParams::air_lapse_rate`] not 0, the layer's relative
+/// humidity `RH_L = q_L / q*(T_L, p̄_L)` holds down to the surface along the
+/// in-layer temperature profile: `q_a = min(RH_L, 1) q*(T_a, p_s)`, and 0
+/// where `q_L` is not above 0. On the standard lapse rate that is moister
+/// than `q_L`, as the air at a layer's bottom is. Otherwise
+/// (the switch off, or the layer well mixed) it is `humidity` itself.
+pub fn surface_air_humidity(
+    params: &SurfaceLayerParams,
+    humidity: f64,
+    layer_temperature: f64,
+    layer_pressure: f64,
+    air_temperature: f64,
+    ps: f64,
+) -> f64 {
+    if !params.air_humidity_profile || params.air_lapse_rate == 0.0 {
+        return humidity;
+    }
+    if humidity <= 0.0 {
+        return 0.0;
+    }
+    let table = SaturationTable::get();
+    let relative = humidity / table.humidity(layer_temperature, layer_pressure);
+    relative.min(1.0) * table.humidity(air_temperature, ps)
+}
+
 /// The air at the bottom model layer and the surface under it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceAir {
@@ -469,7 +517,8 @@ pub struct SurfaceAir {
     /// [`surface_air`]: the bottom layer's where it is well mixed down to
     /// the surface.
     pub theta: f64,
-    /// The bottom layer's specific humidity.
+    /// The surface air's specific humidity, [`surface_air_humidity`]: the
+    /// bottom layer's by default.
     pub humidity: f64,
     /// Surface temperature (K).
     pub surface_temperature: f64,
@@ -1178,6 +1227,102 @@ mod tests {
                 if ps == 1.0e5 {
                     eprintln!(
                         "{n} layers, T_L 282.07 K at 1000 hPa: surface air {t0:.4} K on the dry adiabat, {t:.4} K on 6.5 K/km"
+                    );
+                }
+            }
+        }
+    }
+
+    /// For the bottom layer of `levels` at `ps` under `theta`: its mean
+    /// temperature and pressure, and the surface air's temperature under
+    /// `p`, `(T_L, p̄_L, T_a)`.
+    fn bottom_layer_and_air(
+        p: &SurfaceLayerParams,
+        levels: &Levels,
+        ps: f64,
+        theta: f64,
+    ) -> (f64, f64, f64) {
+        let gas = Gas::EARTH_AIR;
+        let n = levels.count();
+        let exner = levels.layer_exner(gas, ps);
+        let (air, _) = bottom_air(p, levels, ps, theta);
+        (
+            theta * exner[n - 1],
+            levels.mean_sigma(gas)[n - 1] * ps,
+            air,
+        )
+    }
+
+    #[test]
+    fn off_or_well_mixed_the_surface_airs_humidity_is_the_layers_itself() {
+        assert!(!SurfaceLayerParams::default().air_humidity_profile);
+        let off = SurfaceLayerParams::default();
+        let mixed = SurfaceLayerParams {
+            air_humidity_profile: true,
+            air_lapse_rate: 0.0,
+            ..SurfaceLayerParams::default()
+        };
+        for p in [off, mixed] {
+            for levels in surface_air_levels() {
+                for ps in [1.0e5, 9.0e4, 6.5e4] {
+                    for theta in [250.0, 288.3, 310.0] {
+                        let (t_l, p_l, t_a) = bottom_layer_and_air(&p, &levels, ps, theta);
+                        let saturation = SaturationTable::get().humidity(t_l, p_l);
+                        for q in [0.0, 1.0e-4, 0.3 * saturation, 1.2 * saturation, -1.0e-6] {
+                            assert_eq!(surface_air_humidity(&p, q, t_l, p_l, t_a, ps), q);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_profile_an_unsaturated_layer_keeps_its_relative_humidity_at_the_surface() {
+        let p = SurfaceLayerParams {
+            air_humidity_profile: true,
+            ..SurfaceLayerParams::default()
+        };
+        assert_eq!(p.air_lapse_rate, 0.0065);
+        let table = SaturationTable::get();
+        for levels in surface_air_levels() {
+            for ps in [1.0e5, 9.0e4, 6.5e4] {
+                for theta in [250.0, 288.3, 310.0] {
+                    let (t_l, p_l, t_a) = bottom_layer_and_air(&p, &levels, ps, theta);
+                    assert!(t_a > t_l, "{t_a} {t_l}");
+                    for relative in [0.05, 0.5, 0.8, 0.99] {
+                        let q = relative * table.humidity(t_l, p_l);
+                        let q_a = surface_air_humidity(&p, q, t_l, p_l, t_a, ps);
+                        let at_surface = q_a / table.humidity(t_a, ps);
+                        let in_layer = q / table.humidity(t_l, p_l);
+                        assert!(
+                            (at_surface / in_layer - 1.0).abs() < 1e-12,
+                            "{at_surface} {in_layer}"
+                        );
+                        assert!(q_a > q, "{q_a} {q}");
+                    }
+                    assert_eq!(surface_air_humidity(&p, 0.0, t_l, p_l, t_a, ps), 0.0);
+                    assert_eq!(surface_air_humidity(&p, -1.0e-6, t_l, p_l, t_a, ps), 0.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_profile_a_supersaturated_layer_gives_saturated_surface_air() {
+        let p = SurfaceLayerParams {
+            air_humidity_profile: true,
+            ..SurfaceLayerParams::default()
+        };
+        let table = SaturationTable::get();
+        for levels in surface_air_levels() {
+            for ps in [1.0e5, 9.0e4, 6.5e4] {
+                for theta in [250.0, 288.3, 310.0] {
+                    let (t_l, p_l, t_a) = bottom_layer_and_air(&p, &levels, ps, theta);
+                    let q = 1.2 * table.humidity(t_l, p_l);
+                    assert_eq!(
+                        surface_air_humidity(&p, q, t_l, p_l, t_a, ps),
+                        table.humidity(t_a, ps)
                     );
                 }
             }
