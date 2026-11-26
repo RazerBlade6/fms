@@ -25,6 +25,9 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   rule judges the Arctic's months on the mean of years 5 to 9. The default is switched in
   the code (2026-11-26): it reproduces the test runs byte for byte, and one slow test's
   window was widened by a month (the rain belt's extreme moves with the weather there).
+- **Open with the user (2026-11-26):** whether to adopt
+  `surface_layer.air_humidity_profile` (a test, off by default; O-86). It touches faults
+  3, 8, 9, 12, 15 and 16 below, whose figures are still those of the default without it.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -46,7 +49,9 @@ observed.
   a limit (it goes to the ocean's stage).
 - **2. Polar winter too cold.** Eased coupled: no longer too cold in early winter (the
   warm autumn is fault 6); with the sea prescribed still to be re-measured.
-- **3. Too much rain.** Open; slightly worse on the thin-top set.
+- **3. Too much rain.** Open. A cause is found and tested (O-86): with the surface air's
+  humidity taken along the in-layer profile rain is 2.98 mm/day (it is 3.34; observed 2.7
+  to 2.8). Not adopted yet.
 - **4. Hadley cells weak and narrow.** The edges are nearer; the strength is not
   investigated, and the exit rule accepts it as a limit.
 - **5. Northern jet too far north, southern too fast.** The speeds are mended; the
@@ -55,21 +60,31 @@ observed.
 - **6. Arctic ice melts out in summer.** The snow on sea ice was too dark. At 0.80 (it
   is 0.65; the value CERES gives) the coupled ice keeps about 3 M km² in summer and the
   warm autumn is gone, but land is 1.8 to 1.9 K too cold. Adopted by the user on
-  2026-11-26 with the closures kept; the chain found nothing to refit (O-84).
+  2026-11-26 with the closures kept; the chain found nothing to refit (O-84). Bare ice
+  at 0.55 (a test) brings the summer ice to 4.7 M km² and makes the winter colder (O-86).
 - **7. Land's pattern.** The best so far.
-- **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
-- **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
-  layer 4's warmth and the dryness of layers 2 and 3 are without a cause.
+- **8. Surface gives too little sensible heat.** A cause is found and tested (O-86): the
+  surface air took the bottom layer's mean humidity, so evaporation saw air that was too
+  dry. With the switch sensible heat is 18 W/m² (it is 9; observed 20.7). Not adopted yet.
+- **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault.
+  With the humidity switch and its refit (a test, O-86) the clear-sky outgoing longwave
+  is on its aim and layers 2 to 4 are within 1.5 K, but the lower troposphere is 1.3 K
+  too cold and the net 1.2 W/m² over its aim.
 - **10. Top layer's shape.** A limit, accepted.
 - **11. Feedback to warming.** Near its aim.
 - **12. Too little cloud cover.** A limit, accepted; the longwave cloud effect is now 0.5
-  outside its tolerance.
+  outside its tolerance. With the humidity switch's refit (a test, O-86) the cover is
+  0.62 with both cloud effects inside their tolerances.
 - **13. Hot columns lose too much heat.** Watching; the exit rule accepts it as a limit.
 - **14. Too little heat carried poleward; the top too flat.** Open; the two radiation
   mechanisms wait for it.
-- **15. Coupled planet too cold outside the south.** Eased; inside the exit rule's bounds.
+- **15. Coupled planet too cold outside the south.** Back with the brighter snow: land
+  −1.8 to −1.9 K, the tropical ocean −1.4 to −1.75 K (O-84). With the humidity switch (a
+  test, O-86) both are within 0.5 K and the globe is +1.9 K, the Southern Ocean showing.
 - **16. Upper troposphere too dry; its reference had a hole.** The hole is mended; layers
-  2 and 3 are still dry, and the thresholds' fit still runs to its bottom bound.
+  2 and 3 are still dry, and the thresholds' fit still runs to its bottom bound. With the
+  humidity switch (a test, O-86) the bottom bound no longer matters and the top threshold
+  runs to its upper bound instead.
 - **17. Longwave cooling falls in the wrong layers.** Open; mending it needs a new
   mechanism (`radiation.water_rotation` is built and off).
 - **18. A planet with a 12-hour day freezes its poles.** New with these defaults; listed
@@ -121,8 +136,15 @@ observed.
   - Sea: rain 3.63 against 2.9 to 3.0; evaporation 3.76 against 3.1 to 3.4.
 - **Cause:** evaporation still takes too much of the surface's heat (fault 8); the Hadley
   cells (fault 4).
-- **State:** rain slightly worse on the thin-top set.
-- **Entries:** O-24, O-22, O-80, O-85.
+- **Tested (2026-11-26, O-86):**
+  - `surface_layer.air_humidity_profile` with its refit: rain 2.98 mm/day, the sea's rain
+    and evaporation inside the observed ranges (3.13 and 3.31 mm/day), rain on the equator
+    4.75 against 4.54, at 20° to 30° 2.54 against 1.91.
+  - `land.critical_wetness` at 1.0, 1.5 and 3.0: the share of land rain evaporated goes
+    0.84, 0.82, 0.79 against 0.61, and what the land keeps stays 0.43 to 0.49 mm/day
+    against 0.9. The soil is not the lever: the land imports half the observed water.
+- **State:** rain slightly worse on the thin-top set. The humidity switch is not adopted.
+- **Entries:** O-24, O-22, O-80, O-85, O-86.
 
 ### 4. Hadley cells weak and narrow
 
@@ -243,11 +265,17 @@ observed.
     −1.8 W/m² with the sea prescribed, where the aim is +1.0, and the dark snow was hiding
     part of it.
   - Winter ice is too extensive with 0.80 (15.4 to 16.5 M km² against 13.3).
-  - Next candidates (mine), each alone: bare ice within the measured range (0.48 to
-    0.55), with the coupled snow's amount and its early melt as part of the question; the
-    land's snow (`land.snow_albedo`, 0.65; Manabe's bucket model had 0.70); then the high
-    cloud sheet.
-- **Entries:** O-36, O-38, O-80, O-83, O-84, O-85.
+  - Tested (2026-11-26, O-86): bare ice at 0.55, the top of the measured range
+    (`ocean.ice.albedo_limit` 0.653, 0.355), coupled at 10,242 cells. Over years 5 to 9
+    the least ice is 4.7 M km² (2.9 and 3.3 on the default; observed 4.3), the most 16.3
+    (15.7; observed 13.3), and the worst winter month −5.1 K against ERA5 (−2.9 and
+    −3.6). The globe does not move. Not adopted.
+  - With the humidity switch (a test) the planet is warmer and the summer ice is gone
+    again (0.4 M km²), so the bare ice is to be decided after that switch (my reading).
+  - Next candidates (mine): the coupled snow's amount and its early melt; the land's snow
+    (`land.snow_albedo`, 0.65; Manabe's bucket model had 0.70); then the high cloud
+    sheet.
+- **Entries:** O-36, O-38, O-80, O-83, O-84, O-85, O-86.
 
 ### 7. Land's pattern
 
@@ -280,8 +308,15 @@ observed.
     90% relative humidity against 79% observed (Dai 2006).
   - Land evaporates 84% of its rain against 61% observed: the soil bucket (Manabe's 15 cm
     and 0.75) has no resistance from plants or dry soil.
-- **State:** worse again with the switch. Neither suspect is tested.
-- **Entries:** O-61, O-72, O-80, O-85.
+- **Tested (2026-11-26, O-86):**
+  - The first suspect holds. `surface_layer.air_humidity_profile` gives the surface air
+    the bottom layer's relative humidity at the surface's temperature and pressure, with
+    no chosen number. With it and its refit: sea sensible heat 17 W/m² and latent 96
+    (observed 16 and 100); land sensible 21 and latent 61 (32 and 38); global 18 and 86
+    (20.7 and 82).
+  - The second does not: the soil's parameter barely moves the land's share (fault 3).
+- **State:** the switch is built and off by default; adopting it is the user's decision.
+- **Entries:** O-61, O-72, O-80, O-85, O-86.
 
 ### 9. Layers 2 to 4 too warm (layer 4 most), and the clear sky loses 4 W/m² too much
 
@@ -330,7 +365,15 @@ observed.
   - Still without a cause: layer 4's warmth and the dryness of layers 2 and 3.
   - Suspects left: where the longwave's cooling falls (fault 17) and the moist surface
     air of the tropics.
-- **Entries:** O-77, O-78, O-79, O-80, O-73, O-68, O-63.
+- **Tested (2026-11-26, O-86): the moist surface air was a cause.** With
+  `surface_layer.air_humidity_profile` and its refit (three members; 10,242 cells):
+  - Clear-sky outgoing longwave: 266.0 W/m², on its aim; 264.6, now 0.4 under.
+  - Layers 2, 3 and 4: +0.2, −0.8 and +1.5 K against NCEP (they were +1.6, +1.0, +3.5).
+  - Net at the top: +2.19 and +2.36 W/m², inside 1.0 ± 1.5 but 1.2 to 1.4 over the aim.
+  - The cost: layers 5 and 6 are 1.2 and 1.3 K too cold, and the clear sky sends 11 W/m²
+    too little longwave down (300 against 311), with low cloud covering for it.
+  - Not adopted; the user's decision.
+- **Entries:** O-77, O-78, O-79, O-80, O-73, O-68, O-63, O-86.
 
 ### 10. Top layer's shape
 
@@ -360,7 +403,11 @@ observed.
   - The cover is 0.07 outside its band.
   - The longwave cloud effect is now 0.5 outside its tolerance (27.5 against 25.5 ± 1.5;
     O-80).
-- **Entries:** O-25, O-80.
+  - Tested (2026-11-26, O-86): with the humidity switch the closures' fit reaches a cover
+    of 0.62 with the longwave cloud effect at 26.2 and the shortwave at −45.1 W/m², all
+    inside their tolerances, by moving cloud from the high sheet to the low one (low cloud
+    0.53, high 0.22). So the limit was partly the state the clouds sat in. Not adopted.
+- **Entries:** O-25, O-80, O-86.
 
 ### 13. Hot columns lose too much heat
 
@@ -420,7 +467,12 @@ observed.
     deep convection its boundary layer settles at a relative humidity of 0.90 and any
     threshold below that rains it out (1.38 mm/day at 0.82); with deep convection on it
     does not rain (O-81).
-- **Entries:** O-75, O-77, O-80, O-81.
+  - Tested (2026-11-26, O-86): with the humidity switch the bottom layer is no longer too
+    moist (3.7% under NCEP, from 6.3% over), and the fit no longer tells a bottom
+    threshold of 0.80 from 0.83. Layers 2 and 3 stay as dry (0.61 and 0.69 of NCEP's),
+    and the top threshold now runs to its upper bound (0.95) trying to moisten them. The
+    upper troposphere's dryness is still without a cause.
+- **Entries:** O-75, O-77, O-80, O-81, O-86.
 
 ### 17. Longwave cooling falls in the wrong layers
 
@@ -481,9 +533,11 @@ Proposed by me, for review.
   1. Done 2026-11-26: the switch of the default to snow on sea ice at 0.80, the closures
      kept (the user's decision; O-83, O-84). Left of its rechecks: the two aquaplanets
      that carry sea ice, at 10,242 cells.
-  2. Then, proposed by me and open with the user: the surface air's humidity and the
-     land's evaporation (fault 8, which feeds faults 3 and 9), and a bounded test of the
-     bare ice (fault 6). The papers behind the targets are in O-85.
+  2. Done 2026-11-26 as tests (O-86): the surface air's humidity, the land's
+     evaporation and bare ice. Open with the user: whether to adopt the humidity switch.
+     If it is adopted, proposed by me: one turn on what it leaves (the net 1.2 W/m² over
+     its aim, the cold lower troposphere, the top layer's own constant), then the switch
+     of the default with one re-baseline of the tests.
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.

@@ -86,7 +86,34 @@ Observed values are from the references named in each heading. Sea ice is meanin
 | *Health* | |  |  |  |  |  |
 | largest jump across the lowest interface | K | – | 52.76 | 57.68 ± 2.5 | 54.9 | 57.66 |
 
-## The default model (the working set of M2.16.5, the default since 2026-11-24)
+## The default model (the working set of M2.16.5, the default since 2026-11-24; snow on sea ice 0.80 since 2026-11-26)
+
+_Since 2026-11-26 (the user's decision; OBSERVATIONS.md O-83, O-84, O-86):_ the snow on sea
+ice has albedo 0.80 (`ocean.ice.snow_albedo`; it was the sea-ice scheme's 0.65), the value at
+which the clear-sky albedo over snow-covered Arctic sea ice meets CERES's in the first sunlit
+months. Nothing else changed: the closures were not refitted (the chain found nothing to
+refit). The table's three default columns are runs with it (`output/m2.16.5/arctic/chain4`,
+`snow-members`, `snow/cpl-a080`); the text of this section below the table still describes
+the runs of 2026-11-24, except as follows.
+
+- With the sea prescribed, little moves: the net at the top is −1.79 W/m² on three members
+  (it was −1.47) and −1.41 at 10,242 cells (−1.30); absorbed sunlight is 240.5 W/m² on the
+  members (241.3) and 238.9 at 10,242 cells (239.9), which is now 1.0 outside its tolerance
+  there; the forcing of doubled CO₂ is 3.88 ± 0.10 W/m² on three members and 3.85 at 10,242
+  cells.
+- Coupled at 10,242 cells (two runs of nine years, year 9): the Arctic keeps its summer ice,
+  2.9 and 3.3 M km² at its least over years 5 to 9 (it was 0.0; observed 4.3), and the warm
+  autumn is gone (the worst month of the five-year mean is −2.9 and −3.6 K against ERA5; it
+  was +9.1 K). Winter ice is more extensive than observed (15.7 M km² against 13.3).
+- The coupled planet is colder: the globe −0.44 and −0.32 K, land −1.94 and −1.77 K, the
+  tropical ocean −1.75 and −1.40 K (they were +0.09, −1.38 and −1.28 K), and the land map's
+  error is 4.64 and 4.86 K (4.52). My reading: the dark snow had been hiding part of the
+  loss at the top (fault 9 in FAULTS.md).
+- The coupled warming for doubled CO₂ is 3.13 K at 2,562 cells and 3.5 to 3.6 K at 10,242
+  cells (it was 2.89 and 3.11 K).
+- Two runs of the same set differ in year 9 by 0.1 to 0.2 K on the globe and on land, 0.35 K
+  on the tropical ocean and 3 K in the Arctic's worst month, so the Arctic's months are read
+  on the mean of years 5 to 9 (O-84).
 
 These values and these layers (`--levels 0.125,0.25,0.4,0.6,0.85`) are the model's defaults
 since the switch (the user's decision of 2026-11-24, O-81), so no `--params` or `--levels` is
@@ -167,62 +194,62 @@ not scored for these three columns; coupled at 10,242 cells it is 31.3 K against
 | measure | units | observed | before M2.16, prescribed 10,242 | default, prescribed 10,242 | default, prescribed 2,562 | default, coupled 2,562 |
 | --- | --- | --- | --- | --- | --- | --- |
 | *Radiation (CERES)* |  |  |  |  |  |  |
-| global absorbed sunlight | W/m² | 241.4 | 227.9 | 239.9 | 241.3 | 239.6 |
-| global outgoing longwave | W/m² | 240.4 | 230.1 | 241.2 | 242.8 | 239.7 |
-| global net at the top | W/m² | 0.99 | -2.255 | -1.302 | -1.468 | -0.1299 |
-| global clear-sky outgoing longwave | W/m² | 268.3 | 245.2 | 269 | 270.2 | 269.9 |
-| global clear-sky absorbed sunlight | W/m² | 287.2 | 292.2 | 286.6 | 287.2 | 287.6 |
-| global shortwave cloud effect | W/m² | -45.72 | -64.29 | -46.71 | -45.9 | -47.94 |
-| global longwave cloud effect | W/m² | 27.88 | 15.07 | 27.76 | 27.46 | 30.14 |
-| global cloud cover | 0–1 | 0.674 | 0.6476 | 0.5282 | 0.5264 | 0.5306 |
-| zonal RMS absorbed sunlight | W/m² | – | 24.12 | 14.15 | 12.6 | 18.63 |
-| zonal RMS outgoing longwave | W/m² | – | 14 | 12.7 | 15.18 | 9.887 |
-| zonal RMS shortwave cloud effect | W/m² | – | 25.98 | 11.08 | 9.846 | 13.65 |
-| zonal RMS longwave cloud effect | W/m² | – | 16.32 | 11.29 | 12.75 | 11.43 |
+| global absorbed sunlight | W/m² | 241.4 | 227.9 | 238.9 | 240.5 | 238.4 |
+| global outgoing longwave | W/m² | 240.4 | 230.1 | 240.4 | 242.3 | 238.4 |
+| global net at the top | W/m² | 0.99 | -2.255 | -1.412 | -1.789 | 0.0161 |
+| global clear-sky outgoing longwave | W/m² | 268.3 | 245.2 | 268.6 | 269.9 | 269 |
+| global clear-sky absorbed sunlight | W/m² | 287.2 | 292.2 | 286.1 | 286.4 | 286.6 |
+| global shortwave cloud effect | W/m² | -45.72 | -64.29 | -47.13 | -45.92 | -48.23 |
+| global longwave cloud effect | W/m² | 27.88 | 15.07 | 28.2 | 27.67 | 30.61 |
+| global cloud cover | 0–1 | 0.674 | 0.6476 | 0.5326 | 0.527 | 0.5351 |
+| zonal RMS absorbed sunlight | W/m² | – | 24.12 | 13.41 | 11.99 | 18.14 |
+| zonal RMS outgoing longwave | W/m² | – | 14 | 13.07 | 15.24 | 11.6 |
+| zonal RMS shortwave cloud effect | W/m² | – | 25.98 | 10.87 | 9.735 | 13.06 |
+| zonal RMS longwave cloud effect | W/m² | – | 16.32 | 11.3 | 12.51 | 11.41 |
 | *Surface (NCEP)* |  |  |  |  |  |  |
-| global downward longwave | W/m² | 336.8 | 347 | 340.9 | 340.4 | 337.3 |
-| global clear-sky downward longwave | W/m² | 311 | 314.7 | 310.8 | 310.1 | 305.5 |
-| global sensible heat (published) | W/m² | 20.7 | 3.668 | 6.379 | 8.753 | 9.691 |
-| global latent heat (published) | W/m² | 82 | 101.3 | 97.75 | 96.33 | 91.31 |
+| global downward longwave | W/m² | 336.8 | 347 | 340.8 | 340.1 | 336.2 |
+| global clear-sky downward longwave | W/m² | 311 | 314.7 | 310.5 | 309.8 | 304.1 |
+| global sensible heat (published) | W/m² | 20.7 | 3.668 | 6.039 | 8.655 | 9.203 |
+| global latent heat (published) | W/m² | 82 | 101.3 | 97.74 | 95.96 | 91 |
 | *Temperature (ERA5)* |  |  |  |  |  |  |
-| land surface temperature | K | 282.4 | 283.7 | 282.4 | 282.8 | 281.3 |
-| map RMSE surface temperature over land | K | – | 3.675 | 2.926 | 3.273 | 4.765 |
+| land surface temperature | K | 282.4 | 283.7 | 282.2 | 282.5 | 281 |
+| map RMSE surface temperature over land | K | – | 3.675 | 2.873 | 3.253 | 4.793 |
 | seasonal range, land 40–70° N | K | 32.84 | 35.28 | – | – | – |
 | *Temperature by region (ERA5 skin)* |  |  |  |  |  |  |
-| Arctic Ocean | K | 261.9 | 259.7 | 262.6 | 261.4 | 264 |
-| Southern Ocean | K | 274.9 | 274.8 | 275 | 274.9 | 282.3 |
-| Siberia | K | 265.2 | 264.7 | 266.6 | 266 | 262.3 |
-| Sahara | K | 300.2 | 299.8 | 300.3 | 300 | 297.6 |
-| Amazon | K | 298 | 306 | 297.8 | 297.7 | 295.4 |
-| Tibet | K | 275 | 275.7 | 272.3 | 280.1 | 274.3 |
+| Arctic Ocean | K | 261.9 | 259.7 | 261 | 260.8 | 256 |
+| Southern Ocean | K | 274.9 | 274.8 | 274.8 | 274.8 | 282.3 |
+| Siberia | K | 265.2 | 264.7 | 266 | 264.8 | 262 |
+| Sahara | K | 300.2 | 299.8 | 299.8 | 299.9 | 298.1 |
+| Amazon | K | 298 | 306 | 297.4 | 297.5 | 295.3 |
+| Tibet | K | 275 | 275.7 | 273 | 281.2 | 274.4 |
 | *Layers (NCEP)* |  |  |  |  |  |  |
-| layer 1 global temperature | K | 235.5 | 219.2 | 211.6 | 212.3 | 211.8 |
-| layer 2 global temperature | K | 218.4 | 246.6 | 220.3 | 220.1 | 217.6 |
-| layer 3 global temperature | K | 237.2 | 272.2 | 238.6 | 238.4 | 235.9 |
-| layer 4 global temperature | K | 257.4 | 282.8 | 261 | 261 | 258.4 |
-| layer 5 global temperature | K | 274.1 | – | 274.6 | 274.8 | 273.6 |
-| layer 6 global temperature | K | 284.4 | – | 284.5 | 284.5 | 284.3 |
+| layer 1 global temperature | K | 235.5 | 219.2 | 211.5 | 212.3 | 211.6 |
+| layer 2 global temperature | K | 218.4 | 246.6 | 220.3 | 220 | 217.4 |
+| layer 3 global temperature | K | 237.2 | 272.2 | 238.5 | 238.3 | 235.6 |
+| layer 4 global temperature | K | 257.4 | 282.8 | 260.9 | 261 | 258.3 |
+| layer 5 global temperature | K | 274.1 | – | 274.6 | 274.7 | 273.5 |
+| layer 6 global temperature | K | 284.4 | – | 284.4 | 284.4 | 284 |
 | *Winds* |  |  |  |  |  |  |
-| south peak eastward surface stress (NCEP) | N/m² | 0.1866 | 0.08504 | 0.1495 | 0.1019 | 0.06653 |
-| south upper jet speed (NCEP 250 hPa) | m/s | 27.97 | 42.83 | 28.83 | 28.13 | 23.53 |
-| north upper jet speed (NCEP 250 hPa) | m/s | 24.7 | 30.6 | 24.9 | 24.47 | 22.01 |
-| south Hadley strength (NCEP) | 10⁹ kg/s | -83.92 | -60.09 | -58.84 | -64.08 | -46.08 |
-| north Hadley strength (NCEP) | 10⁹ kg/s | 75.13 | 65.26 | 40.52 | 42.52 | 56.35 |
+| south peak eastward surface stress (NCEP) | N/m² | 0.1866 | 0.08504 | 0.152 | 0.1094 | 0.07324 |
+| south upper jet speed (NCEP 250 hPa) | m/s | 27.97 | 42.83 | 28.79 | 28.34 | 23.99 |
+| north upper jet speed (NCEP 250 hPa) | m/s | 24.7 | 30.6 | 25.07 | 24.39 | 22.3 |
+| south Hadley strength (NCEP) | 10⁹ kg/s | -83.92 | -60.09 | -59.59 | -65.27 | -41.79 |
+| north Hadley strength (NCEP) | 10⁹ kg/s | 75.13 | 65.26 | 37.8 | 41.75 | 52.7 |
 | *Water (GPCP)* |  |  |  |  |  |  |
-| global precipitation | mm/day | 2.691 | 3.508 | 3.39 | 3.351 | 3.176 |
-| zonal RMS precipitation | mm/day | – | 1.066 | 0.9371 | 0.9454 | 0.9028 |
-| map correlation precipitation |  | – | 0.5072 | 0.7349 | 0.7083 | 0.5931 |
-| rain within 10° of the equator | mm/day | 4.542 | 5.098 | 5.332 | 5.287 | 4.628 |
-| rain at 20–30° | mm/day | 1.915 | 3.124 | 2.765 | 2.715 | 2.728 |
-| rain belt, swing | ° | 9.982 | 6.487 | 8.439 | 8.816 | 8.201 |
-| global precipitable water (NCEP) | kg/m² | 24.16 | 24.29 | 25.31 | 24.87 | 23.13 |
+| global precipitation | mm/day | 2.691 | 3.508 | 3.379 | 3.345 | 3.168 |
+| zonal RMS precipitation | mm/day | – | 1.066 | 0.9355 | 0.9701 | 0.8876 |
+| map correlation precipitation |  | – | 0.5072 | 0.7381 | 0.716 | 0.6078 |
+| rain within 10° of the equator | mm/day | 4.542 | 5.098 | 5.187 | 5.311 | 4.683 |
+| rain at 20–30° | mm/day | 1.915 | 3.124 | 2.878 | 2.697 | 2.745 |
+| rain belt, swing | ° | 9.982 | 6.487 | 7.889 | 8.905 | 8.026 |
+| global precipitable water (NCEP) | kg/m² | 24.16 | 24.29 | 25.3 | 24.86 | 23 |
 | *Rain by region (GPCP)* |  |  |  |  |  |  |
-| rain, Sahara | mm/day | 0.184 | 3.3 | 1.403 | 1.437 | 1.249 |
-| rain, Amazon | mm/day | 6.35 | 2.209 | 5.746 | 5.819 | 4.905 |
-| rain, Sahel | mm/day | 1.587 | 4.346 | 3.671 | 3.524 | 3.087 |
-| rain, India | mm/day | 3.073 | 4.915 | 3.682 | 3.577 | 3.551 |
+| rain, Sahara | mm/day | 0.184 | 3.3 | 1.617 | 1.476 | 1.187 |
+| rain, Amazon | mm/day | 6.35 | 2.209 | 5.891 | 5.912 | 5.08 |
+| rain, Sahel | mm/day | 1.587 | 4.346 | 3.731 | 3.765 | 2.954 |
+| rain, India | mm/day | 3.073 | 4.915 | 3.88 | 3.388 | 3.141 |
 | *Health* |  |  |  |  |  |  |
-| largest jump across the lowest interface | K | – | 52.76 | 39.25 | 40.03 | 41.29 |
+| largest jump across the lowest interface | K | – | 52.76 | 38.54 | 39.94 | 41.97 |
 
 The response to doubled CO₂ (sea prescribed, 2,562 cells; the default now's forcing and
 feedback are the means of six members, the before-M2.16 model's of three; coupled for the last
