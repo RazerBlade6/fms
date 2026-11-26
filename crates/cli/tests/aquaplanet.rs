@@ -190,23 +190,29 @@ fn the_aquaplanet_has_an_earth_like_circulation_and_rain_belt() {
     // month 5, furthest south −1.40° in month 2, swing 3.66°. Months count
     // from the northern spring equinox, so the northern summer solstice ends
     // month 3 and the southern one month 9: the belt is furthest into each
-    // hemisphere in the half year after its solstice.
+    // hemisphere some months after its solstice.
     within(
         "annual-mean rain belt",
         get("rain_belt_mean_deg").abs(),
         0.0,
         1.5,
     );
+    // On the defaults of 2026-11-26 the belt trails the sun by about five
+    // months and stays within 0.6° of each extreme for four of them, so the
+    // month of the extreme moves with the weather: two runs of this planet
+    // that differ only in their weather put the southern one in months 2 and
+    // 4 and the northern one in months 8 and 9 (docs/climate/OBSERVATIONS.md
+    // O-86). The seven months after each solstice are allowed.
     let (north, north_month) = (get("rain_belt_north_deg"), get("rain_belt_north_month"));
     assert!(north >= 1.0, "the rain belt reaches only {north}° north");
     assert!(
-        (4.0..=9.0).contains(&north_month),
+        (4.0..=10.0).contains(&north_month),
         "furthest north in month {north_month}"
     );
     let (south, south_month) = (get("rain_belt_south_deg"), get("rain_belt_south_month"));
     assert!(south <= -1.0, "the rain belt reaches only {south}° south");
     assert!(
-        [10.0, 11.0, 12.0, 1.0, 2.0, 3.0].contains(&south_month),
+        [10.0, 11.0, 12.0, 1.0, 2.0, 3.0, 4.0].contains(&south_month),
         "furthest south in month {south_month}"
     );
     assert!(get("rain_belt_swing_deg") >= 2.0);
