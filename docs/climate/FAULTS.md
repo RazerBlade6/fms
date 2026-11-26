@@ -19,6 +19,10 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   `surface_layer.top_profile`, the shortwave's switch, and making the set the default.
 - **Dates (the user, 2026-11-25):** the tuning pass ends on 2026-12-02; the exit rule
   stands provisionally.
+- **The user's decisions of 2026-11-26:** snow on sea ice at 0.80 becomes the default
+  with the closures kept as they are (the chain's refit is not taken; O-84), and the exit
+  rule judges the Arctic's months on the mean of years 5 to 9. The switch of the default
+  in the code is under way.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -49,8 +53,7 @@ observed.
 - **6. Arctic ice melts out in summer.** The snow on sea ice was too dark. At 0.80 (it
   is 0.65; the value CERES gives) the coupled ice keeps about 3 M km² in summer and the
   warm autumn is gone, but land is 1.8 to 1.9 K too cold. Adopted by the user on
-  2026-11-26. The chain found nothing to refit (O-84); which set becomes the default is
-  the user's to decide.
+  2026-11-26 with the closures kept; the chain found nothing to refit (O-84).
 - **7. Land's pattern.** The best so far.
 - **8. Surface gives too little sensible heat.** Worse again with the shortwave's switch.
 - **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault;
@@ -209,10 +212,9 @@ observed.
   - One year is a noisy judge of the Arctic: its worst month in a single settled year is
     2.4 to 7.6 K off, and two runs of the same set differ by 3 K in it.
 - **State:**
-  - 0.80 is adopted (the user, 2026-11-26); the default in the code is still 0.65.
-  - Open, the user's to decide: the closures kept (my recommendation: the refit has no
-    observation behind it and costs the forcing) or refitted (land and the tropical ocean
-    back inside 1.5 K).
+  - 0.80 is adopted with the closures kept (the user, 2026-11-26: "Keep snow alone"). The
+    refit is not taken: it has no observation behind it and costs the forcing.
+  - The switch of the default in the code is under way.
   - With the closures kept, the cold of land is fault 9 showing: the net at the top is
     −1.8 W/m² with the sea prescribed, where the aim is +1.0, and the dark snow was hiding
     part of it.
@@ -441,11 +443,11 @@ Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82)
 Proposed by me, for review.
 
 - **Next:**
-  1. The Arctic's summer ice (fault 6). The snow on sea ice at 0.80 is adopted (the user,
-     2026-11-26; O-83) and the chain with it is run (O-84). Open: which set becomes the
-     default (the closures kept or refitted), then the default's switch.
-  2. Proposed (mine): judge the exit rule's Arctic months on the mean of years 5 to 9, not
-     on year 9 alone (O-84).
+  1. The switch of the default: snow on sea ice at 0.80, the closures kept (the user,
+     2026-11-26; O-83, O-84), with the tests that follow it and the rechecks that involve
+     sea ice.
+  2. Then, proposed by me: bare ice's albedo against CERES (fault 6), and one bounded
+     turn on the cold land (fault 9).
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.
@@ -500,12 +502,17 @@ default:
 
 1. With the sea prescribed, the rows under "On target, to be kept" are inside the
    tolerances `scripts/earth_chain.py` already checks, and the net at the top is within
-   1.5 W/m² of +1.0 (today −1.3: fault 9 must be found or accepted).
+   1.5 W/m² of +1.0 (today −1.7 with the snow at 0.80, −1.3 before: fault 9 must be found
+   or accepted).
 2. Coupled, year 9: the globe within 1 K, land and the tropical ocean within 1.5 K, the
    land map's error at most 4.5 K, the rain map's correlation at least 0.55, and no
-   season of the Arctic or of northern land more than 6 K off (today: the globe +0.1,
-   land −1.4, tropical ocean −1.3, map error 4.52, correlation 0.61, worst Arctic month +9.0
-   (November), worst month of 50° to 70° N −3.4).
+   season of the Arctic or of northern land more than 6 K off. The Arctic's months are
+   judged on the mean of years 5 to 9 (the user, 2026-11-26: one year's worst month
+   scatters by 3 K from run to run, O-84). Today, with the snow at 0.80, in two runs:
+   the globe −0.44 and −0.32, land −1.94 and −1.77 (out), the tropical ocean −1.75 and
+   −1.40 (out in one), map error 4.64 and 4.86 (out), correlation 0.56 and 0.57, worst
+   Arctic month −2.9 and −3.6, worst month of 50° to 70° N −5.8 and −5.3. Before the
+   snow: +0.1, −1.4, −1.3, 4.52, 0.61, +9.1 (November) and −3.4.
 3. Accepted as limits and written up, not mended in M2.16: the Southern Ocean and its ice
    (fault 1; it goes to the ocean's stage), the top layer's shape and the jets' speed
    (faults 10 and 5, unless the layers change), cloud cover (fault 12), hot columns (fault
