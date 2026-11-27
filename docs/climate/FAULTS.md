@@ -811,6 +811,38 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     the gust the model's all-sky figure is CERES's, and its clear sky (305.6) is still
     under both references (311.0 and 318.2). Holding 341.5 costs cloud cover.
 
+- **16 (04:30). The second chain's result: the gust's split meets the coupled half of
+  the exit rule.** The working set with 4.0 m/s over the sea and 1.3 over land, the middle
+  threshold at 0.73, closures unchanged (`night/chain-split/report.txt`). A test, not
+  adopted.
+  - Coupled, 10,242 cells, year 9, against the rule's item 2: the globe north of 50° S
+    −0.26 K (within 1; the working set +0.79, one gust everywhere −1.71); land −0.51 and
+    the tropical ocean −0.70 (within 1.5); the land map's error 4.07 K (at most 4.5; the
+    working set 4.44); the rain map's correlation 0.593 (at least 0.55); the Arctic's
+    months over years 5 to 9 between −3.8 and +5.3 K, worst November (within 6; the
+    working set +8.9 in year 9); 50° to 70° N by month −3.1 to +2.0. Every count is in.
+  - Northern ice 14.3 M km² at most and 1.9 at least (13.3 and 4.3 observed; the working
+    set 12.6 and 0.4; one gust everywhere 18.1 and 6.6). Thickness 1.6 m in spring. The
+    Southern Ocean stays 7.9 K too warm (the accepted limit).
+  - With the sea prescribed, 10,242 cells, against item 1: net at the top +0.54 (in),
+    clear-sky outgoing longwave 266.0 (in), absorbed sunlight, both cloud effects, cloud
+    cover 0.636, land 282.42 K, precipitable water and the forcing 3.90 all in; the
+    feedback 1.71. Out: the all-sky downward longwave 346.7 W/m² against 341.5 +- 2 (it
+    is CERES's 346.4), and the top layer (an accepted limit). At 2,562 cells the net is
+    −0.05 and the clear-sky outgoing longwave 267.4 (out by 0.4).
+  - What the gust mends in the lower air, 10,242 cells: layer 6's humidity 8.13 g/kg
+    (7.91; was 7.68), layer 6 −0.7 K (was −1.3), layer 5 −0.35 K (was −1.35), clear-sky
+    downward longwave 305.9 (was 300.7).
+  - What it costs: rain 3.19 mm/day (2.69; was 2.98) and latent heat 92.3 W/m² (82.0; was
+    86.1); sensible heat 15.3 (20.7; was 16.3); layer 4 2.6 K too warm (was 1.4); layer 2
+    1.2 K too warm. These are the faults of too much evaporation, made worse by more
+    wind over the sea, and what the land's resistance is aimed at (the third chain).
+  - Why the split and not one value: over land the model's wind is already near ERA5's
+    (3.26 against 3.52 m/s), so 4 m/s there cools the land 2 K and thickens the Arctic's
+    ice to 2.5 m. The split follows the two measured gaps, one constant each.
+  - The third chain started from its members at 04:21 with the right constants and
+    binary. The aquaplanets follow it.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
