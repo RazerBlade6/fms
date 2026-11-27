@@ -4623,6 +4623,299 @@ working set.**
 - Its results are in the night's log in `docs/climate/FAULTS.md` and will have their own
   entry.
 
+### O-88: The night's three test chains and four land and surface tests: one gust of 4 m/s everywhere mends the lower air and takes the net at the top to −2 W/m² and the northern ice to 18 M km²; the gust split by surface (4.0 over the sea, 1.3 over land) brings the coupled globe within the exit rule; the land's surface resistance of 70 s/m is the strongest land test; the dry-soil albedo shows the lever and the wrong carrier
+
+_Done in the unattended night of 2026-11-27 (23:58) to 2026-11-28 (morning), on the
+user's words, quoted in section 1. The runs are tests: nothing is adopted, no default
+changes and the parameters built are off by default, each on its own unmerged branch. The
+figures are in `output/m2.16.5/night/` (the chains' `report.txt`, `fine-outcome.txt`,
+`coupled-outcome.txt`, `landbudget.txt`, `landres-outcome.txt`, `gustres-outcome.txt`,
+`seagust-outcome.txt`, `landevap-outcome.txt`, `dry-outcome.txt`, `regions.txt`,
+`sahara-months.txt`, `layers.txt`) and in the night's log in `docs/climate/FAULTS.md`.
+Model months start on 20 March. Nothing is pushed. Readings marked "my reading" or "mine"
+are the assistant's._
+
+**1. What was asked and how the night was run.**
+
+- The user's instruction (2026-11-27, late evening): "we are starting another overnight
+  run. Run the test chain with gust 4, followed by whatever else you think is a
+  worthwhile avenue to pursue for the project. You have a wall-clock budget of 8 hours
+  before reporting back."
+- Tests only. Each choice in the night's log is a decision the assistant took alone.
+- Three test chains, each the working set (`reference/earth/working.params`) with one
+  more mechanism, so that the chains form a ladder:
+  - First: `surface_layer.calm` = 4.0, one gust of 4 m/s everywhere
+    (`night/chain-calm`). 4.0 and not the estimate of 4.2 of O-87, which leaves out each
+    cell's variation in time.
+  - Second: 4.0 m/s over the sea and 1.3 over land (`night/chain-split`).
+  - Third: the split and 70 s/m of land resistance together (`night/chain-both`). It
+    started at 04:21 and is in section 8.
+- Four parameters built as tests, off by default, each on its own branch:
+  - `surface_layer.wetness_on_saturation` (branch `land-evap`).
+  - `land.dry_brightening` (branch `dry-albedo`).
+  - `surface_layer.calm_over_land` (branch `sea-gust`; −1 means use `surface_layer.calm`;
+    it applies to land, ice sheets and sea ice).
+  - `land.surface_resistance` (branch `land-resistance`, in s/m). The split and the
+    resistance together are on branch `gust-resistance`.
+- The rule for a fit that ends on a bound was the rule of O-86: take the nearest
+  evaluation inside the bounds.
+- The correction to it (log entry 11): the rule picks on cost, and cost does not count the
+  net at the top. So for the second chain, at a stop on a bound, take the evaluation
+  inside the bounds whose net is nearest +1.0 W/m² among those close to the best cost.
+  - Reason: the net with the sea prescribed predicts the coupled globe (section 3), so a
+    set has to be picked with the net in view.
+
+**2. The first chain, one gust of 4 m/s everywhere.**
+
+- The fits:
+  - Thresholds: the bottom threshold ended on its lower bound again. Taken: the best
+    evaluation inside the bounds, 0.89, 0.73, 0.82 (cost 11.3; the fit's best, 10.5, was
+    on the bound with 0.909, 0.745, 0.80). The top threshold no longer runs to its upper
+    bound: with more wind the upper layers are moister.
+  - Closures: the cost went from 14.9 to 9.5 with the high sheet's albedo and the anvils'
+    strength on bounds. Taken: evaluation 9 (cost 9.55, high-sheet albedo 0.598) with the
+    anvils' strength left at its start (0.047), which is not an evaluated combination.
+    The fit cannot see that constant (three fits have shown it).
+- What it mends, three members at 2,562 cells (working set in brackets):
+  - Layer 6's humidity 8.02 g/kg (7.63; aim 7.91). Layer 6 is 0.9 K too cold (1.4) and
+    layer 5 0.4 K too cold (1.2).
+  - The clear sky's downward longwave 304.3 W/m² (300.1; NCEP 311.0, CERES 318.2).
+  - The top layer is 0.85 K too cold (1.37).
+  - Feedback 1.63 W/m² per K (1.91; aim 1.7). Forcing 3.83 ± 0.06 (aim 3.9).
+- What it costs, the same members:
+  - Rain 3.23 mm/day (2.99; aim 2.69). Latent heat 93 W/m² (86; aim 82). Sensible heat
+    15.0 (17.8; aim 20.7).
+  - Layer 4 is 2.4 K too warm (1.5). Land is 0.75 K too warm (0.8 too cold).
+  - Cloud cover 0.608 (0.626; aim 0.674). Clear-sky outgoing longwave 267.7 (265.7; aim
+    266.0).
+  - So the net at the top is −2.07 W/m² (+2.31; aim +1.0, tolerance 1.5).
+- At 10,242 cells with the sea prescribed: net −1.91, forcing 4.27 (one run; the working
+  set 4.01), feedback 1.45.
+- Over land at 10,242 cells (`fine-outcome.txt`): sensible heat falls to 10.4 W/m² (the
+  working set 16.8; observed 32) and latent heat rises to 64.8 (60.9; 38 observed).
+  Land is 282.58 K (282.41 observed).
+- Coupled, 10,242 cells, year 9: the globe −0.66 K, north of 50° S −1.71 K (the working
+  set +0.79), land −2.01, tropical ocean −1.67, Arctic Ocean −7.77, Southern Ocean +6.63
+  (the working set +9.15). The land map's error is 4.45 K and the rain map's correlation
+  0.580. The net at the top is −0.10 W/m².
+- The ice is too much:
+  - Northern ice 6.6 to 18.1 M km² (observed 4.3 to 13.3; the working set 0.4 to 12.6).
+  - Thickness over the cap's ice is 2.4 to 2.7 m in months 1, 3, 5 and 6 (the working
+    set 0.3 to 1.5 m).
+  - The Arctic is 1.7 to 10.2 K too cold in every month.
+- Reading (mine): one wind for two surfaces is the wrong form. Over land the model's wind
+  is already near ERA5's (section 4), so 4 m/s there cools the land and thickens the ice.
+
+**3. The net with the sea prescribed predicts the coupled globe.**
+
+- Log entry 11 holds two readings.
+- First: part of the first chain's net is my own pick at the closures' stop.
+  - Evaluation 9 already had a net of −2.1 W/m² in the fit's table (the start had −0.35).
+  - I chose it on its cost, which does not count the net.
+  - Neither of the chain's fits has a target that holds the net.
+- Second: the two test chains bracket the coupled outcome.
+  - A net of +2.2 W/m² with the sea prescribed gave +0.79 K north of 50° S.
+  - A net of −2.1 gave −1.71 K.
+  - The two cross zero near a net of +0.8, next to the aim of +1.0.
+- The second chain then landed between them: a net of +0.54 with the sea prescribed (10,242
+  cells) gave −0.26 K north of 50° S (section 4).
+
+**4. The second chain, the gust split by surface.**
+
+- Why split. ERA5 has two gaps (O-87, section 6):
+  - Over the oceans the model's resolved wind is 1.5 m/s short of ERA5's mean speed.
+  - Over land it is 0.26 m/s short (3.26 against 3.52).
+  - That is a share of about 4 m/s for the sea and about 1.3 for land, one constant each.
+- First look, two years at 2,562 cells with no refit (`seagust-outcome.txt`): the sea's
+  air is 1.13 K colder than the water (observed 0.8 to 1.2; 1.65 with a gust of 1). The
+  sea gives 15.3 W/m² of sensible heat and 103 of latent heat (16 and 100 observed). Land
+  keeps its sensible heat (21.3 W/m²; 13.6 to 18 with one gust everywhere) and its map
+  error (3.39 K against 3.56 to 3.76). The net is +0.3 W/m².
+- The thresholds, as taken (log entry 14): the fit put the bottom threshold on its lower
+  bound again (0.80; cost 9.7 from 12.9). Taken: evaluation 2 (cost 11.1), rounded to 0.89,
+  0.73, 0.82, the same constants as the first chain.
+- The closures, as taken (log entry 15): the fit (48 evaluations, 30 minutes) went from a
+  cost of 15.9 to 8.2 with the high sheet's albedo on its upper bound (0.65).
+  - Taken: the start, which is the working set's closures unchanged, every constant
+    inside its bounds and the net nearest its aim.
+  - So the second chain is the working set with the gust's split and the middle threshold
+    at 0.73, nothing else.
+- The result against the exit rule (log entry 16). A test, not adopted.
+  - Item 2, coupled, 10,242 cells, year 9:
+    - North of 50° S the globe is −0.26 K (within 1; the working set +0.79, one gust
+      everywhere −1.71). Land −0.51 K and the tropical ocean −0.70 (within 1.5).
+    - The land map's error is 4.07 K (at most 4.5; the working set 4.44). The rain map's
+      correlation is 0.593 (at least 0.55).
+    - The Arctic's months over years 5 to 9 are between −3.8 and +5.3 K, worst November
+      (within 6; the working set +8.9 in year 9). 50° to 70° N by month is −3.1 to +2.0 K.
+    - Every count is in.
+  - Item 1, sea prescribed, 10,242 cells:
+    - In: net +0.54 W/m², clear-sky outgoing longwave 266.0, absorbed sunlight, both cloud
+      effects, cloud cover 0.636, land 282.42 K, precipitable water, forcing 3.90.
+      Feedback 1.71.
+    - Out: the all-sky downward longwave 346.7 W/m² against 341.5 ± 2, and the top layer
+      (an accepted limit).
+    - At 2,562 cells the net is −0.05 and the clear-sky outgoing longwave 267.4 (out by
+      0.4).
+  - Ice and the south:
+    - Northern ice 14.3 M km² at most and 1.9 at least (observed 13.3 and 4.3; the working
+      set 12.6 and 0.4; one gust everywhere 18.1 and 6.6).
+    - Thickness 1.6 m in spring (month 3: 1.66). Southern ice 0.75 and 0.13 M km² (observed
+      14.5 and 2.4).
+    - The Southern Ocean stays 7.9 K too warm (the accepted limit).
+  - Over years 1 to 9 (`coupled-outcome.txt`) the globe warms from 286.79 K to 289.03 and
+    the thickness stays 1.4 to 1.7 m from year 2.
+- What the gust mends in the lower air, 10,242 cells (working set in brackets):
+  - Layer 6's humidity 8.13 g/kg (7.68; aim 7.91). Layer 6 is 0.7 K too cold (1.3), layer
+    5 0.35 K too cold (1.35).
+  - Clear-sky downward longwave 305.9 W/m² (300.7).
+- What it costs:
+  - Rain 3.19 mm/day (2.98; aim 2.69). Latent heat 92.3 W/m² (86.1; aim 82.0).
+  - Sensible heat 15.3 (16.3; aim 20.7).
+  - Layer 4 is 2.6 K too warm (1.4). Layer 2 is 1.2 K too warm.
+  - Rain at 20 to 30 degrees is 2.81 mm/day (1.91 observed).
+  - These are the faults of too much evaporation, made worse by more wind over the sea.
+    The land's resistance (section 6) is aimed at them.
+- The tension with the all-sky downward longwave aim (log entry 15):
+  - The aim kept on 2026-11-27 is 341.5 W/m² (Wild et al., from stations). CERES has 346.4.
+  - With the gust the model's all-sky figure is 346.7, CERES's. Its clear sky (305.6 at
+    2,562 cells) is still under both references (311.0 and 318.2).
+  - The closures' fit pulls the all-sky figure to 344.0 by removing cloud: cover 0.636 to
+    0.610 (aim 0.674), the cloud left made brighter to hold the shortwave effect. The net
+    falls from −0.1 to −0.9 W/m² with it.
+  - No evaluation has both the net within 1.5 of +1.0 and the downward longwave within 2
+    of 341.5.
+  - The clear sky's outgoing longwave is 267.3 with the gust (aim 266.0), which no
+    closure moves, so the net sits about 1 W/m² under its aim once the cloud effects are
+    on theirs.
+  - So holding 341.5 costs cloud cover. For the review: which of the two aims wins is the
+    user's decision.
+
+**5. The land's surface budget against CERES.**
+
+- Pure-land cells of the 10,242-cell runs against CERES EBAF-Surface at the same cells
+  (`landbudget.txt`). Land without ice sheets, working set (2,160 cells):
+  - Net radiation 90.7 W/m² against CERES's 85.0. It is right for two wrong reasons that
+    cancel.
+  - Reason one: 12.7 W/m² too much sunlight reaches the ground (26.3 too much from 30° to
+    60° N).
+  - Reason two: the ground is too bright. Albedo 0.269 against 0.210 (0.239 against 0.199
+    from 30° S to 30° N). Absorbed sunlight is 2.1 W/m² short.
+- Reading (mine): `land.albedo` is fitted to the clear sky's absorbed sunlight at the top
+  over land. So the ground's brightness stands in for what the air over land does not
+  reflect or absorb (no aerosol) and for cloud that is too thin there. The albedo is not
+  the ground's own. Recorded, not acted on tonight.
+- The split of that net radiation:
+  - The land gives 66.6 W/m² as latent heat and 23.6 as sensible heat. Over all pure land
+    (2,442 cells) the model has 58.8 and 17.5. Wild et al. have 38 and 32.
+  - From 60° N up the land evaporates 35.3 W/m² on 26.5 of net radiation, and the air
+    pays 11.2 back as heat (sensible −11.2).
+  - So land evaporates too freely for the energy it has, which is what a bucket with no
+    resistance does (Manabe's is one). This led to the fourth parameter (section 6).
+- With one gust of 4 m/s everywhere (`calm4`, land without ice sheets): net radiation 87.2
+  W/m² (CERES 84.9), sensible heat 17.3 (23.6) and latent heat 69.3 (66.6). The gust
+  moves sensible heat down and latent heat up on land. Over 60° to 90° N the sensible
+  heat is −19.2 W/m².
+- The sea: clear-sky downward longwave is 20.0 W/m² short of CERES on the working set
+  (313.1 against 333.1) and 15.3 short with the gust (317.7).
+
+**6. The four land and surface tests.**
+
+All with the sea prescribed, two years at 2,562 cells, the second year read, no refit.
+Working set in brackets or in the first column.
+
+- The land-evaporation switch (`surface_layer.wetness_on_saturation`, `landevap-outcome.txt`).
+  A soil drier than saturation evaporates on its wetness times the saturation humidity
+  less the air's, the form of SPEEDY's Appendix A.
+  - Land evaporation 2.10 to 2.00 mm/day (1.32 observed). Share of rain evaporated 0.81
+    to 0.78 (0.61). What the land keeps 0.49 to 0.56 mm/day (0.9). Land sensible heat
+    21.2 to 22.5 W/m².
+  - A small step the right way, not the lever. The rain map's correlation falls from
+    0.738 to 0.718.
+  - It leaves the deserts as wet as before: the Sahara gets 1.5 mm/day (1.8 without it)
+    against 0.18 observed, the Sahel 3.7 against 1.6.
+  - Not pursued further. The deserts' rain is the larger fault.
+- The dry-soil albedo (`land.dry_brightening`, `dry-outcome.txt`, `regions.txt`,
+  `sahara-months.txt`).
+  - Why: the model's Sahara gets 1.6 mm/day against 0.18 observed, nearly all of it from
+    late April to late September, when the monsoon's rain reaches 15° to 30° N (months 2
+    to 6 of the Sahara box: 1.18, 0.92, 2.57, 2.36, 2.14). The land has one albedo
+    everywhere (0.24). CERES's clear-sky surface albedo is 0.36 over the Sahara, 0.35 over
+    Arabia, 0.27 over the Sahel and 0.14 to 0.16 over the rain forests.
+  - The build: snow-free land is brighter in proportion to how dry its soil is. Wet land
+    at 0.15 and bone-dry soil 0.20 or 0.25 brighter.
+  - The lever is real. The Sahara's albedo goes 0.24, 0.32, 0.37 (CERES 0.36) and its
+    rain 1.78, 1.50, 1.10 mm/day (0.18). The Sahel's rain goes 3.9, 3.5, 2.6 (1.6),
+    Tibet's 2.7, 2.2, 1.8 (1.3).
+  - The carrier is wrong. The soil's wetness of the moment is the wrong thing to hang it
+    on:
+    - The rain forests stay at 0.23 to 0.24 where CERES has 0.14 (the Amazon 0.137), as
+      their soil is under the bucket's critical water most of the year.
+    - India brightens to 0.28 and 0.36 (CERES 0.14) and at +0.25 loses its monsoon (rain
+      3.4 to 1.4 mm/day).
+    - The land map's error rises from 3.32 to 3.69 and 3.84 K.
+  - Reading (mine): what decides a land's albedo is its vegetation, a slow state, which
+    M3 plans as an output only. This test says its albedo should feed back. That is an M3
+    question. Not a candidate as built.
+- The land's surface resistance (`land.surface_resistance`, `landres-outcome.txt`). The
+  strongest of the night's tests.
+  - The form: on snow-free land, a resistance in series with the air's on evaporation
+    only, scaled by one minus the snow cover. Dew and sensible heat are unchanged. Off,
+    a 642-cell year is bit for bit the model before.
+  - The anchor is 70 s/m, the reference grass of FAO-56 (Allen et al. 1998). The test also
+    ran 150 s/m.
+  - Land (working set, 70, 150; observed):
+    - Latent heat 60.7, 52.1, 46.3 W/m² (38). Sensible heat 21.2, 27.2, 31.5 (32).
+    - Evaporation 2.10, 1.80, 1.60 mm/day (1.32). Rain 2.59, 2.43, 2.30 (2.17).
+    - What the land keeps of its rain: 0.49, 0.63, 0.70 mm/day (0.9). The bucket's own
+      parameter never moved it (O-86).
+  - The globe at 70: rain 2.97 to 2.89 mm/day (2.69 to 2.8), sensible heat 18.1 to 20.1
+    W/m² (20.7), latent heat 85.4 to 82.9 (82). Land temperature 281.86 to 282.49 K
+    (282.41). The land map's error 3.32 to 3.20 K. The rain map's correlation 0.738 to
+    0.750.
+  - What it costs at 70:
+    - Cloud cover 0.622 to 0.605 (0.674) and 1.1 W/m² more sunlight absorbed.
+    - The Amazon's rain 6.0 to 5.4 mm/day (6.35). South-East Asia's 5.3 to 4.3 (4.74).
+    - Tibet 5.8 K too warm (5.1 at the start).
+    - The net at the top is +2.44 W/m² (+2.24).
+  - At 150 the forests dry further (Amazon 5.0, South-East Asia 3.6), land is 0.8 K too
+    warm and the land map's error is 3.40 K. So 70 is the better value on the maps as well
+    as the published one.
+  - The Sahara's rain does not move (1.74 mm/day at 70).
+- The split and the resistance together, no refit (`gustres-outcome.txt`, branch
+  `gust-resistance`). Columns: working set, split alone, 70 alone, both.
+  - The rain map's correlation: 0.738, 0.746, 0.750, 0.767 (the best of any run of the
+    night).
+  - The Sahara's rain: 1.78, 1.11, 1.74, 0.82 mm/day (0.18 observed). The Sahel's: 3.9,
+    3.5, 3.4, 2.7 (1.6). The Amazon's with both: 5.9.
+  - Global sensible heat 19.2 W/m² and latent heat 88.6, rain 3.08 mm/day, net at the top
+    +0.42.
+  - Against it: land is 1.0 K too warm with the sea prescribed (Tibet 7.3 K too warm) and
+    the land map's error is 3.57 K (3.32 on the working set).
+- The third chain tests the two together with the closures' constants held (section 8).
+
+**7. Layer 4's warm bias by latitude band.**
+
+- `layers.txt`: layer temperature less NCEP (K), layers 1 to 6, 10,242 cells, three sets:
+  default, working and calm4 (the first chain's, one gust of 4 m/s).
+- Layer 4, by band, 90 to 60° S up to 60 to 90° N, the tropics' band is 10° S to 10° N:
+  - Working set: +3.68, +2.32, +0.33, −0.26, +0.43, +2.57, +2.56 (globe +1.36).
+  - Default: +5.47, +4.46, +2.47, +2.15, +2.63, +4.38, +4.37 (globe +3.45).
+  - Calm4: +4.07, +2.93, +1.37, +1.32, +1.58, +2.95, +2.94 (globe +2.24).
+- Reading (mine): layer 4's warm bias is a midlatitude and polar fault. On the working
+  set it is 2.3 to 3.7 K poleward of 30° and small in the tropics and subtropics (−0.26
+  to +0.43 K between 30° S and 30° N).
+- The gust raises it in every band (+1.6 K in the tropical band, working set to calm4),
+  which fits the cost in section 4.
+- Layer 6 on the working set is 0.6 to 2.9 K too cold in every band. The gust mends it
+  from 60° S to 30° N (to between −1.1 and +0.3 K) and not north of 30° N or south of
+  60° S (−1.52 K from 30° to 60° N, −2.77 north of 60° N, −3.44 south of 60° S).
+- Recorded, not acted on tonight.
+
+**8. The third chain and the aquaplanets.**
+
+- (to be filled in when they finish)
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
