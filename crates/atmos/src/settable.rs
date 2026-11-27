@@ -372,6 +372,7 @@ settable!(SurfaceLayerParams {
     charnock,
     gust,
     calm,
+    calm_over_land,
     entrainment,
     max_entrainment,
     cumulus,
@@ -789,6 +790,13 @@ mod tests {
             Some("true")
         );
         assert!(set(&mut p, "surface_layer.air_humidity_profile", "1").is_err());
+        assert_eq!(p.surface_layer.calm_over_land, -1.0);
+        assert_eq!(
+            get(&p, "surface_layer.calm_over_land").as_deref(),
+            Some("-1.0")
+        );
+        set(&mut p, "surface_layer.calm_over_land", "0.5").unwrap();
+        assert_eq!(p.surface_layer.calm_over_land, 0.5);
         set(&mut p, "ocean.eddies.max_slope", "0.003").unwrap();
         set(&mut p, "ocean.gyres.depth", "800").unwrap();
         assert_eq!(p.ocean.gyres.unwrap().depth, 800.0);
@@ -953,6 +961,7 @@ mod tests {
         set(&mut p, "surface_layer.air_lapse_rate", "0.0065").unwrap();
         set(&mut p, "surface_layer.top_profile", "true").unwrap();
         set(&mut p, "surface_layer.air_humidity_profile", "true").unwrap();
+        set(&mut p, "surface_layer.calm_over_land", "0.5").unwrap();
         for params in [PhysicsParams::default(), p] {
             let text = list_text(&params);
             let mut back = PhysicsParams {
@@ -984,7 +993,7 @@ mod tests {
         assert_eq!(count("radiation."), 24);
         assert_eq!(count("moisture.clouds."), 10);
         assert_eq!(count("moisture."), 10 + 10);
-        assert_eq!(count("surface_layer."), 13);
+        assert_eq!(count("surface_layer."), 14);
         assert_eq!(count("land."), 14);
         assert_eq!(count("orography."), 5);
         assert_eq!(count("ocean.ice."), 24);
@@ -992,7 +1001,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 24 + 20 + 13 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 24 + 20 + 14 + 14 + 5 + 42 + 5);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

@@ -4158,6 +4158,7 @@ fn keep_single_column_constants(params: &mut PhysicsParams) {
     s.wetness_in_buoyancy = false;
     s.air_lapse_rate = 0.0;
     s.air_humidity_profile = false;
+    s.calm_over_land = -1.0;
 }
 
 /// A single column's equilibrium.
