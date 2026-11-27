@@ -25,9 +25,14 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   rule judges the Arctic's months on the mean of years 5 to 9. The default is switched in
   the code (2026-11-26): it reproduces the test runs byte for byte, and one slow test's
   window was widened by a month (the rain belt's extreme moves with the weather there).
-- **Open with the user (2026-11-26):** whether to adopt
-  `surface_layer.air_humidity_profile` (a test, off by default; O-86). It touches faults
-  3, 8, 9, 12, 15 and 16 below, whose figures are still those of the default without it.
+- **The working set (the user's decision of 2026-11-27):** the default with
+  `surface_layer.air_humidity_profile` on and the test chain's thresholds and closures
+  (O-86; `reference/earth/working.params`). The switch is in the code, off by default; the
+  default changes after the next turn, with one re-baseline of the tests.
+- **Next (the user, 2026-11-27):** the working set's lower troposphere, 1.2 to 1.3 K too
+  cold. The figures of faults 3, 8, 9, 12, 15 and 16 below are still the default's.
+- **References (the user, 2026-11-27):** CERES EBAF-Surface is held and is to replace NCEP
+  for the surface's radiation once its figures are checked against station estimates.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -534,10 +539,11 @@ Proposed by me, for review.
      kept (the user's decision; O-83, O-84). Left of its rechecks: the two aquaplanets
      that carry sea ice, at 10,242 cells.
   2. Done 2026-11-26 as tests (O-86): the surface air's humidity, the land's
-     evaporation and bare ice. Open with the user: whether to adopt the humidity switch.
-     If it is adopted, proposed by me: one turn on what it leaves (the net 1.2 W/m² over
-     its aim, the cold lower troposphere, the top layer's own constant), then the switch
-     of the default with one re-baseline of the tests.
+     evaporation and bare ice. The humidity switch is adopted as the working set (the
+     user, 2026-11-27).
+  3. Now: the working set's cold lower troposphere; then the net 1.2 W/m² over its aim
+     and the top layer's own constant; then the switch of the default with one
+     re-baseline of the tests.
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.
