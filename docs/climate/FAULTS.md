@@ -843,7 +843,7 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   - The third chain started from its members at 04:21 with the right constants and
     binary. The aquaplanets follow it.
 
-- **17 (04:27). Where the downward longwave's excess sits, for the review.** The second
+- **17 (04:24). Where the downward longwave's excess sits, for the review.** The second
   chain's 10,242-cell run against CERES at the same cells (`night/landbudget-split.txt`):
   - Over the sea the all-sky figure is CERES's (363.2 against 363.4 W/m²; the working
     set had 357.4). Wild et al. give the oceans 356. So the 5 W/m² over the aim of 341.5
