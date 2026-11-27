@@ -639,14 +639,14 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   4.2: the estimate leaves out each cell's variation in time, so the true value is a
   little lower (`output/m2.16.5/lower/FACTS12.md`). Fits that end on a bound are handled
   by the rule of O-86: the nearest evaluation inside the bounds.
-- **2 (00:05). The second avenue: how land evaporates.** While the chain runs, a switch is
+- **2 (00:00). The second avenue: how land evaporates.** While the chain runs, a switch is
   built as a test, off by default (`surface_layer.wetness_on_saturation`, branch
   `land-evap`): a soil drier than saturation evaporates on its wetness times the
   saturation humidity less the air's, the form of SPEEDY's Appendix A; ours takes the
   wetness times the whole difference. Why this one: land's latent heat is 61 W/m² against
   38 and its sensible heat 21 against 32 on the working set, the soil's parameter was
   shown not to be the lever (O-86), and rivers and the land's temperature hang on it.
-- **3 (00:05). After the chain, in this order if time allows:** the top layer's own
+- **3 (00:00). After the chain, in this order if time allows:** the top layer's own
   constant on the chain's set (it was not refitted); a two-year test of the land switch;
   the four aquaplanets at 10,242 cells on the night's set, since it would be the next
   default.
@@ -663,7 +663,7 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   before: the Sahara gets 1.5 mm/day (1.8 without it) against 0.18 observed, the Sahel 3.7
   against 1.6. I do not pursue it further tonight; the deserts' rain is the larger fault.
 
-- **6 (00:40). The third avenue: deserts are too dark and too wet.** Read from kept runs
+- **6 (00:19). The third avenue: deserts are too dark and too wet.** Read from kept runs
   (`output/m2.16.5/night/regions.txt`, `sahara-months.txt`): the model's Sahara gets 1.6
   mm/day against 0.18 observed, nearly all of it from late April to late September, when
   the monsoon's rain reaches 15° to 30° N; the Sahel gets 3.7 against 1.6. The land has
