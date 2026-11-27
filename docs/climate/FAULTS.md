@@ -790,6 +790,27 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   (0.89, 0.733, 0.82; cost 11.1), rounded to 0.89, 0.73, 0.82, the same constants as the
   first chain. Resumed from the closures at 02:22.
 
+- **15 (02:55). The second chain's closures: kept as the working set's.** The fit (48
+  evaluations, 30 minutes) went from a cost of 15.9 to 8.2 with the high sheet's albedo on
+  its upper bound (0.65).
+  - Nearly all of the gain is one target. With the gust the all-sky downward longwave is
+    346.7 W/m² (CERES has 346.4; the aim kept on 2026-11-27 is Wild's 341.5 +- 2), and the
+    fit pulls it to 344.0 by removing cloud: cover 0.636 to 0.610 (the aim is 0.674), the
+    cloud that is left made brighter to hold the shortwave effect. The net at the top
+    falls from -0.1 to -0.9 W/m² with it.
+  - No evaluation has both the net within 1.5 of +1.0 and the downward longwave within 2
+    of 341.5. The clear sky's outgoing longwave is 267.3 with the gust (aim 266.0), which
+    no closure moves, so the net sits about 1 W/m² under its aim once the cloud effects
+    are on theirs.
+  - Taken: the start, which is the working set's closures unchanged, every constant inside
+    its bounds and the net nearest its aim. So the second chain is the working set with
+    the gust's split and the middle threshold at 0.73, nothing else.
+  - The third chain is requeued the same way: no closures fit, it starts at its members
+    with the same constants plus 70 s/m. The ladder is one mechanism a rung.
+  - For the review: the all-sky aim of 341.5 and the gust pull against each other. With
+    the gust the model's all-sky figure is CERES's, and its clear sky (305.6) is still
+    under both references (311.0 and 318.2). Holding 341.5 costs cloud cover.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
