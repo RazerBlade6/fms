@@ -606,7 +606,8 @@ default:
    1.5 W/m² of +1.0 (today −1.7 with the snow at 0.80, −1.3 before: fault 9 must be found
    or accepted).
 2. Coupled, year 9: the globe north of 50° S within 1 K (the user, 2026-11-27: the
-   Southern Ocean is an accepted limit, item 3), land and the tropical ocean within 1.5 K, the
+   Southern Ocean is an accepted limit, item 3), land and the tropical ocean within 1.5 K,
+   the
    land map's error at most 4.5 K, the rain map's correlation at least 0.55, and no
    season of the Arctic or of northern land more than 6 K off. The Arctic's months are
    judged on the mean of years 5 to 9 (the user, 2026-11-26: one year's worst month
@@ -629,8 +630,8 @@ default:
 ## Overnight log, 2026-11-27 to 28
 
 The user (2026-11-27, late evening): "we are starting another overnight run. Run the test
-chain with gust 4, followed by whatever else you think is a worthwhile avenue to pursue for
-the project. You have a wall-clock budget of 8 hours before reporting back." Tests only:
+chain with gust 4, followed by whatever else you think is a worthwhile avenue to pursue
+for the project. You have a wall-clock budget of 8 hours before reporting back." Tests only:
 nothing below is adopted, and no default changes. Each entry is a decision I took alone.
 
 ## Overnight log, 2026-11-23 to 24
