@@ -693,13 +693,22 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   the fit cannot see that constant (three fits have shown it), and the members that follow
   evaluate the set as taken. Resumed from the members.
 
-- **9 (00:40). A gust for the sea and another for land.** The closures' fit with one gust
+- **9 (00:35). A gust for the sea and another for land.** The closures' fit with one gust
   of 4 m/s everywhere brings rain back to 3.2 mm/day and sensible heat down to 14 W/m²
   (one evaluation). ERA5 says the two surfaces differ: over the oceans the model's wind
   is 1.5 m/s short of the mean speed, over land 0.26 (3.52 against 3.26), which is a
   share of about 4 m/s for the sea and about 1.3 for land. So a second parameter is built
   as a test, off by default (`surface_layer.calm_over_land`, branch `sea-gust`), to run
   the same chain with 4.0 over the sea and 1.3 over land once the first chain is done.
+
+- **10 (00:51). The gust split's first look, and the second chain.** Two years, no refit,
+  2,562 cells (`output/m2.16.5/night/seagust-outcome.txt`): with 4.0 over the sea and 1.3
+  over land the sea's air is 1.13 K colder than the water (observed 0.8 to 1.2), the sea
+  gives 15.3 W/m² of sensible and 103 of latent heat (16 and 100), land keeps its sensible
+  heat (21.3; 13.6 to 18 with one gust everywhere) and its map error (3.39 K against 3.56
+  to 3.76), and the net at the top is +0.3 W/m². Rain is 3.19 mm/day and layer 4 is 2.8 K
+  too warm. The split is the anchored form, so the second chain runs with it
+  (`night/chain-split`), queued behind the first.
 
 ## Overnight log, 2026-11-23 to 24
 
