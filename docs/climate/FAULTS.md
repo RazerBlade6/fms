@@ -843,6 +843,20 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   - The third chain started from its members at 04:21 with the right constants and
     binary. The aquaplanets follow it.
 
+- **17 (04:27). Where the downward longwave's excess sits, for the review.** The second
+  chain's 10,242-cell run against CERES at the same cells (`night/landbudget-split.txt`):
+  - Over the sea the all-sky figure is CERES's (363.2 against 363.4 W/m²; the working
+    set had 357.4). Wild et al. give the oceans 356. So the 5 W/m² over the aim of 341.5
+    is the difference between the two references over the oceans, where Wild's figure
+    rests on few stations. The clear sky over the sea is still 14.7 under CERES (20.0 on
+    the working set): cloud makes up there what the clear air does not send down.
+  - Over snow-free land the all-sky figure is 6.2 over CERES and the clear sky 4.3 under.
+    The ground gets 17 W/m² too much sunlight (25 from 30° to 60° N) and is too bright
+    (0.26 against 0.21), as on the working set: entry 12's cancelling pair is unchanged.
+  - The sea absorbs 6 W/m² less sunlight than CERES (its albedo 0.097 against 0.069).
+    Recorded, not traced.
+  - The aim is the user's (kept on 2026-11-27). This is the evidence on it, no change.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
