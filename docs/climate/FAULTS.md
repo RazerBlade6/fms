@@ -674,6 +674,25 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   in proportion to how dry its soil is, so the land's own state decides it and no map
   does. Its test follows the build.
 
+- **7 (00:34). The dry-soil albedo test: the lever is real, the carrier is wrong.** Two
+  years at 2,562 cells on the working set, wet land at 0.15 and bone-dry soil 0.20 or 0.25
+  brighter (`output/m2.16.5/night/dry-outcome.txt`). The Sahara's albedo goes 0.24, 0.32,
+  0.37 (CERES 0.36) and its rain 1.78, 1.50, 1.10 mm/day (0.18 observed); the Sahel's rain
+  3.9, 3.5, 2.6 (1.6); Tibet's 2.7, 2.2, 1.8 (1.3). But the soil's wetness of the moment
+  is the wrong thing to hang it on: the rain forests stay at 0.23 to 0.24 where CERES has
+  0.14 (their soil is under the bucket's critical water most of the year), and India
+  brightens in its dry season to 0.28 and 0.36 (CERES 0.14) and at 0.25 loses its monsoon
+  (rain 3.4 to 1.4 mm/day). The land map's error rises from 3.32 to 3.69 and 3.84 K. Not a
+  candidate as built. What decides a land's albedo is its vegetation, a slow state, which
+  M3 plans as an output only; this test says its albedo should feed back. Not pursued
+  further tonight.
+- **8 (00:34). The chain's closures.** The fit went from a cost of 14.9 to 9.5 with two
+  constants on bounds (the high sheet's albedo at 0.65, the anvils' strength at 0.03).
+  Taken: evaluation 9 (cost 9.55, the high sheet's albedo 0.598, inside its bounds) with
+  the anvils' strength left at its start (0.047), which is not an evaluated combination:
+  the fit cannot see that constant (three fits have shown it), and the members that follow
+  evaluate the set as taken. Resumed from the members.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
