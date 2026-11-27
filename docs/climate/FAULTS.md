@@ -651,6 +651,29 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   the four aquaplanets at 10,242 cells on the night's set, since it would be the next
   default.
 
+- **4 (00:17). The chain's thresholds.** The fit ended with the bottom threshold on its
+  lower bound again (0.909, 0.745, 0.80; cost 10.5, from 13.7; repeats of those constants
+  cost 10.5 to 11.6). Taken: the best evaluation with every threshold inside its bounds,
+  0.89, 0.73, 0.82 (cost 11.3), and the chain resumed from the closures. The top threshold
+  no longer runs to its upper bound: with more wind the upper layers are moister.
+- **5 (00:17). The land switch's test** (two years, 2,562 cells, the working set): land
+  evaporation 2.10 to 2.00 mm/day (1.32 observed), the share of rain evaporated 0.81 to
+  0.78 (0.61), what the land keeps 0.49 to 0.56 mm/day (0.9), land sensible heat 21 to
+  22.5 W/m². A small step the right way, not the lever. It leaves the deserts as wet as
+  before: the Sahara gets 1.5 mm/day (1.8 without it) against 0.18 observed, the Sahel 3.7
+  against 1.6. I do not pursue it further tonight; the deserts' rain is the larger fault.
+
+- **6 (00:40). The third avenue: deserts are too dark and too wet.** Read from kept runs
+  (`output/m2.16.5/night/regions.txt`, `sahara-months.txt`): the model's Sahara gets 1.6
+  mm/day against 0.18 observed, nearly all of it from late April to late September, when
+  the monsoon's rain reaches 15° to 30° N; the Sahel gets 3.7 against 1.6. The land has
+  one albedo everywhere (0.24); CERES's clear-sky surface albedo is 0.36 over the Sahara,
+  0.35 over Arabia, 0.27 over the Sahel and 0.14 to 0.16 over the rain forests. A desert
+  that absorbs too much sunlight draws the monsoon in. A parameter is built as a test, off
+  by default (`land.dry_brightening`, branch `dry-albedo`): snow-free land is brighter
+  in proportion to how dry its soil is, so the land's own state decides it and no map
+  does. Its test follows the build.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
