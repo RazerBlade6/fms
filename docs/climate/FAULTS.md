@@ -811,7 +811,7 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     the gust the model's all-sky figure is CERES's, and its clear sky (305.6) is still
     under both references (311.0 and 318.2). Holding 341.5 costs cloud cover.
 
-- **16 (04:30). The second chain's result: the gust's split meets the coupled half of
+- **16 (04:23). The second chain's result: the gust's split meets the coupled half of
   the exit rule.** The working set with 4.0 m/s over the sea and 1.3 over land, the middle
   threshold at 0.73, closures unchanged (`night/chain-split/report.txt`). A test, not
   adopted.
