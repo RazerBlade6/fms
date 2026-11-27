@@ -634,6 +634,23 @@ chain with gust 4, followed by whatever else you think is a worthwhile avenue to
 for the project. You have a wall-clock budget of 8 hours before reporting back." Tests only:
 nothing below is adopted, and no default changes. Each entry is a decision I took alone.
 
+- **1 (23:58). The chain's set.** The working set with `surface_layer.calm` = 4.0, all
+  steps, from the working set's settled restart, full speed. 4.0 and not my estimate of
+  4.2: the estimate leaves out each cell's variation in time, so the true value is a
+  little lower (`output/m2.16.5/lower/FACTS12.md`). Fits that end on a bound are handled
+  by the rule of O-86: the nearest evaluation inside the bounds.
+- **2 (00:05). The second avenue: how land evaporates.** While the chain runs, a switch is
+  built as a test, off by default (`surface_layer.wetness_on_saturation`, branch
+  `land-evap`): a soil drier than saturation evaporates on its wetness times the
+  saturation humidity less the air's, the form of SPEEDY's Appendix A; ours takes the
+  wetness times the whole difference. Why this one: land's latent heat is 61 W/m² against
+  38 and its sensible heat 21 against 32 on the working set, the soil's parameter was
+  shown not to be the lever (O-86), and rivers and the land's temperature hang on it.
+- **3 (00:05). After the chain, in this order if time allows:** the top layer's own
+  constant on the chain's set (it was not refitted); a two-year test of the land switch;
+  the four aquaplanets at 10,242 cells on the night's set, since it would be the next
+  default.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
