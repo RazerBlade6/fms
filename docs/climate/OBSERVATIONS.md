@@ -4413,6 +4413,216 @@ the new default (`arctic/snow/cpl-a080-10242`, `arctic/twin-a080-10242`).
   warmer and the summer ice is gone again, so the bare ice is to be decided after that
   switch, not before.
 
+### O-87: CERES confirms the clear-sky correction and the snow's anchor and finds the Arctic's winter longwave 14 to 26 W/m² short; the working set's lower troposphere is cold because the sea-air step is 1.59 K and the model's wind is 1.5 m/s short of ERA5's; `surface_layer.calm` at 1, 3 and 5 moves it, at a price
+
+_Done on 2026-11-27 (daytime) on the user's words, quoted in section 1. The runs are
+tests: nothing is adopted beyond the decisions of section 1, no threshold or closure is
+refitted and no default changes. The CERES figures are read from the user's file, with no
+run. The figures are in `output/m2.16.5/ceres/FACTS11.md` (with `surface.txt`) and
+`output/m2.16.5/lower/FACTS12.md` (with `wind.txt` and `calm-outcome.txt`), and the globe
+north of 50° S is in `output/m2.16.5/night/north50.txt`. Nothing is pushed. Readings
+marked "my reading" or "mine" are the assistant's._
+
+**1. The user's decisions of 2026-11-27.**
+
+- The humidity switch becomes the working set, and the lower troposphere is next:
+  - "We adopt the humidity switch as the working set, targeting the lower troposphere
+    next."
+  - The working set is `reference/earth/working.params`. It is not the default. The
+    default switches after the turn, with one re-baseline of the tests.
+- On the references, before the figures were checked: "I think we can safely move the
+  reference to CERES, its normally more detailed than NCEP on radiation. With that said,
+  still do check the figures before we fully adopt the change."
+- After the figures were checked: "1. Keep 341.5 for all sky, use CERES for arctic. 2.
+  exit rule is adjusted to north of 50 S".
+  - The all-sky downward longwave at the surface keeps its aim of 341.5 W/m² (Wild et
+    al.'s figure, from stations). CERES has 346.4.
+  - The Arctic's surface longwave is judged against CERES.
+  - The exit rule's globe is judged north of 50° S.
+  - The clear-sky downward longwave reference is not decided: NCEP's 311.0 against CERES's
+    318.2.
+- The user fetched ERA5's 10 m wind speed with their script `scripts/fetch-era5-si10.py`
+  (the file `data/reference/raw/era5_si10.nc`) and downloaded the CERES EBAF-Surface file
+  (`data/reference/raw/CERES_EBAF-surface.nc`).
+
+**2. CERES EBAF-Surface against the model, global means.**
+
+- The file is EBAF Ed4.2.1, 1 degree, monthly means 2001 to 2020. It is averaged over
+  those years as `scripts/build_reference.py` does for the top-of-atmosphere file.
+- Caveat: the surface fluxes of EBAF are computed from satellite retrievals and
+  constrained to the top's fluxes. They are not measured at the surface.
+
+| (W/m²) | CERES | the aim in use | default, 10,242 | humidity set, 10,242 |
+| --- | --- | --- | --- | --- |
+| clear-sky outgoing longwave, cloud-free areas (the file in use) | 268.34 |  |  |  |
+| clear-sky outgoing longwave, total region | 266.10 | 266.0 (268.3 less 2.3) | 268.6 | 264.6 |
+| clear-sky absorbed sunlight, cloud-free areas / total region | 287.12 / 286.65 | 287.2 |  |  |
+| longwave cloud effect, with cloud-free areas / with total region | 27.88 / 25.64 | 25.5 | 28.2 | 27.1 |
+| shortwave cloud effect, the same | −45.71 / −45.25 | −45.7 | −47.1 | −46.4 |
+| downward longwave at the surface, all sky | 346.4 | 341.5 ± 2 | 340.7 | 341.6 |
+| downward longwave at the surface, clear sky | 318.2 | 311.0 (NCEP) | 310.5 | 300.6 |
+| cloud's share of the downward longwave | 28.2 |  | 30.2 | 41.0 |
+| sunlight absorbed at the surface | 163.8 | 162 ± 3 | 159.9 | 160.4 |
+| upward longwave at the surface | 398.7 |  |  |  |
+
+- The 2.3 W/m² that the longwave anchor takes off the cloud-free-areas clear sky is
+  confirmed: the total-region clear-sky outgoing longwave is 266.10, the aim 266.0.
+- The longwave cloud effect's aim of 25.5 is the total-region figure (25.64). The
+  shortwave aim of −45.7 is the cloud-free-areas figure, 0.46 from the total-region one.
+- At the surface CERES has 4.9 W/m² more downward longwave than the aim in use (346.4
+  against 341.5) and 7.2 more in the clear sky than NCEP (318.2 against 311.0).
+- Checked against the held paper (Wild et al. 2015, its table of best estimates): the
+  all-sky downward longwave is 306 W/m² over land, 356 over the oceans and 341.5 for the
+  globe, from surface stations. That is the aim in use. The paper gives no clear-sky
+  figure. From memory, and not held: a later paper of the same group gives about 314 for
+  the clear sky, between NCEP's and CERES's.
+- Against CERES the default's clear sky sends 7.7 W/m² too little longwave down, and the
+  humidity set's 17.6 too little, with its cloud adding 12.8 too much (41.0 against 28.2).
+
+**3. The Arctic by model month.**
+
+- Pure sea ice, 84.4 to 90° N, months 1 to 6 (20 March to 21 September):
+  - Clear-sky albedo from space, total region: 0.618, 0.566, 0.537, 0.469, 0.423, 0.458.
+    The cloud-free-areas figures used for the snow's anchor were 0.620, 0.572, 0.539,
+    0.468, 0.423, 0.459. The anchor of the snow's 0.80 stands.
+  - CERES's surface albedo, clear sky: 0.764, 0.713, 0.684, 0.593, 0.513, 0.546. All sky:
+    0.787, 0.773, 0.747, 0.642, 0.562, 0.625.
+  - So in late July and August (month 5) the surface there is 0.51 to 0.56 with its ponds
+    and leads, inside the range of O-85 (0.48 to 0.55 for the ice) once 10% of open water
+    is counted.
+- The cap north of 70.3° N, downward longwave at the surface, all sky:
+  - CERES by month: 205.3, 236.0, 269.9, 289.2, 293.1, 282.0, 258.8, 227.3, 202.8, 192.0,
+    189.7, 193.5 (annual 236.6; clear sky 191.0; cloud's share 45.7, 38 to 55 by month).
+  - The model (sea and ice prescribed, the default, `arctic/snow/sea-a080-10242`): 204.3,
+    237.8, 267.0, 288.6, 292.5, 275.4, 239.4, 203.1, 177.0, 170.1, 175.9, 187.9.
+  - Model less CERES: −1.0, +1.8, −2.9, −0.6, −0.6, −6.6, −19.4, −24.2, −25.8, −21.9,
+    −13.8, −5.6.
+  - Right from late March to August. From October to February it is 14 to 26 W/m² too
+    little.
+- Against NCEP the same model figures were 0 to 28 W/m² too much (O-83).
+  - CERES and NCEP differ by 20 to 30 W/m² in the polar night, so the sign of the winter
+    error depends on the reference.
+  - Kay & L'Ecuyer's active sensors give more downward longwave than CERES (248 W/m² for
+    the year over the Arctic Ocean to 82° N), which sides with "too little".
+- Longwave cloud effect at the top over the cap: 10.0 to 16.8 W/m² by month with the
+  total-region clear sky (annual 12.8; 11.3 with cloud-free areas). Over pure ice it is
+  10.0 (6.7). The model has 33 to 44 and 32 to 48.
+- Reading (mine):
+  - The Arctic's cloud has about the right effect at the surface in the sunlit half of the
+    year and three times the observed effect at the top all year. It sits too high.
+  - In the dark half the surface gets too little longwave by CERES. This goes with the
+    winter ice being too extensive (15.7 against 13.3 M km²) and the winter surface cold.
+
+**4. The clear sky's longwave against CERES, and what it means for the humidity set.**
+
+- The clear sky sends too little longwave down everywhere by CERES (8 W/m² on the
+  default), where it was on target by NCEP.
+- Reading (mine): the longwave anchor was fitted to NCEP's clear-sky downward longwave by
+  temperature bin, so this is a question about the anchor's reference, not a new fault of
+  the model's state.
+- Reading (mine): the humidity switch's weak point, the clear-sky longwave reaching the
+  surface, is 18 W/m² short by CERES, not 11, and low cloud covers 13 of it. The turn
+  after adopting it would have to start there.
+
+**5. Where the working set's cold lower troposphere comes from.**
+
+- Existing runs at 10,242 cells, sea prescribed.
+- Over the sea the surface air is 1.59 K colder than the surface on the working set (0.34
+  K on the default). ERA5's skin less its 2 m air is 0.75 to 1.24 K by band between 60° S
+  and 30° N (all surfaces).
+- Sensible heat over the sea is 16.1 W/m² (5.4 on the default; 16 observed).
+- Layer 6 follows the surface air down: −1.28 K over the sea, −1.49 K over land. Layer 5
+  is −1.87 and −1.57 K.
+- The step from the surface air to layer 6 is 4.2 to 4.4 K in the model at every latitude
+  (its 6.5 K/km).
+  - Observed (ERA5 2 m air less NCEP's layer 6) it is 4.6 to 4.7 K in the tropics, 3.4 to
+    4.0 K at 30 to 60 degrees, and negative at the poles.
+  - So the in-layer shape is not the cause outside the polar caps.
+- Layer 6 against NCEP by band, 90 to 60° S to 60 to 90° N (the tropics' band is 10° S to
+  10° N):
+  - Working set: −1.87, −1.34, −0.87, −0.24, −0.95, −1.00, −1.78.
+  - Default: −0.39, −0.01, +0.66, +1.09, +0.34, +0.21, −0.49.
+- Clear-sky downward longwave against CERES by band, the same bands:
+  - Working set: −11.4, −15.9, −24.8, −24.9, −23.5, −12.3, −7.5 W/m² (globe −17.7).
+  - Default: −5.1, −8.0, −13.5, −11.6, −11.9, −4.7, −1.3 (globe −7.8).
+- Reading (mine): the model needs 1.6 K between sea and air to carry the observed sensible
+  heat where nature needs about 1 K, so the exchange is too weak for the flux it carries.
+
+**6. The wind speed the exchange sees.**
+
+- ERA5's monthly mean of the hourly 10 m wind speed, 1991 to 2020, 1 degree: 7.25 m/s over
+  the oceans (7.22 within 60 degrees), 3.52 over land, 6.18 for the globe (NCEP's land
+  mask).
+- The model's 10 m wind speed without gusts (`atm.surface_wind`) at 10,242 cells on the
+  working set: 5.74 m/s over the sea and 3.26 over land (5.78 and 3.28 on the default).
+  At 2,562 cells: 5.40 and 2.89.
+- So the resolved wind over the sea is 1.5 m/s (21%) short of ERA5's mean speed at 10,242
+  cells and 1.85 (26%) at 2,562. Over land it is 7% and 18% short.
+- By band (all surfaces), ERA5 / the working set at 10,242 cells, 90 to 60° S to 60 to 90°
+  N (the tropics' band is 10° S to 10° N): 7.89 / 6.09, 8.82 / 7.16, 5.89 / 4.60, 4.74 /
+  3.97, 5.51 / 4.36, 5.50 / 4.91, 5.19 / 4.30.
+- The exchange adds an unresolved share in quadrature: `surface_layer.calm` (1.0 m/s) and
+  `surface_layer.gust` (1.2) times the boundary layer's convective velocity. SPEEDY's
+  Appendix A (held) uses a constant 5 m/s for "sub-grid scale gusts".
+- Estimate (mine, offline, from each sea cell's annual-mean speed with a constant added in
+  quadrature): to bring the sea's mean exchange speed to 7.25 m/s the constant is about
+  4.2 m/s at 10,242 cells (4.0 gives 7.16, 4.5 gives 7.45) and about 4.5 at 2,562 cells
+  (4.0 gives 6.97, 4.5 gives 7.27).
+  - It leaves out the convective gust and each cell's variation in time, so the true value
+    is a little lower.
+
+**7. Sensitivity (a TEST, nothing adopted): `surface_layer.calm` at 1, 3 and 5 on the
+working set.**
+
+- Sea prescribed, 2,562 cells, two years from `surface/chain-qair/members-y4.fmsrst`, the
+  second year read. One run each. Thresholds and closures are not refitted
+  (`lower/calm-outcome.txt`).
+
+| | 1 (now) | 3 | 5 | observed or aim |
+| --- | --- | --- | --- | --- |
+| sea: skin less surface air (K) | 1.65 | 1.41 | 1.11 | about 0.8 to 1.2 |
+| sea: sensible / latent heat (W/m²) | 16.9 / 95.7 | 16.0 / 100.3 | 14.3 / 106.6 | 16 / 100 |
+| land: sensible / latent heat | 21.2 / 60.7 | 18.1 / 63.5 | 13.6 / 68.3 | 32 / 38 |
+| global latent + sensible | 103.6 | 106.2 | 109.5 | about 103 |
+| rain (mm/day) | 2.97 | 3.10 | 3.31 | 2.68 to 2.79 |
+| layer 6 / 5 / 4 temperature (K) | 282.97 / 272.85 / 258.85 | 283.38 / 273.52 / 259.70 | 283.72 / 274.20 / 260.63 | 284.37 / 274.13 / 257.45 |
+| layer 6 humidity (g/kg) | 7.60 | 7.92 | 8.30 | 7.91 |
+| precipitable water (kg/m²) | 23.37 | 24.28 | 25.42 | 24.16 |
+| clear-sky downward longwave (W/m²) | 299.8 | 303.5 | 307.4 | 311.0 (NCEP), 318.2 (CERES) |
+| downward longwave, all sky | 340.6 | 344.7 | 349.0 | 341.5 (stations), 346.4 (CERES) |
+| clear-sky outgoing longwave | 265.7 | 266.9 | 267.7 | 266.0 |
+| net at the top | +2.24 | +0.73 | −0.92 | +1.0 |
+| cloud cover / low cloud | 0.622 / 0.531 | 0.635 / 0.548 | 0.650 / 0.567 | 0.674 |
+| land temperature (K) | 281.86 | 283.15 | 284.01 | 282.41 |
+| rain map correlation | 0.738 | 0.748 | 0.760 |  |
+
+- More unresolved wind brings the air nearer the sea in temperature and humidity, warms
+  and moistens the lower layers, and raises the longwave reaching the surface, as
+  expected.
+- The atmosphere then loses more longwave downward (all sky 340.6, 344.7, 349.0 W/m²)
+  while the low cloud that was covering for the clear sky stays. So the surface must give
+  it more heat (103.6, 106.2, 109.5 W/m²) and rain rises.
+- The closures' fit aims the all-sky downward longwave at 341.5, so a refit would take
+  cloud back. These runs have none (my reading).
+- Land warms by 1.3 and 2.2 K and its sensible heat falls. The same constant acts over
+  land, where the resolved wind is only 7% short of ERA5's.
+
+**8. The globe north of 50° S for four coupled runs.**
+
+| run | north of 50° S (K) | whole globe (K) | south of 50° S (K) |
+| --- | --- | --- | --- |
+| default (snow), run 1 | −1.51 | −0.46 | +7.74 |
+| default (snow), run 2 | −1.42 | −0.35 | +8.05 |
+| working set | +0.79 | +1.84 | +10.05 |
+| old default (before snow) | −0.95 | +0.07 | +8.00 |
+
+**9. What follows.**
+
+- On the user's word ("Run the test chain with gust 4") the test chain with a gust of 4
+  m/s was run on the night of 2026-11-27 to 28.
+- Its results are in the night's log in `docs/climate/FAULTS.md` and will have their own
+  entry.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
