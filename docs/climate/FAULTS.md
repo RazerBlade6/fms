@@ -693,6 +693,14 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   the fit cannot see that constant (three fits have shown it), and the members that follow
   evaluate the set as taken. Resumed from the members.
 
+- **9 (00:40). A gust for the sea and another for land.** The closures' fit with one gust
+  of 4 m/s everywhere brings rain back to 3.2 mm/day and sensible heat down to 14 W/m²
+  (one evaluation). ERA5 says the two surfaces differ: over the oceans the model's wind
+  is 1.5 m/s short of the mean speed, over land 0.26 (3.52 against 3.26), which is a
+  share of about 4 m/s for the sea and about 1.3 for land. So a second parameter is built
+  as a test, off by default (`surface_layer.calm_over_land`, branch `sea-gust`), to run
+  the same chain with 4.0 over the sea and 1.3 over land once the first chain is done.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
