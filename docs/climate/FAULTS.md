@@ -710,6 +710,52 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   too warm. The split is the anchored form, so the second chain runs with it
   (`night/chain-split`), queued behind the first.
 
+- **11 (02:10). The first chain's result (one gust of 4 m/s everywhere).** Finished at
+  02:05 (`output/m2.16.5/night/chain-calm/report.txt`). Against the working set, sea
+  prescribed, three members at 2,562 cells:
+  - Better: layer 6's humidity 8.02 g/kg (aim 7.91; it was 7.63) and its temperature 0.9 K
+    too cold (1.4); layer 5 0.4 K too cold (1.2); the clear sky's downward longwave 304.3
+    W/m² (300.1; NCEP 311.0, CERES 318.2); the top layer 0.85 K too cold (1.37); feedback
+    1.63 W/m² per K (1.91; aim 1.7); forcing 3.83 +- 0.06 (aim 3.9).
+  - Worse: rain 3.23 mm/day (2.99; aim 2.69), latent heat 93 W/m² (86; 82), sensible heat
+    15.0 (17.8; 20.7), layer 4 2.4 K too warm (1.5), land 0.75 K too warm (0.8 too cold),
+    cloud cover 0.608 (0.626; 0.674), the clear sky's outgoing longwave 267.7 (265.7; aim
+    266.0), and so the net at the top -2.07 W/m² (+2.31; aim +1.0, tolerance 1.5).
+  - At 10,242 cells: net -1.91, forcing 4.27 (one run; it was 4.01), feedback 1.45.
+  - Coupled, 10,242 cells, year 9: globe -0.66 K, north of 50° S -1.71 (the working set
+    +0.79), land -2.01, tropical ocean -1.67, land map 4.45 K, rain correlation 0.580;
+    northern ice 6.6 to 18.1 M km² (4.3 to 13.3 observed), the Arctic 2 to 10 K too cold
+    in every month; the Southern Ocean +6.6 K (+9.2).
+  - Two readings. First, part of the net is my own pick at the closures' stop: evaluation
+    9 already had a net of -2.1 in the fit's table (the start had -0.35) and I chose it on
+    its cost, which does not count the net; neither of the chain's fits has a target that
+    holds the net. Second, the two test chains bracket the coupled outcome: a net of +2.2
+    with the sea prescribed gave +0.79 K north of 50° S and -2.1 gave -1.71 K, so the two
+    cross zero near a net of +0.8, next to the aim of +1.0. The net with the sea
+    prescribed predicts the coupled globe; a set has to be picked with it in view.
+  - For the second chain: at a stop on a bound I take the evaluation inside the bounds
+    whose net is nearest +1.0 among those close to the best cost, not the lowest cost.
+- **12 (02:10). The land's surface budget against CERES, and a third test built.** The
+  land's net radiation is right and its split is wrong
+  (`output/m2.16.5/night/landbudget.txt`, pure-land cells of the 10,242-cell runs against
+  CERES EBAF-Surface at the same cells). On the working set, land without ice sheets:
+  - Net radiation 90.7 W/m² against CERES's 85.0, but from two errors that cancel: 12.7
+    W/m² too much sunlight reaches the ground (26 too much from 30° to 60° N) and the
+    ground is too bright (albedo 0.27 against 0.21; 0.24 against 0.20 from 30° S to
+    30° N). `land.albedo` is fitted to the clear sky's absorbed sunlight at the top over
+    land, so the ground's brightness stands in for what the air over land does not
+    reflect or absorb (no aerosol) and for cloud that is too thin there. Recorded, not
+    acted on tonight.
+  - Of that net radiation the land gives 66.6 W/m² as latent and 23.6 as sensible heat.
+    Over all land the model has 59 and 17.5; Wild et al. have 38 and 32. From 60° N up the
+    land evaporates 35 W/m² on 26 of net radiation, the air paying 11 back as heat.
+  - So land evaporates too freely for the energy it has, which is what a bucket with no
+    resistance does (Manabe's is one). A fourth parameter is being built as a test, off
+    by default (`land.surface_resistance`, in s/m, branch `land-resistance`): a resistance
+    in series with the air's on the vapour leaving snow-free land, none under full snow.
+    The value has a published anchor, 70 s/m for the reference grass of FAO-56 (Allen et
+    al. 1998). Its two-year test follows the build.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
