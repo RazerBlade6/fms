@@ -735,7 +735,7 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     prescribed predicts the coupled globe; a set has to be picked with it in view.
   - For the second chain: at a stop on a bound I take the evaluation inside the bounds
     whose net is nearest +1.0 among those close to the best cost, not the lowest cost.
-- **12 (02:10). The land's surface budget against CERES, and a third test built.** The
+- **12 (02:10). The land's surface budget against CERES, and a fourth test built.** The
   land's net radiation is right and its split is wrong
   (`output/m2.16.5/night/landbudget.txt`, pure-land cells of the 10,242-cell runs against
   CERES EBAF-Surface at the same cells). On the working set, land without ice sheets:
@@ -755,6 +755,40 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     in series with the air's on the vapour leaving snow-free land, none under full snow.
     The value has a published anchor, 70 s/m for the reference grass of FAO-56 (Allen et
     al. 1998). Its two-year test follows the build.
+
+- **13 (02:25). The land's surface resistance: the strongest of the night's tests.** Built
+  as designed (branch `land-resistance`, 0db3cec; off, a 642-cell year is bit for bit the
+  model before). Two years at 2,562 cells on the working set, no refit, at 70 s/m (the
+  published value) and 150 (`output/m2.16.5/night/landres-outcome.txt`):
+  - Land's latent heat 60.7 to 52.1 and 46.3 W/m² (38 observed), its sensible heat 21.2 to
+    27.2 and 31.5 (32), its evaporation 2.10 to 1.80 and 1.60 mm/day (1.32), its rain 2.59
+    to 2.43 and 2.30 (2.17). What the land keeps of its rain rises, 0.49 to 0.63 and 0.70
+    mm/day (0.9), which the bucket's own parameter never moved (it stayed at 0.43 to
+    0.49).
+  - The globe at 70: rain 2.97 to 2.89 mm/day (2.69 to 2.8), sensible heat 18.1 to 20.1
+    W/m² (20.7), latent heat 85.4 to 82.9 (82); land's temperature 281.86 to 282.49 K
+    (282.41); the land map's error 3.32 to 3.20 K; the rain map's correlation 0.738 to
+    0.750.
+  - What it costs at 70: cloud cover 0.622 to 0.605 (0.674) and 1.1 W/m² more sunlight
+    absorbed; the Amazon's rain 6.0 to 5.4 mm/day (6.35) and South-East Asia's 5.3 to 4.3
+    (4.74); Tibet 5.8 K too warm (5.1). At 150 the forests dry further (Amazon 5.0,
+    South-East Asia 3.6) and land is 0.8 K too warm, so 70 is the better value on the maps
+    as well as the published one. The Sahara's rain does not move (1.74 mm/day).
+  - With the gust's split (4.0 over the sea, 1.3 over land) and 70 s/m together, no refit
+    (`gustres-outcome.txt`, branch `gust-resistance`): the rain map's correlation 0.767,
+    the best of any run of the night; the Sahara's rain 0.82 mm/day (1.78; 0.18 observed),
+    the Sahel's 2.7 (3.9; 1.6), the Amazon's 5.9; global sensible heat 19.2 and latent
+    88.6 W/m², rain 3.08 mm/day; net at the top +0.4. Against it: land 1.0 K too warm with
+    the sea prescribed (Tibet 7.3 K) and the land map's error 3.57 K.
+  - A third test chain is queued behind the second (`night/chain-both`): the split and
+    70 s/m together. It starts at the closures with the thresholds the two chains before
+    it took (0.89, 0.73, 0.82; both fits ended on the same bound), which saves the fit and
+    its stop. With the working set's chain and the second chain it makes a ladder: the
+    working set, then the gust's split, then the land's resistance.
+- **14 (02:25). The second chain's thresholds.** As in the first chain the fit put the
+  bottom threshold on its lower bound (0.80; cost 9.7 from 12.9). Taken: evaluation 2
+  (0.89, 0.733, 0.82; cost 11.1), rounded to 0.89, 0.73, 0.82, the same constants as the
+  first chain. Resumed from the closures at 02:22.
 
 ## Overnight log, 2026-11-23 to 24
 
