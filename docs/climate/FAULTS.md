@@ -31,8 +31,13 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   default changes after the next turn, with one re-baseline of the tests.
 - **Next (the user, 2026-11-27):** the working set's lower troposphere, 1.2 to 1.3 K too
   cold. The figures of faults 3, 8, 9, 12, 15 and 16 below are still the default's.
-- **References (the user, 2026-11-27):** CERES EBAF-Surface is held and is to replace NCEP
-  for the surface's radiation once its figures are checked against station estimates.
+- **References (the user, 2026-11-27):** the all-sky downward longwave keeps its aim of
+  341.5 W/m² (Wild et al. 2015, from stations; CERES computes 346.4); CERES EBAF-Surface
+  replaces NCEP for the Arctic's surface radiation. The clear-sky figure (311.0, NCEP's;
+  CERES 318.2) is not yet decided.
+- **Exit rule (the user, 2026-11-27):** the globe is judged north of 50° S.
+- **Night of 2026-11-27 to 28:** unattended, on the user's word; what I decided alone is
+  in the night's log below and awaits review.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -600,7 +605,8 @@ default:
    tolerances `scripts/earth_chain.py` already checks, and the net at the top is within
    1.5 W/m² of +1.0 (today −1.7 with the snow at 0.80, −1.3 before: fault 9 must be found
    or accepted).
-2. Coupled, year 9: the globe within 1 K, land and the tropical ocean within 1.5 K, the
+2. Coupled, year 9: the globe north of 50° S within 1 K (the user, 2026-11-27: the
+   Southern Ocean is an accepted limit, item 3), land and the tropical ocean within 1.5 K, the
    land map's error at most 4.5 K, the rain map's correlation at least 0.55, and no
    season of the Arctic or of northern land more than 6 K off. The Arctic's months are
    judged on the mean of years 5 to 9 (the user, 2026-11-26: one year's worst month
@@ -619,6 +625,13 @@ default:
 5. At the deadline (2026-12-02; the user, 2026-11-25; it was 2026-11-30), whatever is
    still outside 1 and 2 is listed in EARTH.md as a known fault, mechanisms not adopted
    stay off, and the defaults switch to the working set with the one test re-baseline.
+
+## Overnight log, 2026-11-27 to 28
+
+The user (2026-11-27, late evening): "we are starting another overnight run. Run the test
+chain with gust 4, followed by whatever else you think is a worthwhile avenue to pursue for
+the project. You have a wall-clock budget of 8 hours before reporting back." Tests only:
+nothing below is adopted, and no default changes. Each entry is a decision I took alone.
 
 ## Overnight log, 2026-11-23 to 24
 
