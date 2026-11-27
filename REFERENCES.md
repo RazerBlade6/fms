@@ -182,6 +182,13 @@ These are currently only for the `fms-climate` module.
   — SPEEDY: clouds from relative humidity and convective rain. How it takes
   the surface air from its lowest layer is in its web Appendix A, not in the
   paper ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85).
+- **Molteni, F. & Kucharski, F.** Description of the ICTP AGCM (SPEEDY),
+  version 41: Appendix A, model equations and parameters. ICTP, Trieste;
+  <http://users.ictp.it/~kucharsk/speedy_description/km_ver41_appendixA.pdf>
+  (no DOI). — its section B.6: with one layer for the boundary layer, the
+  near-surface air takes the lowest level's relative humidity at an
+  extrapolated temperature, the rule of `surface_layer.air_humidity_profile`
+  ([OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) O-85, O-86).
 - **Vavrus, S. & Waliser, D. (2008).** An improved parameterization for
   simulating Arctic cloud amount in the CCSM3 climate model. _J. Climate._
   [doi:10.1175/2008JCLI2299.1](https://doi.org/10.1175/2008JCLI2299.1)

@@ -3777,6 +3777,18 @@ much sent down.**
 - Molteni 2003 does not say in its text how SPEEDY takes surface air from its lowest
   layer; it points to an Appendix A on a web page, which we do not hold.
 
+_2026-11-27:_ the appendix is now held (version 41, from ICTP's page; page numbers are the
+extract's). Its section B.6 says that with one layer for the boundary layer "one cannot use
+variables at the lowest model level as approximations of near-surface variables", and that
+in the method SPEEDY uses the temperature is extrapolated to the surface and "relative
+humidity is set equal to the lowest-level value (RHsa = RHN), and Qsa is recomputed from
+Tsa and RHsa" (page 11). That is the rule of `surface_layer.air_humidity_profile` (O-86),
+which I had built from the model's own in-layer profile before reading this. The same
+section has land evaporate as the soil's wetness times the skin's saturation humidity less
+the air's humidity, `max(α q*(T_skin) − q_a, 0)`, where our land multiplies the whole
+deficit, `β (q*(T_skin) − q_a)`; on dry soil theirs evaporates much less (my reading, not
+tested).
+
 **8. The water cycle and the surface's heat: the land evaporates too much.**
 
 - Rodell et al. 2015, world land, observed and optimized (mm/day):
