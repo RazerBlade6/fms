@@ -857,7 +857,7 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     Recorded, not traced.
   - The aim is the user's (kept on 2026-11-27). This is the evidence on it, no change.
 
-- **18 (04:35). An independent review of the two candidates' code found no defect.** An
+- **18 (04:28). An independent review of the two candidates' code found no defect.** An
   Opus agent read the branch `gust-resistance` against `dev` (both parameters; it ran
   nothing).
   - Checked and sound: the land's evaporation and the skin's heat balance use the same
