@@ -857,6 +857,26 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     Recorded, not traced.
   - The aim is the user's (kept on 2026-11-27). This is the evidence on it, no change.
 
+- **18 (04:35). An independent review of the two candidates' code found no defect.** An
+  Opus agent read the branch `gust-resistance` against `dev` (both parameters; it ran
+  nothing).
+  - Checked and sound: the land's evaporation and the skin's heat balance use the same
+    reduced conductance in every branch (evaporating, dew, snow, short of water, frozen);
+    the solver cannot oscillate on the switch at zero deficit; `calm` is read in one
+    place and each tile of a mixed cell takes its own value; with both off the arithmetic
+    is the same as before, operand for operand.
+  - Three things to know, all mine by design and left as they are:
+    - Under partial snow the whole land tile is resisted by the snow-free share, and the
+      tile's evaporation is taken from the snow first. So thin snow sublimes against
+      nearly the full resistance and lasts a little longer. A mosaic of the two shares
+      would resist the soil's share only.
+    - The resistance acts on top of the soil's own limit (the wetness), so a soil under
+      its critical water is limited twice.
+    - No bounds on either parameter: a negative resistance below about -150 s/m, or an
+      infinite one under full snow, gives nonsense.
+  - A gap in the tests: nothing runs the resistance through the land tile and the skin's
+    solve (energy closure with it on). To add before any merge.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
