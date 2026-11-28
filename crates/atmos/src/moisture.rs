@@ -113,16 +113,18 @@ pub struct CloudParams {
     /// layer above it, which at the climate's σ = 0.25 is the thin, dry
     /// layer σ 0.125–0.25, below the top one.
     pub sigma: [f64; 2],
-    /// Albedo of overcast high and low cloud.
+    /// Albedo of overcast high and low cloud (0.5369, 0.2783 by default
+    /// since 2026-11-28).
     pub albedo: [f64; 2],
     /// Longwave emissivity of overcast high and low cloud.
     pub emissivity: [f64; 2],
     /// Layer relative humidities at which stratiform cloud starts, high
-    /// and low sheet.
+    /// and low sheet (0.6525, 0.3485 by default since 2026-11-28).
     pub critical_humidity: [f64; 2],
     /// Layer relative humidities at which stratiform cover is complete.
     pub overcast_humidity: [f64; 2],
-    /// Anvil cover per √(mm/day) of convective rain.
+    /// Anvil cover per √(mm/day) of convective rain (0.04702 by default
+    /// since 2026-11-28).
     pub convective: f64,
     /// Largest anvil cover.
     pub max_convective: f64,
@@ -155,14 +157,19 @@ pub struct CloudParams {
 pub const FREEZE_DRY_FLOOR: f64 = 0.15;
 
 impl Default for CloudParams {
+    /// The working set for Earth on the climate's six layers: the fitted
+    /// albedo, critical humidities and anvil cover are the switch of
+    /// 2026-11-28's (the user's decision, `reference/earth/working.params`;
+    /// the values before are `reference/earth/anchored.params` at commit
+    /// c276b7e).
     fn default() -> Self {
         Self {
             sigma: [0.3, 0.9],
-            albedo: [0.5868, 0.314],
+            albedo: [0.5369, 0.2783],
             emissivity: [1.0, 1.0],
-            critical_humidity: [0.312, 0.6064],
+            critical_humidity: [0.6525, 0.3485],
             overcast_humidity: [0.85, 1.0],
-            convective: 0.07751,
+            convective: 0.04702,
             max_convective: 0.6,
             freeze_dry_humidity: 3.0e-3,
             inversion_cover: false,
@@ -183,6 +190,7 @@ pub struct MoistureParams {
     /// layer, which holds near 0.7 without raining); layers in between
     /// interpolate linearly in the σ of their centre, and layers beyond take
     /// the nearer value. Two equal-mass layers get exactly the first two.
+    /// 0.89, 0.73, 0.82 by default since 2026-11-28.
     pub condensation_humidity: [f64; 3],
     /// Large-scale condensation time (s).
     pub condensation_time: f64,
@@ -208,7 +216,9 @@ pub struct MoistureParams {
     /// Factor on the stratosphere's temperature ([`MoistColumn::stratosphere`])
     /// where it bounds the top layer's convective reference from below: the
     /// lifted parcel's temperature in the top layer is no colder than
-    /// `stratosphere_factor × stratosphere`. Nothing else uses it.
+    /// `stratosphere_factor × stratosphere`. Nothing else uses it. 0.926 by
+    /// default since 2026-11-28 (the top layer's temperature on its aim at
+    /// 2,562 cells, O-88; it was 0.921, and 1.0 before 2026-11-24).
     pub stratosphere_factor: f64,
     /// Whether, with at least three layers, convection leaves the top layer
     /// out: the cloud top is the highest layer below the top one that is
@@ -235,9 +245,14 @@ impl MoistureParams {
 }
 
 impl Default for MoistureParams {
+    /// The working set for Earth on the climate's six layers: the
+    /// condensation thresholds and the stratosphere factor are the switch
+    /// of 2026-11-28's (the user's decision, `reference/earth/working.params`;
+    /// the values before are `reference/earth/anchored.params` at commit
+    /// c276b7e).
     fn default() -> Self {
         Self {
-            condensation_humidity: [0.68, 0.77, 0.82],
+            condensation_humidity: [0.89, 0.73, 0.82],
             condensation_time: 4.0 * 3600.0,
             orographic_humidity: 0.5,
             convection_humidity: 0.7,
@@ -246,7 +261,7 @@ impl Default for MoistureParams {
             snow_temperature: (271.15, 275.15),
             clouds: CloudParams::default(),
             exact_condensation_level: true,
-            stratosphere_factor: 0.921,
+            stratosphere_factor: 0.926,
             convection_below_top_layer: false,
         }
     }
