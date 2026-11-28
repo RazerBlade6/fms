@@ -616,7 +616,7 @@ whole the Amazon gets 6.12 mm/day at 10,242 cells with the sea prescribed (obser
 
 ### O-33: The snow pack is simple
 
-_Watching; M2.16, M4._ No heat capacity or insulation, frost lands as liquid in the
+_Watching; M4._ No heat capacity or insulation, frost lands as liquid in the
 bucket, rain passes through, and nothing limits the pack on ice sheets (1627 kg/m² mean
 after six years, 3013 at most). At M2.11.8, against ERA5, Antarctica south of 75° is +1.9
 K, and +0.6 K moved to ERA5's height (2,070 m); the "13 K too warm" was a comparison with
@@ -628,7 +628,7 @@ Terrain isn't the answer (M2.11.8).
 
 ### O-34: More rain on the lee of a ridge than the windward side
 
-_Open; listed under M2.16.6._ In idealized 2.5k-cell runs the lee gets more (3.5 against
+_Open._ In idealized 2.5k-cell runs the lee gets more (3.5 against
 2.5–2.9 mm/day): low-level westerlies are only 1–3 m/s, so rain follows storms and
 stationary waves. The scheme responds correctly to the wind it's given. At 10k cells on
 Earth the contrast has the right sign in the Pacific Northwest and Himalaya, none in
@@ -669,7 +669,7 @@ start.
 
 ### O-39: Ice sheets are seeded from the start temperature
 
-_Watching; M2.11.7, M2.11.8, M2.16, M4._ A year of full snow cover alone made almost no
+_Watching; M4._ A year of full snow cover alone made almost no
 sheets, because Antarctica's pack melts out under seasonal albedo. So land starting below
 267 K starts as a sheet. Earth at 2.5k cells: Antarctica −11.4 K, Greenland −7.3 K, the
 planet −1.12 K, and snow-free land −0.64 K (noise ~0.1 K). The threshold was chosen on
@@ -699,15 +699,15 @@ Ekman transport is linear in it. With no tilt the equator cools 3–4 K against 
 
 ### O-44: With currents the ocean takes decades to settle
 
-_Watching; M2.16.8, M4.5._ The deep layer adjusts with an e-folding time of about 15–20
-years. The default with currents jumps the deep layer alone (20 years at the ends of years
-4 and 7): on the tilted aquaplanet year 9 is then 293.68 K against 293.75 at true-time
-year 40, every 10° band within 0.3 K. Jumping both layers overshoots the surface; jumping
-from year 2, or again in the year after a jump, extrapolates a transient. Open: tested on
-one planet at 642 cells, not on Earth or with land; the tropical deep layer ends up to 1 K
-cold; lasting sea ice isn't sped up (water under ice is pinned at freezing). On Earth at
-2,562 cells year 9 still drifts 0.1-0.2 K a year. A true-time run of ~40 years on Earth is
-not yet made.
+_Watching; the ocean's stage (ROADMAP, Later), M4.5._ The deep layer adjusts with an
+e-folding time of about 15–20 years. The default with currents jumps the deep layer alone
+(20 years at the ends of years 4 and 7): on the tilted aquaplanet year 9 is then 293.68 K
+against 293.75 at true-time year 40, every 10° band within 0.3 K. Jumping both layers
+overshoots the surface; jumping from year 2, or again in the year after a jump,
+extrapolates a transient. Open: tested on one planet at 642 cells, not on Earth or with
+land; the tropical deep layer ends up to 1 K cold; lasting sea ice isn't sped up (water
+under ice is pinned at freezing). On Earth at 2,562 cells year 9 still drifts 0.1-0.2 K a
+year. A true-time run of ~40 years on Earth is not yet made.
 
 ### O-45: Marginal seas are too small to be basins
 
@@ -745,14 +745,14 @@ deep-layer jump.
 
 ### O-51: The coupled aquaplanet's tropics are flat
 
-_Watching; listed under M2.16.8._ The tilted aquaplanet with the coupled ocean (2,562
-cells, year 10, M2.14.4) rains 4.3 mm/day within 10° of the equator and 3.3 at 20°–30°,
-with twin peaks at ±8°; the sea is 299.6 K at the equator and 298.9 K at 14°. With sea
-temperatures prescribed (APE CONTROL) the same atmosphere gives 5.7 and 2.7 mm/day, so the
-flat tropics come from the coupled sea temperatures; the ocean's heat transport is the
-likely cause, not tested. The rain belt swings 3.7°, about four months behind the sun.
-With sea temperatures prescribed at 10,242 cells the rain also has twin peaks, at ±4–7°,
-with an 11% dip on the equator.
+_Watching; the ocean's stage (ROADMAP, Later)._ The tilted aquaplanet with the coupled
+ocean (2,562 cells, year 10, M2.14.4) rains 4.3 mm/day within 10° of the equator and 3.3
+at 20°–30°, with twin peaks at ±8°; the sea is 299.6 K at the equator and 298.9 K at 14°.
+With sea temperatures prescribed (APE CONTROL) the same atmosphere gives 5.7 and 2.7
+mm/day, so the flat tropics come from the coupled sea temperatures; the ocean's heat
+transport is the likely cause, not tested. The rain belt swings 3.7°, about four months
+behind the sun. With sea temperatures prescribed at 10,242 cells the rain also has twin
+peaks, at ±4–7°, with an 11% dip on the equator.
 
 ### O-52: The no-tilt aquaplanet
 
@@ -1086,3 +1086,5 @@ _Recorded 2026-11-28._
     13; the 48-hour day 5 of 7 (the jets' latitude); the 12-hour day 8 of 9 (one belt of
     southern westerlies), frozen from 65° (fault 18).
   - Not rerun at 10,242 cells: those three planets and the coupled doubled CO₂.
+- M2.16 closed on these defaults on 2026-11-28. What was not rerun or not worked is under
+  "Later" in [ROADMAP.md](ROADMAP.md).

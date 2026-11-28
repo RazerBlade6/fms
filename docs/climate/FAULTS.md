@@ -13,22 +13,23 @@ mechanisms stay off by default until adopted.
 
 **State**
 
+- **M2.16 closed on 2026-11-28** by the exit rule below. This is the list of faults the
+  model carries out of M2.
 - **The model:** the defaults of 2026-11-28 (O-89), six layers, judged at 10,242 cells.
   `reference/earth/pinned-2026-11-28.params` with the tag `m2.16-pin-2026-11-28` is the
-  same model, pinned as the fallback of the tuning pass, which ends on 2026-12-02.
+  same model.
 - **Figures:** 10,242 cells unless marked. "Sea prescribed" is year 3 of a run with the
   sea and its ice held at the observed; "coupled" is year 9. A difference (+1.7 K) is the
   model less the observed. A figure with a date was not re-measured on these defaults.
 - **Numbers:** a fault keeps its number. 11 (the feedback to warming), 12 (the global
   cloud cover) and 15 (the coupled planet too cold outside the south) were mended by the
   defaults of 2026-11-28 and are gone from the list.
-- **Open decisions:**
-  - Where to aim in the days left, or to close out.
-  - The top layer's constant: 0.926, or a refit at 10,242 cells (fault 10).
+- **Left open at the close:**
+  - The top layer's constant stays 0.926; a refit at 10,242 cells is untested (fault 10).
   - The clear sky's downward-longwave reference: 311.0 or 318.2 W/m² (fault 21).
-  - Whether to rerun at 10,242 cells on these defaults the no-tilt, 12-hour and 48-hour
-    aquaplanets and the coupled warming for doubled CO₂ (the reference aquaplanet is
-    done, O-89).
+  - Carried over, under "Later" in [ROADMAP.md](ROADMAP.md): the coupled ocean's stage
+    (fault 1); the no-tilt, 12-hour and 48-hour aquaplanets and the coupled warming for
+    doubled CO₂ at 10,242 cells on these defaults; the scorecard as a test.
 
 ## At a glance
 
@@ -390,7 +391,8 @@ of +1.0. No fit holds the net, so it is checked at each step of the chain.
 
 ## Exit rule
 
-M2.16 closes when, at 10,242 cells on the defaults:
+M2.16 was to close when, at 10,242 cells on the defaults, the items below held. It was
+closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 1. **Sea prescribed:** the targets above are inside their tolerances and the net at the
    top is within 1.5 W/m² of +1.0. _Now: met but for faults 21 and 10._
@@ -409,4 +411,6 @@ M2.16 closes when, at 10,242 cells on the defaults:
    latitude (fault 5); the other planets and the coupled doubled CO₂ are not rerun at
    10,242 cells (O-89)._
 5. **At the deadline (2026-12-02)** whatever is still outside 1 and 2 is listed in
-   EARTH.md as a known fault, and mechanisms not adopted stay off.
+   EARTH.md as a known fault, and mechanisms not adopted stay off. _Applied at the close:
+   faults 21 and 10 are listed; `radiation.sun_angle`, `moisture.clouds.inversion_cover`,
+   `radiation.water_rotation` and `radiation.top_interface_profile` stay off._

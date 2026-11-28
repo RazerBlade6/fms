@@ -6,7 +6,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M2.16's close-out (the tuning pass ends on 2026-12-02), then the review of M2.
+**Next:** the review of M2 (closed on 2026-11-28), then M3.
 
 ## M1 — Foundations
 
@@ -45,28 +45,10 @@ finished step is one or two lines.
 - [x] 15. Performance pass: the timing report and benchmark run; thread scheduling,
   allocation, operator fusion, solver, physics and sampling; the yardstick for trades of
   accuracy for speed, and the trades adopted ([BENCHMARKS.md](BENCHMARKS.md)).
-- [ ] 16. **Earth benchmark, part 1**, against `reference/earth`, with a tuning pass. The
-  atmosphere and land are tuned with the sea held at observed temperatures, then the
-  ocean is coupled. Experiments run at 2,562 cells and 10,242 cells has the final say.
-  - [x] 16.1. The bottom layer's cold under polar inversions: the heat crossing its top
-    bounded (O-56, O-58).
-  - [x] 16.2. Instruments and baseline: the prescribed sea, parameter overrides, the
-    references, `scripts/scorecard.py` and [EARTH.md](EARTH.md) (O-42).
-  - [x] 16.3. Defects under the tuning: the parcel lift (O-57), dry-soil buoyancy (O-32),
-    the energy residual (O-48); Held–Suarez against resolution and layers (O-50, O-62).
-  - [x] 16.4. Radiation budget, sea prescribed: the longwave anchored on observed columns
-    outside runs; the shortwave and clouds fitted to CERES (O-19, O-63, O-64).
-  - [ ] 16.5. The fault list worked as a loop ([FAULTS.md](FAULTS.md)), in place of the
-    steps planned on the winds, the water cycle, and the clouds and land: one mechanism a
-    turn, tested alone, then the refit chain (`scripts/earth_chain.py`). The defaults
-    switched on 2026-11-24, 2026-11-26 and 2026-11-28. Ends on 2026-12-02 by the exit
-    rule.
-  - [ ] 16.8. The coupled ocean and sea ice: heat transport (O-43), the Southern Ocean
-    (O-47), gyres and straits (O-45, O-46), the tropics (O-51), sea ice (O-36, O-38),
-    the spin-up preset against true time (O-44), the global temperature (O-23)
-  - [ ] 16.9. Close-out, judged at 10,242 cells: idealized planets and doubled CO₂ rerun
-    (O-52, O-53), the yardstick's members rerun (O-59), timings (O-55), the scorecard as
-    a test, and the review of M2
+- [x] 16. Earth benchmark, part 1, with a tuning pass: the prescribed sea, the references
+  and `scripts/scorecard.py`; the longwave anchored on observed columns outside runs; the
+  fault list worked as a loop and closed by its exit rule on 2026-11-28
+  ([EARTH.md](EARTH.md), [FAULTS.md](FAULTS.md)). What was left is under Later.
 
 ## M3 — Hydrology, climate and vegetation
 - [ ] 0. A heightmap importer, and `fms-climate` runs from a heightmap file
@@ -114,6 +96,15 @@ View only; the viewer code is shared with `fms-geo`.
 - [ ] 11. Four preset worlds
 
 ## Later
+- [ ] Carried over from M2.16:
+  - [ ] The coupled ocean and sea ice (was 16.8): heat transport (O-43), the Southern
+    Ocean (O-47), gyres and straits (O-45, O-46), the tropics (O-51), sea ice (O-36,
+    O-38), the spin-up preset against true time (O-44)
+  - [ ] The no-tilt, 12-hour and 48-hour aquaplanets and the coupled warming for doubled
+    CO₂ rerun at 10,242 cells on the final defaults (O-52, O-53, O-89)
+  - [ ] The yardstick's members rerun on the final defaults (O-59)
+  - [ ] Timings on the six default layers (O-55)
+  - [ ] The scorecard as a test
 - [ ] For the `fms` family:
   - [ ] `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)): `fms-climate` runs from an
     `.fmsmap` file, and the viewer opens one

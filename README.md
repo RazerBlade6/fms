@@ -20,7 +20,7 @@ The project is divded into 4 modules:
 
 Written in Rust (egui + wgpu).
 
-**Status:** Currently building `fms-climate`; M2 (the headless GCM) is in progress; fully built, requires tuning now.
+**Status:** Currently building `fms-climate`; M2 (the headless GCM) is complete and tuned against Earth; M3 (hydrology, climate classes and vegetation) is next.
 
 This code is licensed under the PolyForm Non-Commercial License; Free for personal, hobbyist or academic use.
 Commercial Use (for example, in a video game or a paid service) requires permission.

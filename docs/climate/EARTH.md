@@ -33,7 +33,7 @@ The model's defaults since 2026-11-28 (O-89): six layers (interfaces at σ 0.125
 - `reference/earth/anchored.params` holds the values with their sources;
   `reference/earth/working.params` is the same set.
 - `reference/earth/pinned-2026-11-28.params` with the tag `m2.16-pin-2026-11-28` is the
-  same model, pinned as the fallback of the tuning pass.
+  same model: the one M2.16 closed with.
 - `reference/earth/before-m2.16.params` with `--levels 0.25,0.5,0.85` is the model before
   M2.16.
 
@@ -206,7 +206,8 @@ not been rerun on this one. The exit rule asks for 2 to 4.5 K.
 
 ### Against the exit rule
 
-The rule is in [FAULTS.md](FAULTS.md). At 10,242 cells:
+The rule is in [FAULTS.md](FAULTS.md); M2.16 closed on 2026-11-28 with this state. At
+10,242 cells:
 
 - **Sea prescribed:** every kept target is inside its tolerance except two.
   - The all-sky downward longwave: 346.7 W/m² against 341.5 ± 2 (CERES computes 346.4).
