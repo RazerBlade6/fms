@@ -150,7 +150,8 @@ profile of the layer below it continued upward, no colder than its own temperatu
 (ozone at the top) and the near-infrared (35% of sunlight; water, with
 transmissivity `exp(−a√u)` on the cumulative slant path, which since 2026-11-24 is the
 pressure-weighted water path the longwave uses, `radiation.shortwave_pressure_path`, with
-a = 0.14). Rayleigh scattering is one non-absorbing sheet of 8.103% at σ = ½. Clouds and the surface reflect band by band.
+a = 0.1383). Rayleigh scattering is one non-absorbing sheet of 7.726% at σ = ½.
+Clouds and the surface reflect band by band.
 
 **The pre-switch constants.** The model's defaults are fitted on the six default layers.
 The two-layer single column (`SingleColumn::earth`: the `rcm` example, the single-column
@@ -176,33 +177,41 @@ the layer's mean humidity.
   towards it. Deep convection rains and heats by exactly the latent heat. Shallow
   convection redistributes heat among the cloud layers and moves water only from
   layers above their reference humidity to those below.
-- **Large-scale condensation** (4 h) above layer humidity thresholds of 0.68,
-  0.77 and 0.82 at σ-centres ¼, ¾ and 0.925, interpolated between (on the six layers 0.68,
-  0.68, 0.6935, 0.725, 0.7655 and 0.82). Falling rain
+- **Large-scale condensation** (4 h) above layer humidity thresholds of 0.89,
+  0.73 and 0.82 at σ-centres ¼, ¾ and 0.925, interpolated between (on the six layers 0.89,
+  0.89, 0.866, 0.81, 0.738 and 0.82). Falling rain
   re-evaporates in proportion to each layer's dryness.
 - **Rain or snow** by surface air temperature, a ramp over 271.15–275.15 K.
 - **Clouds**: two sheets at σ 0.3 and 0.9, each from the relative humidity of the
   layer it lies in (on six layers the high sheet is in the third layer, σ 0.25 to 0.4,
-  and the low sheet in the bottom one). Cover ramps linearly (0.312–0.85 high,
-  0.6064–1.0 low); deep convection adds anvils to the high sheet,
-  `0.07751 √(mm/day)` up to 0.6. Low
+  and the low sheet in the bottom one). Cover ramps linearly (0.6525–0.85 high,
+  0.3485–1.0 low); deep convection adds anvils to the high sheet,
+  `0.04702 √(mm/day)` up to 0.6. Low
   cloud thins in air below 3 g/kg, in proportion down to 0.15 of its cover
-  ("freeze-dry", Vavrus & Waliser 2008). Albedo 0.5868 and 0.314; longwave
+  ("freeze-dry", Vavrus & Waliser 2008). Albedo 0.5369 and 0.2783; longwave
   emissivity 1 and 1.
 - **Stratosphere.** The skin temperature of the column's outgoing longwave, which bounds
-  the top layer's convective reference from below, is scaled by 0.921
+  the top layer's convective reference from below, is scaled by 0.926
   (`moisture.stratosphere_factor`; fitted for a top layer above σ 0.125).
 
 ## Boundary layer (`surface_layer`)
 
 The bottom layer is well mixed. The 10 m wind follows a log profile below it.
 Stress, sensible heat and evaporation use bulk formulas at 10 m with neutral
-coefficients from the roughness lengths, Charnock roughness over open water,
-Louis stability in unstable air and `1/(1 + 10 Ri)` in stable air, and a gust
-from `w*`. The surface's virtual temperature in the Richardson number takes the humidity
-the surface can supply (`surface_layer.wetness_in_buoyancy`, on by default since
-2026-11-24), and the surface air is the bottom layer's mean temperature brought down to the
-surface along a lapse rate of 0.0065 K/m (`surface_layer.air_lapse_rate`; it was 0).
+coefficients from the roughness lengths, Charnock roughness over open water, Louis
+stability in unstable air and `1/(1 + 10 Ri)` in stable air. The speed in the exchange
+adds, in quadrature, the resolved wind, a gust `β w*` and a calm-air wind for the
+variability the model does not resolve (`surface_layer.calm`, 4.0 m/s over open water;
+`surface_layer.calm_over_land`, 1.3 m/s over land, ice sheets and sea ice, the surfaces
+of a fixed roughness; both since 2026-11-28). The surface's virtual temperature in the
+Richardson number takes the humidity the surface can supply
+(`surface_layer.wetness_in_buoyancy`, on by default since 2026-11-24), and the surface
+air is the bottom layer's mean temperature brought down to the surface along a lapse
+rate of 0.0065 K/m (`surface_layer.air_lapse_rate`; it was 0). The surface air's
+humidity in the exchange is the bottom layer's relative humidity taken at the surface
+air's temperature and pressure, not the layer's mean humidity, because a layer 150 hPa
+thick is drier in the mean than the air at its bottom
+(`surface_layer.air_humidity_profile`, on by default since 2026-11-28).
 
 The layer above is entrained at `w_e = A w*³/(h Δb)` (A = 0.2), exchanging dry
 static energy, water and momentum. Where surface air saturates below the top and
