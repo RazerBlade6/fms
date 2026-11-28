@@ -6,7 +6,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** the review of M2 (closed on 2026-11-28), then M3.
+**Next:** M3 step 0.
 
 ## M1 — Foundations
 
@@ -51,6 +51,8 @@ finished step is one or two lines.
   ([EARTH.md](EARTH.md), [FAULTS.md](FAULTS.md)). What was left is under Later.
 
 ## M3 — Hydrology, climate and vegetation
+Every step is shown on Earth and on one imagined world. Step 2 is worked
+before step 1.
 - [ ] 0. A heightmap importer, and `fms-climate` runs from a heightmap file
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
 - [ ] 2. Rolling monthly temperature and precipitation statistics
@@ -62,7 +64,8 @@ finished step is one or two lines.
 - [ ] 7. Earth benchmark, part 2: the Köppen agreement measured and reported,
   with no threshold; rivers and basins plausible; one week, time-boxed, on the
   subtropics' rain
-- [ ] 8. Climate results in the form the viewer reads
+- [ ] 8. The climate run as a library in `fms-sim`, with the climate results
+  as fields the viewer reads
 - Stretch, not blocking:
   - [ ] Evolving vegetation, feeding back on albedo, roughness and soil water
   - [ ] Lakes become water surfaces in the GCM
