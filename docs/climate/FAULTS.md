@@ -131,9 +131,10 @@ observed.
   mechanism (`radiation.water_rotation` is built and off).
 - **18. A planet with a 12-hour day freezes its poles.** New with these defaults; listed
   as a known fault (the user's decision, 2026-11-25), not investigated.
-- **19. Land's ground gets too much sunlight under a ground that is too bright.** New
-  (O-88): against CERES the two cancel in the net. Recorded; it stands in the way of the
-  land's surface resistance.
+- **19. Beyond 30° the surface absorbs too much sunlight, the tropical sea too little.**
+  Corrected on 2026-11-28: not land's alone and smaller over land than I first read. It
+  is fault 14's flat top seen at the ground. `radiation.sun_angle` mends it and freezes
+  the coupled north, as on 2026-11-23.
 - **20. Deserts too wet, forests too bright: one albedo for all land.** New (O-88). The
   dry-soil test showed the lever and the wrong carrier; vegetation's albedo is M3's.
 
@@ -612,24 +613,42 @@ Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82)
   asserts the weaker cells with the sea fixed.
 - **Entries:** O-82, O-53.
 
-### 19. Land's ground gets too much sunlight under a ground that is too bright
+### 19. Beyond 30° the surface absorbs too much sunlight, the tropical sea too little
 
-New on 2026-11-28 (O-88), from CERES EBAF-Surface at the model's pure-land cells.
+New on 2026-11-28 (O-88), corrected the same morning. From CERES EBAF at the top and at
+the surface, sampled at the model's cells (`output/m2.16.5/land/swbudget.txt`).
 
-- **Now (working set, snow-free land, 10,242 cells):**
-  - Sunlight reaching the ground 207 W/m² against 194.5: 12.7 too much (26 from 30° to
-    60° N).
-  - The ground's albedo 0.27 against 0.21 (0.24 against 0.20 from 30° S to 30° N).
-  - So the net radiation is near right (91 against 85) by two errors that cancel.
-- **Cause (my reading):** no aerosol and too little cloud over land (cover 0.44 to 0.53).
-  `land.albedo` is fitted to the clear sky's absorbed sunlight at the top over land, so
-  the ground's brightness stands in for what the air does not reflect or absorb.
-- **Why it matters:** the land's surface resistance (fault 8) is right in form and warms
-  the land out of tolerance, because evaporating too freely was hiding this excess (20
-  W/m² too much sunlight with it, 30 from 30° to 60° N).
-- **State:** recorded, not acted on. A mechanism here would be new and the user's
-  decision.
-- **Entries:** O-88, O-87.
+- **The correction:** I first read this as land's fault, 13 to 20 W/m² too much sunlight
+  reaching the ground. That counted the sunlight reaching a ground that is too bright
+  (0.26 against 0.21), which reflects more of it back. What the ground absorbs is what
+  heats it.
+- **Now (working set of 2026-11-28, 10,242 cells, sea prescribed), sunlight absorbed at
+  the surface, model less CERES:**
+  - Snow-free land +2.4 W/m²: 30° S to 30° N −0.6, 30° to 60° N +7.1, north of 60° +5.1.
+  - Sea: 30° S to 30° N −25.1, 30° to 60° N +13.7, 30° to 60° S +13.9, north of 60° N
+    +19.3.
+  - All cells: 30° to 60° N +9.4, 60° to 90° N +12.4, the globe −3.4.
+- **Cause:** the cloud's shortwave effect is 12 W/m² too strong over the tropical sea and
+  5 to 8 too weak from 30° to 60°, and the low sun is reflected no more than the high one.
+  This is fault 14's flat top (O-70) seen at the ground.
+- **Tested (2026-11-28; the working set with `radiation.sun_angle`, no refit):**
+  - Sea prescribed, two years, 2,562 cells: the surface's excess from 30° to 60° N goes
+    +9.9 to +6.0 W/m², north of 60° +13.0 to +2.0, the tropical sea −24.9 to −10.2. The
+    all-sky downward longwave 346.7 to 344.0 (aim 341.5), layer 4 0.5 K cooler. Against
+    it: net at the top −0.03 to −1.28 W/m², rain 3.18 to 3.31 mm/day, land 1.2 K colder.
+  - Coupled, 2,562 cells, year 9: the Arctic Ocean 13 K too cold (it was 1.9), northern
+    ice 10.9 to 18.9 M km² and 4.2 m thick, land −2.7 K, 50° to 70° N 2 to 10 K too cold;
+    the tropics unchanged; the Southern Ocean +6.0 K (it was +8.3). North of 50° S −1.72 K
+    (−0.18), of which the lower net explains about 0.7.
+  - So the finding of 2026-11-23 (decision 9 of the older log) holds on this set: the
+    sunlight absorbed in excess beyond 30° stands in for heat the model does not carry
+    there. The atmosphere carries 3.4 PW north at 40° N in the working set's coupled run.
+- **Why it matters:** the land's surface resistance (fault 8) warms land 0.75 K because
+  land's radiation is about 10 W/m² over CERES's with it (5 of sunlight, 5 of downward
+  longwave); mending the sunlight needs the sun's angle, which needs the transport.
+- **State:** the sun's angle stays off. The chain of dependence is the land's resistance,
+  then the sun's angle, then the heat carried poleward (fault 14).
+- **Entries:** O-88, O-87, O-70.
 
 ### 20. Deserts too wet, forests too bright: one albedo for all land
 
