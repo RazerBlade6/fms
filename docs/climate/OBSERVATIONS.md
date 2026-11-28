@@ -5129,6 +5129,63 @@ reading of O-88 (its title, section 6 and section 8)._
   angle; the sun's angle needs the heat carried poleward (fault 14). The sun's angle
   stays off.
 
+**6. The scorecard on the defaults (2026-11-28, afternoon).**
+
+- The runs, on the defaults (`output/m2.16.5/switch1128/earth`): the chain's three
+  members at 2,562 cells and its run at 10,242 with the sea prescribed
+  (`scripts/earth_chain.py run --steps members,fine`), and a coupled pair at 2,562 cells
+  (control and doubled CO₂). The coupled run at 10,242 cells is the night's
+  (`night/chain-split/coupled-10242-top926`), which the switch reproduces.
+- Sea prescribed, 10,242 cells (the members' mean at 2,562 in brackets), all inside their
+  tolerances but the two marked:
+  - Net at the top +0.10 W/m² (−0.32); the aim is +1.0 ± 1.5.
+  - Clear-sky outgoing longwave 266.6 W/m² (267.7, out by 0.7 at 2,562 cells); absorbed
+    sunlight 241.3 (242.0); cloud effects 25.4 and −45.6 (25.4 and −45.2); cloud cover
+    0.637 (0.635).
+  - Land 282.46 K (282.62); precipitable water 24.79 kg/m² (24.48).
+  - Forcing of doubled CO₂ 3.83 W/m² (3.76 ± 0.06); feedback 1.65 W/m² per K (1.77 ±
+    0.01).
+  - Out: the all-sky downward longwave, 346.7 W/m² (346.4) against 341.5 ± 2. Clear-sky
+    305.8 (305.3).
+  - Out at 10,242 cells only: the top layer, 211.76 K (212.56) against 212.63 ± 0.5.
+- The state at 10,242 cells:
+  - Layers 2 to 6 against NCEP: +0.95, +0.43, +2.50, −0.37 and −0.67 K.
+  - Layers 2 and 3 hold 0.77 and 0.82 of NCEP's humidity; layer 2 holds 0.56 and 0.57 of
+    it at 30° to 60° S and N and 0.98 to 1.07 between 30° S and 30° N.
+  - Rain 3.21 mm/day (2.69); 2.76 at 20° to 30° (1.91). Sensible heat 15.4 W/m² (20.7),
+    latent 92.8 (82.0).
+  - Hadley cells 67.4 and 41.0 × 10⁹ kg/s (83.9 and 75.1), edges 27.6° S and 28.1° N
+    (31.7° and 32.5°). Upper jets 27.5 and 23.8 m/s (28.0 and 24.7) at 52.1° S and 47.1°
+    N (49.5° and 36.9°). The rain map's correlation is 0.780.
+- Coupled, 10,242 cells, year 9: north of 50° S −0.44 K, land −0.53, the tropical ocean
+  −0.93, the Arctic Ocean −0.70, the Southern Ocean +7.98; the land map's error 4.10 K;
+  the rain map's correlation 0.601; northern ice 1.70 to 15.03 M km²; net at the top
+  +0.49 W/m². The Arctic's worst month is −5.6 K in year 9 and −4.6 K on the mean of
+  years 5 to 9. Every count of the exit rule's coupled half is met.
+- Coupled, 2,562 cells, year 9: north of 50° S −0.57 K, land −0.65, the tropical ocean
+  −1.21, the Southern Ocean +8.41, the land map's error 4.72 K, the rain map's
+  correlation 0.567, northern ice 3.65 to 13.60 M km². The Arctic is colder than at
+  10,242 cells: the Arctic Ocean −6.09 K, months 10 to 12 of year 9 −7.3, −8.0 and −10.2
+  K, the worst month on the mean of years 5 to 9 −5.4 K.
+- Doubled CO₂, coupled, 2,562 cells: +2.99 K (288.82 to 291.82 K).
+
+**7. The top layer at 10,242 cells (a test, mine; nothing adopted).**
+
+- `moisture.stratosphere_factor` = 0.926 was fitted at 2,562 cells. At 10,242 cells the
+  layer is 0.8 K colder for the same constant: convection gives it 3.3 W/m² and the
+  dynamics −0.2, against 2.2 and 1.5 at 2,562 cells.
+- At 10,242 cells with the sea prescribed: 0.921 gives 210.97 K, 0.926 gives 211.76,
+  0.9315 gives 212.83 (two years from the chain's spin-up, `switch1128/top/fine-9315`).
+- At 0.9315 the net at the top is −0.31 W/m² (+0.10 at 0.926): 0.07 W/m² for each 0.001.
+  The other targets hold: absorbed sunlight 241.38, downward longwave 346.68, land
+  282.65 K, rain 3.22 mm/day, precipitable water 24.75, cloud effects 25.50 and −45.61,
+  cover 0.634.
+- Not run: the coupled planet at 0.9315.
+- Mine: a value near 0.929 would put both grids inside the tolerance (interpolated, not
+  run) for about 0.2 W/m² of net. The layer is 6 to 15 K off by latitude either way
+  (fault 10), and a lower net cools the coupled north. The constant stays 0.926; whether
+  to refit it at 10,242 cells is the user's to decide.
+
 ### O-25: Clouds are calibrated from layer-mean humidity
 
 _Accepted._ Bounds, albedos and emissivities are tuned to Earth-like cover (~0.62) and
