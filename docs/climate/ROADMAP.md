@@ -5,9 +5,9 @@ What we've done and what we're doing next. How things work is in
 [OBSERVATIONS.md](OBSERVATIONS.md). Every step ends with an automated test or
 a visual check.
 
-**Next:** M2.16: whether the surface air's humidity switch joins the working set
-([FAULTS.md](FAULTS.md), faults 8 and 9), then the close-out; the tuning pass ends on
-2026-12-02.
+**Next:** M2.16: whether the gust split by surface joins the working set
+([FAULTS.md](FAULTS.md), faults 9 and 15), then the switch of the default and the
+close-out; the tuning pass ends on 2026-12-02.
 
 ## M1 — Foundations
 - [x] 1. Cargo workspace, rustfmt, clippy and CI
