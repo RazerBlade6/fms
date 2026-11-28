@@ -1039,6 +1039,23 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   - So every count of the rule's coupled half is in, twice. The Arctic's months are the
     count with the least room (0.7 and 1.3 K).
 
+- **22 (07:13). The top layer's own constant on the second chain's set: a strong lever on
+  the net.** `moisture.stratosphere_factor` is 0.921, fitted before the humidity switch
+  and the gust, and the top layer is now 0.8 K under its aim at 2,562 cells and 1.7 K
+  at 10,242. Two values either side, two years, sea prescribed, 2,562 cells
+  (`night/top-outcome.txt`), 0.89, the chain's members at 0.921, 0.95:
+  - The top layer 207.7, 211.8, 216.8 K (aim 212.63): 1.5 K for each 0.01.
+  - Net at the top +1.44, −0.05, −2.10 W/m²: 0.6 W/m² lost for each 0.01. The clear
+    sky's outgoing longwave 265.5, 267.4, 269.5.
+  - Layer 2 221.5, 219.6, 217.5 K (aim 218.41); layer 3 238.4, 237.6, 236.8 (237.23).
+  - So the top layer on its aim at 2,562 cells is 0.926, and it costs 0.3 W/m² of net:
+    by the night's rule of 0.6 K for each W/m² the coupled globe would be 0.2 K colder.
+    On its aim at 10,242 cells it is 0.932, costing 0.65 W/m² and 0.4 K.
+  - The chain did not refit this constant, so the second chain's net and its coupled
+    pass are with a top layer that is too cold. A coupled run at 10,242 cells with
+    0.926 is started (`night/chain-split/coupled-10242-top926`), the value the earlier
+    sets were fitted to (their top layer was on its aim at 2,562 cells).
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest

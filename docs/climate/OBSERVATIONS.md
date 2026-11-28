@@ -4961,6 +4961,15 @@ Working set in brackets or in the first column.
     0.94 and 0.96 of the reference's) and one with the split (0.64 and 0.62, in; one belt
     of southern westerlies where two are wanted).
   - Three failures on each set, none new in kind.
+- A second realisation of the second chain's coupled run (log entry 21;
+  `night/chain-split/coupled-10242-b`, `coupled-outcome-b.txt`; the land's albedo changed
+  in its seventh decimal). Year 9, first run then second:
+  - North of 50° S −0.26 and −0.42 K. Land −0.51 and −0.59. The tropical ocean −0.70 and
+    −0.82. The land map's error 4.07 and 4.18 K. The rain map's correlation 0.593 and
+    0.585.
+  - The Arctic's months over years 5 to 9: worst +5.3 K (November) and −4.7 K (March),
+    both inside 6. Northern ice 1.9 to 14.3 and 2.9 to 14.6 M km² (4.3 to 13.3 observed).
+  - So every count of the exit rule's coupled half is in, twice.
 - An independent review of the two candidates' code (log entry 18; an Opus agent, branch
   `gust-resistance` against `dev`, nothing run) found no defect. To know: under partial
   snow the whole land tile is resisted by the snow-free share; the resistance acts on top
