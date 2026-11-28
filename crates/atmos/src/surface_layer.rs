@@ -70,17 +70,22 @@ pub struct SurfaceLayerParams {
     /// Calm-air wind (m s⁻¹) added in quadrature: the wind's variability
     /// the model does not resolve. Over open water, and over land, ice
     /// sheets and sea ice too unless
-    /// [`calm_over_land`](Self::calm_over_land) is zero or more.
+    /// [`calm_over_land`](Self::calm_over_land) is zero or more. 4.0 by
+    /// default since 2026-11-28 (the user's decision, the working set
+    /// `reference/earth/working.params`; docs/climate/OBSERVATIONS.md O-87,
+    /// O-88), with `calm_over_land` 1.3; it was 1.0, over every surface
+    /// (the defaults before are `reference/earth/anchored.params` at commit
+    /// c276b7e, with this one and the next two at their code defaults).
     pub calm: f64,
     /// The unresolved wind's share of the exchange's speed over land, ice
     /// sheets and sea ice, the surfaces of a fixed roughness (m s⁻¹, in
-    /// quadrature as [`calm`](Self::calm)); negative (-1, the default):
-    /// `calm` everywhere, the model before. The wind a coarse model resolves
-    /// over the sea is about a fifth slower than the observed mean speed
-    /// (ERA5: 7.25 m s⁻¹ over the oceans against the model's 5.7), while
-    /// over land it is only 7% short (3.52 against 3.26), so the two need
-    /// different shares. A test of 2026-11-28, off by default (docs/climate/FAULTS.md,
-    /// the night's log of 2026-11-27 to 28).
+    /// quadrature as [`calm`](Self::calm)); negative: `calm` everywhere,
+    /// the model before. The wind a coarse model resolves over the sea is
+    /// about a fifth slower than the observed mean speed (ERA5: 7.25 m s⁻¹
+    /// over the oceans against the model's 5.7), while over land it is only
+    /// 7% short (3.52 against 3.26), so the two need different shares. 1.3
+    /// by default since 2026-11-28 (the user's decision, the working set;
+    /// docs/climate/OBSERVATIONS.md O-87, O-88); it was -1, off.
     pub calm_over_land: f64,
     /// Entrainment efficiency `A` of mixed-layer theory.
     pub entrainment: f64,
@@ -136,8 +141,9 @@ pub struct SurfaceLayerParams {
     /// still takes the layer's humidity. Only where
     /// [`air_lapse_rate`](Self::air_lapse_rate) is not 0 (at 0 the layer is
     /// well mixed and its humidity is the surface air's). A test of
-    /// 2026-11-26, off by default (docs/climate/OBSERVATIONS.md O-85,
-    /// section 7).
+    /// 2026-11-26 (docs/climate/OBSERVATIONS.md O-85, section 7, and O-86),
+    /// on by default since 2026-11-28 (the user's decision, the working
+    /// set); it was off.
     pub air_humidity_profile: bool,
 }
 
@@ -146,8 +152,8 @@ impl Default for SurfaceLayerParams {
         Self {
             charnock: 0.018,
             gust: 1.2,
-            calm: 1.0,
-            calm_over_land: -1.0,
+            calm: 4.0,
+            calm_over_land: 1.3,
             entrainment: 0.2,
             max_entrainment: 0.05,
             cumulus: 0.03,
@@ -157,7 +163,7 @@ impl Default for SurfaceLayerParams {
             top_profile: true,
             wetness_in_buoyancy: true,
             air_lapse_rate: 0.0065,
-            air_humidity_profile: false,
+            air_humidity_profile: true,
         }
     }
 }
@@ -892,7 +898,7 @@ mod tests {
         let mut calm = air(0.0, 290.0, 290.0);
         calm.convective_velocity = 1.5;
         let e = exchange(&p, Surface::Ocean, &calm);
-        assert!((e.speed - (1.8f64.powi(2) + 1.0).sqrt()).abs() < 1e-9);
+        assert!((e.speed - (1.8f64.powi(2) + 16.0).sqrt()).abs() < 1e-9);
     }
 
     /// A few states of the air for the calm-air wind's tests: calm and
@@ -910,9 +916,12 @@ mod tests {
     }
 
     #[test]
-    fn by_default_the_calm_air_wind_is_calm_over_every_surface() {
-        let p = SurfaceLayerParams::default();
-        assert_eq!(p.calm_over_land, -1.0);
+    fn a_negative_calm_over_land_is_calm_over_every_surface() {
+        assert_eq!(SurfaceLayerParams::default().calm_over_land, 1.3);
+        let p = SurfaceLayerParams {
+            calm_over_land: -1.0,
+            ..SurfaceLayerParams::default()
+        };
         // Negative: `calm` over a fixed roughness too, the same exchange as
         // with `calm_over_land` at `calm` itself.
         let same = SurfaceLayerParams {
@@ -1354,8 +1363,11 @@ mod tests {
 
     #[test]
     fn off_or_well_mixed_the_surface_airs_humidity_is_the_layers_itself() {
-        assert!(!SurfaceLayerParams::default().air_humidity_profile);
-        let off = SurfaceLayerParams::default();
+        assert!(SurfaceLayerParams::default().air_humidity_profile);
+        let off = SurfaceLayerParams {
+            air_humidity_profile: false,
+            ..SurfaceLayerParams::default()
+        };
         let mixed = SurfaceLayerParams {
             air_humidity_profile: true,
             air_lapse_rate: 0.0,

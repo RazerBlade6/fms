@@ -163,7 +163,8 @@ pub struct RadiationParams {
     /// the top.
     pub ozone_absorption: f64,
     /// Near-infrared absorption by water vapour: optical depth per
-    /// `√(kg m⁻²)` of slant water path from the top.
+    /// `√(kg m⁻²)` of slant water path from the top (0.1383 by default
+    /// since 2026-11-28; it was 0.14).
     pub water_absorption: f64,
     /// Share of sunlight in the near-infrared water-vapour bands.
     pub near_infrared: f64,
@@ -224,13 +225,18 @@ pub struct RadiationParams {
     /// (fixed relative humidity) uses in place of clouds.
     pub cloud_albedo: f64,
     /// Reflectance of the clear air (Rayleigh scattering), applied as a
-    /// non-absorbing sheet at the atmosphere's mass centre (σ = ½).
+    /// non-absorbing sheet at the atmosphere's mass centre (σ = ½); 0.07726
+    /// by default since 2026-11-28 (it was 0.08103).
     pub rayleigh: f64,
 }
 
 impl Default for RadiationParams {
     /// The working set tuned for Earth on the climate's six layers
-    /// (`reference/earth/anchored.params`, docs/climate/OBSERVATIONS.md O-80).
+    /// (`reference/earth/anchored.params`, docs/climate/OBSERVATIONS.md O-80);
+    /// the Rayleigh reflectance and the near-infrared's water absorption
+    /// are the switch of 2026-11-28's (the user's decision,
+    /// `reference/earth/working.params`; the values before are
+    /// `reference/earth/anchored.params` at commit c276b7e).
     fn default() -> Self {
         Self {
             co2_width: 179.459,
@@ -246,7 +252,7 @@ impl Default for RadiationParams {
             continuum_opacity: 0.0118026,
             surface_humidity: 0.77,
             ozone_absorption: 0.030,
-            water_absorption: 0.14,
+            water_absorption: 0.1383,
             near_infrared: 0.35,
             lapse_rate: 6.5e-3,
             capped_top_profile: true,
@@ -256,7 +262,7 @@ impl Default for RadiationParams {
             shortwave_pressure_path: true,
             albedo: [0.08; 2],
             cloud_albedo: 0.33,
-            rayleigh: 0.08103,
+            rayleigh: 0.07726,
         }
     }
 }

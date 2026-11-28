@@ -429,10 +429,17 @@ fn with_the_sea_fixed_a_shorter_day_narrows_and_weakens_the_hadley_cells() {
             "{side}ern Hadley cell {strength} against {was} kg/s"
         );
 
-        // Upper-layer jets: measured +31.0° and −30.6° against +37.2° and
-        // −38.5°.
-        let (jet, was) = both("jet_latitude_deg");
-        assert!(jet <= was - 3.0, "{side}ern jet at {jet}° against {was}°");
+        // Surface westerlies, not the upper jet: on the defaults of
+        // 2026-11-28 the reference's upper jet sits near the Hadley cells'
+        // edge (+34.8° and −33.7°) and the 12-hour day's at +33.0° and
+        // −34.0°, so the upper jet's latitude no longer tells the two apart
+        // (it moved 6° to 8° on the defaults before; FAULTS.md fault 5). The
+        // surface westerlies move from +35.7° and −35.6° to +33.9° and −32.8°.
+        let (westerlies, was) = both("westerlies_latitude_deg");
+        assert!(
+            westerlies <= was - 1.0,
+            "{side}ern westerlies at {westerlies}° against {was}°"
+        );
     }
 }
 

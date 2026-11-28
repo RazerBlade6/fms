@@ -2176,7 +2176,7 @@ mod tests {
         assert_eq!(
             crate::overrides::describe(&done),
             "\nparameter override: moisture.clouds.freeze_dry_humidity = 0.001 (default 0.002)\
-             \nparameter override: land.albedo = 0.25 (default 0.2395)"
+             \nparameter override: land.albedo = 0.25 (default 0.2389)"
         );
         // None is the run as before, and a run's fingerprint follows them.
         let plain = parse(&[]);
@@ -2199,7 +2199,7 @@ mod tests {
         };
         assert_ne!(fingerprint(&none), fingerprint(&params));
         let mut same = none;
-        settable::set(&mut same, "land.albedo", "0.2395").unwrap();
+        settable::set(&mut same, "land.albedo", "0.2389").unwrap();
         assert_eq!(fingerprint(&none), fingerprint(&same));
         let error = parse(&["--set", "land.albedoo=1"])
             .physics_with_overrides(420.0, OceanSpinUp::default())

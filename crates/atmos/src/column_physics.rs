@@ -171,7 +171,9 @@ const MELTING_POINT: f64 = 273.15;
 /// The land tile. [`Default`] is a mean Earth-like land surface.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LandParams {
-    /// Surface albedo.
+    /// Surface albedo (0.2389 by default since 2026-11-28, the user's
+    /// decision, `reference/earth/working.params`; it was 0.2395, and 0.2
+    /// before 2026-11-24).
     pub albedo: f64,
     /// Momentum roughness length (m).
     pub roughness: f64,
@@ -209,7 +211,7 @@ pub struct LandParams {
 impl Default for LandParams {
     fn default() -> Self {
         Self {
-            albedo: 0.2395,
+            albedo: 0.2389,
             roughness: 0.1,
             soil_depth: 1.0,
             soil_heat_capacity: 2.5e6,
@@ -4127,9 +4129,9 @@ pub struct SingleColumn {
 /// Sets the constants the two-layer single column was calibrated with
 /// (together with its own cloud albedo,
 /// [`SingleColumn::SINGLE_COLUMN_CLOUD_ALBEDO`]): the model's defaults before
-/// the switch of 2026-11-24 (M2.16.5), for every parameter that switch
-/// changed. The 3-D model's defaults are tuned on six layers and do not apply
-/// to it.
+/// the switch of 2026-11-24 (M2.16.5), for every parameter that switch or a
+/// later one (2026-11-28) changed. The 3-D model's defaults are tuned on six
+/// layers and do not apply to it.
 fn keep_single_column_constants(params: &mut PhysicsParams) {
     let r = &mut params.radiation;
     r.co2_width = 160.0;
@@ -4158,6 +4160,7 @@ fn keep_single_column_constants(params: &mut PhysicsParams) {
     s.wetness_in_buoyancy = false;
     s.air_lapse_rate = 0.0;
     s.air_humidity_profile = false;
+    s.calm = 1.0;
     s.calm_over_land = -1.0;
 }
 

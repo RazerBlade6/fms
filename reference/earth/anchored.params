@@ -1,3 +1,16 @@
+# Since 2026-11-28 (the user's decision) the model's defaults are the working set of that day,
+# reference/earth/working.params (docs/climate/OBSERVATIONS.md O-86, O-87, O-88), and this file
+# holds its values: surface_layer.air_humidity_profile on, the unresolved wind's share split by
+# surface (surface_layer.calm 4.0 over open water, surface_layer.calm_over_land 1.3 over land,
+# ice sheets and sea ice; they were 1.0 everywhere), moisture.condensation_humidity
+# 0.89,0.73,0.82, moisture.stratosphere_factor 0.926, and the humidity switch's test chain's
+# closures (moisture.clouds.*, land.albedo, radiation.rayleigh, radiation.water_absorption). A
+# run needs neither this file nor --levels for them. The defaults before this switch are this
+# file at commit c276b7e, with the three surface_layer lines at their code defaults then (false,
+# 1.0 and -1). What follows describes the set of 2026-11-24 and how each group was fitted then;
+# the values that changed on 2026-11-28 are the starred groups' and moisture.stratosphere_factor,
+# found as reference/earth/working.params's header and O-86, O-88 say.
+#
 # M2.16.5 working set (2026-11-24 evening, on the thin-top layers with the humidity reference
 # mended and the shortwave's water counted along the pressure-weighted path), for
 # --levels 0.125,0.25,0.4,0.6,0.85. Since the switch of 2026-11-24 (commit 8b019c7, the user's
@@ -65,15 +78,15 @@ surface_layer.air_lapse_rate = 0.0065
 surface_layer.top_profile = true
 radiation.capped_top_profile = true
 radiation.shortwave_pressure_path = true
-moisture.stratosphere_factor = 0.921
-moisture.condensation_humidity = 0.68,0.77,0.82
+moisture.stratosphere_factor = 0.926
+moisture.condensation_humidity = 0.89,0.73,0.82
 moisture.clouds.emissivity = 1,1
-moisture.clouds.critical_humidity = 0.312,0.6064
-moisture.clouds.albedo = 0.5868,0.314
-moisture.clouds.convective = 0.07751
-land.albedo = 0.2395
-radiation.rayleigh = 0.08103
-radiation.water_absorption = 0.14
+moisture.clouds.critical_humidity = 0.6525,0.3485
+moisture.clouds.albedo = 0.5369,0.2783
+moisture.clouds.convective = 0.04702
+land.albedo = 0.2389
+radiation.rayleigh = 0.07726
+radiation.water_absorption = 0.1383
 radiation.water_opacity = 51.5335
 radiation.water_spread = 9.34552
 radiation.water_weights = 0.0260684499,0.0769300909,0.2270268820,0.6699745773
@@ -83,3 +96,6 @@ radiation.co2_width = 179.459
 radiation.co2_wing = 16.2872
 radiation.ozone_absorption = 0.030
 ocean.ice.snow_albedo = 0.80
+surface_layer.air_humidity_profile = true
+surface_layer.calm = 4.0
+surface_layer.calm_over_land = 1.3
