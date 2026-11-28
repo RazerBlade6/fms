@@ -96,8 +96,8 @@ from the start.
 
 ## 5. Stages
 
-Building starts no earlier than `fms-climate` M3 step 0, which creates the
-`.fmsmap` crate.
+Building starts no earlier than `fms-climate`'s `.fmsmap` v0 step, which
+creates the `.fmsmap` crate.
 
 | Stage | Contents |
 |---|---|

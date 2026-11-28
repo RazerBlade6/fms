@@ -88,7 +88,8 @@ crates/
   viewer/       eframe/egui + wgpu renderer, map modes, inspector
 ```
 
-A crate for `.fmsmap` joins these in M3 step 0. The flow-routing algorithms
+A crate for `.fmsmap` joins these with `.fmsmap` v0
+([ROADMAP.md](ROADMAP.md), Later). The flow-routing algorithms
 `hydro` needs go in a small crate shared with `fms-geo`
 ([geo/PLAN.md](../geo/PLAN.md) §4.3). Packages have an `fms-` prefix.
 The binaries are `fms-climate` and `fms-viewer`. The sim crates never depend on

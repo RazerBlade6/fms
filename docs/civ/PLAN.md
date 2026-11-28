@@ -246,7 +246,8 @@ with real historical statistics.
 ## 12. Stages
 
 Building starts no earlier than `fms-editor`'s first milestone (the shared
-render and editing code) and `fms-climate` M3 step 0 (the `.fmsmap` crate).
+render and editing code) and `fms-climate`'s `.fmsmap` v0 step (the `.fmsmap`
+crate).
 Headless, with scripted setups and PNG dumps, until the GUI stage.
 
 | Stage                | Contents                                                          |

@@ -240,8 +240,8 @@ zone, one collision, isostatic rebound, a single eroding block.
 
 ## 9. Stages
 
-Building starts no earlier than `fms-climate` M3 step 0, which creates the
-`.fmsmap` crate. It is headless, with PNG dumps, until the viewer stage.
+Building starts no earlier than `fms-climate`'s `.fmsmap` v0 step, which
+creates the `.fmsmap` crate. It is headless, with PNG dumps, until the viewer stage.
 
 | Stage | Contents |
 |---|---|
