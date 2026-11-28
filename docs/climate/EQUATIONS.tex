@@ -216,7 +216,7 @@ This conserves total energy exactly in the spatial discretization,
 and keeps an isentropic atmosphere at rest over terrain exactly at rest.
 
 The climate uses interior interfaces $\sigma = 0.125, 0.25, 0.4, 0.6, 0.85$: six layers,
-thin at the top (until 2026-11-24 it used $0.25, 0.5, 0.85$, four layers).
+thin at the top.
 
 \subsection{Semi-implicit time stepping}
 About a resting reference ($\bar p$, $\bar\theta_k$), the gravity-wave terms are
@@ -868,8 +868,8 @@ Stommel--Munk streamfunction over each basin,
 \section{Calibrated parameters}\label{app:calibrated}
 
 These are effective values, set so the model matches Earth's global-mean column or
-an aquaplanet's clouds, rather than derived. They are the model's defaults since
-2026-11-24, fitted on the six default layers; \texttt{reference/earth/anchored.params}
+an aquaplanet's clouds, rather than derived. They are the model's defaults,
+fitted on the six default layers; \texttt{reference/earth/anchored.params}
 holds the same values with their sources. The two-layer single column keeps the earlier
 constants (30, 160, 60, 0.03, 0.02, 0.046, 0.062, 0.06, and the old condensation and cloud
 values).

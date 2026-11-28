@@ -1076,3 +1076,13 @@ _Recorded 2026-11-28._
   Coupled, every count of the exit rule is met.
 - The top layer is 0.8 K colder at 10,242 cells than at 2,562 for the same constant. A
   test at 0.9315 gives 212.83 K for 0.4 W/m² of net; not adopted (fault 10).
+- Rechecks on the defaults:
+  - The slow test tier passes: 10 tests, the idealized planets among them at 642 and
+    2,562 cells.
+  - The reference aquaplanet at 10,242 cells passes 20 of 22 of the measures of O-82. Its
+    jets sit at 45.9° N and 46.6° S, past the band's 45° (fault 5; 44.6° and 46.7° on
+    2026-11-25). It is 294.14 K with no sea ice, the poles at 276 and 278 K.
+  - At 2,562 cells with the top layer's constant still 0.921 (2026-11-27): no tilt 13 of
+    13; the 48-hour day 5 of 7 (the jets' latitude); the 12-hour day 8 of 9 (one belt of
+    southern westerlies), frozen from 65° (fault 18).
+  - Not rerun at 10,242 cells: those three planets and the coupled doubled CO₂.

@@ -26,8 +26,9 @@ mechanisms stay off by default until adopted.
   - Where to aim in the days left, or to close out.
   - The top layer's constant: 0.926, or a refit at 10,242 cells (fault 10).
   - The clear sky's downward-longwave reference: 311.0 or 318.2 W/m² (fault 21).
-  - Not rerun at 10,242 cells on these defaults: the no-tilt, 12-hour and 48-hour
-    aquaplanets, and the coupled warming for doubled CO₂.
+  - Whether to rerun at 10,242 cells on these defaults the no-tilt, 12-hour and 48-hour
+    aquaplanets and the coupled warming for doubled CO₂ (the reference aquaplanet is
+    done, O-89).
 
 ## At a glance
 
@@ -133,7 +134,8 @@ mechanisms stay off by default until adopted.
 - **Now (coupled):** 24.9 and 20.0 m/s; the southern jet at 34.5° S against 49.5°.
 - **On the aquaplanets:**
   - The upper wind is a broad plateau from about 37° to 50°, with its maximum at 43° to
-    47° (O-82).
+    47° (O-82). On the defaults the reference's jets are at 45.9° N and 46.6° S at 10,242
+    cells, where the check's band ends at 45° (O-89).
   - With a 48-hour day the jets sit at 42.1° N and 41.4° S against the reference's 40.9°
     and 42.2°, where the check asks for 5° further poleward (2,562 cells, 2026-11-27).
   - With the sea fixed the upper jet does not move with the day's length (34.8° at 24
@@ -303,7 +305,8 @@ Not Earth: the reference aquaplanet with its day halved.
   (72° at 2,562 cells); poles at 256 to 261 K. The 24-hour reference has no ice and poles
   at 278 K.
 - **On the defaults of 2026-11-28:** run at 2,562 cells only, with the top layer's
-  constant at 0.921: ice from 65°, and the globe 2.2 K colder than its reference.
+  constant at 0.921: ice from 65°, poles at 244 K, and the globe 2.2 K colder than its
+  reference.
 - **Cause:** not investigated; the suspect is fault 14. The atmosphere's own answer to
   rotation is intact: with the sea fixed its Hadley cells are 0.44 and 0.45 of the
   reference's.
@@ -401,6 +404,9 @@ M2.16 closes when, at 10,242 cells on the defaults:
    cells' strength (fault 4).
 4. **The rechecks pass:** the aquaplanets, two other rotation rates, and doubled CO₂ with
    a coupled warming of 2 to 4.5 K. _Now: accepted as passing on 2026-11-25 with faults 5
-   and 18 listed (O-82); on the defaults of 2026-11-28 as O-89 records._
+   and 18 listed (O-82). On the defaults of 2026-11-28 the slow test tier passes and the
+   reference aquaplanet passes 20 of 22 measures at 10,242 cells, missing on the jets'
+   latitude (fault 5); the other planets and the coupled doubled CO₂ are not rerun at
+   10,242 cells (O-89)._
 5. **At the deadline (2026-12-02)** whatever is still outside 1 and 2 is listed in
    EARTH.md as a known fault, and mechanisms not adopted stay off.
