@@ -9,13 +9,16 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
 
 **State**
 
-- **The model:** the evening set of 2026-11-24, fitted on the thin-top layers with
-  `radiation.shortwave_pressure_path` on (O-78, O-80), and since 2026-11-26 the snow on
-  sea ice at 0.80 (O-83, O-84). It is the model's default, on six layers and 10,242 cells
-  (O-81).
-- **Files:** `reference/earth/anchored.params` holds the same values; the old defaults are
-  `reference/earth/before-m2.16.params`. The set without the shortwave's switch is
-  `anchored.params` at commit 472c360; the old layers' set is that file at commit 76113a7.
+- **The model:** the working set of 2026-11-28, the model's default since that day (the
+  user's decision; O-89), on six layers and 10,242 cells. It is the evening set of
+  2026-11-24 (O-80, O-81) with the snow on sea ice at 0.80 (O-84), the surface air's
+  humidity along the in-layer profile (O-86), the gust split by surface (4.0 m/s over the
+  sea, 1.3 over land), the second night chain's thresholds and closures and the top
+  layer's constant at 0.926 (O-88).
+- **Files:** `reference/earth/anchored.params` and `reference/earth/working.params` hold
+  the default's values; `reference/earth/pinned-2026-11-28.params` is the same set, the
+  fallback for 2026-12-01. The defaults before are `anchored.params` at commit c276b7e;
+  the oldest are `reference/earth/before-m2.16.params`.
 - **The user's decisions of 2026-11-24:** the layers, the humidity mend, keeping
   `surface_layer.top_profile`, the shortwave's switch, and making the set the default.
 - **Dates (the user, 2026-11-25):** the tuning pass ends on 2026-12-02; the exit rule
@@ -29,9 +32,9 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   `surface_layer.air_humidity_profile` on and the test chain's thresholds and closures
   (O-86; `reference/earth/working.params`). The switch is in the code, off by default; the
   default changes after the next turn, with one re-baseline of the tests.
-- **Next (the user, 2026-11-27):** the working set's lower troposphere, 1.2 to 1.3 K too
-  cold. The figures under "Now" in faults 3, 8, 9, 12, 15 and 16 below are still the
-  default's; the working set's and the night's are under "Tested".
+- **The figures under "Now"** in faults 3, 8, 9, 12, 15 and 16 below are still those of
+  the default before 2026-11-28. The new default's are the ones under "Tested" marked
+  "the gust split by surface" (2026-11-28, O-88).
 - **References (the user, 2026-11-27):** the all-sky downward longwave keeps its aim of
   341.5 W/m² (Wild et al. 2015, from stations; CERES computes 346.4); CERES EBAF-Surface
   replaces NCEP for the Arctic's surface radiation. The clear-sky figure (311.0, NCEP's;
@@ -57,8 +60,12 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
     we take this one." The pin is `reference/earth/pinned-2026-11-28.params` with the
     code at the tag `m2.16-pin-2026-11-28`.
   - The defaults switch to the working set, with the tests' re-baseline and the four
-    aquaplanets at 10,242 cells.
-  - Next target: the sunlight over land (fault 19).
+    aquaplanets at 10,242 cells. Done the same day (O-89): the switched model reproduces
+    the working set's runs byte for byte; six tests failed on it and were decided one by
+    one (mine; O-89, section 3).
+  - Next target: the sunlight over land (fault 19). Found the same day: the excess is not
+    land's, it is the flat top (fault 14) seen at the ground, and its mend, the sun's
+    angle, still freezes the coupled north. Where to aim instead is the user's to decide.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -114,7 +121,8 @@ observed.
 - **12. Too little cloud cover.** A limit, accepted; the longwave cloud effect is now 0.5
   outside its tolerance. With the humidity switch's refit (a test, O-86) the cover is
   0.62 with both cloud effects inside their tolerances.
-  Over land the cloud is too thin: the ground gets 13 to 20 W/m² too much sunlight (O-88).
+  From 30° to 60° the cloud's shortwave effect is 5 to 8 W/m² too weak, over the
+  tropical sea 12 too strong (fault 19; O-89).
 - **13. Hot columns lose too much heat.** Watching; the exit rule accepts it as a limit.
 - **14. Too little heat carried poleward; the top too flat.** Open; the two radiation
   mechanisms wait for it.
@@ -236,7 +244,11 @@ observed.
 - **State:**
   - The speed is mended by the thin-top layers (the user's choice, 2026-11-24).
   - The northern jet's latitude does not move with the shortwave's switch.
-- **Entries:** O-42, O-73, O-62, O-78, O-80, O-82.
+  - Found (2026-11-28, O-89; the defaults of that day, the sea fixed, an aquaplanet): the
+    upper jet no longer moves with the day's length: 34.8° and −33.7° at 24 hours, 33.0°
+    and −34.0° at 12 (on the defaults before: 37.2° and 38.5° to 31.0° and 30.6°). The
+    surface westerlies still move, by 1.8° and 2.8°, and the slow test reads them now.
+- **Entries:** O-42, O-73, O-62, O-78, O-80, O-82, O-89.
 
 ### 6. Arctic ice melts out in summer
 
@@ -686,10 +698,13 @@ Proposed by me, for review.
   4. Decided by the user on 2026-11-28: the gust's split is in the working set, with
      the top layer's constant at 0.926; the all-sky downward longwave keeps 341.5 as its
      aim, and the working set of that morning is pinned as the fallback for 2026-12-01.
-  5. Now: the switch of the default to the working set, with one re-baseline of the
-     tests and the four aquaplanets at 10,242 cells.
-  6. Then: the sunlight over land (fault 19), which the land's surface resistance waits
-     for. Still open: the clear sky's downward-longwave reference (311.0 or 318.2).
+  5. Done 2026-11-28 (O-89): the switch of the default to the working set, with one
+     re-baseline of the tests.
+  6. Done 2026-11-28 as a diagnosis and one test (O-89): the sunlight over land (fault
+     19). It leads to the sun's angle and from there to the heat carried poleward (fault
+     14); the land's surface resistance waits behind both.
+  7. Open, the user's to decide: where to aim in the days left. Still open too: the
+     clear sky's downward-longwave reference (311.0 or 318.2).
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.
