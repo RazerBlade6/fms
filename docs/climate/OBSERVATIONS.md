@@ -4649,7 +4649,7 @@ are the assistant's._
     cell's variation in time.
   - Second: 4.0 m/s over the sea and 1.3 over land (`night/chain-split`).
   - Third: the split and 70 s/m of land resistance together (`night/chain-both`). It
-    started at 04:21 and is in section 8.
+    is in section 8.
 - Four parameters built as tests, off by default, each on its own branch:
   - `surface_layer.wetness_on_saturation` (branch `land-evap`).
   - `land.dry_brightening` (branch `dry-albedo`).
@@ -4912,9 +4912,60 @@ Working set in brackets or in the first column.
   60° S (−1.52 K from 30° to 60° N, −2.77 north of 60° N, −3.44 south of 60° S).
 - Recorded, not acted on tonight.
 
-**8. The third chain and the aquaplanets.**
+**8. The third chain, the aquaplanets and three checks.**
 
-- (to be filled in when they finish)
+- The third chain (`night/chain-both`; log entry 19; `fine-outcome3.txt`,
+  `coupled-outcome3.txt`, `landbudget-both.txt`): the second chain's set with
+  `land.surface_resistance` = 70 s/m, the closures not refitted. Against the second
+  chain, 10,242 cells with the sea prescribed:
+  - Better: land's latent heat 62.2 to 52.6 W/m² (38) and its sensible heat 18.6 to 25.5
+    (32). Land's evaporation 2.15 to 1.82 mm/day (1.32) and its rain 2.68 to 2.45 (2.17).
+    Global sensible heat 15.3 to 17.5 (20.7), latent heat 92.3 to 89.6 (82), rain 3.19 to
+    3.10 mm/day (2.69). The rain map's correlation 0.780 to 0.785.
+  - Worse: land is 283.15 K (282.41 ± 0.5; it was 282.42), out. The land map's error 2.81
+    to 3.00 K (Siberia +2.0 K, the Amazon +1.7, Tibet +1.6). The Amazon's rain 5.96 to
+    5.37 mm/day (6.35). Cloud cover 0.636 to 0.621, over land 0.50 to 0.46. The Sahara's
+    rain is 1.38 mm/day (1.16): the gain of the two-year test did not hold.
+  - Three members at 2,562 cells: forcing 3.89 ± 0.06, feedback 1.71, net +0.03; the
+    absorbed sunlight (243.0) and the shortwave cloud effect (−44.4) are out.
+  - Coupled, 10,242 cells, year 9: north of 50° S +0.16 K, land +0.39, the tropical ocean
+    −0.62, the land map's error 4.03 K, the rain map's correlation 0.587, all in. The
+    Arctic's months over years 5 to 9 reach +7.3 K in November, outside 6: the warm autumn
+    is back, with 1.6 M km² of ice left in summer.
+  - Why the land warms (mine): the ground of snow-free land gets 20.4 W/m² more sunlight
+    than CERES has (30.3 from 30° to 60° N). It was 17.3 without the resistance and 12.7
+    on the working set. Evaporating too freely hid that excess. With the resistance the
+    land gives 33.9 W/m² as sensible and 55.1 as latent heat, and its cloud thins further.
+  - So the resistance is right in form and anchored, and not yet a candidate: it needs
+    the sunlight over land mended first, or a refit that would hide the excess again.
+- The net and the coupled globe, read at 10,242 cells (section 3 used the members' nets):
+  nets of +2.36, +0.54 and −1.91 W/m² with the sea prescribed gave +0.79, −0.26 and
+  −1.71 K north of 50° S. That is 0.59 K for each W/m², crossing zero at a net of +1.0,
+  the aim. The third chain sits 0.4 K above that line (net +0.66, +0.16 K): its land is
+  warmer for the same net.
+- Where the downward longwave's excess sits (log entry 17; `landbudget-split.txt`): with
+  the split the all-sky figure over the sea is CERES's (363.2 against 363.4 W/m²) where
+  Wild et al. give the oceans 356. The clear sky over the sea is still 14.7 under CERES.
+  Over snow-free land the all-sky figure is 6.2 over CERES and the clear sky 4.3 under.
+- The aquaplanets (log entry 20; `night/aqua`, `aqua-evaluate.txt`, `aqua-state.txt`):
+  the exit rule's four planets at 2,562 cells, coupled, nine years, on the working set
+  and on the second chain's set, with the tests' own bands.
+  - Each planet is 0.9 to 1.1 K colder with the split. No planet gains ice it did not
+    have. The 12-hour day, already frozen at its poles (FAULTS.md, fault 18), has ice
+    from 65° (70° on the working set).
+  - The reference passes 22 of 22 checks on both sets. Its Hadley cells are 52 and 56
+    against 36 and 40 (in 1e9 kg/s; the band is 20 to 80). No tilt passes 13 of 13 on
+    both.
+  - The 48-hour day fails one check on the working set and two with the split, all the
+    jets' latitude. The 12-hour day fails two on the working set (its Hadley cells are
+    0.94 and 0.96 of the reference's) and one with the split (0.64 and 0.62, in; one belt
+    of southern westerlies where two are wanted).
+  - Three failures on each set, none new in kind.
+- An independent review of the two candidates' code (log entry 18; an Opus agent, branch
+  `gust-resistance` against `dev`, nothing run) found no defect. To know: under partial
+  snow the whole land tile is resisted by the snow-free share; the resistance acts on top
+  of the soil's own limit; neither parameter has bounds; no test runs the resistance
+  through the land tile and the skin's solve.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
