@@ -579,7 +579,7 @@ temperature profile the water sees inside the top layer. Inside each layer the w
 a profile along the lapse rate through the layer's own temperature. With this on, the top
 layer instead takes the profile of the layer below it continued upward, no colder than the
 top layer's own temperature. With one layer it changes nothing.
-The parameter `moisture.stratosphere_factor` (a number, 0.921 is the default since 2026-11-24, fitted for a top layer above σ 0.125; it was 1.0) scales the
+The parameter `moisture.stratosphere_factor` (a number, 0.926 is the default since 2026-11-28, the top layer's temperature on its aim at 2,562 cells; it was 0.921 from 2026-11-24, fitted for a top layer above σ 0.125, and 1.0 before) scales the
 stratosphere's temperature, the skin temperature of the column's outgoing longwave, where
 that temperature bounds the top layer's convective reference from below. Nothing else uses
 it. The parameter `moisture.convection_below_top_layer` (true or false, false is the
@@ -615,13 +615,24 @@ as before. It was built on 2026-11-24 (O-72) and has been on by default since th
 
 The parameters `moisture.exact_condensation_level` and `surface_layer.wetness_in_buoyancy`
 (true or false) are on by default since 2026-11-24 (O-81); `false` gives the model
-without them. The other defaults that changed that day are `radiation.co2_width` 179.459,
+without them. The other defaults that changed that day were `radiation.co2_width` 179.459,
 `radiation.co2_wing` 16.2872, `radiation.water_opacity` 51.5335, `radiation.water_edge`
 0.3, `radiation.continuum_opacity` 0.0118026, `radiation.ozone_absorption` 0.030,
 `radiation.rayleigh` 0.08103, `moisture.condensation_humidity` 0.68, 0.77, 0.82,
 `moisture.clouds.albedo` 0.5868, 0.314, `moisture.clouds.emissivity` 1, 1,
 `moisture.clouds.critical_humidity` 0.312, 0.6064, `moisture.clouds.convective` 0.07751
 and `land.albedo` 0.2395; `fms-climate params` prints them all.
+
+Since 2026-11-28 the defaults are the working set of that day, `reference/earth/working.params`
+(O-86, O-88). `surface_layer.air_humidity_profile` (true or false) is on: the surface exchange
+takes the bottom layer's relative humidity at the surface air's temperature, not the layer's
+mean specific humidity. `surface_layer.calm` (m/s, the unresolved wind) is 4.0 over open
+water (it was 1.0) and `surface_layer.calm_over_land` 1.3 over land, ice sheets and sea ice
+(it was -1, which takes `calm` everywhere). The fitted values changed too:
+`moisture.condensation_humidity` 0.89, 0.73, 0.82, `moisture.clouds.albedo` 0.5369, 0.2783,
+`moisture.clouds.critical_humidity` 0.6525, 0.3485, `moisture.clouds.convective` 0.04702,
+`land.albedo` 0.2389, `radiation.rayleigh` 0.07726 and `radiation.water_absorption` 0.1383.
+The defaults before are `reference/earth/anchored.params` at commit c276b7e.
 
 The parameter `radiation.top_interface_profile` (true or false, false is the default)
 does the same at the other end of the column: the air crossing the top layer's base
