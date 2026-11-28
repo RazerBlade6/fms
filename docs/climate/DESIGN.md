@@ -64,9 +64,8 @@ ten conservative diffusion passes (O-30).
 ## Dynamical core (`fms-atmos`)
 
 **Vertical.** σ layers (`σ = p/p_s`, top at p = 0) at any interfaces, up to 16.
-The climate uses σ 0.125/0.25/0.4/0.6/0.85: six layers, thin at the top, the bottom still
-~1.4 km thick. (Until 2026-11-24 it was σ 0.25/0.5/0.85, four layers. Why thin at the top:
-O-62 and O-77 in OBSERVATIONS.md.)
+The climate uses σ 0.125/0.25/0.4/0.6/0.85: six layers, thin at the top (O-62), the
+bottom still ~1.4 km thick.
 Differencing follows Arakawa & Suarez (1983), which conserves total energy
 exactly in space and keeps an isentropic atmosphere at rest over mountains.
 
@@ -74,13 +73,14 @@ exactly in space and keeps an isentropic atmosphere at rest over mountains.
 cells; normal wind at edges, per layer.
 
 **Time stepping.** Semi-implicit leapfrog with the RAW filter (ν 0.05, α 0.53).
-Gravity-wave terms, linearized about an isothermal 300 K reference (or warmer if
-the start is), are treated implicitly. They split by vertical mode into one
-Helmholtz problem per layer, solved by Jacobi-preconditioned conjugate gradient
-to a relative residual of 1e-6 in the CLI's runs (`--solver-tolerance`; the library's
-default is 1e-8), the operator applied from a per-cell stencil (a diagonal and one coupling
-per edge, shared by its two cells, so the matrix is exactly symmetric). The step comes from a design maximum wind (120 m/s in the climate run)
-at Courant 0.6, rounded to divide the planet's solar day, with at least 24 steps a day. Forcing and diffusion are lagged a step.
+Gravity-wave terms, linearized about an isothermal 300 K reference (or warmer if the start
+is), are treated implicitly. They split by vertical mode into one Helmholtz problem per
+layer, solved by Jacobi-preconditioned conjugate gradient to a relative residual of 1e-6
+in the CLI's runs (`--solver-tolerance`; the library's default is 1e-8), the operator
+applied from a per-cell stencil (a diagonal and one coupling per edge, shared by its two
+cells, so the matrix is exactly symmetric). The step comes from a design maximum wind (120
+m/s in the climate run) at Courant 0.6, rounded to divide the planet's solar day, with at
+least 24 steps a day. Forcing and diffusion are lagged a step.
 
 **Dissipation.** ∇⁴ hyperdiffusion on winds and θ at the strongest strength the
 step allows with a 2× margin (`τ` about 5 h at 20k cells). Kinetic energy that
@@ -144,22 +144,20 @@ CO₂ band's edges move with each column's band width):
 Each layer's emission is linear in optical depth between its edges. An interface
 takes the temperature of the layer below along the lapse rate. The top layer sees the
 profile of the layer below it continued upward, no colder than its own temperature
-(`radiation.capped_top_profile`, on by default since 2026-11-24).
+(`radiation.capped_top_profile`).
 
-**Shortwave.** Two bands through the adding method, at `μ` = 0.5: the visible
-(ozone at the top) and the near-infrared (35% of sunlight; water, with
-transmissivity `exp(−a√u)` on the cumulative slant path, which since 2026-11-24 is the
-pressure-weighted water path the longwave uses, `radiation.shortwave_pressure_path`, with
-a = 0.1383). Rayleigh scattering is one non-absorbing sheet of 7.726% at σ = ½.
-Clouds and the surface reflect band by band.
+**Shortwave.** Two bands through the adding method, at `μ` = 0.5: the visible (ozone at
+the top) and the near-infrared (35% of sunlight; water, with transmissivity `exp(−a√u)` on
+the cumulative slant path, taken as the pressure-weighted water path the longwave uses,
+`radiation.shortwave_pressure_path`, with a = 0.1383). Rayleigh scattering is one
+non-absorbing sheet of 7.726% at σ = ½. Clouds and the surface reflect band by band.
 
-**The pre-switch constants.** The model's defaults are fitted on the six default layers.
-The two-layer single column (`SingleColumn::earth`: the `rcm` example, the single-column
-tests and the cold start of every run, which begins from that column's equilibrium) keeps
-the pre-switch values of all 23 parameters that changed on 2026-11-24, beside its own cloud
-albedo of 0.27. The new constants do not suit a two-layer column (on other layer counts the
-longwave gives a different answer, O-81), and this way every run's cold start is what it
-was before the switch.
+**The single column's constants.** The model's defaults are fitted on the six default
+layers, and on other layer counts the longwave gives a different answer (O-81). So the
+two-layer single column (`SingleColumn::earth`: the `rcm` example, the single-column tests
+and every run's cold start, which begins from that column's equilibrium) keeps the values
+the model had before M2.16 for every parameter the tuning changed
+(`keep_single_column_constants`), beside its own cloud albedo of 0.27.
 
 **Tiles.** Radiation sees one surface per cell (mean albedo per band, mean σT⁴)
 and splits absorbed sunlight by `1 − α` per band and emission by `T⁴`.
@@ -171,7 +169,7 @@ the layer's mean humidity.
 
 - **Convection** (Betts–Miller, 2 h): a surface-air parcel is lifted along the
   pseudo-adiabat (finding its condensation level inside the step that crosses it,
-  `moisture.exact_condensation_level`, on by default since 2026-11-24) to give a reference
+  `moisture.exact_condensation_level`) to give a reference
   profile. If a layer above the lowest is
   colder than its reference, every layer from the highest such one down relaxes
   towards it. Deep convection rains and heats by exactly the latent heat. Shallow
@@ -203,15 +201,13 @@ stability in unstable air and `1/(1 + 10 Ri)` in stable air. The speed in the ex
 adds, in quadrature, the resolved wind, a gust `β w*` and a calm-air wind for the
 variability the model does not resolve (`surface_layer.calm`, 4.0 m/s over open water;
 `surface_layer.calm_over_land`, 1.3 m/s over land, ice sheets and sea ice, the surfaces
-of a fixed roughness; both since 2026-11-28). The surface's virtual temperature in the
-Richardson number takes the humidity the surface can supply
-(`surface_layer.wetness_in_buoyancy`, on by default since 2026-11-24), and the surface
+of a fixed roughness). The surface's virtual temperature in the Richardson number takes
+the humidity the surface can supply (`surface_layer.wetness_in_buoyancy`), and the surface
 air is the bottom layer's mean temperature brought down to the surface along a lapse
-rate of 0.0065 K/m (`surface_layer.air_lapse_rate`; it was 0). The surface air's
-humidity in the exchange is the bottom layer's relative humidity taken at the surface
-air's temperature and pressure, not the layer's mean humidity, because a layer 150 hPa
-thick is drier in the mean than the air at its bottom
-(`surface_layer.air_humidity_profile`, on by default since 2026-11-28).
+rate of 0.0065 K/m (`surface_layer.air_lapse_rate`). The surface air's humidity in the
+exchange is the bottom layer's relative humidity taken at the surface air's temperature
+and pressure, not the layer's mean humidity, because a layer 150 hPa thick is drier in the
+mean than the air at its bottom (`surface_layer.air_humidity_profile`).
 
 The layer above is entrained at `w_e = A w*³/(h Δb)` (A = 0.2), exchanging dry
 static energy, water and momentum. Where surface air saturates below the top and
@@ -223,10 +219,10 @@ interface at the mean of the two layers' values. Across the bottom layer's top t
 value is kept within 4% of the potential temperature of the layer the air leaves (the
 bottom layer when it rises, the layer above when it sinks):
 `θ_face = θ_U + (θ̂ − θ_U)` limited to `±top_excess θ_U`
-(`SurfaceLayerParams::top_excess`; `--boundary-top-excess`, `inf` for no bound). Since
-2026-11-24 `surface_layer.top_profile` is on by default: what crosses the top carries the
-value at that interface of the layer it leaves, from its in-layer profile, the shares of
-the bound come from those profiles, and `top_excess` matters only as `inf`. The
+(`SurfaceLayerParams::top_excess`; `--boundary-top-excess`, `inf` for no bound). With
+`surface_layer.top_profile` (the default) what crosses the top carries the value at that
+interface of the layer it leaves, from its in-layer profile, the shares of the bound come
+from those profiles, and `top_excess` matters only as `inf`. The
 dynamical core is unchanged. The column physics returns the difference every step, from
 the lagged state, as heat `c_p P_L W (θ_face − θ̂) / g` into the bottom layer and out of
 the layer above (`W` the dynamics' mass flux across the interface, `P_L` the bottom
@@ -239,7 +235,7 @@ Each cell has ocean, sea-ice and land tiles, weighted by land fraction and ice
 cover, each with its own temperature, albedo, roughness and fluxes.
 
 - **Land energy.** A skin with no heat capacity over a 1 m soil store, conductance
-  7 W/m²/K, albedo 0.2, roughness 0.1 m. Each step a bracketed secant solve
+  7 W/m²/K, albedo 0.24, roughness 0.1 m. Each step a bracketed secant solve
   balances the skin implicitly with the soil. The soil takes exactly the net flux
   the atmosphere was given.
 - **Longwave lag.** Land emits at its current skin temperature; the difference
@@ -311,7 +307,11 @@ The deep layer starts at the mixed layer's temperature.
 `OceanParams::slab(10.0)` is the old motionless 10 m slab, kept for pinned
 tests.
 
-The ocean's transport (currents, horizontal diffusion, convective adjustment) runs every whole number of steps, not every step, under the mean of the wind stress since the last transport. By default the interval is the radiation's (on Earth at 2,562 cells, every 5 steps, 2.86 h). The sea's surface heat exchange and the sea ice are still stepped every step.
+The ocean's transport (currents, horizontal diffusion, convective adjustment) runs every
+whole number of steps, not every step, under the mean of the wind stress since the last
+transport. By default the interval is the radiation's (on Earth at 2,562 cells, every 5
+steps, 2.86 h). The sea's surface heat exchange and the sea ice are still stepped every
+step.
 
 The climate run writes the northward heat transport of each of these (Ekman,
 eddies, gyres, diffusion) across each latitude, in PW, from every step of the final
@@ -325,25 +325,25 @@ the other vertices, kept if it has at least 12. An aquaplanet is one basin with
 no coast.
 
 **Gyres** (`fms-ocean/gyres`). A steady Stommel balance for the mass-transport
-streamfunction Ψ (kg/s) on the vertices, `r∇²Ψ + β ∂Ψ/∂x = curl τ`. Island rule:
-each landmass's Ψ is one unknown constant, and its equation is the sum of its
-vertices' equations (friction and β fluxes round it balance the wind's circulation
-round it). The largest landmass is the reference, Ψ = 0; basins too small to keep
-join the landmass they border; everything connected is one linear system, so the
-Southern Ocean has a circumpolar current. An ocean with no land (aquaplanet) has no
-gyre. The β term is in flux form (the flux across a dual edge is the difference of f
-between its two cells) and taken upwind, which keeps the western boundary current
-about one vertex spacing wide and adds a numerical friction of about βΔx/2. Friction
-r = 2e-6 s⁻¹. β follows the signed rotation, so a retrograde planet's boundary
-currents are on eastern coasts. The flow across an edge is the difference of Ψ
-between its two vertices, so it is exactly non-divergent and zero at coasts. The
-matrix and its ILU(0) factors are built once; each solve is BiCGSTAB, warm-started.
-In the climate run the solver sees a 30-day running mean of the wind stress and
-re-solves every five days (`--ocean-gyre-interval`; the library's default is one day). The flow is spread at one velocity over 700 m, so the mixed
-and deep layers carry 50/700 and 150/700 of it in the same direction. It is
-advected upstream together with Ekman and eddies, each layer upstream of its own net
-flux. The gyre adds no vertical exchange: Ekman's flux returns in the deep layer and
-sums to zero over depth, so the two don't count the same water twice.
+streamfunction Ψ (kg/s) on the vertices, `r∇²Ψ + β ∂Ψ/∂x = curl τ`. Island rule: each
+landmass's Ψ is one unknown constant, and its equation is the sum of its vertices'
+equations (friction and β fluxes round it balance the wind's circulation round it). The
+largest landmass is the reference, Ψ = 0; basins too small to keep join the landmass they
+border; everything connected is one linear system, so the Southern Ocean has a circumpolar
+current. An ocean with no land (aquaplanet) has no gyre. The β term is in flux form (the
+flux across a dual edge is the difference of f between its two cells) and taken upwind,
+which keeps the western boundary current about one vertex spacing wide and adds a
+numerical friction of about βΔx/2. Friction r = 2e-6 s⁻¹. β follows the signed rotation,
+so a retrograde planet's boundary currents are on eastern coasts. The flow across an edge
+is the difference of Ψ between its two vertices, so it is exactly non-divergent and zero
+at coasts. The matrix and its ILU(0) factors are built once; each solve is BiCGSTAB,
+warm-started. In the climate run the solver sees a 30-day running mean of the wind stress
+and re-solves every five days (`--ocean-gyre-interval`; the library's default is one day).
+The flow is spread at one velocity over 700 m, so the mixed and deep layers carry 50/700
+and 150/700 of it in the same direction. It is advected upstream together with Ekman and
+eddies, each layer upstream of its own net flux. The gyre adds no vertical exchange:
+Ekman's flux returns in the deep layer and sums to zero over depth, so the two don't count
+the same water twice.
 
 ## Sea ice (`fms-ocean/ice`)
 
@@ -365,7 +365,7 @@ the freezing point (271.35 K) at the base.
 - **Albedo** per band rises with thickness from the water's towards 0.57 visible
   and 0.31 near-infrared over a 0.3 m scale, blending to snow's 0.80 with cover.
   The snow's 0.80 meets CERES's clear-sky albedo over snow-covered Arctic sea ice
-  in the first sunlit months (O-83); the scheme's own 0.65 was too dark.
+  in the first sunlit months (O-83).
 
 ## Circulation diagnostics (`circulation`)
 
@@ -376,11 +376,11 @@ the freezing point (271.35 K) at the base.
   the column total closes at the surface. Summed from the top down it is the
   mass streamfunction at each layer interface; positive is northward aloft.
   The surface row is the closure residual.
-- **Cells**: read at the interface nearest σ = 0.5. Each run of one sign is a
-  cell, with edges at the zero crossings (linear interpolation). Runs under 3%
-  of the largest value are dropped, and same-sign neighbours joined. A
-  hemisphere's Hadley cell is its strongest thermally direct cell; its
-  poleward edge is the Hadley-cell edge.
+- **Cells**: read at the interface nearest σ = 0.5 (0.4 on the default layers). Each run
+  of one sign is a cell, with edges at the zero crossings (linear interpolation). Runs
+  under 3% of the largest value are dropped, and same-sign neighbours joined. A
+  hemisphere's Hadley cell is its strongest thermally direct cell; its poleward edge is
+  the Hadley-cell edge.
 - **Trades' edge**: moving poleward in the lowest layer's zonal-mean wind,
   where the easterlies first turn westerly.
 - **Jets**: maxima of the zonal-mean westerlies at least 2 m/s and 15% of the
@@ -465,17 +465,16 @@ beside the target and renames it.
 
 - **Grid fingerprint** is a hash of the mesh's cell centres and edge list; a
   file from another grid is refused.
-- **One call saves everything.** The stepper saves the dynamics under
-  `dynamics.` (both leapfrog time levels, the Helmholtz solver's first-guess
-  potentials, the energy and water budgets, the solver totals, the time step,
-  the step count), then its forcing's state. The column physics saves under
-  `physics.` (its clock and counters, the radiation, physics and ocean-transport
-  intervals, the surface pressure the moist physics last ran at, budget totals, land temperatures, soil water, snow, the last
-  radiation call, surface fluxes and moist physics, and the ocean at the start
-  of a year being measured for a jump), the ocean under `ocean.` (which
-  components it has, both layers' temperatures, the wind stress and its running
-  mean, the gyres' streamfunction, the latest mass fluxes, the transport totals
-  and diagnostics) and the sea ice under `ice.`.
+- **One call saves everything.** The stepper saves the dynamics under `dynamics.` (both
+  leapfrog time levels, the Helmholtz solver's first-guess potentials, the energy and
+  water budgets, the solver totals, the time step, the step count), then its forcing's
+  state. The column physics saves under `physics.` (its clock and counters, the radiation,
+  physics and ocean-transport intervals, the surface pressure the moist physics last ran
+  at, budget totals, land temperatures, soil water, snow, the last radiation call, surface
+  fluxes and moist physics, and the ocean at the start of a year being measured for a
+  jump), the ocean under `ocean.` (which components it has, both layers' temperatures, the
+  wind stress and its running mean, the gyres' streamfunction, the latest mass fluxes, the
+  transport totals and diagnostics) and the sea ice under `ice.`.
 - **What is saved**: everything that changes as the model runs or that its
   outputs read, never settings or what is built from them (reference state,
   options, geometry). Each save function names every field of its struct, so a
@@ -527,8 +526,8 @@ applied after the dedicated options, the file first, in order, the later winning
 across the lowest interface, the cell-steps and cells over 63 K (the limit of O-56), the
 largest step-to-step sawtooth of the bottom layer where the jump is over 58 K and the most
 top-heavy pair of layers aloft. It covers the run's own steps and is not saved in restart
-files. `--bottom-budget LAT,LON,RADIUS` writes the bottom layer's heat budget by term, every
-step, for the cells round a point.
+files. `--bottom-budget LAT,LON,RADIUS` writes the bottom layer's heat budget by term,
+every step, for the cells round a point.
 
 **Thread pool.** The run sizes its own pool. From 8,192 cells, where a layer's
 loops are split between threads, it takes every core and keeps all but one thread

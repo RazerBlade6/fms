@@ -43,5 +43,8 @@ cargo run -p fms-viewer                            # viewer (placeholder)
 - [`.fmsmap`](docs/FMSMAP.md): the file every module exchanges
 - [CLI](docs/climate/CLI.md): the headless `fms-climate` runner and its image output
 - [Benchmarks](docs/climate/BENCHMARKS.md): how to run them, and baseline numbers
+- [Earth scorecard](docs/climate/EARTH.md): the model's Earth against observations, and
+  how each constant is set
+- [Faults](docs/climate/FAULTS.md): what is known to be wrong with the model's Earth
 - [Observations](docs/climate/OBSERVATIONS.md): known limitations and ideas parked for later
 - [References](REFERENCES.md): the papers and data the design cites, with DOIs
