@@ -877,6 +877,39 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   - A gap in the tests: nothing runs the resistance through the land tile and the skin's
     solve (energy closure with it on). To add before any merge.
 
+- **19 (05:47). The third chain's result: the land's resistance mends the land's heat
+  and warms it out of the rule.** The second chain's set with `land.surface_resistance`
+  = 70 s/m, closures not refitted (`night/chain-both/report.txt`, `fine-outcome3.txt`,
+  `coupled-outcome3.txt`, `landbudget-both.txt`). A test, not adopted. Against the second
+  chain, 10,242 cells with the sea prescribed:
+  - Better: land's latent heat 62.2 to 52.6 W/m² (38) and its sensible heat 18.6 to 25.5
+    (32); land's evaporation 2.15 to 1.82 mm/day (1.32) and its rain 2.68 to 2.45 (2.17);
+    global sensible heat 15.3 to 17.5 (20.7), latent heat 92.3 to 89.6 (82), rain 3.19 to
+    3.10 mm/day (2.69); the rain map's correlation 0.780 to 0.785 and its error 1.39 to
+    1.35 mm/day; forcing 3.89 +- 0.06 and feedback 1.71 on three members.
+  - Worse: land 283.15 K (282.41 +- 0.5; it was 282.42), out; the land map's error 2.81
+    to 3.00 K (Siberia +2.0 K, the Amazon +1.7, Tibet +1.6); the Amazon's rain 5.96 to
+    5.37 mm/day (6.35); cloud cover 0.636 to 0.621, over land 0.50 to 0.46. At 2,562
+    cells the absorbed sunlight (243.0) and the shortwave cloud effect (-44.4) are out.
+    The Sahara's rain is 1.38 mm/day (1.16): the gain of the two-year test did not hold.
+  - Coupled, 10,242 cells, year 9: north of 50° S +0.16 K, land +0.39, the tropical ocean
+    -0.62, the land map's error 4.03 K, the rain map's correlation 0.587, 50° to 70° N by
+    month -2.0 to +2.5. All in. But the Arctic's months over years 5 to 9 reach +7.3 K
+    in November (+5.6 in December), outside 6: the warm autumn is back, with 1.6 M km²
+    of ice left in summer (1.9 without the resistance; 4.3 observed).
+  - Why the land warms: the ground of snow-free land gets 20 W/m² more sunlight than
+    CERES has (30 from 30° to 60° N), 17 without the resistance. Evaporating too freely
+    hid that; with the resistance the land gives 34 W/m² as sensible heat and 55 as
+    latent, its cloud thins further and its surface is 1 to 2 K warmer where the excess
+    is largest. The fault under it is entry 12's: too little cloud and no aerosol over
+    land, with a bright ground fitted to stand in at the top of the air.
+  - So the ladder reads: the gust's split alone meets the rule's coupled half; the
+    resistance is right in form and anchored, and is not yet a candidate, because it
+    needs the sunlight over land mended first (or a refit that would hide it again).
+  - Next in the queue: the aquaplanets (started 05:45), then a second realisation of the
+    second chain's coupled run, to tell its pass from one run's luck (its Arctic months
+    are within 0.7 K of the limit).
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
