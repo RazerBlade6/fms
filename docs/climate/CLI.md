@@ -655,7 +655,7 @@ alone.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--archive DIR` | `docs/sources/goldblatt-model-archive` | The unpacked archive |
+| `--archive DIR` | `docs/sources/M2/goldblatt-model-archive` | The unpacked archive |
 | `--levels σ,σ,…` | `0.125,0.25,0.4,0.6,0.85` | Interior layer interfaces, as for `run` |
 | `--params FILE`, `--set NAME=VALUE` | none | Physics parameters, as for `run` |
 | `--temperatures K,K,…` | `260,270,…,330` | Surface temperatures; the archive has 260 to 400 K in 10 K steps |

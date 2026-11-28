@@ -346,7 +346,7 @@ def main():
     ap.add_argument("--bound", action="append", default=[], metavar="NAME=LOW,HIGH",
                     help="replace a constant's bounds (they are not physical limits: see the report's marks)")
     ap.add_argument("--lbl-temperatures", default="260,270,280,290,300")
-    ap.add_argument("--archive", default=os.path.join(ROOT, "docs/sources/goldblatt-model-archive"))
+    ap.add_argument("--archive", default=os.path.join(ROOT, "docs/sources/M2/goldblatt-model-archive"))
     ap.add_argument("--bin", default=os.path.join(ROOT, "target/release/fms-climate"))
     ap.add_argument("--threads", type=int, default=8)
     a = ap.parse_args()

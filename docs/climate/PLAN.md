@@ -130,7 +130,7 @@ land tiles. Built; see [DESIGN.md](DESIGN.md).
 
 A dynamical slab after Codron (2012) and Bhatnagar et al. (2026), plus
 wind-driven gyres. Where the paper and its code
-(`docs/sources/generic-pcm-r3423/`) differ, we follow the code. Built; see
+(`docs/sources/M2/generic-pcm-r3423/`) differ, we follow the code. Built; see
 [DESIGN.md](DESIGN.md). Heat moves as fluxes across cell edges, so the budget
 closes:
 

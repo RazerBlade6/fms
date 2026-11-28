@@ -6,7 +6,7 @@ Scheduled work is in [ROADMAP.md](ROADMAP.md).
 Each entry says what we saw, why it's acceptable and when to revisit, in a few
 lines. Numbers never change, because code comments cite them. A resolved entry
 shrinks to one line. The dated records of the M2.16 tuning turns (O-77 to O-89) are in
-the last section.
+the last section. M3's entries, from O-90, are in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
 
 ## Grid and numerics
 
@@ -357,7 +357,7 @@ than a hot moist adiabat. Not re-measured on the defaults.
 _Open; fault 17. A check, not a fit target._
 
 - The archive: the model output behind Goldblatt et al. (2013), revision of 7 August 2014,
-  in `docs/sources/goldblatt-model-archive/` (not in git). Its readme allows its use for
+  in `docs/sources/M2/goldblatt-model-archive/` (not in git). Its readme allows its use for
   testing radiation codes with a citation of the paper; the files stay the author's and
   are not to be committed or passed on.
 - Clear-sky columns at 260 to 400 K (moist pseudo-adiabat to a 215 K tropopause), six gas
@@ -955,7 +955,7 @@ _Recorded 2026-11-26._
 
 ### O-85: Ten papers against the targets
 
-_Recorded 2026-11-26._ Citations in `REFERENCES.md`; papers in `docs/sources/M2.16/`.
+_Recorded 2026-11-26._ Citations in `REFERENCES.md`; papers in `docs/sources/M2/M2.16/`.
 
 - Perovich et al. 2002 (SHEBA): cold snow 0.8 to 0.9, melting 0.7 to 0.75; bare multiyear
   ice 0.6 to 0.7, with ponds 0.4 to 0.5 by August. Keeps the snow's 0.80; the model's bare
