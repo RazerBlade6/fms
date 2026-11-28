@@ -397,7 +397,8 @@ At least two true-time years must follow the last jump (a warning, not an error,
 | `--bottom-budget LAT,LON,RADIUS` | none | Write the bottom layer's heat budget every step for cells within RADIUS degrees |
 | `--monthly-cells` | off | Also write `monthly_cells.csv` |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
-| `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days |
+| `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
+| `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
 
 Plus the [options of the layered runs](#options-of-the-layered-runs) and the [image
 options](#images).
@@ -479,7 +480,12 @@ built and off by default: `radiation.sun_angle`, `radiation.top_interface_profil
 `moisture.clouds.anvil_temperature` (0 is off) and `moisture.convection_below_top_layer`.
 What each parameter does is in [DESIGN.md](DESIGN.md).
 
-**Outputs** in `output/climate/`:
+**Outputs** in `output/climate/`. By default `run` writes the text files below and four
+final-year mean maps: `rad.surface_temperature`, `atm.precipitation`, `atm.evaporation` and
+`land.ice_sheet`. `--all-images` adds every other image named below: the charts
+(`zonal_mean.png`, `overturning.png`, `rain_belt.png`, `ocean_heat_transport.png`), the
+ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
+GIF and the maps of the final state. The blow-up dump is written either way.
 
 - `summary.txt`: final-year global means (surface temperature, absorbed sunlight, outgoing
   longwave, planetary albedo; clouds and their radiative effects; water vapour, layer
