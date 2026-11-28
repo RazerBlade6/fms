@@ -258,15 +258,15 @@ pressure-weighted path since 2026-11-24, O-78).
 
 ### O-48: Budget-test energy residual moves with the radiation interval
 
-_Open: explained at M2.16.3; a change to the tests awaits review._ The dependence on the
+_Accepted: explained at M2.16.3; the tests stay as they are._ The dependence on the
 interval is noise (sd 0.009 to 0.016 over six realizations). About 90% of the tests'
 residual is how they measure: they read the atmosphere's energy on one leapfrog level
 while the budget adds up to the mean of the two (on the mean, −0.005 W/m² at 45 days). The
 true residual is a steady leak of about −0.05 W/m² from day 180 at 642 cells, the RAW
-filter's, proportional to its strength and about the square of the step. Proposed: an
-`energy()` on the stepper (the two levels' mean) for both test helpers, and the 45-day
-limit from 0.15 to 0.03. Not established: the leak at 2,562 cells and more, and the first
-step's heating of −149 W/m².
+filter's, proportional to its strength and about the square of the step. A change to the
+tests (an `energy()` on the stepper, the two levels' mean, for both test helpers, and the
+45-day limit from 0.15 to 0.03) was proposed and not adopted (2026-11-28). Not
+established: the leak at 2,562 cells and more, and the first step's heating of −149 W/m².
 
 ### O-60: The top layer does not follow the surface
 
