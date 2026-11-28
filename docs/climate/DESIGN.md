@@ -2,7 +2,8 @@
 
 How each built subsystem works today. Unbuilt subsystems are in
 [PLAN.md](PLAN.md), and known limits (O-n) are in
-[OBSERVATIONS.md](OBSERVATIONS.md). Numbers are defaults; the code is the
+[OBSERVATIONS.md](OBSERVATIONS.md) (M3's, from O-90, in
+[OBSERVATIONS-2.md](OBSERVATIONS-2.md)). Numbers are defaults; the code is the
 authority.
 
 ## Fields and scheduler (`fms-fields`, `fms-sched`)

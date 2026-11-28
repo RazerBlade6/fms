@@ -47,4 +47,6 @@ cargo run -p fms-viewer                            # viewer (placeholder)
   how each constant is set
 - [Faults](docs/climate/FAULTS.md): what is known to be wrong with the model's Earth
 - [Observations](docs/climate/OBSERVATIONS.md): known limitations and ideas parked for later
+- [Observations, part 2](docs/climate/OBSERVATIONS-2.md): the same for M3 (hydrology,
+  climate and vegetation)
 - [References](REFERENCES.md): the papers and data the design cites, with DOIs

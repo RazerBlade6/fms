@@ -2,7 +2,8 @@
 
 What we've done and what we're doing next: only what, never how, why or results. How
 things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
-[OBSERVATIONS.md](OBSERVATIONS.md), and what is wrong with the model's Earth is in
+[OBSERVATIONS.md](OBSERVATIONS.md) (M3's, from O-90, in
+[OBSERVATIONS-2.md](OBSERVATIONS-2.md)), and what is wrong with the model's Earth is in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 

@@ -1,0 +1,227 @@
+# Observations, part 2: M3
+
+Limitations, risks and parked ideas of M3 (hydrology, climate and vegetation). Every M3
+entry goes here. [OBSERVATIONS.md](OBSERVATIONS.md) holds O-1 to O-89 and stays as it is.
+
+Each entry says what is seen or expected, why it matters and when to revisit, in a few
+lines. Numbers continue from O-90 and never change. A resolved entry shrinks to one line.
+
+The entries of 2026-11-29 were written before anything of M3 was built. They are
+expectations until the step named in each has measured them.
+
+## What the climate does to the maps
+
+### O-90: The Sahara and the Sahel are too wet for their Köppen classes
+
+_Watching; step 3 measures it; a candidate for step 7's week. Fault 20._
+
+- The Sahara gets 1.07 mm/day (about 390 mm a year) against 0.18 observed. Köppen's
+  desert limit at 25 °C is 250 to 390 mm a year, by the season the rain falls in (Peel et
+  al. 2007), so much of it would class as steppe.
+- The Sahel gets 3.05 mm/day (about 1,110 mm a year) against 1.59, and would class as
+  savanna where steppe is observed.
+- Tibet (2.46 mm/day against 1.33) and India (4.26 against 3.07) are too wet as well.
+- These are regional means at 10,242 cells with the sea prescribed
+  ([FAULTS.md](FAULTS.md)), not a classified map.
+- Cause, untested: one albedo for all land. Albedo by vegetation is the first slice of
+  the stretch item.
+
+### O-91: Rivers will carry about half the observed water
+
+_Watching; step 5 measures it; a candidate for step 7's week. Faults 3 and 8._
+
+- Land returns 84% of its rain to the air where 61% is observed (Rodell et al. 2015), so
+  runoff is about 0.43 mm/day against 0.84.
+- A river threshold or a lake rule fitted to the model's Earth would hide this and be
+  wrong on every other world. Thresholds come from outside the model's runoff.
+
+### O-92: Earth with the sea prescribed is not what an imagined world gets
+
+_Open; step 2 decides which run is Earth's reference for M3._
+
+- With the sea prescribed Earth's land map is 2.87 K off. Coupled it is 4.10 K off, the
+  tropics 1.3 to 1.7 K too cold, Tibet 5.8 K too cold and the Southern Ocean 8 K too warm
+  (faults 1 and 7).
+- An imagined world can only run coupled. Agreement measured on the prescribed-sea run
+  flatters what such a world gets.
+
+### O-93: Class boundaries move with the year sampled
+
+_Watching; step 2 sets the window, step 3 measures the noise._
+
+- A default run has two true-time years after its last ocean jump (years 8 and 9). Earlier
+  years hold the jumps' adjustment.
+- One-year means differ between two runs of one model (O-84; about 0.2 K on the coupled
+  land map at 10,242 cells), and a cell near a threshold changes class.
+- The agreement with a reference map therefore has a noise floor. It is measured on two
+  realisations before a change is read as a gain. A longer window costs run time.
+
+## Statistics and classification
+
+### O-94: Model months are not calendar months
+
+_Watching; step 3._
+
+- A month is a twelfth of the year's days, counted from the March equinox: month 1 is 20
+  March to 19 April on Earth, 12 days ahead of April. Köppen's rules and the reference
+  maps use calendar months, with April to September as the northern summer.
+- The effect on Earth's classes is measured by classifying the observed climate both ways.
+- On an eccentric orbit equal slices of time are not equal slices of season: months 1 to
+  6 are not the half-year between the equinoxes.
+
+### O-95: Köppen's rules are written in Earth's units
+
+_Open; step 3._
+
+- The thresholds are millimetres per Earth year and per calendar month. On a planet with
+  another year, totals must become rates scaled to an Earth year, or a long year reads as
+  wet and a short one as dry.
+- A year of 20 solar days makes a month 1.7 days long: its mean is weather. The averaging
+  period needs a floor in days.
+- "Summer" as the warmer half-year fails with no tilt (no seasons) and near the equator of
+  a tilted planet (two summers a year). The rules must give a class for every input.
+- Another surface pressure or CO₂ changes what a temperature threshold means for plants.
+  Not attempted.
+
+### O-96: Statistics kept in the model must not change the run
+
+_Watching; step 2._
+
+- The accumulators sit in the physics' loop and in restart files. A run with them must be
+  bit-identical in state to one without.
+- Restart files gain arrays. Files from before them must still load, with a window that
+  starts empty.
+- Runoff per cell does not exist yet: the bucket's overflow is one global total.
+- A coastal cell's means mix land and sea unless the land tile's values are kept apart.
+
+## The terrain grid
+
+### O-97: Downscaling adds height, not weather
+
+_Watching; step 1._
+
+- **Temperature:** the correction is measured from the height the atmosphere sees
+  (smoothed by ten passes and spread over coastal sea, O-30), not from the cell's mean
+  height. One lapse rate (6.5 K/km) is wrong under polar inversions (O-58) and in winter
+  valleys.
+- **Rain:** uniform inside a climate cell, about 240 km across at 10,242 cells. Rain
+  shadows and windward slopes narrower than that are absent (O-34), so mountain classes
+  and the sources of rivers are smeared. Finer orographic rain is under Later.
+- **Coasts:** interpolating between climate cells carries maritime air inland and
+  continental air out to islands, by up to a cell.
+
+### O-98: Flat ground, terraces and grid directions in routing
+
+_Watching; step 5._
+
+- Steepest descent has no direction on a flat: filled depressions, real plains, and the
+  terraces of an 8-bit heightmap, whose steps are (max − min)/255, tens of metres.
+- A river can leave a cell in six directions only, five at the twelve pentagons. Long
+  straight reaches along grid lines and parallel rivers on uniform slopes are the
+  hydrology's grid imprint, as O-1 is the dynamics'.
+- Cell areas vary by up to 1.76× (O-2): flow is accumulated as volume, not as a count of
+  cells.
+- Depression filling erases real closed basins unless they are recognised first (O-100).
+
+### O-99: The sea mask and the routing must agree
+
+_Watching; steps 5 and 6._
+
+- Hollows below sea level smaller than 0.005% of the sphere are land (the Qattara
+  Depression, the Dead Sea; O-11). To the routing they are closed basins below zero.
+- The Caspian is sea at level 0 in the mask. Its true surface is 28 m lower and it has no
+  outlet, so its rivers end at "the sea" and its low shore is flooded.
+- For Superior and Baikal ETOPO holds the lake bed (O-11), so they are depressions to
+  fill. Whether it does for every lake is unchecked. A heightmap that holds lake surfaces
+  gives flats instead.
+
+### O-100: Lakes need an evaporation the model does not output
+
+_Open; step 6._
+
+- A closed basin's lake settles where inflow equals (open-water evaporation − rain) ×
+  area. The model outputs the bucket's actual evaporation, which is too high (fault 8),
+  and no open-water evaporation over land.
+- With runoff halved (O-91), lakes in dry basins come out too small by about that factor.
+  Checks: the Caspian, Chad, the Aral Sea, the Great Salt Lake.
+- Lakes are on the map only: their evaporation does not return to the model's air, and
+  the bucket's overflow still leaves the planet's water.
+
+### O-101: The terrain grid's cost
+
+_Watching; step 1 measures it._
+
+- The default terrain grid has 256,002 cells, about 48 km apart on Earth. The plan's 1.6
+  million (19 km) multiplies every M3 array and the grid's build time by six.
+- Twelve months of a field per terrain cell do not fit a CSV. Terrain-grid results need a
+  binary file that the scripts and the viewer both read (step 8).
+- A 1,024-pixel map has 39 km pixels at the equator. Rivers one cell wide need drawing as
+  lines, or wider maps.
+
+## Worlds
+
+### O-102: The turned Earth has nothing to be compared with
+
+_Watching; step 0.3._
+
+- It runs coupled only, because the prescribed sea is Earth's, so it carries the coupled
+  run's faults.
+- It catches rules keyed to Earth's hemispheres, calendar or latitudes, and results that
+  are implausible. It cannot show that a result is right.
+- ETOPO is the ice surface: Antarctica and Greenland become tropical plateaus 2 to 3 km
+  high. Ice sheets are seeded from the start temperature (O-39).
+
+### O-103: Radius, gravity and the star have never been varied in a run
+
+_Watching; step 0.4._
+
+- The physics' constants are fitted on Earth and hold on the default layers only (O-81).
+  The radiation is calibrated, not resolved (O-19). The ocean's coefficients are Earth's,
+  scaled by rotation alone.
+- A preset far from Earth can fail late, at M5.11. Step 0.4 runs one such planet, and
+  what it finds is recorded here.
+
+## Vegetation
+
+### O-104: Vegetation as an output can repeat Köppen
+
+_Open; step 4._
+
+- A biome read off the Köppen class adds no information. It earns its place by using what
+  Köppen does not: soil water, snow cover, the length of the growing season.
+- The biome list is a contract with `fms-editor` and `fms-civ`
+  ([FMSMAP.md](../FMSMAP.md)). Changing it later touches three modules.
+- Without feedback land keeps one albedo, and O-90 stands.
+
+## Process
+
+### O-105: Reference data and its licences
+
+_Open; steps 3 and 7._
+
+- `reference/earth/` holds committed tables derived from data. A Köppen map, river
+  discharges or lake areas go there only if the licence allows redistribution. Otherwise
+  they stay in `data/` behind a fetch script.
+- Candidates, licences unchecked: Peel et al. 2007 and Beck et al. 2018 (Köppen maps), Dai
+  & Trenberth 2002 (river discharge), HydroLAKES.
+- Two reference Köppen maps differ from each other. Their agreement with each other is the
+  ceiling for the model's.
+
+### O-106: The time-boxed week can reopen the tuning loop
+
+_Watching; step 7._
+
+- A change to land's albedo or evaporation moves the targets kept in
+  [FAULTS.md](FAULTS.md) (land temperature 282.41 ± 0.50 K, the net at the top) and calls
+  for the chain's refit.
+- The week needs its subject, its measure and its end fixed before it starts. What is not
+  mended is listed, as at M2.16's close.
+
+### O-107: The run's move into `fms-sim` comes last
+
+_Watching; step 8._
+
+- Steps 2 to 6 add calls to the CLI's loop. Each must be a call into library code with no
+  logic in the CLI, so the move carries them unchanged.
+- The move is guarded by the CLI's pinned outputs and the slow test tier. It sits at the
+  end of M3, where time is shortest, and M5 depends on it.

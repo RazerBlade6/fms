@@ -114,7 +114,7 @@ mechanisms stay off by default until adopted.
 - **What moved it:** the surface air's humidity (O-86) took it from 3.34 to 2.98; the
   calm-air wind of 4 m/s over the sea (O-88) brought back 0.2.
 - **State:** open.
-- **Entries:** O-22, O-24, O-85, O-86, O-88.
+- **Entries:** O-22, O-24, O-85, O-86, O-88, O-91.
 
 ### 4. Hadley cells weak and narrow
 
@@ -347,7 +347,7 @@ Not Earth: the reference aquaplanet with its day halved.
 - **Cause (reading, untested):** land's albedo follows its vegetation, a slow state. M3
   plans vegetation as an output; this says its albedo should feed back.
 - **State:** recorded; a question for M3.
-- **Entries:** O-88.
+- **Entries:** O-88, O-90.
 
 ### 21. Downward longwave at the surface: all-sky over its aim, clear-sky under
 
