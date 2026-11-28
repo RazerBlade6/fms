@@ -54,6 +54,7 @@ finished step is one or two lines.
 ## M3 — Hydrology, climate and vegetation
 Every step is shown on Earth and on one imagined world. Step 2 is worked
 before step 1.
+M3 closes on 2026-12-27; what is unfinished then goes under Later.
 - [ ] 0. Worlds from a file
   - [ ] 0.1. The world file (`--world`): the heightmap and every planet
     setting, an option for each, and `fms-climate world` to print one
