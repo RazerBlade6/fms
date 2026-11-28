@@ -46,7 +46,19 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
     exit rule's coupled half, in two runs. With the sea prescribed it is out on the
     all-sky downward longwave (346.7 against 341.5 ± 2) and the top layer.
   - One gust everywhere and the land's surface resistance do not pass (faults 15, 19).
-  - What I decided alone is in the night's log below and awaits review.
+  - What I decided alone is in the night's log below.
+- **The user's decisions of 2026-11-28 (morning), on the night's result:**
+  - The gust's split joins the working set: `surface_layer.calm_over_land` is merged (off
+    by default), and `reference/earth/working.params` is now the humidity switch's set
+    with 4.0 m/s over the sea, 1.3 over land, the middle threshold at 0.73 and the top
+    layer's constant at 0.926.
+  - The all-sky downward longwave keeps its aim of 341.5 W/m²: "we still have some time
+    to experiment. Pin this version though; if we aren't able to get it by december 1st
+    we take this one." The pin is `reference/earth/pinned-2026-11-28.params` with the
+    code at the tag `m2.16-pin-2026-11-28`.
+  - The defaults switch to the working set, with the tests' re-baseline and the four
+    aquaplanets at 10,242 cells.
+  - Next target: the sunlight over land (fault 19).
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
@@ -652,16 +664,13 @@ Proposed by me, for review.
   3. Done 2026-11-28 as tests (O-88): the working set's cold lower troposphere and its
      net. The gust split by surface halves the cold, puts the net at +0.5 W/m² and meets
      the exit rule's coupled half; the top layer's own constant wants 0.926 with it.
-  4. For the user, in the order I would take them:
-     - the gust's split into the working set (the branch `sea-gust`, off by default),
-       with the top layer's constant;
-     - the all-sky downward longwave's aim (341.5, or CERES's 346.4 which the model then
-       matches) and the clear sky's reference, since the closures' fit trades cloud for
-       it;
-     - the switch of the default to the working set, with one re-baseline of the tests
-       and the four aquaplanets at 10,242 cells;
-     - then the sunlight over land (fault 19), which the land's surface resistance waits
-       for, or bare ice (fault 6).
+  4. Decided by the user on 2026-11-28: the gust's split is in the working set, with
+     the top layer's constant at 0.926; the all-sky downward longwave keeps 341.5 as its
+     aim, and the working set of that morning is pinned as the fallback for 2026-12-01.
+  5. Now: the switch of the default to the working set, with one re-baseline of the
+     tests and the four aquaplanets at 10,242 cells.
+  6. Then: the sunlight over land (fault 19), which the land's surface resistance waits
+     for. Still open: the clear sky's downward-longwave reference (311.0 or 318.2).
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.

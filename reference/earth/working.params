@@ -1,16 +1,17 @@
-# The working set of M2.16.5 since 2026-11-27 (the user's decision; docs/climate/OBSERVATIONS.md O-86): the model's
-# defaults (reference/earth/anchored.params) with surface_layer.air_humidity_profile on, the thresholds taken from
-# the test chain's fit inside their bounds (0.89, 0.79, 0.82) and its closures (eval-028 of the closures' fit, the
-# anvils' strength inside its bounds). Not the default: a run needs --params with this file. What is still wrong
-# with it is in docs/climate/FAULTS.md.
+# The working set of M2.16.5 since 2026-11-28 (the user's decisions of 2026-11-27 and 28; docs/climate/OBSERVATIONS.md
+# O-86, O-88): the model's defaults (reference/earth/anchored.params) with surface_layer.air_humidity_profile on and
+# its test chain's closures; the unresolved wind's share split by surface (surface_layer.calm 4.0 over open water,
+# surface_layer.calm_over_land 1.3 over land, ice sheets and sea ice: ERA5's two gaps, O-87); the thresholds taken
+# inside their bounds (0.89, 0.73, 0.82); the top layer's constant on its aim at 2,562 cells (0.926). The set before
+# (the humidity switch alone) is this file at commit d71c7a7. What is still wrong with it is in docs/climate/FAULTS.md.
 moisture.exact_condensation_level = true
 surface_layer.wetness_in_buoyancy = true
 surface_layer.air_lapse_rate = 0.0065
 surface_layer.top_profile = true
 radiation.capped_top_profile = true
 radiation.shortwave_pressure_path = true
-moisture.stratosphere_factor = 0.921
-moisture.condensation_humidity = 0.89,0.79,0.82
+moisture.stratosphere_factor = 0.926
+moisture.condensation_humidity = 0.89,0.73,0.82
 moisture.clouds.emissivity = 1,1
 moisture.clouds.critical_humidity = 0.6525,0.3485
 moisture.clouds.albedo = 0.5369,0.2783
@@ -28,3 +29,5 @@ radiation.co2_wing = 16.2872
 radiation.ozone_absorption = 0.030
 ocean.ice.snow_albedo = 0.80
 surface_layer.air_humidity_profile = true
+surface_layer.calm = 4.0
+surface_layer.calm_over_land = 1.3
