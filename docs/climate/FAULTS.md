@@ -1025,6 +1025,20 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
   - Three failures on each set, none new in kind. At 10,242 cells the four are owed
     after the default's switch, as before.
 
+- **21 (07:09). The second chain's pass holds in a second realisation.** The same set and
+  run with the land's albedo changed in its seventh decimal
+  (`night/chain-split/coupled-10242-b`, `coupled-outcome-b.txt`). Year 9, first run then
+  second:
+  - North of 50° S −0.26 and −0.42 K; land −0.51 and −0.59; the tropical ocean −0.70 and
+    −0.82; the land map's error 4.07 and 4.18 K; the rain map's correlation 0.593 and
+    0.585; 50° to 70° N by month within 3.1 and 2.1 K.
+  - The Arctic's months over years 5 to 9: worst +5.3 K (November) in the first and
+    −4.7 K (March) in the second. Both inside 6, on opposite sides: the first keeps a
+    warm autumn, the second a cold late winter. Northern ice 1.9 to 14.3 and 2.9 to 14.6
+    M km² (4.3 to 13.3 observed).
+  - So every count of the rule's coupled half is in, twice. The Arctic's months are the
+    count with the least room (0.7 and 1.3 K).
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
