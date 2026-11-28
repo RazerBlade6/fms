@@ -1003,6 +1003,28 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     second chain's coupled run, to tell its pass from one run's luck (its Arctic months
     are within 0.7 K of the limit).
 
+- **20 (06:30). The gust's split off Earth: four aquaplanets, nothing odd.** The exit
+  rule's four planets at 2,562 cells, coupled, nine years, on the working set and on the
+  second chain's set (`night/aqua`, `aqua-evaluate.txt`, `aqua-state.txt`; the tests' own
+  bands).
+  - Each planet is 0.9 to 1.1 K colder with the split (the reference 295.3 to 294.3 K),
+    the same step as Earth's north of 50° S. No planet gains ice it did not have: the
+    reference and the 48-hour day stay ice-free, the planet with no tilt keeps its edge
+    at 76°. The 12-hour day, already frozen at its poles (fault 18), has ice from 65°
+    (70° on the working set).
+  - The reference passes 22 of 22 checks on both sets. Its Hadley cells are stronger
+    with the split (52 and 56 against 36 and 40; the band is 20 to 80) and its southern
+    jet moves off the band's edge (42.2° against 44.9°; the band ends at 45°).
+  - No tilt: 13 of 13 on both, and more symmetric with the split.
+  - 48-hour day: the working set fails one check and the split two, all the jets'
+    latitude (they should sit 5° further poleward than the reference's and sit within
+    1°; fault 5's plateau).
+  - 12-hour day: the working set fails two (its Hadley cells are 0.94 and 0.96 of the
+    reference's; the test wants 0.7 at most), the split one (cells 0.64 and 0.62, in; one
+    belt of southern westerlies where two are wanted).
+  - Three failures on each set, none new in kind. At 10,242 cells the four are owed
+    after the default's switch, as before.
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
