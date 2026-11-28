@@ -248,6 +248,20 @@ fn budgets_close_with(
     days: f64,
     land: impl Fn(glam::DVec3) -> f64,
     relief: impl Fn(glam::DVec3) -> (f64, f64),
+    each: impl FnMut(&LayeredSemiImplicit, &MeshGeometry, f64),
+) {
+    budgets_close_with_fixer(params, 1e-9, k, days, land, relief, each);
+}
+
+/// [`budgets_close_with`] with the humidity fixer allowed `fixer_limit` of
+/// the water (1e-9 elsewhere).
+fn budgets_close_with_fixer(
+    params: PhysicsParams,
+    fixer_limit: f64,
+    k: u32,
+    days: f64,
+    land: impl Fn(glam::DVec3) -> f64,
+    relief: impl Fn(glam::DVec3) -> (f64, f64),
     mut each: impl FnMut(&LayeredSemiImplicit, &MeshGeometry, f64),
 ) {
     // What the atmosphere (enthalpy and latent energy) and the ocean and
@@ -325,7 +339,7 @@ fn budgets_close_with(
     // slab's 1.6e-3), where the air has dried to 10 kg/m². Its sum grows with
     // the run: 2.1e-2 over 425 days at 640 cells (10 m: 7.3e-3).
     let filter_limit = 1e-2 * (days / 90.0).max(1.0);
-    assert!(filter.abs() < filter_limit * w1 && fixer.abs() < 1e-9 * w1);
+    assert!(filter.abs() < filter_limit * w1 && fixer.abs() < fixer_limit * w1);
 
     // The land's share: atmosphere, soil, snow and what ran off together
     // change only by what the ocean tiles exchange with the air.
@@ -1623,30 +1637,44 @@ fn a_year_on_land_swings_more_than_ocean_and_snow_comes_and_goes() {
     let mut per_day = 0;
     let (mut driest, mut wettest) = (f64::MAX, f64::MIN);
     let (mut most_snow, mut least_snow) = (vec![f64::MIN; land.len()], vec![f64::MAX; land.len()]);
-    budgets_close(8, days, continent_fraction, FLAT, |si, _, dt| {
-        per_day = (DAY / dt).round() as usize;
-        let fields = si.model().forcing().unwrap().cell_fields();
-        let water = fields.iter().find(|f| f.name == "land.soil_water").unwrap();
-        for &i in &land {
-            driest = driest.min(water.values[i]);
-            wettest = wettest.max(water.values[i]);
-        }
-        if si.steps() as f64 * dt <= spin_up * DAY {
-            return;
-        }
-        let snow = fields.iter().find(|f| f.name == "land.snow").unwrap();
-        for (j, &i) in land.iter().enumerate() {
-            most_snow[j] = most_snow[j].max(snow.values[i]);
-            least_snow[j] = least_snow[j].min(snow.values[i]);
-        }
-        let ts = fields
-            .iter()
-            .find(|f| f.name == "rad.surface_temperature")
-            .unwrap();
-        for &i in land.iter().chain(&ocean) {
-            record[i].push(ts.values[i]);
-        }
-    });
+    // The humidity fixer may take 1e-5 of the water here: it was exactly zero
+    // on the defaults before 2026-11-28 by this run's luck; on the defaults
+    // since it is 2.3e-6 of the water in the year, and each of five of the
+    // eleven changed parameters alone makes it non-zero (5e-8 to 1.4e-6).
+    // The filter is 5.2e-3, so the fixer stays a trace beside it.
+    let params = PhysicsParams::default();
+    budgets_close_with_fixer(
+        params,
+        1e-5,
+        8,
+        days,
+        continent_fraction,
+        FLAT,
+        |si, _, dt| {
+            per_day = (DAY / dt).round() as usize;
+            let fields = si.model().forcing().unwrap().cell_fields();
+            let water = fields.iter().find(|f| f.name == "land.soil_water").unwrap();
+            for &i in &land {
+                driest = driest.min(water.values[i]);
+                wettest = wettest.max(water.values[i]);
+            }
+            if si.steps() as f64 * dt <= spin_up * DAY {
+                return;
+            }
+            let snow = fields.iter().find(|f| f.name == "land.snow").unwrap();
+            for (j, &i) in land.iter().enumerate() {
+                most_snow[j] = most_snow[j].max(snow.values[i]);
+                least_snow[j] = least_snow[j].min(snow.values[i]);
+            }
+            let ts = fields
+                .iter()
+                .find(|f| f.name == "rad.surface_temperature")
+                .unwrap();
+            for &i in land.iter().chain(&ocean) {
+                record[i].push(ts.values[i]);
+            }
+        },
+    );
     // The bucket stays within its limits and really does limit evaporation
     // somewhere: it starts at the critical level, 112.5 kg/m².
     let capacity = PhysicsParams::default().land.soil_water_capacity;
@@ -1990,14 +2018,19 @@ fn the_equilibrium_climate_is_an_earthlike_aquaplanet() {
     // (288 K, albedo 0.29 to 0.30), whose ice, snow and land brighten it.
     // "Upper" is the top layer (above 125 hPa on six layers), which is
     // nearly dry, and "lower" the boundary layer. Measured on the defaults
-    // of 2026-11-24: T_s 292.99 K, OLR 253.4 W/m², albedo 0.255, cloud
-    // 0.58, RH 0.01 (top layer) and 0.80 (boundary layer), P 4.04 mm/day.
+    // of 2026-11-28: T_s 293.98 K, OLR 255.5 W/m², albedo 0.248, cloud
+    // 0.70, RH 0.01 and 0.79, P 3.94 mm/day; the cloud band reaches 0.75
+    // because an aquaplanet is all ocean, and CERES EBAF's cloud area over
+    // the oceans is 0.73 (2001-2020, docs/climate/OBSERVATIONS.md O-88). On
+    // the defaults of 2026-11-24: T_s 292.99 K, OLR 253.4 W/m², albedo
+    // 0.255, cloud 0.58, RH 0.01 (top layer) and 0.80 (boundary layer), P
+    // 4.04 mm/day.
     // Before them, on four layers with the old cloud constants: 290.7 K,
     // OLR 230.7, albedo 0.322, cloud 0.71, RH 0.12 and 0.83, P 3.8.
     assert!((289.0..296.0).contains(&ts), "T_s {ts}");
     assert!((240.0..262.0).contains(&olr), "OLR {olr}");
     assert!((0.23..0.29).contains(&albedo), "albedo {albedo}");
-    assert!((0.50..0.70).contains(&cloud), "cloud {cloud}");
+    assert!((0.50..0.75).contains(&cloud), "cloud {cloud}");
     assert!(rh[0] < 0.05 && (rh[1] - 0.80).abs() < 0.04, "RH {rh:?}");
     // Too wet (O-24), but bounded.
     assert!((3.0..6.0).contains(&precipitation), "P {precipitation}");

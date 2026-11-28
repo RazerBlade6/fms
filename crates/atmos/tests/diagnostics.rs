@@ -41,7 +41,11 @@ fn the_heating_by_process_adds_up_to_the_physics_tendency() {
             .collect(),
         vec![0.0; n_cells],
     );
-    let params = PhysicsParams::default();
+    // The condensation thresholds the test was written with, so that the
+    // tripled layer condenses (the defaults since 2026-11-28 put its
+    // threshold near 0.87, above the tripled humidity).
+    let mut params = PhysicsParams::default();
+    params.moisture.condensation_humidity = [0.68, 0.77, 0.82];
     let (mut state, ts) = initial_state(&model, &planet, &params);
     let dt = LayeredSemiImplicit::stable_dt(&model, 120.0, 0.6);
     let dt = DAY / (DAY / dt).ceil();

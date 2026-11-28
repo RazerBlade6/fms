@@ -1674,11 +1674,20 @@ mod tests {
     /// the moist physics, its cover included, is the same with it on.
     #[test]
     fn the_anvil_temperature_leaves_the_cover_alone() {
-        let off = MoistureParams::default();
+        // The critical humidities the test was written with: the defaults
+        // since 2026-11-28 (0.6525, 0.3485) leave these columns without high
+        // cloud.
+        let off = MoistureParams {
+            clouds: CloudParams {
+                critical_humidity: [0.312, 0.6064],
+                ..CloudParams::default()
+            },
+            ..MoistureParams::default()
+        };
         let on = MoistureParams {
             clouds: CloudParams {
                 anvil_temperature: 220.0,
-                ..CloudParams::default()
+                ..off.clouds
             },
             ..off
         };
