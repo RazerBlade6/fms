@@ -67,8 +67,21 @@ pub struct SurfaceLayerParams {
     pub charnock: f64,
     /// Gust factor: `β w*` added in quadrature to the wind (Beljaars 1995).
     pub gust: f64,
-    /// Calm-air wind (m s⁻¹) added in quadrature: mesoscale variability.
+    /// Calm-air wind (m s⁻¹) added in quadrature: the wind's variability
+    /// the model does not resolve. Over open water, and over land, ice
+    /// sheets and sea ice too unless
+    /// [`calm_over_land`](Self::calm_over_land) is zero or more.
     pub calm: f64,
+    /// The unresolved wind's share of the exchange's speed over land, ice
+    /// sheets and sea ice, the surfaces of a fixed roughness (m s⁻¹, in
+    /// quadrature as [`calm`](Self::calm)); negative (-1, the default):
+    /// `calm` everywhere, the model before. The wind a coarse model resolves
+    /// over the sea is about a fifth slower than the observed mean speed
+    /// (ERA5: 7.25 m s⁻¹ over the oceans against the model's 5.7), while
+    /// over land it is only 7% short (3.52 against 3.26), so the two need
+    /// different shares. A test of 2026-11-28, off by default (docs/climate/FAULTS.md,
+    /// the night's log of 2026-11-27 to 28).
+    pub calm_over_land: f64,
     /// Entrainment efficiency `A` of mixed-layer theory.
     pub entrainment: f64,
     /// Largest entrainment velocity (m s⁻¹): keeps the explicit exchange
@@ -134,6 +147,7 @@ impl Default for SurfaceLayerParams {
             charnock: 0.018,
             gust: 1.2,
             calm: 1.0,
+            calm_over_land: -1.0,
             entrainment: 0.2,
             max_entrainment: 0.05,
             cumulus: 0.03,
@@ -614,6 +628,7 @@ pub fn exchange(params: &SurfaceLayerParams, surface: Surface, air: &SurfaceAir)
                     z0,
                     log_z0: fms_math::ln(z / z0),
                     log_height: fms_math::ln(height / z0),
+                    fixed: false,
                     heat: (i == 3).then(|| {
                         let (z0h, z0q) = (0.40 * VISCOSITY / u, 0.62 * VISCOSITY / u);
                         let log_h = fms_math::ln(z / z0h);
@@ -649,6 +664,10 @@ pub(crate) struct RoughnessLogs {
     z0: f64,
     log_z0: f64,
     log_height: f64,
+    /// Whether the roughness is fixed ([`RoughnessLogs::rough`]: land, ice
+    /// sheets and sea ice), not the open water's, which follows the wind;
+    /// picks the calm-air wind ([`SurfaceLayerParams::calm_over_land`]).
+    fixed: bool,
     heat: Option<(f64, f64)>,
 }
 
@@ -670,6 +689,7 @@ impl RoughnessLogs {
             z0,
             log_z0: fms_math::ln(z / z0),
             log_height: fms_math::ln(height / z0),
+            fixed: true,
             heat: Some((log_h, log_q)),
         }
     }
@@ -684,7 +704,14 @@ pub(crate) fn exchange_over(
     air: &SurfaceAir,
 ) -> Exchange {
     let z = WIND_HEIGHT;
-    let gust2 = (params.gust * air.convective_velocity).powi(2) + params.calm * params.calm;
+    // The unresolved wind: `calm` over open water, and over a fixed
+    // roughness unless `calm_over_land` is zero or more.
+    let calm = if lengths.fixed && params.calm_over_land >= 0.0 {
+        params.calm_over_land
+    } else {
+        params.calm
+    };
+    let gust2 = (params.gust * air.convective_velocity).powi(2) + calm * calm;
     // Virtual potential temperatures of the air and of the air at the
     // surface: saturated, or as moist as the surface can make it.
     let theta_s = air.surface_temperature / air.surface_exner;
@@ -706,6 +733,7 @@ pub(crate) fn exchange_over(
         z0,
         log_z0,
         log_height,
+        fixed: _,
         heat,
     } = *lengths;
     let ratio = log_z0 / log_height;
@@ -865,6 +893,77 @@ mod tests {
         calm.convective_velocity = 1.5;
         let e = exchange(&p, Surface::Ocean, &calm);
         assert!((e.speed - (1.8f64.powi(2) + 1.0).sqrt()).abs() < 1e-9);
+    }
+
+    /// A few states of the air for the calm-air wind's tests: calm and
+    /// windy, neutral, stable and convecting.
+    fn calm_states() -> Vec<SurfaceAir> {
+        let mut states = vec![
+            air(0.0, 290.0, 290.0),
+            air(8.0, 295.0, 285.0),
+            air(3.0, 285.0, 295.0),
+        ];
+        for (a, w) in states.iter_mut().zip([1.5, 0.0, 0.8]) {
+            a.convective_velocity = w;
+        }
+        states
+    }
+
+    #[test]
+    fn by_default_the_calm_air_wind_is_calm_over_every_surface() {
+        let p = SurfaceLayerParams::default();
+        assert_eq!(p.calm_over_land, -1.0);
+        // Negative: `calm` over a fixed roughness too, the same exchange as
+        // with `calm_over_land` at `calm` itself.
+        let same = SurfaceLayerParams {
+            calm_over_land: p.calm,
+            ..p
+        };
+        // Open water never takes `calm_over_land`.
+        let other = SurfaceLayerParams {
+            calm_over_land: 0.3,
+            ..p
+        };
+        for a in calm_states() {
+            for surface in [Surface::Rough(0.1), Surface::Rough(1.0e-3)] {
+                let e = exchange(&p, surface, &a);
+                let gust2 = (p.gust * a.convective_velocity).powi(2) + p.calm * p.calm;
+                assert_eq!(e.speed, (e.wind * e.wind + gust2).sqrt());
+                assert_eq!(e, exchange(&same, surface, &a));
+            }
+            let e = exchange(&p, Surface::Ocean, &a);
+            let gust2 = (p.gust * a.convective_velocity).powi(2) + p.calm * p.calm;
+            assert_eq!(e.speed, (e.wind * e.wind + gust2).sqrt());
+            assert_eq!(e, exchange(&other, Surface::Ocean, &a));
+        }
+    }
+
+    #[test]
+    fn calm_over_land_sets_the_calm_air_wind_over_a_fixed_roughness_only() {
+        let p = SurfaceLayerParams {
+            calm: 4.0,
+            calm_over_land: 1.0,
+            ..SurfaceLayerParams::default()
+        };
+        let still = SurfaceLayerParams {
+            calm_over_land: 0.0,
+            ..p
+        };
+        let close = |speed: f64, expected: f64| {
+            assert!(
+                (speed - expected).abs() <= 1e-12 * expected,
+                "{speed} {expected}"
+            );
+        };
+        for a in calm_states() {
+            let gust2 = (p.gust * a.convective_velocity).powi(2);
+            let sea = exchange(&p, Surface::Ocean, &a);
+            close(sea.speed, (sea.wind.powi(2) + gust2 + 16.0).sqrt());
+            let land = exchange(&p, Surface::Rough(0.1), &a);
+            close(land.speed, (land.wind.powi(2) + gust2 + 1.0).sqrt());
+            let bare = exchange(&still, Surface::Rough(0.1), &a);
+            close(bare.speed, (bare.wind.powi(2) + gust2).sqrt());
+        }
     }
 
     #[test]
