@@ -4623,7 +4623,7 @@ working set.**
 - Its results are in the night's log in `docs/climate/FAULTS.md` and will have their own
   entry.
 
-### O-88: The night's three test chains and four land and surface tests: one gust of 4 m/s everywhere mends the lower air and takes the net at the top to −2 W/m² and the northern ice to 18 M km²; the gust split by surface (4.0 over the sea, 1.3 over land) brings the coupled globe within the exit rule; the land's surface resistance of 70 s/m is the strongest land test; the dry-soil albedo shows the lever and the wrong carrier
+### O-88: The night's three test chains and four land and surface tests: one gust of 4 m/s everywhere mends the lower air and takes the net at the top to −2 W/m² and the northern ice to 18 M km²; the gust split by surface (4.0 over the sea, 1.3 over land) brings the coupled globe within the exit rule; the land's surface resistance of 70 s/m mends half of the land's heat split and warms the land out of tolerance, because the ground gets 13 to 20 W/m² too much sunlight; the dry-soil albedo shows the lever and the wrong carrier
 
 _Done in the unattended night of 2026-11-27 (23:58) to 2026-11-28 (morning), on the
 user's words, quoted in section 1. The runs are tests: nothing is adopted, no default
@@ -4970,6 +4970,23 @@ Working set in brackets or in the first column.
   - The Arctic's months over years 5 to 9: worst +5.3 K (November) and −4.7 K (March),
     both inside 6. Northern ice 1.9 to 14.3 and 2.9 to 14.6 M km² (4.3 to 13.3 observed).
   - So every count of the exit rule's coupled half is in, twice.
+- The top layer's own constant on the second chain's set (log entry 22;
+  `night/top-outcome.txt`). `moisture.stratosphere_factor` is 0.921, fitted before the
+  humidity switch and the gust; the chain does not refit it. Two years, sea prescribed,
+  2,562 cells, at 0.89, the chain's members at 0.921, and 0.95:
+  - The top layer 207.7, 211.8, 216.8 K (aim 212.63): 1.5 K for each 0.01.
+  - Net at the top +1.44, −0.05, −2.10 W/m²: 0.6 W/m² lost for each 0.01. Clear-sky
+    outgoing longwave 265.5, 267.4, 269.5.
+  - Layer 2 221.5, 219.6, 217.5 K (aim 218.41).
+  - So the top layer on its aim at 2,562 cells is 0.926, costing 0.3 W/m² of net, and on
+    its aim at 10,242 cells 0.932, costing 0.65. The second chain's net and its coupled
+    pass are with a top layer 0.8 K (2,562 cells) and 1.7 K (10,242) too cold.
+  - A coupled run at 10,242 cells with 0.926 (log entry 23;
+    `night/chain-split/coupled-10242-top926`, `coupled-outcome-top926.txt`), year 9: north
+    of 50° S −0.44 K, land −0.53, the tropical ocean −0.93, the land map's error 4.10 K,
+    the rain map's correlation 0.601, the Arctic's months over years 5 to 9 between −4.6
+    (March) and +3.4 K, northern ice 1.7 to 15.0 M km². Every count of the exit rule's
+    coupled half is in, as in the two runs with the constant at 0.921.
 - An independent review of the two candidates' code (log entry 18; an Opus agent, branch
   `gust-resistance` against `dev`, nothing run) found no defect. To know: under partial
   snow the whole land tile is resisted by the snow-free share; the resistance acts on top

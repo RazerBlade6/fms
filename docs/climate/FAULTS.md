@@ -1076,6 +1076,24 @@ nothing below is adopted, and no default changes. Each entry is a decision I too
     0.926 is started (`night/chain-split/coupled-10242-top926`), the value the earlier
     sets were fitted to (their top layer was on its aim at 2,562 cells).
 
+- **23 (07:52). With the top layer's constant at 0.926 the split still passes; wrap-up.**
+  The second chain's set with `moisture.stratosphere_factor` = 0.926, coupled, 10,242
+  cells, year 9 (`night/chain-split/coupled-10242-top926`,
+  `coupled-outcome-top926.txt`):
+  - North of 50° S −0.44 K, land −0.53, the tropical ocean −0.93, the land map's error
+    4.10 K, the rain map's correlation 0.601, 50° to 70° N by month −2.6 to +3.1, the
+    Arctic's months over years 5 to 9 between −4.6 (March) and +3.4 K, northern ice 1.7
+    to 15.0 M km². Every count is in. The top layer is 0.8 K warmer than without.
+  - So three coupled runs of the split pass: two with the top layer as it was, one with
+    its constant refitted. The tropical ocean (−0.70, −0.82, −0.93 of 1.5) and the
+    Arctic's months (5.3, 4.7, 4.6 of 6) have the least room.
+  - Nothing is running. Nothing is adopted, merged or pushed; no default and no pinned
+    test changed. Written up: O-88, faults 3, 7, 8, 9, 12, 15, 19 and 20, the State and
+    the order of the next turns above.
+  - For the user: the gust's split and the top layer's constant into the working set;
+    the all-sky downward longwave's aim against the split; the default's switch; what
+    follows it (the sunlight over land, or bare ice).
+
 ## Overnight log, 2026-11-23 to 24
 
 Decisions taken without the user during the unattended night (23:50 to 07:50), newest
