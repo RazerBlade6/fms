@@ -32,8 +32,8 @@ fn shown(field: &str) -> (&'static str, f64, &'static str) {
     }
 }
 
-/// Writes `imprint.csv` (each field's measures, in its own units), and an
-/// `imprint.<field>.png` map of each field's residual and an
+/// Writes `imprint.csv` (each field's measures, in its own units), and with
+/// `maps` an `imprint.<field>.png` map of each field's residual and an
 /// `imprint.<field>.locked.png` map of its symmetric part (on the same
 /// colour range) to `dir`, the maps stamped `stamp`.
 pub fn write(
@@ -43,6 +43,7 @@ pub fn write(
     dir: &Path,
     image: &ImageArgs,
     stamp: &str,
+    maps: bool,
 ) -> Result<(), String> {
     let mut csv = String::from(
         "field,units,samples_a,samples_b,rms,zonal,noise,covariance,persistent,correlation,\
@@ -83,6 +84,9 @@ pub fn write(
     let path = dir.join("imprint.csv");
     std::fs::write(&path, csv).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     println!("grid imprint -> {}", path.display());
+    if !maps {
+        return Ok(());
+    }
     for r in results {
         let (_, scale, units) = shown(&r.name);
         let values: Vec<f64> = r.residual.iter().map(|v| v * scale).collect();

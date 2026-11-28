@@ -101,7 +101,8 @@ enum Command {
     /// Run the climate model on the world's planet: the layered atmosphere
     /// driven by radiation and moisture over ocean, sea ice and land; average
     /// the final year and write zonal means, a summary with the energy and
-    /// water budgets, and annual-mean maps to `output/climate/`.
+    /// water budgets, and four annual-mean maps to `output/climate/` (with
+    /// `--all-images`, every map, the charts and a GIF).
     Run(Box<climate::ClimateArgs>),
     /// Print every physics parameter that `run --set NAME=VALUE` and
     /// `--params FILE` can change, one `name = value` per line, with the value

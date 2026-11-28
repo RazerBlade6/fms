@@ -316,6 +316,10 @@ pub struct Output<'a> {
     pub dir: PathBuf,
     pub image: &'a ImageArgs,
     pub fps: u16,
+    /// Whether [`integrate`] captures and writes the GIF and writes the maps
+    /// of the final state. Without them it writes its text files only; the
+    /// blow-up dump keeps its maps either way.
+    pub all_images: bool,
 }
 
 /// What to record while running.
@@ -336,7 +340,8 @@ pub struct Plan {
 /// Run `si` to `plan.total`, checking every step. Samples the diagnostics
 /// [`SAMPLES_PER_DAY`] times a solar day (calling `on_sample` each time), records
 /// the GIF frames, and at the end writes the GIF, `diagnostics.csv` and maps
-/// of the final state to `out.dir`, with the timing report
+/// of the final state to `out.dir` (the GIF and the maps, and the frames'
+/// capture, only with `out.all_images`), with the timing report
 /// ([`crate::timing`]): to stderr, and as `timing.csv` and `solver.csv`. On
 /// a blow-up, writes the dump to `out.dir/blowup` and returns an error.
 /// Stopped early by `plan.stop_after`, writes only the timing report and
@@ -368,7 +373,7 @@ pub fn integrate(
     let mut frames: Vec<Frame> = Vec::with_capacity(frame_count as usize);
     let mut next_frame = 0;
     let capture_due = |si: &LayeredSemiImplicit, frames: &mut Vec<Frame>, next: &mut u64| {
-        while *next < frame_count && si.steps() >= frame_step(*next) {
+        while out.all_images && *next < frame_count && si.steps() >= frame_step(*next) {
             fields.publish(world, si.state(), si.model());
             let mut frame = capture(world, key, overlay);
             frame.stamp = format!("DAY {:.1}", si.steps() as f64 * dt / day_seconds);
@@ -504,14 +509,16 @@ pub fn integrate(
     let csv = out.dir.join("diagnostics.csv");
     log.write_csv(&csv)?;
     println!("diagnostics -> {}", csv.display());
-    fields.publish(world, si.state(), si.model());
-    write_maps(
-        world,
-        fields,
-        &out.dir,
-        &format!("DAY {:.1}", si.steps() as f64 * dt / day_seconds),
-        out.image,
-    )?;
+    if out.all_images {
+        fields.publish(world, si.state(), si.model());
+        write_maps(
+            world,
+            fields,
+            &out.dir,
+            &format!("DAY {:.1}", si.steps() as f64 * dt / day_seconds),
+            out.image,
+        )?;
+    }
     Ok(log)
 }
 
@@ -522,7 +529,7 @@ fn write_animation(
     frames: &[Frame],
     out: &Output,
 ) -> Result<(), String> {
-    if frames.is_empty() {
+    if !out.all_images || frames.is_empty() {
         return Ok(());
     }
     let (images, colormap, (w, h)) = paint(world, key, overlay, frames, out.image);

@@ -15,13 +15,15 @@ use crate::render::write_png;
 /// Streamfunctions are reported in this unit (kg/s).
 const UNIT: f64 = 1e9;
 
-/// Writes `overturning.csv` (kg/s) and `overturning.png` (10⁹ kg/s, one
-/// panel per interior interface) to `dir`, the chart under `header`.
+/// Writes `overturning.csv` (kg/s) and, with `chart`, `overturning.png`
+/// (10⁹ kg/s, one panel per interior interface) to `dir`, the chart under
+/// `header`.
 pub fn write_overturning(
     overturning: &Overturning,
     dir: &Path,
     width: usize,
     header: &str,
+    chart: bool,
 ) -> Result<(), String> {
     let interior = overturning.sigma.len().saturating_sub(1);
     let mut csv = String::from("latitude_deg");
@@ -39,6 +41,9 @@ pub fn write_overturning(
     let path = dir.join("overturning.csv");
     std::fs::write(&path, csv).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     println!("overturning -> {}", path.display());
+    if !chart {
+        return Ok(());
+    }
 
     let scaled: Vec<Vec<f64>> = overturning.streamfunction[..interior]
         .iter()

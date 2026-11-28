@@ -2,8 +2,9 @@
 //! the boundary layer) driven by radiation and moist physics over slab
 //! ocean and land tiles and the world's terrain, on the world's planet
 //! (orbit, CO₂, surface pressure). Spins up, then averages the final year: zonal means, a global
-//! summary with the planet's energy and water budgets, and annual-mean maps,
-//! in `output/climate/`. Every step it watches the inversions over the
+//! summary with the planet's energy and water budgets, and four annual-mean
+//! maps ([`RUN_MAPS`]; with `--all-images`, every map, the charts and the
+//! GIF), in `output/climate/`. Every step it watches the inversions over the
 //! bottom layer ([`crate::inversions`]). On request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
 //! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
@@ -185,7 +186,7 @@ pub struct ClimateArgs {
     /// spacing).
     #[arg(long)]
     bands: Option<usize>,
-    /// The GIF covers this many final days.
+    /// The GIF (written with `--all-images`) covers this many final days.
     #[arg(long, default_value_t = 30.0)]
     movie_days: f64,
     /// GIF frames.
@@ -258,8 +259,9 @@ pub struct ClimateArgs {
     /// go to two halves in alternating blocks, and the time mean of the
     /// dynamics' fields, precipitation, evaporation and surface temperature
     /// is split into what the halves share and what they don't. Writes
-    /// `imprint.csv`, maps and a block of the summary. The check isn't
-    /// saved in restart files: after `--restart` it covers this run only.
+    /// `imprint.csv`, a block of the summary and, with `--all-images`, maps.
+    /// The check isn't saved in restart files: after `--restart` it covers
+    /// this run only.
     #[arg(long, value_name = "DAYS")]
     imprint_block: Option<f64>,
     /// Days from the start of this run before the grid-imprint check
@@ -284,6 +286,12 @@ pub struct ClimateArgs {
     /// over each of the final 12 months.
     #[arg(long)]
     monthly_cells: bool,
+    /// Also write the charts, the other maps and the GIF: without it `run`
+    /// writes its text files and four final-year mean maps
+    /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
+    /// and `land.ice_sheet`).
+    #[arg(long)]
+    all_images: bool,
     #[command(flatten)]
     dynamics: DynamicsArgs,
     #[command(flatten)]
@@ -556,6 +564,21 @@ const OCEAN_MAPS: [&str; 3] = [
     "ocean.gyre_streamfunction",
     "ocean.gyre_heating",
 ];
+
+/// The maps `run` writes by default, without `--all-images`: these
+/// final-year means, by field name. Later steps of M3 add to it.
+const RUN_MAPS: [&str; 4] = [
+    "rad.surface_temperature",
+    "atm.precipitation",
+    "atm.evaporation",
+    "land.ice_sheet",
+];
+
+/// Whether `run` draws the map `name`: every map with `--all-images`
+/// (`all_images`), otherwise those of [`RUN_MAPS`].
+fn draws_map(all_images: bool, name: &str) -> bool {
+    all_images || RUN_MAPS.contains(&name)
+}
 
 /// `fms-climate params`: every physics parameter `--set` and `--params`
 /// can change, with the value a run with these options would use, as a
@@ -1153,6 +1176,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         dir: args.image.out_dir.join("climate"),
         image: &args.image,
         fps: args.fps,
+        all_images: args.all_images,
     };
     let plan = Plan {
         total,
@@ -1205,7 +1229,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         None => None,
     };
     world.fields.write(basin_id).copy_from_slice(&basins);
-    write_map(&world, basin_id.key(), None, &out.dir, "FIXED", &args.image)?;
+    if draws_map(args.all_images, "ocean.basin") {
+        write_map(&world, basin_id.key(), None, &out.dir, "FIXED", &args.image)?;
+    }
     let path = out.dir.join("monthly_zonal.csv");
     let file = std::fs::File::create(&path)
         .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
@@ -1486,14 +1512,16 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     )?;
     if let Some(k) = names.iter().position(|n| *n == "atm.sea_level_pressure") {
         world.fields.write(sea_level_id).copy_from_slice(&means[k]);
-        write_map(
-            &world,
-            sea_level_id.key(),
-            None,
-            &out.dir,
-            "FINAL-YEAR MEAN",
-            &args.image,
-        )?;
+        if draws_map(args.all_images, "atm.sea_level_pressure") {
+            write_map(
+                &world,
+                sea_level_id.key(),
+                None,
+                &out.dir,
+                "FINAL-YEAR MEAN",
+                &args.image,
+            )?;
+        }
     }
     // A prescribed sea has no transport.
     let transport = gained_start
@@ -1516,6 +1544,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 &heating,
                 &out.dir,
                 args.image.width,
+                args.all_images,
             )
         })
         .transpose()?;
@@ -1534,7 +1563,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     // gyres alone, centred on zero.
     let gyre_maps = ["ocean.gyre_streamfunction", "ocean.gyre_heating"];
     for ((id, mean), name) in ids.iter().zip(&means).zip(&names) {
-        if fixed && OCEAN_MAPS.contains(name) {
+        if (fixed && OCEAN_MAPS.contains(name)) || !draws_map(args.all_images, name) {
             continue;
         }
         if gyre_maps.contains(name) {
@@ -1640,17 +1669,20 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         caption: "LATITUDE (DEGREES)",
         hours: false,
     };
-    let header = format!("CLIMATE: FINAL-YEAR ZONAL MEANS, {nc} CELLS");
-    let (pixels, height) = chart::render_chart(args.image.width, &header, &axis, &series);
-    let path = out.dir.join("zonal_mean.png");
-    write_png(&path, args.image.width, height, &pixels, &chart::palette())
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    println!("zonal-mean chart -> {}", path.display());
+    if args.all_images {
+        let header = format!("CLIMATE: FINAL-YEAR ZONAL MEANS, {nc} CELLS");
+        let (pixels, height) = chart::render_chart(args.image.width, &header, &axis, &series);
+        let path = out.dir.join("zonal_mean.png");
+        write_png(&path, args.image.width, height, &pixels, &chart::palette())
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        println!("zonal-mean chart -> {}", path.display());
+    }
     crate::circulation::write_overturning(
         &overturning,
         &out.dir,
         args.image.width,
         &format!("CLIMATE: FINAL-YEAR OVERTURNING, {nc} CELLS"),
+        args.all_images,
     )?;
     let measures: Vec<(&str, Option<f64>)> = [("equator_pole_contrast_k", Some(contrast))]
         .into_iter()
@@ -1658,11 +1690,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         .chain(seasonal_range.measures())
         .collect();
     crate::circulation::write_measures(&circulation, &measures, &out.dir)?;
-    rain_belt.write_chart(
-        &out.dir,
-        args.image.width,
-        &format!("CLIMATE: RAIN BELT, FINAL 12 MONTHS, {nc} CELLS"),
-    )?;
+    if args.all_images {
+        rain_belt.write_chart(
+            &out.dir,
+            args.image.width,
+            &format!("CLIMATE: RAIN BELT, FINAL 12 MONTHS, {nc} CELLS"),
+        )?;
+    }
 
     // Summary.
     let area: f64 = geometry.cell_areas.iter().sum();
@@ -1840,6 +1874,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 &out.dir,
                 &args.image,
                 &format!("DAYS {:.0} TO {:.0}", days(imprint_from), days(si.steps())),
+                args.all_images,
             )?;
             results
         } else {
@@ -1881,8 +1916,8 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
 
 /// Writes the final year's northward ocean heat transport by each transport
 /// and their total, from each one's mean heating per unit of ocean (W m⁻²,
-/// Ekman, eddies, gyres, diffusion), as `ocean_heat_transport.csv` and a
-/// chart, and returns the summary's line.
+/// Ekman, eddies, gyres, diffusion), as `ocean_heat_transport.csv` and,
+/// with `chart`, a chart, and returns the summary's line.
 fn ocean_heat_transport(
     model: &fms_atmos::LayeredModel<'_>,
     bands: &LatitudeBands,
@@ -1890,6 +1925,7 @@ fn ocean_heat_transport(
     heating: &[Vec<f64>; 4],
     dir: &Path,
     width: usize,
+    chart: bool,
 ) -> Result<String, String> {
     let ops = model.operators();
     let r2 = ops.radius() * ops.radius();
@@ -1942,16 +1978,18 @@ fn ocean_heat_transport(
         caption: "LATITUDE (DEGREES)",
         hours: false,
     };
-    let (pixels, height) = chart::render_chart(
-        width,
-        "CLIMATE: FINAL-YEAR NORTHWARD OCEAN HEAT TRANSPORT",
-        &axis,
-        &series,
-    );
-    let path = dir.join("ocean_heat_transport.png");
-    write_png(&path, width, height, &pixels, &chart::palette())
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    println!("ocean heat transport chart -> {}", path.display());
+    if chart {
+        let (pixels, height) = chart::render_chart(
+            width,
+            "CLIMATE: FINAL-YEAR NORTHWARD OCEAN HEAT TRANSPORT",
+            &axis,
+            &series,
+        );
+        let path = dir.join("ocean_heat_transport.png");
+        write_png(&path, width, height, &pixels, &chart::palette())
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        println!("ocean heat transport chart -> {}", path.display());
+    }
     let extreme = |values: &[f64], north: bool| {
         let pick = |a: &(usize, &f64), b: &(usize, &f64)| a.1.total_cmp(b.1);
         let (k, v) = if north {

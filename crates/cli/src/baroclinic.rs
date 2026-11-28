@@ -92,6 +92,7 @@ pub fn run(args: BaroclinicArgs) -> Result<(), String> {
         dir: args.image.out_dir.join("baroclinic"),
         image: &args.image,
         fps: args.fps,
+        all_images: true,
     };
     let plan = Plan {
         total,

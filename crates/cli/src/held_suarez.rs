@@ -107,6 +107,7 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
         dir: args.image.out_dir.join("held_suarez"),
         image: &args.image,
         fps: args.fps,
+        all_images: true,
     };
     let plan = Plan {
         total,
@@ -235,6 +236,7 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
             "HELD-SUAREZ OVERTURNING, DAYS {:.0} TO {:.0}, {} CELLS",
             args.spinup, args.days, n_cells
         ),
+        true,
     )?;
     crate::circulation::write_measures(&circulation, &[], &out.dir)?;
     let imprint_results = if imprint.complete_blocks() >= 2 {
@@ -246,6 +248,7 @@ pub fn run(args: HeldSuarezArgs) -> Result<(), String> {
             &out.dir,
             &args.image,
             &format!("DAYS {:.0} TO {:.0}", args.spinup, args.days),
+            true,
         )?;
         results
     } else {
