@@ -53,7 +53,7 @@ mod tests {
         assert_eq!(
             describe(&done),
             "\nparameter override: co2 = 560.0 (default 420.0)\
-             \nparameter override: land.albedo = 0.25 (default 0.2395)"
+             \nparameter override: land.albedo = 0.25 (default 0.2389)"
         );
         assert!(read(Some(&dir.join("missing.txt")), &[]).is_err());
         assert!(

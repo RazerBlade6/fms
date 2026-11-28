@@ -1479,11 +1479,11 @@ mod tests {
         }
     }
 
-    /// The factor is 0.921 by default; at 1 the floor is the stratosphere's
+    /// The factor is 0.926 by default; at 1 the floor is the stratosphere's
     /// temperature itself: only the product of the two matters.
     #[test]
-    fn the_stratosphere_factor_is_0_921_by_default_and_only_the_product_matters() {
-        assert_eq!(MoistureParams::default().stratosphere_factor, 0.921);
+    fn the_stratosphere_factor_is_0_926_by_default_and_only_the_product_matters() {
+        assert_eq!(MoistureParams::default().stratosphere_factor, 0.926);
         let p = with_factor(1.0);
         let r = RadiationParams::default();
         let (one, half) = (with_factor(1.0), with_factor(0.5));

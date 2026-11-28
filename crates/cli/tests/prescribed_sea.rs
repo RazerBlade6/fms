@@ -133,7 +133,7 @@ fn a_prescribed_sea_holds_the_file_closes_its_budget_and_resumes_exactly() {
     );
     let summary = std::fs::read_to_string(straight.join("climate/summary.txt")).unwrap();
     assert!(
-        summary.contains("parameter override: land.albedo = 0.22 (default 0.2395)"),
+        summary.contains("parameter override: land.albedo = 0.22 (default 0.2389)"),
         "{summary}"
     );
     assert!(summary.contains("the prescribed sea's uptake"), "{summary}");

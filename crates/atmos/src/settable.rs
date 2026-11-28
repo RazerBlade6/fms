@@ -745,7 +745,7 @@ mod tests {
             Some("true")
         );
         assert!(set(&mut p, "moisture.clouds.inversion_cover", "1").is_err());
-        assert_eq!(p.moisture.stratosphere_factor, 0.921);
+        assert_eq!(p.moisture.stratosphere_factor, 0.926);
         set(&mut p, "moisture.stratosphere_factor", "0.9").unwrap();
         assert_eq!(p.moisture.stratosphere_factor, 0.9);
         assert_eq!(
@@ -782,18 +782,18 @@ mod tests {
             Some("false")
         );
         assert!(set(&mut p, "surface_layer.top_profile", "1").is_err());
-        assert!(!p.surface_layer.air_humidity_profile);
-        set(&mut p, "surface_layer.air_humidity_profile", "true").unwrap();
         assert!(p.surface_layer.air_humidity_profile);
+        set(&mut p, "surface_layer.air_humidity_profile", "false").unwrap();
+        assert!(!p.surface_layer.air_humidity_profile);
         assert_eq!(
             get(&p, "surface_layer.air_humidity_profile").as_deref(),
-            Some("true")
+            Some("false")
         );
         assert!(set(&mut p, "surface_layer.air_humidity_profile", "1").is_err());
-        assert_eq!(p.surface_layer.calm_over_land, -1.0);
+        assert_eq!(p.surface_layer.calm_over_land, 1.3);
         assert_eq!(
             get(&p, "surface_layer.calm_over_land").as_deref(),
-            Some("-1.0")
+            Some("1.3")
         );
         set(&mut p, "surface_layer.calm_over_land", "0.5").unwrap();
         assert_eq!(p.surface_layer.calm_over_land, 0.5);
@@ -913,7 +913,7 @@ mod tests {
                 Override {
                     name: "land.albedo".into(),
                     value: "0.3".into(),
-                    default: "0.2395".into()
+                    default: "0.2389".into()
                 },
             ]
         );

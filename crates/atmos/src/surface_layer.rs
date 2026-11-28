@@ -898,7 +898,7 @@ mod tests {
         let mut calm = air(0.0, 290.0, 290.0);
         calm.convective_velocity = 1.5;
         let e = exchange(&p, Surface::Ocean, &calm);
-        assert!((e.speed - (1.8f64.powi(2) + 1.0).sqrt()).abs() < 1e-9);
+        assert!((e.speed - (1.8f64.powi(2) + 16.0).sqrt()).abs() < 1e-9);
     }
 
     /// A few states of the air for the calm-air wind's tests: calm and
@@ -916,9 +916,12 @@ mod tests {
     }
 
     #[test]
-    fn by_default_the_calm_air_wind_is_calm_over_every_surface() {
-        let p = SurfaceLayerParams::default();
-        assert_eq!(p.calm_over_land, -1.0);
+    fn a_negative_calm_over_land_is_calm_over_every_surface() {
+        assert_eq!(SurfaceLayerParams::default().calm_over_land, 1.3);
+        let p = SurfaceLayerParams {
+            calm_over_land: -1.0,
+            ..SurfaceLayerParams::default()
+        };
         // Negative: `calm` over a fixed roughness too, the same exchange as
         // with `calm_over_land` at `calm` itself.
         let same = SurfaceLayerParams {
@@ -1360,8 +1363,11 @@ mod tests {
 
     #[test]
     fn off_or_well_mixed_the_surface_airs_humidity_is_the_layers_itself() {
-        assert!(!SurfaceLayerParams::default().air_humidity_profile);
-        let off = SurfaceLayerParams::default();
+        assert!(SurfaceLayerParams::default().air_humidity_profile);
+        let off = SurfaceLayerParams {
+            air_humidity_profile: false,
+            ..SurfaceLayerParams::default()
+        };
         let mixed = SurfaceLayerParams {
             air_humidity_profile: true,
             air_lapse_rate: 0.0,

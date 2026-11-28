@@ -164,8 +164,10 @@ fn state_hash(s: &fms_atmos::LayeredState) -> u64 {
 /// aquaplanet before land tiles existed (M2 step 10.2.2). If a test of it
 /// fails, first ask whether the change was meant to alter the ocean-only
 /// climate; only then paste in the new value. Last changed at M2.16.5: the
-/// switch of the defaults to the working set on six layers.
-const AQUAPLANET_GOLDEN: u64 = 0x7a68_46e3_c157_ecc4;
+/// switch of the defaults to the working set of 2026-11-28 (before it,
+/// `0x7a68_46e3_c157_ecc4`, the switch of 2026-11-24 to the working set on
+/// six layers).
+const AQUAPLANET_GOLDEN: u64 = 0x38ea_3474_cc87_02fa;
 
 #[test]
 fn a_world_without_land_is_the_aquaplanet_bit_for_bit() {
@@ -688,9 +690,11 @@ fn surface_air_on_a_lapse_rate_is_colder_and_takes_more_heat_and_water() {
     // The same state and surface, the surface warmer than the air: brought
     // down along 6.5 K/km the surface air is colder than on the dry
     // adiabat, so the surface gives it more sensible heat. Its specific
-    // humidity is the bottom layer's either way, so the surface's humidity
-    // deficit is the same; the denser, less stable air takes more latent
-    // heat too where water evaporates.
+    // humidity is the bottom layer's either way (with
+    // `surface_layer.air_humidity_profile` off, as here: it is on by default
+    // since 2026-11-28), so the surface's humidity deficit is the same; the
+    // denser, less stable air takes more latent heat too where water
+    // evaporates.
     let planet = Planet::earth();
     let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
     let geometry = MeshGeometry::new(&mesh);
@@ -732,6 +736,7 @@ fn surface_air_on_a_lapse_rate_is_colder_and_takes_more_heat_and_water() {
         let params = PhysicsParams {
             surface_layer: SurfaceLayerParams {
                 air_lapse_rate,
+                air_humidity_profile: false,
                 ..SurfaceLayerParams::default()
             },
             ..PhysicsParams::default()
@@ -791,8 +796,8 @@ fn with_the_humidity_profile_open_water_evaporates_less_into_moister_surface_air
     // on 6.5 K/km (the default): with `surface_layer.air_humidity_profile`
     // the surface air takes the bottom layer's relative humidity at its own
     // temperature, moister than the layer's mean, so the sea's humidity
-    // deficit is smaller and it evaporates less. The default (off) is the
-    // model before, bit for bit.
+    // deficit is smaller and it evaporates less. On is the default since
+    // 2026-11-28; off is the model before, bit for bit.
     let planet = Planet::earth();
     let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
     let geometry = MeshGeometry::new(&mesh);
@@ -849,7 +854,7 @@ fn with_the_humidity_profile_open_water_evaporates_less_into_moister_surface_air
     let default = latent(PhysicsParams::default());
     let off = latent(with(false));
     let on = latent(with(true));
-    assert_eq!(default, off, "off is the default");
+    assert_eq!(default, on, "on is the default");
     for i in 0..n_cells {
         assert!(off[i] > 0.0, "{i}: the sea evaporates");
         assert!(on[i] > 0.0 && on[i] < off[i], "{i}: {} {}", on[i], off[i]);
