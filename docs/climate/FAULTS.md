@@ -30,20 +30,30 @@ fault are in [OBSERVATIONS.md](OBSERVATIONS.md) under the entries cited; the sco
   (O-86; `reference/earth/working.params`). The switch is in the code, off by default; the
   default changes after the next turn, with one re-baseline of the tests.
 - **Next (the user, 2026-11-27):** the working set's lower troposphere, 1.2 to 1.3 K too
-  cold. The figures of faults 3, 8, 9, 12, 15 and 16 below are still the default's.
+  cold. The figures under "Now" in faults 3, 8, 9, 12, 15 and 16 below are still the
+  default's; the working set's and the night's are under "Tested".
 - **References (the user, 2026-11-27):** the all-sky downward longwave keeps its aim of
   341.5 W/m² (Wild et al. 2015, from stations; CERES computes 346.4); CERES EBAF-Surface
   replaces NCEP for the Arctic's surface radiation. The clear-sky figure (311.0, NCEP's;
   CERES 318.2) is not yet decided.
 - **Exit rule (the user, 2026-11-27):** the globe is judged north of 50° S.
-- **Night of 2026-11-27 to 28:** unattended, on the user's word; what I decided alone is
-  in the night's log below and awaits review.
+- **Night of 2026-11-27 to 28 (O-88):** unattended, on the user's word. Tests only:
+  nothing is adopted and no default changes.
+  - Three test chains and four test parameters, each on its own unmerged branch.
+  - The working set with the gust split by surface (`surface_layer.calm` 4.0 over the
+    sea, `surface_layer.calm_over_land` 1.3; branch `sea-gust`; the set is
+    `output/m2.16.5/night/chain-split/after-closures.params`) meets every count of the
+    exit rule's coupled half, in two runs. With the sea prescribed it is out on the
+    all-sky downward longwave (346.7 against 341.5 ± 2) and the top layer.
+  - One gust everywhere and the land's surface resistance do not pass (faults 15, 19).
+  - What I decided alone is in the night's log below and awaits review.
 - **Figures:** the chain's three members at 2,562 cells with the sea prescribed, unless
   marked 10,242 (one year), six members (the forcing and feedback) or coupled (year 9 at
   10,242 cells). The evening chain is O-80.
 - **Numbers:** the faults keep their numbers of 2026-11-23, which the overnight log and
   the other documents use as "row N" (the list was a table until 2026-11-24). Faults 14 to
-  18 are newer; fault 18 is of another planet, found by the exit rule's rechecks. The
+  20 are newer; fault 18 is of another planet, found by the exit rule's rechecks; faults
+  19 and 20 were found on 2026-11-28. The
   order of the next turns is after the list.
 
 ## Open
@@ -639,9 +649,19 @@ Proposed by me, for review.
   2. Done 2026-11-26 as tests (O-86): the surface air's humidity, the land's
      evaporation and bare ice. The humidity switch is adopted as the working set (the
      user, 2026-11-27).
-  3. Now: the working set's cold lower troposphere; then the net 1.2 W/m² over its aim
-     and the top layer's own constant; then the switch of the default with one
-     re-baseline of the tests.
+  3. Done 2026-11-28 as tests (O-88): the working set's cold lower troposphere and its
+     net. The gust split by surface halves the cold, puts the net at +0.5 W/m² and meets
+     the exit rule's coupled half; the top layer's own constant wants 0.926 with it.
+  4. For the user, in the order I would take them:
+     - the gust's split into the working set (the branch `sea-gust`, off by default),
+       with the top layer's constant;
+     - the all-sky downward longwave's aim (341.5, or CERES's 346.4 which the model then
+       matches) and the clear sky's reference, since the closures' fit trades cloud for
+       it;
+     - the switch of the default to the working set, with one re-baseline of the tests
+       and the four aquaplanets at 10,242 cells;
+     - then the sunlight over land (fault 19), which the land's surface resistance waits
+       for, or bare ice (fault 6).
 - **Done, the exit rule's rechecks** (2026-11-25; O-82):
   - Accepted as passing by the user, with faults 5 and 18 listed.
   - Two slow tests changed to fit the defaults.
