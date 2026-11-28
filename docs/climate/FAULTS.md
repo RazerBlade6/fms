@@ -62,6 +62,8 @@ observed.
 - **3. Too much rain.** Open. A cause is found and tested (O-86): with the surface air's
   humidity taken along the in-layer profile rain is 2.98 mm/day (it is 3.34; observed 2.7
   to 2.8). Not adopted yet.
+  With the gust split by surface on top (a test, O-88) it is back at 3.19, the
+  sea's evaporation being the excess; the land's surface resistance takes 0.1 off.
 - **4. Hadley cells weak and narrow.** The edges are nearer; the strength is not
   investigated, and the exit rule accepts it as a limit.
 - **5. Northern jet too far north, southern too fast.** The speeds are mended; the
@@ -73,24 +75,32 @@ observed.
   2026-11-26 with the closures kept; the chain found nothing to refit (O-84). Bare ice
   at 0.55 (a test) brings the summer ice to 4.7 M km² and makes the winter colder (O-86).
 - **7. Land's pattern.** The best so far.
+  Coupled, the gust's split (a test, O-88) brings the map's error to 4.07 K.
 - **8. Surface gives too little sensible heat.** A cause is found and tested (O-86): the
   surface air took the bottom layer's mean humidity, so evaporation saw air that was too
   dry. With the switch sensible heat is 18 W/m² (it is 9; observed 20.7). Not adopted yet.
+  Over land the split between latent and sensible heat is still wrong (59 and 17.5 W/m²
+  against 38 and 32); `land.surface_resistance` at 70 s/m (a test, O-88) mends half.
 - **9. Layers 2 to 4 too warm, and the clear sky loses 4 W/m² too much.** The top fault.
   With the humidity switch and its refit (a test, O-86) the clear-sky outgoing longwave
   is on its aim and layers 2 to 4 are within 1.5 K, but the lower troposphere is 1.3 K
   too cold and the net 1.2 W/m² over its aim.
+  The gust split by surface (a test, O-88) halves the cold of the lower troposphere and
+  puts the net at +0.5 W/m²; layer 4 is then 2.6 K too warm, poleward of 30° most.
 - **10. Top layer's shape.** A limit, accepted.
 - **11. Feedback to warming.** Near its aim.
 - **12. Too little cloud cover.** A limit, accepted; the longwave cloud effect is now 0.5
   outside its tolerance. With the humidity switch's refit (a test, O-86) the cover is
   0.62 with both cloud effects inside their tolerances.
+  Over land the cloud is too thin: the ground gets 13 to 20 W/m² too much sunlight (O-88).
 - **13. Hot columns lose too much heat.** Watching; the exit rule accepts it as a limit.
 - **14. Too little heat carried poleward; the top too flat.** Open; the two radiation
   mechanisms wait for it.
 - **15. Coupled planet too cold outside the south.** Back with the brighter snow: land
   −1.8 to −1.9 K, the tropical ocean −1.4 to −1.75 K (O-84). With the humidity switch (a
   test, O-86) both are within 0.5 K and the globe is +1.9 K, the Southern Ocean showing.
+  With the gust split by surface as well (a test, O-88) every count of the exit rule's
+  coupled half is in: north of 50° S −0.26 K, land −0.51, the tropical ocean −0.70.
 - **16. Upper troposphere too dry; its reference had a hole.** The hole is mended; layers
   2 and 3 are still dry, and the thresholds' fit still runs to its bottom bound. With the
   humidity switch (a test, O-86) the bottom bound no longer matters and the top threshold
@@ -99,6 +109,11 @@ observed.
   mechanism (`radiation.water_rotation` is built and off).
 - **18. A planet with a 12-hour day freezes its poles.** New with these defaults; listed
   as a known fault (the user's decision, 2026-11-25), not investigated.
+- **19. Land's ground gets too much sunlight under a ground that is too bright.** New
+  (O-88): against CERES the two cancel in the net. Recorded; it stands in the way of the
+  land's surface resistance.
+- **20. Deserts too wet, forests too bright: one albedo for all land.** New (O-88). The
+  dry-soil test showed the lever and the wrong carrier; vegetation's albedo is M3's.
 
 ### 1. Southern Ocean too warm, no ice there
 
@@ -153,6 +168,12 @@ observed.
   - `land.critical_wetness` at 1.0, 1.5 and 3.0: the share of land rain evaporated goes
     0.84, 0.82, 0.79 against 0.61, and what the land keeps stays 0.43 to 0.49 mm/day
     against 0.9. The soil is not the lever: the land imports half the observed water.
+- **Tested (2026-11-28, O-88; 10,242 cells, each with the working set):**
+  - The gust split by surface (4.0 m/s over the sea, 1.3 over land): rain 3.19 mm/day
+    (2.98 on the working set). The sea evaporates 3.62 mm/day (3.08 to 3.37 observed).
+  - With `land.surface_resistance` at 70 s/m as well: rain 3.10; land's rain 2.45
+    (2.17) and its evaporation 1.82 (1.32); what the land keeps 0.64 (0.9).
+  - `surface_layer.wetness_on_saturation`: a small step (land evaporation 2.10 to 2.00).
 - **State:** rain slightly worse on the thin-top set. The humidity switch is not adopted.
 - **Entries:** O-24, O-22, O-80, O-85, O-86.
 
@@ -295,9 +316,12 @@ observed.
 - **Where (10,242 cells):** Siberia +1.4 K, Antarctica −0.8, India −1.6, the Sahel −2.7,
   Tibet −2.7 (+5.1 at 2,562 cells). They were +0.1, −1.9, −2.1, −2.4.
 - **Cause:** the coupled map was worse because the coupled planet was colder (fault 15).
+- **Tested (2026-11-28, O-88):** on the working set the map's error is 3.08 K at 10,242
+  cells and 4.44 coupled; with the gust split by surface 2.81 and 4.07; with the land's
+  resistance as well 3.00 and 4.03, land 0.75 K too warm with the sea prescribed.
 - **State:** with the sea prescribed the pattern is the best so far; coupled it is the
   best of the three sets (O-80).
-- **Entries:** O-61, O-72, O-73, O-80.
+- **Entries:** O-61, O-72, O-73, O-80, O-88.
 
 ### 8. Surface gives too little sensible heat
 
@@ -325,8 +349,16 @@ observed.
     (observed 16 and 100); land sensible 21 and latent 61 (32 and 38); global 18 and 86
     (20.7 and 82).
   - The second does not: the soil's parameter barely moves the land's share (fault 3).
+- **Tested (2026-11-28, O-88; 10,242 cells):**
+  - The land's net radiation is near CERES's (91 against 85 W/m² on snow-free land); its
+    split is the fault. A bucket has no resistance to evaporation.
+  - `land.surface_resistance` at 70 s/m (FAO-56's reference grass), with the gust's
+    split: land sensible heat 18.6 to 25.5 W/m² (32) and latent 62.2 to 52.6 (38); global
+    sensible 15.3 to 17.5 (20.7). Land warms 0.75 K, out of its tolerance (fault 19).
+  - The gust's split alone lowers global sensible heat (16.3 to 15.3): over the sea the
+    air is nearer the water's temperature.
 - **State:** the switch is built and off by default; adopting it is the user's decision.
-- **Entries:** O-61, O-72, O-80, O-85, O-86.
+- **Entries:** O-61, O-72, O-80, O-85, O-86, O-88.
 
 ### 9. Layers 2 to 4 too warm (layer 4 most), and the clear sky loses 4 W/m² too much
 
@@ -383,7 +415,20 @@ observed.
   - The cost: layers 5 and 6 are 1.2 and 1.3 K too cold, and the clear sky sends 11 W/m²
     too little longwave down (300 against 311), with low cloud covering for it.
   - Not adopted; the user's decision.
-- **Entries:** O-77, O-78, O-79, O-80, O-73, O-68, O-63, O-86.
+- **Tested (2026-11-28, O-88): the wind the surface exchange sees was too weak over the
+  sea.** With the gust split by surface (4.0 m/s over the sea, 1.3 over land; ERA5's two
+  gaps, O-87) on the working set, the middle threshold at 0.73, closures kept (10,242
+  cells):
+  - Layers 5 and 6: −0.35 and −0.7 K (they were −1.35 and −1.3).
+  - Net at the top +0.54 W/m² and clear-sky outgoing longwave 266.0, both in.
+  - Clear-sky downward longwave 305.9 W/m² (300.7); all-sky 346.7, over its aim of 341.5
+    and on CERES's 346.4.
+  - The cost: layer 4 is 2.6 K too warm (1.4), layer 2 1.2 K. On the working set layer
+    4's warmth is 2.3 to 3.7 K poleward of 30° and under 0.5 K between 30° S and 30° N.
+  - One gust of 4 m/s everywhere takes the net to −1.9 and the coupled planet 1.7 K too
+    cold. Neither of the chain's fits holds the net; it has to be watched at each stop.
+  - Not adopted; the user's decision.
+- **Entries:** O-77, O-78, O-79, O-80, O-73, O-68, O-63, O-86, O-87, O-88.
 
 ### 10. Top layer's shape
 
@@ -417,7 +462,10 @@ observed.
     of 0.62 with the longwave cloud effect at 26.2 and the shortwave at −45.1 W/m², all
     inside their tolerances, by moving cloud from the high sheet to the low one (low cloud
     0.53, high 0.22). So the limit was partly the state the clouds sat in. Not adopted.
-- **Entries:** O-25, O-80, O-86.
+  - Found (2026-11-28, O-88): with the all-sky downward longwave over its aim (the gust),
+    the closures' fit removes cloud to pull it back (cover 0.636 to 0.610). The aim of
+    341.5 W/m² and the cover pull against each other. Over land the cover is 0.44 to 0.53.
+- **Entries:** O-25, O-80, O-86, O-88.
 
 ### 13. Hot columns lose too much heat
 
@@ -454,8 +502,15 @@ observed.
   - Fault 9's loss, now smaller (net −1.3 W/m² at 10,242 cells). With the feedback
     nearer the observed (fault 11) that costs more kelvin.
   - The warm Southern Ocean (fault 1) no longer hides it.
+- **Found (2026-11-28, O-88):** the net with the sea prescribed predicts the coupled
+  globe north of 50° S, about 0.6 K for each W/m², zero near a net of +1.0, the aim
+  (both at 10,242 cells): +2.4 gave +0.79 K, +0.5 gave −0.26, −1.9 gave −1.71.
+- **Tested (2026-11-28, O-88; coupled, 10,242 cells, year 9):** the working set with the
+  gust split by surface: north of 50° S −0.26 K, land −0.51, the tropical ocean −0.70,
+  the Arctic's months within 5.3 K over years 5 to 9, northern ice 1.9 to 14.3 M km².
+  Every count of the exit rule's coupled half is in. Not adopted.
 - **State:** eased with the evening set (O-80).
-- **Entries:** O-72, O-63, O-77, O-80.
+- **Entries:** O-72, O-63, O-77, O-80, O-84, O-86, O-88.
 
 ### 16. Upper troposphere too dry; its reference had a hole
 
@@ -534,6 +589,44 @@ Not Earth: the aquaplanet of the exit rule's rechecks with its day halved (O-82)
 - **State:** listed as a known fault (the user's decision, 2026-11-25); the test now
   asserts the weaker cells with the sea fixed.
 - **Entries:** O-82, O-53.
+
+### 19. Land's ground gets too much sunlight under a ground that is too bright
+
+New on 2026-11-28 (O-88), from CERES EBAF-Surface at the model's pure-land cells.
+
+- **Now (working set, snow-free land, 10,242 cells):**
+  - Sunlight reaching the ground 207 W/m² against 194.5: 12.7 too much (26 from 30° to
+    60° N).
+  - The ground's albedo 0.27 against 0.21 (0.24 against 0.20 from 30° S to 30° N).
+  - So the net radiation is near right (91 against 85) by two errors that cancel.
+- **Cause (my reading):** no aerosol and too little cloud over land (cover 0.44 to 0.53).
+  `land.albedo` is fitted to the clear sky's absorbed sunlight at the top over land, so
+  the ground's brightness stands in for what the air does not reflect or absorb.
+- **Why it matters:** the land's surface resistance (fault 8) is right in form and warms
+  the land out of tolerance, because evaporating too freely was hiding this excess (20
+  W/m² too much sunlight with it, 30 from 30° to 60° N).
+- **State:** recorded, not acted on. A mechanism here would be new and the user's
+  decision.
+- **Entries:** O-88, O-87.
+
+### 20. Deserts too wet, forests too bright: one albedo for all land
+
+New on 2026-11-28 (O-88).
+
+- **Now (working set, 10,242 cells):** the Sahara gets 1.6 mm/day against 0.18 observed,
+  nearly all from late April to late September; the Sahel 3.6 against 1.6; Tibet 2.5
+  against 1.3. Land has one albedo (0.24); CERES's clear-sky surface albedo is 0.36 over
+  the Sahara and 0.14 to 0.16 over the rain forests.
+- **Tested (2026-11-28, O-88):**
+  - `land.dry_brightening` (snow-free land brighter as its soil dries): the Sahara's rain
+    1.78 to 1.10 mm/day at the strongest setting, so the lever is real. But the soil's
+    wetness of the moment is the wrong carrier: the forests stay bright, India brightens
+    and loses its monsoon, the land map's error rises from 3.3 to 3.8 K. Not a candidate.
+  - The gust split by surface takes the Sahara to 1.16 mm/day at 10,242 cells.
+- **Cause (my reading):** a land's albedo follows its vegetation, a slow state. M3 plans
+  vegetation as an output only; this says its albedo should feed back.
+- **State:** recorded; a question for M3.
+- **Entries:** O-88.
 
 ### Order of the next turns
 
