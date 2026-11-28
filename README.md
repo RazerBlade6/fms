@@ -50,3 +50,4 @@ cargo run -p fms-viewer                            # viewer (placeholder)
 - [Observations, part 2](docs/climate/OBSERVATIONS-2.md): the same for M3 (hydrology,
   climate and vegetation)
 - [References](REFERENCES.md): the papers and data the design cites, with DOIs
+- [Working rules](CLAUDE.md): how we work in this repo (tests, git, runs, outputs, docs)

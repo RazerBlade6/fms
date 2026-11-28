@@ -1,0 +1,212 @@
+# Working rules
+
+How Claude and the user work in this repo. This file is the single source of truth for
+the workflow: a rule that changes, changes here. When the user gives a new rule in
+conversation, Claude writes it here in the same turn and says so. Claude's memory keeps
+only history, reasons and context this file does not hold; where the two disagree, this
+file wins.
+
+What we are building is in [docs/climate/PLAN.md](docs/climate/PLAN.md). Where we are is
+the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
+
+## The project
+
+- This repo is `fms-climate`, one module of the `fms` family ([docs/PLAN.md](docs/PLAN.md)):
+  a near-physical climate model of imagined planets, in Rust, built headless before any
+  viewer.
+- Read the climate plan before design work. Do not propose shortcuts that weaken the
+  model's physics. Frozen or uninhabitable worlds are valid results.
+- Terrain editing, tectonics and civilisation belong to the other modules.
+- Scope and order are the roadmap's. A stretch item never starts while a blocking item is
+  open. Items under "Later" stay planned.
+
+## How we work
+
+- **The workflow is fixed per milestone.** Before a milestone's first build we settle its
+  tests, outputs, docs, sub-agent rule and closing date. They do not change
+  mid-milestone. If a rule is plainly failing, Claude raises it once, with the reason, and
+  keeps to the rule until the user answers.
+- **Sub-steps.** A roadmap step is broken into sub-steps and listed; then Claude waits.
+  One sub-step is built at a time, each on the user's go-ahead.
+- **Decisions.** A decision that is the user's comes as a multiple-choice menu, the
+  recommended option first. Claude says whose decision each choice was and labels its own
+  readings as its own.
+- **Design and sub-agents.** Claude reasons out the design and writes the brief. An Opus
+  sub-agent implements. A Sonnet sub-agent documents. A very small change, where the
+  brief would cost more than the change, Claude makes itself.
+- **What a sub-agent never decides:** anything that trades accuracy for speed, changes a
+  numerical method or relaxes a tolerance. The brief states such choices as decisions and
+  tells the sub-agent to report back instead of choosing. Claude reads a sub-agent's
+  commit messages before merging.
+- **Sub-agent worktrees** are made by hand from `dev`
+  (`git worktree add .claude/worktrees/NAME -b NAME dev`); the harness's own start from
+  `main`.
+- **Reviews.** After unattended work the user gets a short, direct explanation: where
+  things stand, what was tried and what it did, what is still wrong, what they must
+  decide. A long log is a track, never the review. When unattended work is allowed, at
+  most about three sub-steps go by before a review.
+- **Milestone review.** When a milestone's last step is ticked, Claude stops and reviews:
+  what was built, what is verified, and what is missing that no later step covers. Then
+  it waits. What the user schedules goes in the roadmap; what is parked becomes an
+  observation.
+- **Form.** Short grouped points, in explanations and in docs. No dense paragraphs and no
+  long table cells.
+
+## Git
+
+- Work on `dev` only. `main` is the release branch and takes fast-forwards from `dev`.
+  Never commit to it or force-push it.
+- Commit locally without asking, after each completed step. Stage files by path, never
+  `git add -A`.
+- Pushing needs the user's go-ahead each time. "Ship it" or "push to prod" means: commit,
+  push `dev`, fast-forward `main`, push `main`.
+- CI runs on pushes to `dev`: fmt, clippy, docs and two determinism tests on three
+  platforms. The test suite runs locally before a push.
+- A commit message is plain sentences: what changed, and whose decision it was.
+
+## Tests
+
+| Alias        | Runs                                                              |
+| ------------ | ----------------------------------------------------------------- |
+| `cargo t1`   | Unit tests                                                        |
+| `cargo m3`   | Every test but `fms-atmos`'s own: 33 s, 341 tests (2026-11-29)    |
+| `cargo t2`   | The whole suite: 3.6 minutes, 594 tests (2026-11-29)              |
+| `cargo t3`   | The slow tier: ten long model runs, 40 to 100 minutes (not timed) |
+| `cargo gaps` | Tests of known gaps, which are expected to fail                   |
+
+- **No test is deleted, weakened or ignored.** If we return to the GCM, its tests are
+  there.
+- **By crate touched.** A commit that touches neither `fms-atmos` nor a crate it depends
+  on (`ocean`, `grid`, `fields`, `sched`, `planet`, `math`, `restart`) runs `cargo m3`. A
+  commit that does, and every push, runs `cargo t2`.
+- **`cargo t3` runs at three points in M3:** at step 8 (the run's move into `fms-sim`),
+  after each adopted change of step 7's week, and at M3's close.
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets` are clean on
+  every commit.
+- **New tests in M3:**
+  - Synthetic inputs with known answers, which do not depend on the GCM's results.
+  - Invariants: conservation, a result for every input, the same result with the
+    hemispheres swapped and on any thread count.
+  - One pinned result per accepted step, on a small synthetic world.
+  - Earth comparisons are reported, never asserted. Tests that need ETOPO go in the slow
+    tier.
+
+## Runs and the machine
+
+The machine is the user's laptop (Apple M5 Pro, 15 cores), usually in use.
+
+- **Full speed:** `cargo t1`, `m3` and `t2`, and runs under about ten minutes.
+- **Throttled** (`taskpolicy -b`, `RAYON_NUM_THREADS=4`): `cargo t3` while the laptop is
+  in use. Before a run of ten or more model years, ask whether it is throttled or full
+  speed.
+- **10,242 cells:** a run without `--threads` takes every core and keeps them spinning.
+  Never two side by side, and never one beside `cargo test`: one at a time, or each with
+  `--threads N`, the N's summing to at most the cores.
+- At most two long runs at once. Run only what a decision depends on. A report says which
+  runs were throttled, because their times do not compare.
+- Experiments run at 2,562 cells; 10,242 cells has the final say.
+- **Batch scripts:**
+  - Never `caffeinate -w $$ &` with a bare `wait`: the script never exits.
+  - Never wait on `pgrep -f` of text the waiting shell's own command line contains.
+  - A few minutes after launching a batch, check its progress. After it ends, check with
+    `ps` that the script itself has exited.
+- **Benchmarks** are designated runs, not ordinary tests: one at a time, never beside
+  tests or builds, repeated, with the median and the machine's conditions recorded in
+  [BENCHMARKS.md](docs/climate/BENCHMARKS.md). Final benchmarks wait for a cool machine
+  and the user's word.
+
+## Outputs
+
+- Everything made for review goes under `output/` (gitignored), a folder per sub-step
+  (`output/m3.0.1/`).
+- `fms-climate run` writes its report, its CSVs and the maps the current milestone uses.
+  `--all-images` adds the rest.
+- **Clean-up:** when a sub-step closes, delete the previous sub-step's runs. Keep what a
+  later step compares against, and the command log of any run kept. Say what was kept and
+  why. Look at a folder before deleting it, and never touch what a running agent reads.
+- **A failed run's dump is never deleted before the user has reviewed it.**
+- `cargo clean` once per roadmap step, after its last commit, when nothing is using
+  `target/`.
+
+## Docs
+
+- [PLAN.md](docs/climate/PLAN.md): the canonical design. Changed only when a decision
+  overrules it. Known limits are not noted there.
+- [ROADMAP.md](docs/climate/ROADMAP.md): milestones, steps and sub-steps. Only what, never
+  how, why or results. A finished step is one or two lines.
+- [DESIGN.md](docs/climate/DESIGN.md): how each built subsystem works today. The final
+  result, never the passes that led to it.
+- [OBSERVATIONS.md](docs/climate/OBSERVATIONS.md) (O-1 to O-89, closed to new entries) and
+  [OBSERVATIONS-2.md](docs/climate/OBSERVATIONS-2.md) (M3, from O-90): limitations, risks
+  and parked ideas, a few lines each. O-numbers never change. A resolved entry shrinks to
+  one line.
+- [FAULTS.md](docs/climate/FAULTS.md): what is wrong with the model's Earth now, as short
+  points per fault. Resolved faults are removed. Fault numbers never change.
+- [EARTH.md](docs/climate/EARTH.md): the scorecard and tuned values, replaced in place.
+- [CLI.md](docs/climate/CLI.md): the command-line reference, checked against `--help`.
+- [REFERENCES.md](REFERENCES.md): every paper and dataset cited, with its DOI.
+- `README.md`: short, pointing into `docs/`.
+
+Rules for every doc edit:
+
+- A finished step adds one roadmap tick, a replacing edit to DESIGN.md only if a mechanism
+  changed, and an observation only if something is left open.
+- Only the final choice is written. Language is condensed and declarative, with no account
+  of how we got there.
+- Markdown is in Prettier's style; the user's formatter re-saves files.
+- `docs/climate/HISTORY.md` is a local archive: never read, searched or cited. Text worth
+  keeping that a doc loses is appended to it, unread.
+- No planning, decision or analysis document is created unless the user asks for one.
+
+## Sources and references
+
+- Papers are in `docs/sources/` (gitignored): `M2/` holds everything from before M3,
+  `M3/` holds M3's. Each PDF has a `.txt` extract beside it. Look there first.
+- Claude does not search for or download papers unless asked. It finds links; the user
+  downloads.
+- A paper that is used goes in `REFERENCES.md` with its DOI, confirmed with Crossref when
+  the PDF prints none.
+- A target is checked against a paper before the model is aimed at it.
+- PDFs are read with a small Swift PDFKit program; this machine has no poppler.
+- `reference/earth/` holds committed tables derived from data. Raw data stays in `data/`
+  (gitignored) behind a fetch script. Nothing is committed that its licence does not
+  allow.
+
+## Changing the model's physics
+
+M2 is closed: the model's Earth is not retuned unless the user asks. When physics does
+change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
+
+- **Anchor, don't compensate.** A constant is fixed against physics or observations
+  outside any run. Only closures are fitted in runs, each against what it controls. A fit
+  that puts a constant on its bound is compensating. Nothing is keyed to Earth's
+  geography.
+- **One mechanism at a time, off by default.** It is built behind a parameter that
+  defaults to the old behaviour, tested alone with nothing refitted, and brought as a
+  decision. Defaults and pinned tests change only on the user's word.
+- **Diagnose before changing.** Every change is judged against the run-to-run noise, and
+  its costs are reported with its gains.
+- **Sea prescribed first, then coupled.** Each stage is rechecked on the aquaplanets,
+  other rotation rates and doubled CO₂.
+- The work is a loop over [FAULTS.md](docs/climate/FAULTS.md): the highest fault with a
+  traceable cause, one change, then `scripts/earth_chain.py` and the list updated.
+
+## M3, the current milestone
+
+- It closes on 2026-12-27. What is unfinished then goes under "Later", and M4 starts.
+- Every step is shown on Earth and on the turned Earth.
+- Its observations, issues and watched pitfalls go in OBSERVATIONS-2.md.
+- The maps `run` writes by default: surface temperature, precipitation, evaporation and
+  ice sheets. Each step adds its own.
+- The time-boxed week of step 7 has its subject, its measure and its end fixed before it
+  starts.
+
+## Claude's readings, not confirmed by the user
+
+Strike or confirm these:
+
+- While the user is chatting with Claude, the laptop counts as in use.
+- Runs under about ten minutes go at full speed.
+- The cap of three unattended sub-steps, set for M2.16, holds for any unattended work.
+- Repo docs state the scope in neutral words, without saying why an item was moved.
+- Commit messages say whose decision a change was.
