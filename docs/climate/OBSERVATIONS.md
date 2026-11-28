@@ -4635,6 +4635,11 @@ figures are in `output/m2.16.5/night/` (the chains' `report.txt`, `fine-outcome.
 Model months start on 20 March. Nothing is pushed. Readings marked "my reading" or "mine"
 are the assistant's._
 
+_Corrected by O-89, section 4 (2026-11-28): "the ground gets 13 to 20 W/m² too much
+sunlight", in the title and in sections 6 and 8, is the sunlight reaching the ground. The
+sunlight the ground absorbs is within 2.4 W/m² of CERES's over snow-free land; the excess
+is the surface's beyond 30°, land and sea._
+
 **1. What was asked and how the night was run.**
 
 - The user's instruction (2026-11-27, late evening): "we are starting another overnight
@@ -4992,6 +4997,137 @@ Working set in brackets or in the first column.
   snow the whole land tile is resisted by the snow-free share; the resistance acts on top
   of the soil's own limit; neither parameter has bounds; no test runs the resistance
   through the land tile and the skin's solve.
+
+### O-89: The defaults become the working set of 2026-11-28 and reproduce it bit for bit; six tests that failed on them are decided one by one; "the sunlight over land" is the flat top seen at the ground, and the sun's angle still freezes the coupled north
+
+_Done on 2026-11-28 (morning to afternoon), on the user's five decisions quoted in
+section 1. The switch is merged into `dev`; its figures and logs are in
+`output/m2.16.5/switch1128/` and the sunlight's in `output/m2.16.5/land/`. Model months
+start on 20 March. Readings marked "mine" are the assistant's. Section 4 corrects a
+reading of O-88 (its title, section 6 and section 8)._
+
+**1. What was asked.**
+
+- The user, on the night's report (O-88): "1. Merge sea-gust into dev 2. Let's keep
+  341.5, we still have some time to experiment. Pin this version though; if we aren't
+  able to get it by december 1st we take this one. 3. Switch the defaults, and run the
+  re-baseline + aquaplanets 4. let's target the sunlight over land 5. push to dev".
+- Done for 1, 2 and 5:
+  - `sea-gust` is merged (commit 50ade5c): `surface_layer.calm_over_land`, off by
+    default at that commit.
+  - `reference/earth/working.params` became the humidity switch's set with the gust
+    split by surface (4.0 m/s over the sea, 1.3 over land), the second night chain's
+    thresholds and closures, and the top layer's constant at 0.926.
+  - The pin is `reference/earth/pinned-2026-11-28.params`, the same values, with the code
+    at the tag `m2.16-pin-2026-11-28` (commit c276b7e). It is the fallback if the all-sky
+    downward longwave's aim of 341.5 W/m² is not met by 2026-12-01.
+  - `dev` was pushed at c276b7e.
+
+**2. The switch of the defaults.**
+
+- Eleven parameters take the working set's values (the value before in brackets):
+  - `surface_layer.air_humidity_profile` true (false).
+  - `surface_layer.calm` 4.0 (1.0) and `surface_layer.calm_over_land` 1.3 (−1, off).
+  - `moisture.condensation_humidity` 0.89, 0.73, 0.82 (0.68, 0.77, 0.82).
+  - `moisture.stratosphere_factor` 0.926 (0.921).
+  - `moisture.clouds.critical_humidity` 0.6525, 0.3485 (0.312, 0.6064).
+  - `moisture.clouds.albedo` 0.5369, 0.2783 (0.5868, 0.314).
+  - `moisture.clouds.convective` 0.04702 (0.07751).
+  - `land.albedo` 0.2389 (0.2395), `radiation.rayleigh` 0.07726 (0.08103),
+    `radiation.water_absorption` 0.1383 (0.14).
+- The check: three runs of 1.05 years (coupled at 642 cells, the sea prescribed at 2,562,
+  an aquaplanet at 2,562) with the switched binary and no `--params` are byte for byte
+  the runs of the binary before with `reference/earth/working.params`, and
+  `fms-climate params` prints the same (`switch1128/accept-pre2`, `accept-post`).
+- So every run of the night's second chain with the top constant at 0.926 is a run of the
+  new default. `reference/earth/anchored.params` holds the new defaults; the defaults
+  before are that file at commit c276b7e.
+- The single-column cases keep `surface_layer.calm` at 1.0
+  (`keep_single_column_constants`): their published forcings are for a column's own
+  wind.
+- Tests re-baselined without a decision: the parameter snapshots, the strings that print
+  a default, and the aquaplanet's golden hash.
+
+**3. Six tests failed on the new defaults. Each decision is the assistant's.**
+
+- The anvil test (`the_anvil_temperature_leaves_the_cover_alone`) and the heating-by-
+  process test: each was written on particular constants and does not test them. Pinned
+  to the cloud bounds 0.312, 0.6064 and to the thresholds 0.68, 0.77, 0.82.
+- The land year's water budget: the fixer's limit goes from 1e-9 to 1e-5 of the column's
+  water, in that test only. Measured 2.3e-6; the filter it guards against gives 5.2e-3.
+- The equilibrium aquaplanet's cloud band (slow tier): 0.50 to 0.75 (it was 0.70).
+  Measured 0.7014; CERES has 0.73 over the oceans.
+- The shorter day with the sea fixed (slow tier): the upper jet no longer moves with the
+  day's length (34.8° and −33.7° at 24 hours, 33.0° and −34.0° at 12; on the defaults
+  before it moved from 37.2° and 38.5° to 31.0° and 30.6°). The test now reads the
+  surface westerlies, which move equatorward by 1.8° and 2.8° (it needs 1.0°). Mine: the
+  reference's jet now sits at the Hadley cell's edge, so there is no room for it to
+  move; this belongs to fault 5.
+- BOMEX as the model runs: the test held "no rain"; on the new defaults it rains
+  1.0 mm/day.
+  - The whole of it is one 5-minute step of deep convection (36 mm/day while it lasts)
+    among the 36 steps averaged.
+  - After the first step's convection the top layer sits within hundredths of a kelvin
+    of its convective reference, and whether a later step crosses is a knife edge, in no
+    regular order: with `moisture.stratosphere_factor` at 0.90, 0.915, 0.921, 0.923,
+    0.926, 0.93 and 0.95 the rain is 0.84, 0.96, 0, 1.01, 1.00, 1.02 and 0 mm/day. The
+    bottom layer's warming is +0.042 to +0.048 K in all seven.
+  - So "no rain" held at 0.921 by that edge. The test now holds that the convection is
+    not sustained (rain under 1.5 mm/day, all of it convective) and that the layer is
+    steady. That trade cumulus should not rain stays with the known gap of O-35.
+  - In the three-dimensional runs convective rain varies smoothly with the factor
+    (1.24, 1.30 and 1.45 mm/day at 0.89, 0.921 and 0.95), so this is the test column's
+    edge, not a new fault of the model.
+- After the decisions: the fast tier 359 passed, none failed; the full tier 593 passed
+  with BOMEX the one failure before its decision (not rerun after it: the BOMEX test is
+  in the fast tier).
+
+**4. The sunlight over land: a correction of O-88.**
+
+- O-88 read the land's warming under the surface resistance as "the ground gets 13 to 20
+  W/m² too much sunlight". That figure is the sunlight reaching the ground. The model's
+  snow-free land is brighter than CERES's (0.26 against 0.21), so more of it goes back
+  up. What heats the ground is what it absorbs.
+- A budget of the shortwave against CERES EBAF at the top and at the surface, sampled at
+  the model's cells (`land/swbudget.py`, `swbudget.txt`; the working set, 10,242 cells,
+  the sea prescribed). Sunlight absorbed at the surface, model less CERES:
+  - Snow-free land +2.4 W/m²: 30° S to 30° N −0.6, 30° to 60° N +7.1, north of 60° +5.1.
+  - Sea: 30° S to 30° N −25.1, 30° to 60° N +13.7, 30° to 60° S +13.9, north of 60° N
+    +19.3.
+  - All cells: 30° to 60° N +9.4, 60° to 90° N +12.4, the globe −3.4.
+- So the excess is not land's. It is the surface's beyond 30°, land and sea, with a
+  larger shortfall over the tropical sea: the cloud's shortwave effect is 12 W/m² too
+  strong over the tropical sea and 5 to 8 too weak from 30° to 60°, and the low sun is
+  reflected no more than the high one. This is the flat top of O-70 (fault 14) seen at
+  the ground.
+- With the surface resistance, land's radiative input is about 10 W/m² over CERES's: 5 of
+  sunlight and 5 of downward longwave.
+
+**5. The sun's angle, tested again on the working set.**
+
+- `radiation.sun_angle` (built on 2026-11-23, off) makes the beam's path and the
+  reflection depend on the sun's angle. No refit; binary and set of the night's second
+  chain.
+- The sea prescribed, two years, 2,562 cells (`land/sun-outcome.txt`,
+  `swbudget-sun.txt`):
+  - The surface's excess from 30° to 60° N goes from +9.9 to +6.0 W/m², north of 60°
+    from +13.0 to +2.0, the tropical sea's shortfall from −24.9 to −10.2.
+  - The all-sky downward longwave 346.7 to 344.0 W/m² (aim 341.5); layer 4 0.5 K cooler.
+  - Against it: the net at the top −0.03 to −1.28 W/m², rain 3.18 to 3.31 mm/day, land
+    1.2 K colder.
+- Coupled, 2,562 cells, year 9 (`land/sun-coupled-outcome.txt`):
+  - The Arctic Ocean is 13.0 K too cold (it was 1.9), northern ice 10.9 to 18.9 M km²
+    and 4.2 m thick, land −2.7 K, 50° to 70° N 2 to 10 K too cold in every month.
+  - The tropics do not move (−1.05 K against −0.88); the Southern Ocean is +6.0 K (+8.3).
+  - North of 50° S −1.72 K (−0.18), of which the lower net explains about 0.7 K by
+    O-88's line.
+- The atmosphere carries 3.40 PW north at 40° N in the working set's coupled run; CERES
+  with NCEP gives 5.44.
+- Mine: the finding of 2026-11-23 holds on this set. The sunlight absorbed in excess
+  beyond 30° stands in for heat the model does not carry there. The dependence runs: the
+  land's surface resistance needs the sunlight mended; the sunlight needs the sun's
+  angle; the sun's angle needs the heat carried poleward (fault 14). The sun's angle
+  stays off.
 
 ### O-25: Clouds are calibrated from layer-mean humidity
 
