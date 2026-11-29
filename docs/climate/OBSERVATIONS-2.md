@@ -177,7 +177,8 @@ _Watching._
 
 ### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
-_Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`); diagnosed at step 0.5._
+_Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`); diagnosed at steps 0.5
+and 0.6._
 
 - With the default step, gravity 1, 3.7 and 30 m/s² and stars of 1.2 and 2 L☉ blow up
   within weeks, on the idealized continent at 642 and at 2,562 cells. Radius 1,000 to
@@ -194,12 +195,22 @@ _Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`); diagnosed at 
   its two layers differ by a lapse rate per metre times their distance, which grows as
   gravity falls: 46 K on Earth, about 450 K at 1 m/s². With that rate scaled by gravity
   the start is 285 K (and 303 K for 321 K at 3.7).
+- The stepper applies the physics lagged over two steps, which is stable while the step
+  times the fastest physics rate is below 1. The step is set from the wind alone.
+- Hot wet air (1.2 L☉ and gravity 3.7, at 326 to 338 K): the unstable term is the moist
+  convection's relaxation. With `moisture.convection_time` at two or four times its 2 hours
+  they run at the default step, at 642 and at 2,562 cells; slowing the condensation alone
+  does nothing. On Earth's planet the fourfold time moves the albedo from 0.273 to 0.295.
+- Hotter air (1.5 and 2 L☉, at 363 to 409 K): with the slower convection 1.5 L☉ lasts 51
+  days and 2 L☉ five. A second term is not named.
+- Thin air (gravity 30): at 642 cells the unstable term is the entrainment into the thin
+  bottom layer. Without it the run lasts 100 days for 1.6, and with a bottom layer twice as
+  thick it runs. At 2,562 cells the blow-up comes at day 31 in the middle layers, and the
+  thicker bottom layer does not prevent it: a second term, not named.
 - Not the cause, by test: the terrain; the physics interval (physics every 53 minutes on a
   1,054 s step runs); the semi-implicit reference temperature (450 K for 300 K changes
-  nothing); the three lapse rates of the 3-D physics; the air's mass per area.
-- Not established: which term is unstable at the long step. Untested candidate: the
-  physics' held tendencies stepped by leapfrog, where thin air or hot wet air makes their
-  rates faster.
+  nothing); the three lapse rates of the 3-D physics; the air's mass per area; the
+  condensation's relaxation; the surface drag (a third of it does not help gravity 30).
 - PLAN §4.1 supports gravity from 1 to 30 m/s² and stars from 0.05 to 20 L☉. A world
   inside those ranges can stop with an error where a frozen or runaway climate is the
   valid result.
