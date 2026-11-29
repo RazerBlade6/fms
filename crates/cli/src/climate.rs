@@ -584,8 +584,8 @@ fn draws_map(all_images: bool, name: &str) -> bool {
 /// can change, with the value a run with these options would use, as a
 /// parameter file.
 pub fn print_params(args: ClimateArgs) -> Result<(), String> {
-    // The world's CO₂ as given (a world file's, then `--co2`), unvalidated.
-    let co2 = args.world.options.settings()?.planet.co2_ppm;
+    // The world's CO₂ (a world file's, then `--co2`), validated as a run's.
+    let co2 = args.world.options.settings()?.validated().0.planet.co2_ppm;
     let (spin_up, _) = args.spin_up(args.ocean().has_currents());
     let (params, _) = args.physics_with_overrides(co2, spin_up)?;
     print!(
