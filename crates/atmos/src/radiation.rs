@@ -113,8 +113,10 @@ const CO2_CENTRE: f64 = 667.0;
 const WINDOW: (f64, f64) = (800.0, 1200.0);
 /// Water's molar mass over dry air's.
 const EPSILON: f64 = 0.622;
-/// Reference gravity for the CO₂ absorber amount (m s⁻²).
-const G0: f64 = 9.81;
+/// Earth's gravity (m s⁻²): the reference for the CO₂ absorber amount, and
+/// for the single column's lapse rate when it scales with gravity
+/// ([`PhysicsParams::lapse_rate_with_gravity`](crate::PhysicsParams::lapse_rate_with_gravity)).
+pub(crate) const G0: f64 = 9.81;
 
 /// Radiation parameters. [`Default`] is calibrated to Earth.
 #[derive(Clone, Copy, Debug, PartialEq)]

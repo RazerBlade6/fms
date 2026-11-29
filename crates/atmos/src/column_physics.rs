@@ -138,7 +138,7 @@ use crate::moisture::{
 };
 use crate::prescribed_sea::PrescribedSea;
 use crate::radiation::{
-    Cloud, Column, Fluxes, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
+    Cloud, Column, Fluxes, G0, Humidity, NEAR_INFRARED, Profile, RadiationParams, RadiationScratch,
     STEFAN_BOLTZMANN, SaturationTable, ShortwaveSplit, TopInterface, VISIBLE, column_fluxes,
     open_water_direct_albedo, saturation_pressure, sky_fluxes_into, specific_humidity,
 };
@@ -359,6 +359,17 @@ pub struct PhysicsParams {
     /// 226 K, 10.5 km apart) sit at 4.4 K/km: less than the tropospheric
     /// 6.5 K/km because the upper layer includes the stratosphere.
     pub lapse_rate: f64,
+    /// Whether the single column's lapse rate scales with gravity: on, it
+    /// is `lapse_rate × g / 9.81`, so the temperature its two layers may
+    /// differ by before they convect, and its surface air's offset from the
+    /// lower layer, are on every planet what they are on Earth (a moist
+    /// adiabat's lapse rate per metre grows with gravity, `Γ = g / c_p` for a
+    /// dry one). Off by default: the rate is `lapse_rate` per metre whatever
+    /// the gravity. At Earth's gravity the two are the same, bit for bit.
+    /// Only the single column ([`SingleColumn`], the 3-D model's start,
+    /// [`initial_state`]) uses it; the 3-D model's lapse rates are
+    /// [`RadiationParams::lapse_rate`] and the surface layer's.
+    pub lapse_rate_with_gravity: bool,
     /// The single column's convective relaxation time (s).
     pub convection_time: f64,
     /// Time between radiation calls (s), which sunlight is averaged over.
@@ -538,6 +549,7 @@ impl Default for PhysicsParams {
             transfer: 1.3e-3,
             gust: 3.0,
             lapse_rate: 4.4e-3,
+            lapse_rate_with_gravity: false,
             convection_time: 2.0 * 3600.0,
             radiation_interval: 3.0 * 3600.0,
             transport_interval: 0.0,
@@ -555,6 +567,18 @@ impl PhysicsParams {
     /// Heat capacity of the land tile's soil store (J m⁻² K⁻¹).
     pub fn land_heat_capacity(&self) -> f64 {
         self.land.heat_capacity()
+    }
+
+    /// The single column's lapse rate (K m⁻¹) at `gravity` (m s⁻²):
+    /// [`lapse_rate`](Self::lapse_rate), times `gravity / 9.81` when
+    /// [`lapse_rate_with_gravity`](Self::lapse_rate_with_gravity) is on.
+    pub fn single_column_lapse_rate(&self, gravity: f64) -> f64 {
+        if self.lapse_rate_with_gravity {
+            // At Earth's gravity the factor is exactly 1.
+            self.lapse_rate * (gravity / G0)
+        } else {
+            self.lapse_rate
+        }
     }
 }
 
@@ -587,7 +611,8 @@ impl ApeSst {
 }
 
 /// Air temperature at the surface (K): the lowest layer's mean temperature
-/// extrapolated down the convective lapse rate, given that layer's Exner
+/// extrapolated down the convective lapse rate
+/// ([`PhysicsParams::single_column_lapse_rate`]), given that layer's Exner
 /// function `exner` and potential temperature `theta_lowest`.
 pub fn surface_air_temperature(
     params: &PhysicsParams,
@@ -598,7 +623,7 @@ pub fn surface_air_temperature(
     theta_lowest: f64,
 ) -> f64 {
     let p_mean = REFERENCE_PRESSURE * fms_math::pow(exner, 1.0 / gas.kappa());
-    let beta = gas.gas_constant * params.lapse_rate / gravity;
+    let beta = gas.gas_constant * params.single_column_lapse_rate(gravity) / gravity;
     theta_lowest * exner * fms_math::pow(ps / p_mean, beta)
 }
 
@@ -625,8 +650,9 @@ pub fn surface_fluxes(
 }
 
 /// Potential temperatures a two-layer column (interface `sigma`) relaxes to
-/// if it is less stable than the critical lapse rate, else `None`. The
-/// adjusted column keeps its enthalpy `Σ δσₖ Πₖ θₖ`.
+/// if it is less stable than the critical lapse rate
+/// ([`PhysicsParams::single_column_lapse_rate`]), else `None`. The adjusted
+/// column keeps its enthalpy `Σ δσₖ Πₖ θₖ`.
 pub fn convective_target(
     params: &PhysicsParams,
     gas: Gas,
@@ -641,7 +667,7 @@ pub fn convective_target(
     // Thickness between the levels whose Exner functions are the layer means.
     let p = exner.map(|e| REFERENCE_PRESSURE * fms_math::pow(e, 1.0 / gas.kappa()));
     let dz = gas.gas_constant * 0.5 * (t[0] + t[1]) / gravity * fms_math::ln(p[1] / p[0]);
-    let drop = params.lapse_rate * dz;
+    let drop = params.single_column_lapse_rate(gravity) * dz;
     if t[1] - t[0] <= drop {
         return None;
     }
@@ -3850,8 +3876,11 @@ pub fn initial_state(
         },
         ..*params
     };
+    // The column keeps its own calibrated constants; it takes only the
+    // run's CO₂ and whether its lapse rate scales with gravity.
     let mut column = SingleColumn::earth(planet.mean_flux());
     column.params.co2 = params.co2;
+    column.params.lapse_rate_with_gravity = params.lapse_rate_with_gravity;
     column.ps = planet.params().surface_pressure;
     column.gravity = model.gravity();
     let eq = column.equilibrium();
@@ -4807,6 +4836,119 @@ mod tests {
             }
             assert!((integral / phi - 1.0).abs() < 1e-4, "{integral} vs {phi}");
         }
+    }
+
+    /// The gravities (m s⁻²) of the planets of O-103: the lightest, Mars',
+    /// Earth's, a super-Earth's and the heaviest.
+    const GRAVITIES: [f64; 5] = [1.0, 3.7, 9.81, 14.5, 30.0];
+
+    /// The parameters with the single column's lapse rate scaled with
+    /// gravity, or not.
+    fn with_gravity(on: bool) -> PhysicsParams {
+        PhysicsParams {
+            lapse_rate_with_gravity: on,
+            ..PhysicsParams::default()
+        }
+    }
+
+    #[test]
+    fn with_gravity_the_single_columns_convection_allows_earths_difference_everywhere() {
+        // Synthetic: a σ = 0.5 column at 1 bar, so the target keeps the two
+        // layers' mean temperature T̄ and T₁ − T₀ of the target is the drop
+        // the column may hold, `Γ · R T̄ / g · ln(p₁/p₀)`.
+        let (sigma, ps) = (0.5, 1e5);
+        let exner = Levels::two(sigma).layer_exner(GAS, ps);
+        let exner = [exner[0], exner[1]];
+        let p = exner.map(|e| REFERENCE_PRESSURE * fms_math::pow(e, 1.0 / GAS.kappa()));
+        let log = fms_math::ln(p[1] / p[0]);
+        let (off, on) = (with_gravity(false), with_gravity(true));
+        let theta = |t: [f64; 2]| [t[0] / exner[0], t[1] / exner[1]];
+        let target = |params: &PhysicsParams, g: f64, t: [f64; 2]| {
+            convective_target(params, GAS, sigma, g, ps, theta(t))
+        };
+        let drop = |params: &PhysicsParams, g: f64, t: [f64; 2]| {
+            let target = target(params, g, t).expect("the pair convects");
+            target[1] * exner[1] - target[0] * exner[0]
+        };
+        // On: Earth's drop, `Γ R T̄ ln(p₁/p₀) / 9.81`, at every gravity. The
+        // factor `g / 9.81` and the thickness's `1 / g` cancel only to
+        // round-off (a few ulps), hence 1e-12.
+        let t = [230.0, 300.0];
+        let earth = off.lapse_rate * GAS.gas_constant * 265.0 * log / 9.81;
+        let at_earth = target(&on, 9.81, t).unwrap();
+        for g in GRAVITIES {
+            let at = target(&on, g, t).unwrap();
+            for k in 0..2 {
+                assert!((at[k] / at_earth[k] - 1.0).abs() < 1e-12, "{g}: {at:?}");
+            }
+            let d = drop(&on, g, t);
+            assert!((d / earth - 1.0).abs() < 1e-12, "{g}: {d} vs {earth}");
+        }
+        // At Earth's gravity on is off, bit for bit.
+        assert_eq!(
+            target(&on, 9.81, t).map(|t| t.map(f64::to_bits)),
+            target(&off, 9.81, t).map(|t| t.map(f64::to_bits)),
+        );
+        // Off: the drop is 9.81 / g times Earth's. A pair this far apart
+        // (T̄ 300 K) convects even at gravity 1, where the drop is ≈ 540 K.
+        let wide = [6.0, 594.0];
+        let earth = off.lapse_rate * GAS.gas_constant * 300.0 * log / 9.81;
+        for g in GRAVITIES {
+            let d = drop(&off, g, wide);
+            let expected = earth * 9.81 / g;
+            assert!((d / expected - 1.0).abs() < 1e-12, "{g}: {d} vs {expected}");
+        }
+        // So the 70 K pair holds at gravity 1 off, and convects on.
+        assert!(target(&off, 1.0, t).is_none());
+        assert!(target(&on, 1.0, t).is_some());
+    }
+
+    #[test]
+    fn with_gravity_the_single_columns_surface_air_is_earths_everywhere() {
+        // Synthetic: the lower layer of a σ = 0.5 column at 1 bar, at 280 K.
+        // The surface air is `T_L (p_s / p_L)^β`; `β` read back from it.
+        let ps = 1e5;
+        let exner = Levels::two(0.5).layer_exner(GAS, ps)[1];
+        let (t_lower, theta) = (280.0, 280.0 / exner);
+        let p_lower = REFERENCE_PRESSURE * fms_math::pow(exner, 1.0 / GAS.kappa());
+        let log = fms_math::ln(ps / p_lower);
+        let (off, on) = (with_gravity(false), with_gravity(true));
+        let air = |params: &PhysicsParams, g: f64| {
+            surface_air_temperature(params, GAS, g, ps, exner, theta)
+        };
+        let beta = |params: &PhysicsParams, g: f64| fms_math::ln(air(params, g) / t_lower) / log;
+        let earth = air(&off, 9.81);
+        assert_eq!(air(&on, 9.81).to_bits(), earth.to_bits());
+        let rate = off.lapse_rate * GAS.gas_constant;
+        for g in GRAVITIES {
+            // On: the same air at every gravity, `β = R Γ / 9.81`, to
+            // round-off (`g / 9.81` and `1 / g` cancel to a few ulps).
+            assert!((air(&on, g) / earth - 1.0).abs() < 1e-12, "{g}");
+            assert!((beta(&on, g) * 9.81 / rate - 1.0).abs() < 1e-12, "{g}");
+            // Off: `β = R Γ / g`.
+            assert!((beta(&off, g) * g / rate - 1.0).abs() < 1e-12, "{g}");
+        }
+    }
+
+    #[test]
+    fn the_single_columns_lapse_rate_is_scaled_only_when_asked() {
+        let (off, on) = (with_gravity(false), with_gravity(true));
+        assert!(!PhysicsParams::default().lapse_rate_with_gravity);
+        for g in GRAVITIES {
+            assert_eq!(off.single_column_lapse_rate(g), off.lapse_rate);
+        }
+        assert_eq!(
+            on.single_column_lapse_rate(9.81).to_bits(),
+            on.lapse_rate.to_bits()
+        );
+        assert_eq!(
+            on.single_column_lapse_rate(1.0),
+            on.lapse_rate * (1.0 / 9.81)
+        );
+        assert_eq!(
+            on.single_column_lapse_rate(30.0),
+            on.lapse_rate * (30.0 / 9.81)
+        );
     }
 
     #[test]

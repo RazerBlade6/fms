@@ -272,3 +272,84 @@ fn known_gap_luminosity_1_2_runs() {
 fn known_gap_luminosity_2_runs() {
     runs_on_the_642_cell_continent("luminosity-2", &["--luminosity", "2"]);
 }
+
+/// The switch that scales the single column's lapse rate with gravity
+/// (O-103), as `--set` takes it.
+const WITH_GRAVITY: [&str; 2] = ["--set", "lapse_rate_with_gravity=true"];
+
+/// `run` on the smallest world with `args`, in `dir`; it must succeed.
+/// Returns its output directory and its standard error.
+fn run_on_the_smallest_world(dir: &TempDir, name: &str, args: &[&str]) -> (PathBuf, String) {
+    let out = dir.join(name);
+    let output = run(&SMALLEST, args, &out);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        output.status.success(),
+        "fms-climate run {args:?} failed:\n{stderr}"
+    );
+    (out, stderr)
+}
+
+#[test]
+fn the_lapse_rate_with_gravity_changes_nothing_on_earths_planet() {
+    let dir = TempDir::new("with-gravity-earth");
+    let (off, on) = std::thread::scope(|scope| {
+        let off = scope.spawn(|| run_on_the_smallest_world(&dir, "off", &[]).0);
+        let on = scope.spawn(|| run_on_the_smallest_world(&dir, "on", &WITH_GRAVITY).0);
+        (off.join().unwrap(), on.join().unwrap())
+    });
+    let read = |out: &Path, name: &str| {
+        std::fs::read(out.join("climate").join(name))
+            .unwrap_or_else(|e| panic!("{name} in {}: {e}", out.display()))
+    };
+    for name in ["annual_cells.csv", "global_means.csv"] {
+        assert!(
+            read(&off, name) == read(&on, name),
+            "{name} differs with the lapse rate scaled with gravity at Earth's gravity"
+        );
+    }
+    // The summaries differ only by the override's line.
+    let off = String::from_utf8(read(&off, "summary.txt")).unwrap();
+    let on = String::from_utf8(read(&on, "summary.txt")).unwrap();
+    let overrides: Vec<&str> = on
+        .lines()
+        .filter(|l| l.starts_with("parameter override:"))
+        .collect();
+    assert_eq!(
+        overrides,
+        ["parameter override: lapse_rate_with_gravity = true (default false)"]
+    );
+    let rest: Vec<&str> = on
+        .lines()
+        .filter(|l| !l.starts_with("parameter override:"))
+        .collect();
+    assert_eq!(rest, off.lines().collect::<Vec<_>>());
+}
+
+#[test]
+fn the_lapse_rate_with_gravity_moves_the_start_at_gravity_3_7() {
+    // The single column's own equilibria at gravity 3.7, off and on: the
+    // pins of `fms-atmos`'s `radiation.rs` (321.25 and 302.57 K).
+    let dir = TempDir::new("with-gravity-3.7");
+    let gravity = ["--gravity", "3.7"];
+    let with_gravity = [gravity.as_slice(), WITH_GRAVITY.as_slice()].concat();
+    let (off, on) = std::thread::scope(|scope| {
+        let off = scope.spawn(|| {
+            let output = run(&SMALLEST, &gravity, &dir.join("off"));
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        });
+        let on = scope.spawn(|| {
+            let output = run(&SMALLEST, &with_gravity, &dir.join("on"));
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        });
+        (off.join().unwrap(), on.join().unwrap())
+    });
+    assert!(
+        off.contains("climate: single-column start at 321.3 K"),
+        "{off}"
+    );
+    assert!(
+        on.contains("climate: single-column start at 302.6 K"),
+        "{on}"
+    );
+}

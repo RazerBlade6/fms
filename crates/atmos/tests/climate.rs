@@ -13,7 +13,7 @@ use fms_atmos::williamson::{GRAVITY, RADIUS};
 use fms_atmos::{
     ColumnPhysics, EARTH_ROTATION, EddyParams, EkmanParams, Forcing, Gas, GyreParams,
     HyperdiffusionOptions, JumpLayers, LayeredModel, LayeredSemiImplicit,
-    LayeredSemiImplicitOptions, LayeredState, Levels, OceanParams, PhysicsParams,
+    LayeredSemiImplicitOptions, LayeredState, Levels, OceanParams, PhysicsParams, SingleColumn,
 };
 use fms_grid::{LatitudeBands, LloydOptions, MeshGeometry, Operators, SphereMesh};
 use fms_planet::{Planet, PlanetParams};
@@ -1612,6 +1612,44 @@ fn the_start_does_not_depend_on_the_capped_top_profile() {
     let q =
         |p: &PhysicsParams| fixed_humidity(p, Gas::EARTH_AIR, &levels, GRAVITY, a.ps[0], &theta);
     assert_ne!(q(&off)[0], q(&on)[0]);
+}
+
+/// The start takes the run's `lapse_rate_with_gravity`: on a planet of
+/// gravity 3.7, its surface temperature is the single column's own
+/// equilibrium with the switch as the run has it.
+#[test]
+fn the_start_takes_the_runs_lapse_rate_with_gravity() {
+    let g = 3.7;
+    let (planet, _) = Planet::new(PlanetParams {
+        gravity: g,
+        ..PlanetParams::earth()
+    });
+    let (mesh, _) = SphereMesh::centroidal(4, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        g,
+        Gas::EARTH_AIR,
+        Levels::new(&CLIMATE_LEVELS),
+        vec![0.0; mesh.n_vertices()],
+        vec![0.0; mesh.n_cells()],
+    );
+    let column = |on: bool| {
+        let mut c = SingleColumn::earth(planet.mean_flux());
+        c.ps = planet.params().surface_pressure;
+        c.gravity = g;
+        c.params.lapse_rate_with_gravity = on;
+        c.equilibrium().surface_temperature
+    };
+    for on in [false, true] {
+        let params = PhysicsParams {
+            lapse_rate_with_gravity: on,
+            ..PhysicsParams::default()
+        };
+        let (_, ts) = initial_state(&model, &planet, &params);
+        assert_eq!(ts.to_bits(), column(on).to_bits(), "switch {on}: {ts} K");
+    }
+    assert_ne!(column(false), column(true));
 }
 
 #[test]

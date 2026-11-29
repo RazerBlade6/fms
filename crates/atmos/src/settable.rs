@@ -304,6 +304,7 @@ settable!(PhysicsParams {
     transfer,
     gust,
     lapse_rate,
+    lapse_rate_with_gravity,
     convection_time,
 } excluded {
     spin_up: "the ocean's spin-up schedule is set with --ocean-jumps, --jump-years, --jump-limit, \
@@ -823,6 +824,31 @@ mod tests {
     }
 
     #[test]
+    fn the_single_columns_lapse_rate_with_gravity_sets_and_reads_back() {
+        let name = "lapse_rate_with_gravity";
+        let mut p = PhysicsParams::default();
+        assert!(!p.lapse_rate_with_gravity);
+        assert!(list(&p).iter().any(|(n, v)| n == name && v == "false"));
+        set(&mut p, name, "true").unwrap();
+        assert!(p.lapse_rate_with_gravity);
+        assert_eq!(get(&p, name).as_deref(), Some("true"));
+        let e = set(&mut p, name, "1").unwrap_err();
+        assert!(
+            e.contains(name) && e.contains("neither true nor false"),
+            "{e}"
+        );
+        assert!(p.lapse_rate_with_gravity);
+        // The listing read back onto the defaults sets it again.
+        let text = list_text(&p);
+        assert!(text.contains("lapse_rate_with_gravity = true\n"), "{text}");
+        let mut back = PhysicsParams::default();
+        apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{p:?}"));
+        set(&mut p, name, "false").unwrap();
+        assert_eq!(p, PhysicsParams::default());
+    }
+
+    #[test]
     fn integers_and_enums_read_their_text() {
         let mut n = 3_u32;
         n.set("", "7").unwrap();
@@ -1001,7 +1027,7 @@ mod tests {
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 24 + 20 + 14 + 14 + 5 + 42 + 5);
+        assert_eq!(names.len(), 24 + 20 + 14 + 14 + 5 + 42 + 6);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

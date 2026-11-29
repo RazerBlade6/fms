@@ -3,7 +3,7 @@
 //! response to CO₂, and sanity across the planet parameters' full ranges.
 //! The 3-D tests are in `climate.rs`.
 
-use fms_atmos::{Equilibrium, SingleColumn};
+use fms_atmos::{Equilibrium, PhysicsParams, SingleColumn};
 
 /// Earth's mean stellar flux (W m⁻²).
 const S0: f64 = 1361.0;
@@ -125,4 +125,66 @@ fn sunlight_and_gravity() {
     // column at the same surface pressure.
     let t = sweep(&[20.0, 9.81, 3.0], |c, v| c.gravity = v);
     increasing("1/gravity", &t);
+}
+
+/// The single column's equilibrium at gravity `g` (m s⁻²), its lapse rate
+/// scaled with gravity or not (Earth's sunlight and surface pressure).
+fn at_gravity(g: f64, with_gravity: bool) -> Equilibrium {
+    let mut c = earth();
+    c.gravity = g;
+    c.params.lapse_rate_with_gravity = with_gravity;
+    c.equilibrium()
+}
+
+#[test]
+fn the_lapse_rate_with_gravity_is_off_by_default_and_the_same_at_earths_gravity() {
+    assert!(!PhysicsParams::default().lapse_rate_with_gravity);
+    assert!(!earth().params.lapse_rate_with_gravity);
+    let (off, on) = (at_gravity(9.81, false), at_gravity(9.81, true));
+    let bits = |e: &Equilibrium| {
+        let f = &e.fluxes;
+        let mut v = vec![
+            e.surface_temperature,
+            e.temperature[0],
+            e.temperature[1],
+            e.surface_fluxes.0,
+            e.surface_fluxes.1,
+            f.absorbed,
+            f.outgoing,
+            f.surface_shortwave,
+            f.surface_visible,
+            f.surface_down,
+            f.surface_up,
+            f.co2_width,
+        ];
+        v.extend(&f.layers);
+        v.extend(&f.water);
+        v.into_iter().map(f64::to_bits).collect::<Vec<_>>()
+    };
+    assert_eq!(bits(&on), bits(&off));
+    assert_eq!(on.steps, off.steps);
+}
+
+#[test]
+fn the_lapse_rate_with_gravity_pins_the_light_planets_starts() {
+    // O-103: with the rate per metre, the lightest planet's column may hold
+    // ten times Earth's difference between its layers, and starts hot.
+    let pins = [
+        (1.0, false, 1146.1),
+        (3.7, false, 321.3),
+        (1.0, true, 285.1),
+        (3.7, true, 302.6),
+    ];
+    for (g, with_gravity, pin) in pins {
+        let e = at_gravity(g, with_gravity);
+        eprintln!(
+            "gravity {g}, with gravity {with_gravity}: {:.2} K",
+            e.surface_temperature
+        );
+        assert!(
+            (e.surface_temperature - pin).abs() < 0.05,
+            "gravity {g}, with gravity {with_gravity}: {} K, pinned {pin}",
+            e.surface_temperature
+        );
+    }
 }
