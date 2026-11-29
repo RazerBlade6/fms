@@ -178,23 +178,28 @@ _Watching._
 ### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
 _Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`); diagnosed at steps 0.5
-and 0.6._
+and 0.6, the start mended at 0.7._
 
-- With the default step, gravity 1, 3.7 and 30 m/s² and stars of 1.2 and 2 L☉ blow up
-  within weeks, on the idealized continent at 642 and at 2,562 cells. Radius 1,000 to
-  20,000 km, gravity 14.5 and 20 m/s², 0.5 and 0.8 L☉ (frozen) and a 0.4 L☉ star at
-  0.63 AU run.
+- With the default step, gravity 1, 3.7 and 30 m/s² and stars of 1.2 and 2 L☉ blow up on
+  the idealized continent at 642 cells: gravity 3.7 in its third year, the others within
+  days. Radius 1,000 to 20,000 km, gravity 14.5 and 20 m/s², 0.5 and 0.8 L☉ (frozen) and
+  a 0.4 L☉ star at 0.63 AU run.
+- The diagnosis below was made with the start's lapse rate per metre
+  (`lapse_rate_with_gravity = false`), under which gravity 3.7 blew up within a month. The
+  stars are unaffected by the switch.
 - The step is the cause for all but gravity 1. The default step is about three times the
   explicit limit (3,600 s at 642 cells, 2,057 s at 2,562).
   - At about half of it (`--max-wind 240`), gravity 3.7 and 30 and 1.2 L☉ run, and give
     the same climate at both grids.
   - 1.5 and 2 L☉ need about a third (`--max-wind 480`, tried at 642 cells).
-- What they are when they run, after three years: gravity 3.7, 337 K; gravity 30, 240 K
-  with an albedo of 0.53; 1.2 L☉, 326 K; 1.5 L☉, 363 K; 2 L☉, 409 K.
-- Gravity 1 starts at 1,146 K and never runs. The single column that makes the start lets
-  its two layers differ by a lapse rate per metre times their distance, which grows as
-  gravity falls: 46 K on Earth, about 450 K at 1 m/s². With that rate scaled by gravity
-  the start is 285 K (and 303 K for 321 K at 3.7).
+- What they are when they run, after three years at half the step (a third for 1.5 and
+  2 L☉): gravity 3.7, 334 K; gravity 30, 250 K with an albedo of 0.49; 1.2 L☉, 326 K;
+  1.5 L☉, 363 K; 2 L☉, 409 K.
+- Gravity 1 never runs: from a start of 285 K it blows up within three days at the
+  default step, at half of it and at a quarter. With the single column's lapse rate per
+  metre the start was 1,146 K: the temperature its two layers may differ by then grows as
+  gravity falls, 46 K on Earth and about 450 K at 1 m/s². Scaled with gravity, the default
+  since step 0.7, the start is 285 K, and 303 K for 321 K at gravity 3.7.
 - The stepper applies the physics lagged over two steps, which is stable while the step
   times the fastest physics rate is below 1. The step is set from the wind alone.
 - Hot wet air (1.2 L☉ and gravity 3.7, at 326 to 338 K): the unstable term is the moist
@@ -215,8 +220,8 @@ and 0.6._
   inside those ranges can stop with an error where a frozen or runaway climate is the
   valid result.
 - The larger planet (`worlds/larger-planet.world`) runs coupled at 2,562 cells and is cold:
-  267.6 K against the turned Earth's 290.2 K at the same sunlight, sea ice on 37% of the
-  sea, water vapour 8.0 kg/m² against 23.2. At one surface pressure, more gravity is less
+  270.5 K against the turned Earth's 290.2 K at the same sunlight, sea ice on 33% of the
+  sea, water vapour 9.0 kg/m² against 23.2. At one surface pressure, more gravity is less
   air and less water vapour above each square metre; how much colder that should make it
   is unchecked (O-19).
 - A star is its luminosity and distance only. Its colour is not modelled.

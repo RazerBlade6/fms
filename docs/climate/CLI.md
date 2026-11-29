@@ -569,6 +569,8 @@ model; `reference/earth/fit2.params` is an older fitted set for four layers. Swi
 built and off by default: `radiation.sun_angle`, `radiation.top_interface_profile`,
 `radiation.water_rotation` (1 is off), `moisture.clouds.inversion_cover`,
 `moisture.clouds.anvil_temperature` (0 is off) and `moisture.convection_below_top_layer`.
+`lapse_rate_with_gravity` is on by default (the single-column start's lapse rate scales
+with gravity; `false` is the rate per metre at every gravity).
 What each parameter does is in [DESIGN.md](DESIGN.md).
 
 **Outputs** in `output/climate/`. By default `run` writes the text files below and four

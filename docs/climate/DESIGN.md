@@ -545,7 +545,15 @@ beside the target and renames it.
 ## Climate run and spin-up (`fms-cli`)
 
 `fms-climate run` starts at rest from a radiative–convective equilibrium in
-hydrostatic balance with the terrain. The ocean starts shaped by the year's
+hydrostatic balance with the terrain.
+
+- The equilibrium is a two-layer single column's, with its own constants.
+- Its convective lapse rate scales with gravity (`lapse_rate_with_gravity`, on by
+  default; off is the rate per metre), so the difference its layers may hold is
+  Earth's on every planet.
+- The 3-D model's own lapse rates are not scaled.
+
+The ocean starts shaped by the year's
 sunlight. By default the ocean is **jumped** ahead. With currents the deep layer alone
 jumps, at the ends of years 4 and 7: each repeats that year's change for twenty
 more, moving no temperature over 3 K, and two true-time years follow (O-44).
