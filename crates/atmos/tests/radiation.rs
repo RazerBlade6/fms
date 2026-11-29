@@ -137,9 +137,9 @@ fn at_gravity(g: f64, with_gravity: bool) -> Equilibrium {
 }
 
 #[test]
-fn the_lapse_rate_with_gravity_is_off_by_default_and_the_same_at_earths_gravity() {
-    assert!(!PhysicsParams::default().lapse_rate_with_gravity);
-    assert!(!earth().params.lapse_rate_with_gravity);
+fn the_lapse_rate_with_gravity_is_on_by_default_and_the_same_at_earths_gravity() {
+    assert!(PhysicsParams::default().lapse_rate_with_gravity);
+    assert!(earth().params.lapse_rate_with_gravity);
     let (off, on) = (at_gravity(9.81, false), at_gravity(9.81, true));
     let bits = |e: &Equilibrium| {
         let f = &e.fluxes;

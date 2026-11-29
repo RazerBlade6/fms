@@ -162,11 +162,12 @@ fn the_larger_planet_runs_and_closes_its_budgets() {
 #[test]
 fn the_larger_planet_gives_its_pinned_global_means() {
     // Pinned as summary.txt prints it. The pin moves only with the model's
-    // defaults.
+    // defaults: it moved on 2026-11-29 when the single column's lapse rate
+    // began to scale with gravity by default (`lapse_rate_with_gravity`).
     assert_eq!(
         line(larger_planet_summary(), "Final-year global means"),
-        "Final-year global means: surface temperature 276.31 K, absorbed sunlight 206.2 W/m², \
-         outgoing longwave 199.9 W/m², planetary albedo 0.399"
+        "Final-year global means: surface temperature 277.36 K, absorbed sunlight 250.7 W/m², \
+         outgoing longwave 240.8 W/m², planetary albedo 0.269"
     );
 }
 
@@ -274,8 +275,9 @@ fn known_gap_luminosity_2_runs() {
 }
 
 /// The switch that scales the single column's lapse rate with gravity
-/// (O-103), as `--set` takes it.
-const WITH_GRAVITY: [&str; 2] = ["--set", "lapse_rate_with_gravity=true"];
+/// (O-103), on by default, turned off as `--set` takes it: the old rate per
+/// metre.
+const WITHOUT_GRAVITY: [&str; 2] = ["--set", "lapse_rate_with_gravity=false"];
 
 /// `run` on the smallest world with `args`, in `dir`; it must succeed.
 /// Returns its output directory and its standard error.
@@ -294,8 +296,8 @@ fn run_on_the_smallest_world(dir: &TempDir, name: &str, args: &[&str]) -> (PathB
 fn the_lapse_rate_with_gravity_changes_nothing_on_earths_planet() {
     let dir = TempDir::new("with-gravity-earth");
     let (off, on) = std::thread::scope(|scope| {
-        let off = scope.spawn(|| run_on_the_smallest_world(&dir, "off", &[]).0);
-        let on = scope.spawn(|| run_on_the_smallest_world(&dir, "on", &WITH_GRAVITY).0);
+        let off = scope.spawn(|| run_on_the_smallest_world(&dir, "off", &WITHOUT_GRAVITY).0);
+        let on = scope.spawn(|| run_on_the_smallest_world(&dir, "on", &[]).0);
         (off.join().unwrap(), on.join().unwrap())
     });
     let read = |out: &Path, name: &str| {
@@ -305,41 +307,42 @@ fn the_lapse_rate_with_gravity_changes_nothing_on_earths_planet() {
     for name in ["annual_cells.csv", "global_means.csv"] {
         assert!(
             read(&off, name) == read(&on, name),
-            "{name} differs with the lapse rate scaled with gravity at Earth's gravity"
+            "{name} differs without the lapse rate scaled with gravity at Earth's gravity"
         );
     }
     // The summaries differ only by the override's line.
     let off = String::from_utf8(read(&off, "summary.txt")).unwrap();
     let on = String::from_utf8(read(&on, "summary.txt")).unwrap();
-    let overrides: Vec<&str> = on
+    let overrides: Vec<&str> = off
         .lines()
         .filter(|l| l.starts_with("parameter override:"))
         .collect();
     assert_eq!(
         overrides,
-        ["parameter override: lapse_rate_with_gravity = true (default false)"]
+        ["parameter override: lapse_rate_with_gravity = false (default true)"]
     );
-    let rest: Vec<&str> = on
+    let rest: Vec<&str> = off
         .lines()
         .filter(|l| !l.starts_with("parameter override:"))
         .collect();
-    assert_eq!(rest, off.lines().collect::<Vec<_>>());
+    assert_eq!(rest, on.lines().collect::<Vec<_>>());
 }
 
 #[test]
 fn the_lapse_rate_with_gravity_moves_the_start_at_gravity_3_7() {
-    // The single column's own equilibria at gravity 3.7, off and on: the
-    // pins of `fms-atmos`'s `radiation.rs` (321.25 and 302.57 K).
+    // The single column's own equilibria at gravity 3.7, off and on (the
+    // default): the pins of `fms-atmos`'s `radiation.rs` (321.25 and
+    // 302.57 K).
     let dir = TempDir::new("with-gravity-3.7");
     let gravity = ["--gravity", "3.7"];
-    let with_gravity = [gravity.as_slice(), WITH_GRAVITY.as_slice()].concat();
+    let without_gravity = [gravity.as_slice(), WITHOUT_GRAVITY.as_slice()].concat();
     let (off, on) = std::thread::scope(|scope| {
         let off = scope.spawn(|| {
-            let output = run(&SMALLEST, &gravity, &dir.join("off"));
+            let output = run(&SMALLEST, &without_gravity, &dir.join("off"));
             String::from_utf8_lossy(&output.stderr).into_owned()
         });
         let on = scope.spawn(|| {
-            let output = run(&SMALLEST, &with_gravity, &dir.join("on"));
+            let output = run(&SMALLEST, &gravity, &dir.join("on"));
             String::from_utf8_lossy(&output.stderr).into_owned()
         });
         (off.join().unwrap(), on.join().unwrap())

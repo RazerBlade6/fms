@@ -163,11 +163,15 @@ fn state_hash(s: &fms_atmos::LayeredState) -> u64 {
 /// The aquaplanet's state after [`run`]`(8, 5.0)`. Pinned from the
 /// aquaplanet before land tiles existed (M2 step 10.2.2). If a test of it
 /// fails, first ask whether the change was meant to alter the ocean-only
-/// climate; only then paste in the new value. Last changed at M2.16.5: the
-/// switch of the defaults to the working set of 2026-11-28 (before it,
+/// climate; only then paste in the new value. Last changed at M3 step 0.7
+/// (2026-11-29), when `lapse_rate_with_gravity` became the default: the
+/// tests' model uses the Williamson cases' gravity, 9.80616 m/s², so the
+/// single column's rate is scaled by 9.80616/9.81 and the start moves
+/// (before it, `0x38ea_3474_cc87_02fa`, the switch of the defaults at
+/// M2.16.5 to the working set of 2026-11-28; before that,
 /// `0x7a68_46e3_c157_ecc4`, the switch of 2026-11-24 to the working set on
 /// six layers).
-const AQUAPLANET_GOLDEN: u64 = 0x38ea_3474_cc87_02fa;
+const AQUAPLANET_GOLDEN: u64 = 0xc0b7_59fb_bab0_4158;
 
 #[test]
 fn a_world_without_land_is_the_aquaplanet_bit_for_bit() {

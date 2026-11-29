@@ -827,24 +827,24 @@ mod tests {
     fn the_single_columns_lapse_rate_with_gravity_sets_and_reads_back() {
         let name = "lapse_rate_with_gravity";
         let mut p = PhysicsParams::default();
-        assert!(!p.lapse_rate_with_gravity);
-        assert!(list(&p).iter().any(|(n, v)| n == name && v == "false"));
-        set(&mut p, name, "true").unwrap();
         assert!(p.lapse_rate_with_gravity);
-        assert_eq!(get(&p, name).as_deref(), Some("true"));
+        assert!(list(&p).iter().any(|(n, v)| n == name && v == "true"));
+        set(&mut p, name, "false").unwrap();
+        assert!(!p.lapse_rate_with_gravity);
+        assert_eq!(get(&p, name).as_deref(), Some("false"));
         let e = set(&mut p, name, "1").unwrap_err();
         assert!(
             e.contains(name) && e.contains("neither true nor false"),
             "{e}"
         );
-        assert!(p.lapse_rate_with_gravity);
+        assert!(!p.lapse_rate_with_gravity);
         // The listing read back onto the defaults sets it again.
         let text = list_text(&p);
-        assert!(text.contains("lapse_rate_with_gravity = true\n"), "{text}");
+        assert!(text.contains("lapse_rate_with_gravity = false\n"), "{text}");
         let mut back = PhysicsParams::default();
         apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
         assert_eq!(format!("{back:?}"), format!("{p:?}"));
-        set(&mut p, name, "false").unwrap();
+        set(&mut p, name, "true").unwrap();
         assert_eq!(p, PhysicsParams::default());
     }
 

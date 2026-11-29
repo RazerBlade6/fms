@@ -364,8 +364,9 @@ pub struct PhysicsParams {
     /// differ by before they convect, and its surface air's offset from the
     /// lower layer, are on every planet what they are on Earth (a moist
     /// adiabat's lapse rate per metre grows with gravity, `Γ = g / c_p` for a
-    /// dry one). Off by default: the rate is `lapse_rate` per metre whatever
-    /// the gravity. At Earth's gravity the two are the same, bit for bit.
+    /// dry one). On by default. Off (`false`), the rate is the old one:
+    /// `lapse_rate` per metre whatever the gravity. At Earth's gravity the
+    /// two are the same, bit for bit.
     /// Only the single column ([`SingleColumn`], the 3-D model's start,
     /// [`initial_state`]) uses it; the 3-D model's lapse rates are
     /// [`RadiationParams::lapse_rate`] and the surface layer's.
@@ -549,7 +550,7 @@ impl Default for PhysicsParams {
             transfer: 1.3e-3,
             gust: 3.0,
             lapse_rate: 4.4e-3,
-            lapse_rate_with_gravity: false,
+            lapse_rate_with_gravity: true,
             convection_time: 2.0 * 3600.0,
             radiation_interval: 3.0 * 3600.0,
             transport_interval: 0.0,
@@ -571,7 +572,9 @@ impl PhysicsParams {
 
     /// The single column's lapse rate (K m⁻¹) at `gravity` (m s⁻²):
     /// [`lapse_rate`](Self::lapse_rate), times `gravity / 9.81` when
-    /// [`lapse_rate_with_gravity`](Self::lapse_rate_with_gravity) is on.
+    /// [`lapse_rate_with_gravity`](Self::lapse_rate_with_gravity) is on (the
+    /// default); with it off, the old rate, `lapse_rate` per metre at every
+    /// gravity.
     pub fn single_column_lapse_rate(&self, gravity: f64) -> f64 {
         if self.lapse_rate_with_gravity {
             // At Earth's gravity the factor is exactly 1.
@@ -4933,7 +4936,7 @@ mod tests {
     #[test]
     fn the_single_columns_lapse_rate_is_scaled_only_when_asked() {
         let (off, on) = (with_gravity(false), with_gravity(true));
-        assert!(!PhysicsParams::default().lapse_rate_with_gravity);
+        assert!(PhysicsParams::default().lapse_rate_with_gravity);
         for g in GRAVITIES {
             assert_eq!(off.single_column_lapse_rate(g), off.lapse_rate);
         }
