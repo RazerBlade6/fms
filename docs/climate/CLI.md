@@ -66,7 +66,8 @@ options.
 Every option except the three grid options and `--world` is also a world-file key. Values
 outside the ranges are clamped with a warning in the option's name and units (PLAN §4.1).
 A planet inside the ranges is not sure to run: gravity far from Earth's and a star
-brighter than the Sun at 1 AU stop with the blow-up check (O-103 in
+brighter than the Sun at 1 AU stop with the blow-up check at the default step.
+`--max-wind 240` halves the step, which lets most of them run (O-103 in
 [OBSERVATIONS-2.md](OBSERVATIONS-2.md)).
 
 ### World files

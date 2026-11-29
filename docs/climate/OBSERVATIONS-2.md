@@ -175,32 +175,39 @@ _Watching._
 - The turn fixes the map's longitudes by the point's meridian: a spin about the new pole
   is not offered.
 
-### O-103: Planets far from Earth's gravity and sunlight blow up
+### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
-_Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`)._
+_Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`); diagnosed at step 0.5._
 
-- Measured on the idealized continent at 642 cells over three years, one setting moved
-  from Earth's.
-  - They run: radius 1,000 to 20,000 km; gravity 20 m/s²; 0.5 and 0.8 L☉ (frozen, 204 and
-    220 K); 0.4 L☉ at 0.63 AU (292.1 K against 290.6 K under the Sun).
-  - They blow up within a month: gravity 1, 3.7 and 30 m/s²; 1.2 and 2 L☉.
-- The single-column start moves with gravity at 1 bar: 1,146 K at 1 m/s², 321 K at 3.7,
-  287 K at Earth's, 264 K at 30. It is 326 K at 1.2 L☉ and 398 K at 2. Every run that
-  starts above 320 K blows up; gravity 30 blows up from a cold start, on wind near the
-  pole.
-- The cause is not established. Two candidates are ruled out as the whole of it:
-  - the three lapse rates given per metre: scaled with gravity, they leave the start
-    unchanged (the single column keeps its own constants) and the runs still blow up, two
-    of them later;
-  - the air's mass per area: with the surface pressure scaled with gravity, gravity 30
-    runs, and gravity 3.7 starts hotter, at 438 K.
+- With the default step, gravity 1, 3.7 and 30 m/s² and stars of 1.2 and 2 L☉ blow up
+  within weeks, on the idealized continent at 642 and at 2,562 cells. Radius 1,000 to
+  20,000 km, gravity 14.5 and 20 m/s², 0.5 and 0.8 L☉ (frozen) and a 0.4 L☉ star at
+  0.63 AU run.
+- The step is the cause for all but gravity 1. The default step is about three times the
+  explicit limit (3,600 s at 642 cells, 2,057 s at 2,562).
+  - At about half of it (`--max-wind 240`), gravity 3.7 and 30 and 1.2 L☉ run, and give
+    the same climate at both grids.
+  - 1.5 and 2 L☉ need about a third (`--max-wind 480`, tried at 642 cells).
+- What they are when they run, after three years: gravity 3.7, 337 K; gravity 30, 240 K
+  with an albedo of 0.53; 1.2 L☉, 326 K; 1.5 L☉, 363 K; 2 L☉, 409 K.
+- Gravity 1 starts at 1,146 K and never runs. The single column that makes the start lets
+  its two layers differ by a lapse rate per metre times their distance, which grows as
+  gravity falls: 46 K on Earth, about 450 K at 1 m/s². With that rate scaled by gravity
+  the start is 285 K (and 303 K for 321 K at 3.7).
+- Not the cause, by test: the terrain; the physics interval (physics every 53 minutes on a
+  1,054 s step runs); the semi-implicit reference temperature (450 K for 300 K changes
+  nothing); the three lapse rates of the 3-D physics; the air's mass per area.
+- Not established: which term is unstable at the long step. Untested candidate: the
+  physics' held tendencies stepped by leapfrog, where thin air or hot wet air makes their
+  rates faster.
 - PLAN §4.1 supports gravity from 1 to 30 m/s² and stars from 0.05 to 20 L☉. A world
   inside those ranges can stop with an error where a frozen or runaway climate is the
   valid result.
 - The larger planet (`worlds/larger-planet.world`) runs coupled at 2,562 cells and is cold:
   267.6 K against the turned Earth's 290.2 K at the same sunlight, sea ice on 37% of the
   sea, water vapour 8.0 kg/m² against 23.2. At one surface pressure, more gravity is less
-  air above each square metre; how much colder that should make it is unchecked (O-19).
+  air and less water vapour above each square metre; how much colder that should make it
+  is unchecked (O-19).
 - A star is its luminosity and distance only. Its colour is not modelled.
 - The physics' constants are fitted on Earth and hold on the default layers only (O-81).
   The ocean's coefficients are Earth's, scaled by rotation alone.
