@@ -55,10 +55,8 @@ finished step is one or two lines.
 Every step is shown on Earth and on one imagined world. Step 2 is worked
 before step 1.
 M3 closes on 2026-12-27; what is unfinished then goes under Later.
-- [x] 0. Worlds from a file: the world file (`--world`) with an option for every
-  planet setting and `fms-climate world`; sea level given or placed by the ocean
-  fraction; a heightmap turned on the sphere, and the turned Earth; a planet with
-  another radius, gravity and star runs, within limits (O-103)
+- [x] 0. Worlds from a file (`--world`): every planet setting, sea level, a
+  turned heightmap and the turned Earth; other planets run within limits (O-103)
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
 - [ ] 2. Rolling monthly temperature and precipitation statistics
 - [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007
