@@ -36,7 +36,8 @@ would use (the defaults without any), one `name = value` per line. Its output is
 
 ### Options for every world
 
-Every command except `radiation-check` takes these; `world` takes all but the three grid options.
+Every command except `radiation-check` takes these; `world` takes all but the three grid
+options.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -59,8 +60,8 @@ Every command except `radiation-check` takes these; `world` takes all but the th
 | `--surface-pressure BAR` | 1.01325 | Surface pressure, 0.1–10 bar |
 | `--co2 PPM` | 420 | Atmospheric CO₂, 0–100,000 ppm |
 
-Every option except the three grid options and `--world` is also a world-file key.
-Values outside the ranges are clamped with a warning in the option's name and units (PLAN §4.1).
+Every option except the three grid options and `--world` is also a world-file key. Values
+outside the ranges are clamped with a warning in the option's name and units (PLAN §4.1).
 
 ### World files
 

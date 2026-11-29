@@ -70,7 +70,7 @@ ten conservative diffusion passes (O-30).
   grid.
 - One key table drives the parser, the printer and the option check. Each planet key
   names its option without `--`, its field of the planet, its unit scale and its range.
-- The command-line options read and write through the same table, so a file and an
+- The command-line options set their values through the same table, so a file and an
   option mean the same.
 - Values are validated by `Planet::new`, which clamps them. Messages name the key and its
   unit.
