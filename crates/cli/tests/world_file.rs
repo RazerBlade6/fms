@@ -152,7 +152,14 @@ fn world(args: &[&str]) -> String {
 #[test]
 fn a_placed_sea_level_is_reported_and_is_the_same_world_as_the_level_given() {
     let dir = TempDir::new("sea");
-    let options = ["--continent", "--ocean-fraction", "0.5"];
+    // A 20-day year, as the other real-binary tests run.
+    let options = [
+        "--continent",
+        "--ocean-fraction",
+        "0.5",
+        "--year-days",
+        "20",
+    ];
     let text = world(&options);
     assert!(text.contains("\nocean-fraction = 0.5 "), "{text}");
     let file = dir.join("half.world");
@@ -180,7 +187,10 @@ fn a_placed_sea_level_is_reported_and_is_the_same_world_as_the_level_given() {
     run(&by_options, &options);
     run(&by_file, &["--world", path]);
     let level = format!("{}", sea.level);
-    run(&by_level, &["--continent", "--sea-level", &level]);
+    run(
+        &by_level,
+        &["--continent", "--sea-level", &level, "--year-days", "20"],
+    );
     let read = |out: &Path, name: &str| {
         std::fs::read(out.join("climate").join(name))
             .unwrap_or_else(|e| panic!("{name} in {}: {e}", out.display()))

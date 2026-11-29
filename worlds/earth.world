@@ -8,6 +8,7 @@
 
 # Terrain
 heightmap = ../data/ETOPO_2022_v1_60s_N90W180_surface.tif  # GeoTIFF, or greyscale PNG
+sea-level = 0               # m in the terrain's heights; or ocean-fraction = 0–1
 
 # Planet
 radius = 6371               # km (1000–20000)
