@@ -2,7 +2,7 @@
 t1 = "test --workspace --lib --bins"
 t2 = "test --workspace"
 t3 = "test --workspace --release -- --ignored --skip known_gap"
-gaps = "test --workspace --release known_gap -- --ignored"
+gaps = "test --workspace --release --no-fail-fast known_gap -- --ignored"
 # M3's tier: every test but the atmosphere's own (which are most of t2's time).
 # For a commit that touches neither `fms-atmos` nor a crate it depends on
 # (ocean, grid, fields, sched, planet, math, restart). A commit that does, and
