@@ -65,6 +65,9 @@ options.
 
 Every option except the three grid options and `--world` is also a world-file key. Values
 outside the ranges are clamped with a warning in the option's name and units (PLAN §4.1).
+A planet inside the ranges is not sure to run: gravity far from Earth's and a star
+brighter than the Sun at 1 AU stop with the blow-up check (O-103 in
+[OBSERVATIONS-2.md](OBSERVATIONS-2.md)).
 
 ### World files
 
@@ -125,6 +128,9 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 - **`worlds/turned-earth.world`** is Earth's planet on the same relief with
   `north-pole = 0,0`: the Gulf of Guinea at the north pole, Antarctica on the equator at
   0° E, the old Arctic on the equator at 180°.
+- **`worlds/larger-planet.world`** is the turned Earth's relief on a larger planet of a
+  dimmer star: 8,000 km, 14.5 m/s², a 0.4 L☉ star at 0.63 AU (Earth's sunlight), a 207-day
+  year.
 
 ### Images
 
@@ -866,6 +872,9 @@ fms-climate world --continent --ocean-fraction 0.5
 # The turned Earth's terrain; a run of it at 2.5k cells
 fms-climate dump -f terrain.elevation --world worlds/turned-earth.world
 fms-climate run --world worlds/turned-earth.world --climate-frequency 16
+
+# A larger planet of a dimmer star, at 2.5k cells
+fms-climate run --world worlds/larger-planet.world --climate-frequency 16
 
 # Every physics parameter and its default, as a --params file
 fms-climate params > my.params

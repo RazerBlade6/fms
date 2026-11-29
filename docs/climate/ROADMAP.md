@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 0.4.
+**Next:** M3 step 2.
 
 ## M1 — Foundations
 
@@ -55,14 +55,10 @@ finished step is one or two lines.
 Every step is shown on Earth and on one imagined world. Step 2 is worked
 before step 1.
 M3 closes on 2026-12-27; what is unfinished then goes under Later.
-- [ ] 0. Worlds from a file
-  - [x] 0.1. The world file (`--world`): the heightmap and every planet
-    setting, an option for each, and `fms-climate world` to print one
-  - [x] 0.2. Sea level: given directly, or placed by the ocean fraction; the
-    sea's share reported for every world
-  - [x] 0.3. Turning a heightmap on the sphere; the imagined world: Earth
-    turned so that 0° N, 0° E is the north pole
-  - [ ] 0.4. A planet with another radius, gravity and star runs
+- [x] 0. Worlds from a file: the world file (`--world`) with an option for every
+  planet setting and `fms-climate world`; sea level given or placed by the ocean
+  fraction; a heightmap turned on the sphere, and the turned Earth; a planet with
+  another radius, gravity and star runs, within limits (O-103)
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
 - [ ] 2. Rolling monthly temperature and precipitation statistics
 - [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007

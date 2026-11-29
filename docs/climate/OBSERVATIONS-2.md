@@ -175,15 +175,35 @@ _Watching._
 - The turn fixes the map's longitudes by the point's meridian: a spin about the new pole
   is not offered.
 
-### O-103: Radius, gravity and the star have never been varied in a run
+### O-103: Planets far from Earth's gravity and sunlight blow up
 
-_Watching; step 0.4._
+_Open; known gaps in `crates/cli/tests/planets.rs` (`cargo gaps`)._
 
+- Measured on the idealized continent at 642 cells over three years, one setting moved
+  from Earth's.
+  - They run: radius 1,000 to 20,000 km; gravity 20 m/s²; 0.5 and 0.8 L☉ (frozen, 204 and
+    220 K); 0.4 L☉ at 0.63 AU (292.1 K against 290.6 K under the Sun).
+  - They blow up within a month: gravity 1, 3.7 and 30 m/s²; 1.2 and 2 L☉.
+- The single-column start moves with gravity at 1 bar: 1,146 K at 1 m/s², 321 K at 3.7,
+  287 K at Earth's, 264 K at 30. It is 326 K at 1.2 L☉ and 398 K at 2. Every run that
+  starts above 320 K blows up; gravity 30 blows up from a cold start, on wind near the
+  pole.
+- The cause is not established. Two candidates are ruled out as the whole of it:
+  - the three lapse rates given per metre: scaled with gravity, they leave the start
+    unchanged (the single column keeps its own constants) and the runs still blow up, two
+    of them later;
+  - the air's mass per area: with the surface pressure scaled with gravity, gravity 30
+    runs, and gravity 3.7 starts hotter, at 438 K.
+- PLAN §4.1 supports gravity from 1 to 30 m/s² and stars from 0.05 to 20 L☉. A world
+  inside those ranges can stop with an error where a frozen or runaway climate is the
+  valid result.
+- The larger planet (`worlds/larger-planet.world`) runs coupled at 2,562 cells and is cold:
+  267.6 K against the turned Earth's 290.2 K at the same sunlight, sea ice on 37% of the
+  sea, water vapour 8.0 kg/m² against 23.2. At one surface pressure, more gravity is less
+  air above each square metre; how much colder that should make it is unchecked (O-19).
+- A star is its luminosity and distance only. Its colour is not modelled.
 - The physics' constants are fitted on Earth and hold on the default layers only (O-81).
-  The radiation is calibrated, not resolved (O-19). The ocean's coefficients are Earth's,
-  scaled by rotation alone.
-- A preset far from Earth can fail late, at M5.11. Step 0.4 runs one such planet, and
-  what it finds is recorded here.
+  The ocean's coefficients are Earth's, scaled by rotation alone.
 
 ### O-108: What a moved sea level leaves unchanged
 
