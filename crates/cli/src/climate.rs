@@ -662,6 +662,15 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     );
     let world_settings = args.world.options.settings()?;
     let mut world = build_world_with(&args.world, &world_settings)?;
+    if let Some(path) = prescribed_sea
+        && world_settings.turn().is_some()
+    {
+        eprintln!(
+            "warning: --prescribed-sea {} is read in the turned world's latitudes and \
+             longitudes; a sea observed on the unturned terrain (Earth's) does not fit it",
+            path.display()
+        );
+    }
     let fields = Fields::register(&mut world)?;
     let planet_params = *world.planet.params();
     // Defaults, the dedicated options, then `--params` and `--set`.

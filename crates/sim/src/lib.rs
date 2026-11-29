@@ -29,7 +29,8 @@ use fms_sched::{Calendar, Scheduler, StepReport};
 pub use insolation::{DailyInsolation, Insolation};
 pub use probe::{Probe, ProbeError};
 pub use terrain::{
-    BLANK_OCEAN_ELEVATION, HeightmapImport, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel, TerrainFields,
+    BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel,
+    TerrainFields,
 };
 pub use world_file::{GridOptions, Terrain, WorldSettings};
 

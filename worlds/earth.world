@@ -8,6 +8,7 @@
 
 # Terrain
 heightmap = ../data/ETOPO_2022_v1_60s_N90W180_surface.tif  # GeoTIFF, or greyscale PNG
+north-pole = 90,0           # the terrain's LAT,LON put at the pole; 90,0 is no turn
 sea-level = 0               # m in the terrain's heights; or ocean-fraction = 0–1
 
 # Planet

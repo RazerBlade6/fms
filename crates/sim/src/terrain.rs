@@ -11,14 +11,20 @@
 //! sea level ([`World::set_heights`]). `L` is given, 0 by default, or placed
 //! so that the sea covers the planet's ocean fraction
 //! ([`fms_worldgen::place_sea_level`]).
+//!
+//! A heightmap or the idealized continent may be turned on the sphere
+//! first ([`NorthPole`], [`fms_worldgen::Turn`]): the world's cells read the
+//! terrain at their points rotated into the terrain's frame. The sea level
+//! is applied after the turn, as for an unturned terrain.
 
 use std::path::Path;
 use std::time::Instant;
 
 use fms_fields::{ColorScale, FieldError, FieldId, FieldRegistry, FieldSpec, Location};
 use fms_worldgen::subgrid::{slope, smooth_height, surface_height};
+use fms_worldgen::turn::check_north_pole;
 use fms_worldgen::{
-    Continent, HeightmapError, LoadOptions, SeaMask, TerrainStats, place_sea_level,
+    Continent, HeightmapError, LoadOptions, SeaMask, TerrainStats, Turn, place_sea_level,
 };
 
 use crate::World;
@@ -53,6 +59,83 @@ pub enum SeaLevel {
 impl Default for SeaLevel {
     fn default() -> Self {
         SeaLevel::Given(0.0)
+    }
+}
+
+/// The point of a terrain, in the terrain's own latitude and longitude
+/// (degrees), that is the world's north pole: the terrain is turned about
+/// the horizontal axis through the point's meridian until the point is at
+/// the pole ([`Turn`]). The default, `90,0`, and any latitude of exactly
+/// 90 are no turn. Written `LAT,LON`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NorthPole {
+    lat: f64,
+    lon: f64,
+}
+
+impl Default for NorthPole {
+    fn default() -> Self {
+        Self {
+            lat: 90.0,
+            lon: 0.0,
+        }
+    }
+}
+
+impl NorthPole {
+    /// The terrain's point at `lat` north, `lon` east (degrees). An error
+    /// unless the latitude is finite and within −90..=90 and the longitude
+    /// finite. A zero given as `-0` is kept as `0`.
+    pub fn new(lat: f64, lon: f64) -> Result<Self, String> {
+        check_north_pole(lat, lon)?;
+        // `-0 + 0` is `0`, so a `-0` never prints.
+        Ok(Self {
+            lat: lat + 0.0,
+            lon: lon + 0.0,
+        })
+    }
+
+    /// The point's latitude in the terrain (degrees north).
+    pub fn lat(&self) -> f64 {
+        self.lat
+    }
+
+    /// The point's longitude in the terrain (degrees east).
+    pub fn lon(&self) -> f64 {
+        self.lon
+    }
+
+    /// Whether the terrain is turned: a latitude other than 90.
+    pub fn is_turned(&self) -> bool {
+        self.lat != 90.0
+    }
+
+    /// The turn, or `None` for no turn.
+    pub fn turn(&self) -> Option<Turn> {
+        Turn::new(self.lat, self.lon).expect("a north pole is checked when it is made")
+    }
+}
+
+impl std::fmt::Display for NorthPole {
+    /// `LAT,LON`, each as Rust prints an `f64` (the shortest decimal that
+    /// reads back to the same bits).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{},{}", self.lat, self.lon)
+    }
+}
+
+impl std::str::FromStr for NorthPole {
+    type Err = String;
+
+    /// `LAT,LON` in degrees, spaces round either allowed.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let (lat, lon) = s.split_once(',').ok_or("expected LAT,LON in degrees")?;
+        let number = |what: &str, x: &str| {
+            x.trim()
+                .parse::<f64>()
+                .map_err(|_| format!("the {what} `{}` is not a number", x.trim()))
+        };
+        Self::new(number("latitude", lat)?, number("longitude", lon)?)
     }
 }
 
@@ -296,6 +379,19 @@ impl World {
         png_range: Option<(f64, f64)>,
         sea_level: SeaLevel,
     ) -> Result<HeightmapImport, HeightmapError> {
+        self.load_heightmap_turned(path, png_range, sea_level, None)
+    }
+
+    /// [`load_heightmap_with_sea`](Self::load_heightmap_with_sea) with the
+    /// heightmap turned by `turn` ([`fms_worldgen::resample_turned`]), or
+    /// not turned for `None`.
+    pub fn load_heightmap_turned(
+        &mut self,
+        path: &Path,
+        png_range: Option<(f64, f64)>,
+        sea_level: SeaLevel,
+        turn: Option<&Turn>,
+    ) -> Result<HeightmapImport, HeightmapError> {
         let t = Instant::now();
         let options = LoadOptions {
             png_range,
@@ -304,10 +400,11 @@ impl World {
         let raster = fms_worldgen::load(path, &options)?;
         let read_seconds = t.elapsed().as_secs_f64();
         let t = Instant::now();
-        self.set_heights(
-            fms_worldgen::resample(&raster, &self.terrain.mesh),
-            sea_level,
-        );
+        let heights = match turn {
+            None => fms_worldgen::resample(&raster, &self.terrain.mesh),
+            Some(turn) => fms_worldgen::resample_turned(&raster, &self.terrain.mesh, turn),
+        };
+        self.set_heights(heights, sea_level);
         Ok(HeightmapImport {
             size: (raster.width(), raster.height()),
             read_seconds,
@@ -323,7 +420,19 @@ impl World {
     /// [`set_idealized_continent`](Self::set_idealized_continent) with the
     /// sea level `sea_level` ([`set_heights`](Self::set_heights)).
     pub fn set_idealized_continent_with_sea(&mut self, sea_level: SeaLevel) {
-        let heights = Continent::default().elevation(self.terrain.mesh.cell_centers());
+        self.set_idealized_continent_turned(sea_level, None);
+    }
+
+    /// [`set_idealized_continent_with_sea`](Self::set_idealized_continent_with_sea)
+    /// with the continent turned by `turn`: each cell takes the continent's
+    /// height at its centre rotated into the continent's frame. `None` is
+    /// no turn.
+    pub fn set_idealized_continent_turned(&mut self, sea_level: SeaLevel, turn: Option<&Turn>) {
+        let centers = self.terrain.mesh.cell_centers();
+        let heights = match turn {
+            None => Continent::default().elevation(centers),
+            Some(turn) => Continent::default().elevation(&turn.terrain_points(centers)),
+        };
         self.set_heights(heights, sea_level);
     }
 
@@ -459,6 +568,27 @@ mod tests {
                 assert_eq!(*s == 1.0, *z <= 0.0);
             }
         }
+    }
+
+    #[test]
+    fn the_turned_continents_land_fraction_is_pinned() {
+        // The idealized continent turned so that its 0° N 0° E is the north
+        // pole (`north-pole = 0,0`), on the small world; taken when the turn
+        // was built (M3 step 0.3).
+        const PINNED: u64 = 0x66e4_bc24_abc9_a667;
+        let mut w = world(20, 8, 6.371e6);
+        let turn = NorthPole::new(0.0, 0.0).unwrap().turn();
+        assert!(turn.is_some());
+        w.set_idealized_continent_turned(SeaLevel::default(), turn.as_ref());
+        let now = hash(&w.fields.read(w.core.terrain.land_fraction));
+        assert_eq!(now, PINNED, "{now:#018x}");
+        // Turned, the continent's land is elsewhere than unturned.
+        let mut unturned = world(20, 8, 6.371e6);
+        unturned.set_idealized_continent();
+        assert_ne!(
+            now,
+            hash(&unturned.fields.read(unturned.core.terrain.land_fraction))
+        );
     }
 
     #[test]

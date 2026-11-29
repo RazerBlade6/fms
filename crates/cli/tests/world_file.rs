@@ -3,7 +3,9 @@
 //! time): `world`'s output read back prints the same text, and a run given
 //! the settings as a world file writes the same text files, byte for byte,
 //! as the run given them as options; a sea level placed for an ocean
-//! fraction is reported, and is the same world as that level given.
+//! fraction is reported, and is the same world as that level given; and a
+//! turned terrain is reported and changes the run, while a north pole of
+//! 90,0 changes nothing.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -72,8 +74,8 @@ fn fms(args: &[&str]) -> Output {
 }
 
 /// `fms-climate run` on the smallest world with `args`, its output in
-/// `out`.
-fn run(out: &Path, args: &[&str]) {
+/// `out`; returns the process's output.
+fn run(out: &Path, args: &[&str]) -> Output {
     let out = out.to_str().unwrap();
     let mut all = vec![
         "run",
@@ -95,7 +97,7 @@ fn run(out: &Path, args: &[&str]) {
         out,
     ];
     all.extend_from_slice(args);
-    fms(&all);
+    fms(&all)
 }
 
 #[test]
@@ -236,6 +238,69 @@ fn a_placed_sea_level_is_reported_and_is_the_same_world_as_the_level_given() {
         assert!(
             read(&by_options, name) == read(&by_level, name),
             "{name} differs between the placed level and the level given"
+        );
+    }
+}
+
+#[test]
+fn a_turned_continent_is_reported_and_changes_the_run_and_90_0_changes_nothing() {
+    let dir = TempDir::new("turn");
+    // A 20-day year, as the other real-binary tests run.
+    let turned = ["--continent", "--north-pole", "0,0", "--year-days", "20"];
+    let text = world(&turned);
+    assert!(text.contains("\nnorth-pole = 0,0 "), "{text}");
+    let file = dir.join("turned.world");
+    std::fs::write(&file, &text).unwrap();
+    let path = file.to_str().unwrap();
+    assert_eq!(world(&["--world", path]), text);
+
+    let by_options = dir.join("options");
+    let by_file = dir.join("file");
+    let unturned = dir.join("unturned");
+    let ninety = dir.join("ninety");
+    let stderr = |o: Output| String::from_utf8(o.stderr).unwrap();
+    let options_err = stderr(run(&by_options, &turned));
+    let file_err = stderr(run(&by_file, &["--world", path]));
+    let unturned_err = stderr(run(&unturned, &["--continent", "--year-days", "20"]));
+    let ninety_err = stderr(run(
+        &ninety,
+        &["--continent", "--north-pole", "90,0", "--year-days", "20"],
+    ));
+    let read = |out: &Path, name: &str| {
+        std::fs::read(out.join("climate").join(name))
+            .unwrap_or_else(|e| panic!("{name} in {}: {e}", out.display()))
+    };
+    for name in [
+        "summary.txt",
+        "annual_cells.csv",
+        "global_means.csv",
+        "world.txt",
+    ] {
+        assert!(
+            read(&by_options, name) == read(&by_file, name),
+            "{name} differs between the options and the world file"
+        );
+    }
+    assert_eq!(read(&by_file, "world.txt"), text.as_bytes());
+    // The turn is reported after the terrain, before the sea; an unturned
+    // world says nothing of it.
+    let line = "terrain: turned, its 0N 0E at the north pole and its north pole at 0N 180E";
+    for err in [&options_err, &file_err] {
+        let at = err
+            .find(line)
+            .unwrap_or_else(|| panic!("no `{line}` in\n{err}"));
+        assert!(at < err.find("\nsea: ").unwrap(), "{err}");
+    }
+    for err in [&unturned_err, &ninety_err] {
+        assert!(!err.contains("terrain: turned"), "{err}");
+    }
+    // Turned, the continent's climate is another.
+    assert!(read(&by_options, "annual_cells.csv") != read(&unturned, "annual_cells.csv"));
+    // A north pole of 90,0 is no turn: the same run.
+    for name in ["annual_cells.csv", "global_means.csv", "summary.txt"] {
+        assert!(
+            read(&ninety, name) == read(&unturned, name),
+            "{name} differs with --north-pole 90,0"
         );
     }
 }

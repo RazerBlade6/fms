@@ -8,8 +8,10 @@
 //! without the `--`, and takes that option's units:
 //!
 //! - the terrain: `heightmap` (a path, relative to the world file's
-//!   directory), `heightmap-range` (`MIN,MAX` in m, PNG only) and
-//!   `continent` (`true` or `false`);
+//!   directory), `heightmap-range` (`MIN,MAX` in m, PNG only),
+//!   `continent` (`true` or `false`) and `north-pole` (`LAT,LON` in
+//!   degrees: the terrain's point turned to the world's north pole, for a
+//!   heightmap or the continent; [`NorthPole`]);
 //! - the sea, one of: `sea-level` (m, in the terrain's heights, subtracted
 //!   from them) or `ocean-fraction` (0–1: the level is placed so that the sea
 //!   covers that share of the sphere; [`OCEAN_FRACTION_KEY`]);
@@ -17,24 +19,25 @@
 //!   but its ocean fraction, which is the sea's key.
 //!
 //! A key left out keeps Earth's value, the terrain defaults to a blank
-//! ocean and the sea level to 0, so a file may hold a single line. The grid
-//! (its frequencies and steps per day) is not part of a world: one world
-//! runs on any grid.
+//! ocean, unturned (`north-pole = 90,0`), and the sea level to 0, so a
+//! file may hold a single line. The grid (its frequencies and steps per
+//! day) is not part of a world: one world runs on any grid.
 //!
 //! Numbers outside their ranges are not errors here: [`Planet::new`] clamps
 //! them, and [`describe_adjustment`] reports what it changed in the keys'
 //! units; a sea level that is not a finite number is an error, and so are
-//! `sea-level` and `ocean-fraction` together. The printer writes each value
-//! as the shortest decimal that reads back to the same bits, so a printed
-//! world reads back exactly.
+//! `sea-level` and `ocean-fraction` together, and so is a `north-pole`
+//! that is not a finite latitude within −90..90 and a finite longitude.
+//! The printer writes each value as the shortest decimal that reads back to
+//! the same bits, so a printed world reads back exactly.
 
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use fms_planet::{Adjustment, Planet, PlanetParams};
-use fms_worldgen::HeightmapError;
+use fms_worldgen::{HeightmapError, Turn};
 
-use crate::{BLANK_OCEAN_ELEVATION, HeightmapImport, SeaLevel, World, WorldConfig};
+use crate::{BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SeaLevel, World, WorldConfig};
 
 /// Where a world's terrain comes from.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -54,7 +57,7 @@ pub enum Terrain {
 }
 
 /// A world: its terrain and its planet. `Default` is a blank ocean on
-/// Earth at sea level 0.
+/// Earth at sea level 0, unturned.
 ///
 /// The sea level is given, or placed for the planet's
 /// [`ocean_fraction`](PlanetParams::ocean_fraction), which is in force only
@@ -66,6 +69,10 @@ pub enum Terrain {
 pub struct WorldSettings {
     /// Where the terrain comes from.
     pub terrain: Terrain,
+    /// The terrain's point that is the world's north pole: a turn of a
+    /// heightmap or the continent, unused on a blank ocean
+    /// ([`turn`](Self::turn)).
+    pub north_pole: NorthPole,
     /// How the sea level is set.
     pub sea_level: SeaLevel,
     /// The planet, as given (before [`Planet::new`]'s validation).
@@ -249,12 +256,13 @@ pub const OCEAN_FRACTION_KEY: PlanetKey = planet_key!(
     false
 );
 
-/// The terrain's keys, with the sea's two (`sea-level` and
-/// [`OCEAN_FRACTION_KEY`]'s), of which a world takes one.
-pub const TERRAIN_KEYS: [&str; 5] = [
+/// The terrain's keys, the turn's (`north-pole`), and the sea's two
+/// (`sea-level` and [`OCEAN_FRACTION_KEY`]'s), of which a world takes one.
+pub const TERRAIN_KEYS: [&str; 6] = [
     "heightmap",
     "heightmap-range",
     "continent",
+    "north-pole",
     "sea-level",
     "ocean-fraction",
 ];
@@ -406,6 +414,7 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
     let mut heightmap: Option<(PathBuf, usize)> = None;
     let mut png_range = None;
     let mut continent: Option<(bool, usize)> = None;
+    let mut north_pole = NorthPole::default();
     let mut sea_level: Option<(f64, usize)> = None;
     let mut ocean_fraction: Option<(f64, usize)> = None;
     for (k, raw) in text.lines().enumerate() {
@@ -462,6 +471,11 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
                 };
                 continent = Some((on, line));
             }
+            "north-pole" => {
+                north_pole = value
+                    .parse()
+                    .map_err(|e| error(line, format!("`north-pole = {value}`: {e}")))?;
+            }
             "sea-level" => {
                 let v = number(value).map_err(|e| error(line, e))?;
                 check_sea_level(v).map_err(|e| error(line, e))?;
@@ -492,6 +506,7 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
     };
     let mut settings = WorldSettings {
         terrain,
+        north_pole,
         planet,
         ..WorldSettings::default()
     };
@@ -636,6 +651,7 @@ impl WorldSettings {
         (
             WorldSettings {
                 terrain: self.terrain.clone(),
+                north_pole: self.north_pole,
                 sea_level: self.sea_level,
                 planet: *planet.params(),
             },
@@ -656,6 +672,7 @@ impl WorldSettings {
         };
         Ok(WorldSettings {
             terrain,
+            north_pole: self.north_pole,
             sea_level: self.sea_level,
             planet: self.planet,
         })
@@ -691,9 +708,11 @@ impl WorldSettings {
     }
 
     /// The settings as a world file, which [`parse`] reads back to the same
-    /// settings: a header, the terrain's keys that are set and the sea's one
-    /// key (`sea-level`, also when it is 0, or `ocean-fraction`), then every
-    /// planet key with its unit and range.
+    /// settings: a header, the terrain's keys that are set, its
+    /// `north-pole` (for a heightmap or the continent, also when it is
+    /// `90,0`; a blank ocean's is unused, not printed, and so reads back as
+    /// `90,0`), and the sea's one key (`sea-level`, also when it is 0, or
+    /// `ocean-fraction`), then every planet key with its unit and range.
     pub fn to_text(&self) -> String {
         let mut text = String::from(
             "# A world for fms-climate: its terrain and its planet. `--world FILE` reads this\n\
@@ -753,6 +772,13 @@ impl WorldSettings {
                 }
             }
         }
+        if self.terrain != Terrain::BlankOcean {
+            line(
+                &mut text,
+                &format!("north-pole = {}", self.north_pole),
+                "the terrain's LAT,LON put at the pole; 90,0 is no turn",
+            );
+        }
         match self.sea_level {
             SeaLevel::Given(metres) => line(
                 &mut text,
@@ -789,10 +815,11 @@ impl WorldSettings {
         })
     }
 
-    /// Give `world` this terrain at this sea level ([`World::set_heights`];
-    /// a placed level's target is `world`'s planet's ocean fraction). A
-    /// blank ocean at a given level of 0 is the new world's terrain as it
-    /// is, and is left alone. Returns what a heightmap's import read.
+    /// Give `world` this terrain, turned ([`turn`](Self::turn)), at this sea
+    /// level ([`World::set_heights`]; a placed level's target is `world`'s
+    /// planet's ocean fraction). A blank ocean at a given level of 0 is the
+    /// new world's terrain as it is, and is left alone. Returns what a
+    /// heightmap's import read.
     pub fn apply_terrain(
         &self,
         world: &mut World,
@@ -806,12 +833,21 @@ impl WorldSettings {
                 Ok(None)
             }
             Terrain::Continent => {
-                world.set_idealized_continent_with_sea(self.sea_level);
+                world.set_idealized_continent_turned(self.sea_level, self.turn().as_ref());
                 Ok(None)
             }
             Terrain::Heightmap { path, png_range } => world
-                .load_heightmap_with_sea(path, *png_range, self.sea_level)
+                .load_heightmap_turned(path, *png_range, self.sea_level, self.turn().as_ref())
                 .map(Some),
+        }
+    }
+
+    /// The turn the terrain is given: `None` when the north pole is no
+    /// turn, and for a blank ocean, which a turn does not change.
+    pub fn turn(&self) -> Option<Turn> {
+        match self.terrain {
+            Terrain::BlankOcean => None,
+            _ => self.north_pole.turn(),
         }
     }
 

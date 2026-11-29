@@ -56,7 +56,7 @@ use clap::{Args, Parser, Subcommand};
 use fms_fields::{ColorScale, FieldKey};
 use fms_planet::Hemisphere;
 use fms_sim::world_file;
-use fms_sim::{GridOptions, Probe, World, WorldSettings};
+use fms_sim::{GridOptions, NorthPole, Probe, World, WorldSettings};
 use glam::DVec3;
 
 use crate::arrows::ArrowLayout;
@@ -116,10 +116,10 @@ enum Command {
     /// and of the basins, without running anything.
     Basins(basins::BasinsArgs),
     /// Print the world that a command with these options would use, as a
-    /// world file (`--world FILE` reads it): the terrain, its sea level or
-    /// ocean fraction, and every planet setting, validated, with units and
-    /// ranges. Builds no grid and reads
-    /// no heightmap; a heightmap's path is printed absolute.
+    /// world file (`--world FILE` reads it): the terrain and its north pole,
+    /// its sea level or ocean fraction, and every planet setting, validated,
+    /// with units and ranges. Builds no grid and reads no heightmap; a
+    /// heightmap's path is printed absolute.
     World(WorldOptions),
     /// Feed the model's clear-sky radiation observed columns
     /// (`scripts/build_columns.py`) and compare its outgoing longwave with
@@ -178,6 +178,13 @@ struct WorldOptions {
     /// Replaces a world file's terrain.
     #[arg(long, conflicts_with = "heightmap")]
     continent: bool,
+    /// Turn the terrain (a heightmap or the continent) so that its point at
+    /// LAT north, LON east (degrees, in its own coordinates; LAT within
+    /// -90..90) is the world's north pole, rotating it along that point's
+    /// meridian; its own north pole goes to LAT, LON + 180. Default 90,0: no
+    /// turn. Unused on a blank ocean. Replaces a world file's north pole.
+    #[arg(long, value_name = "LAT,LON", value_parser = parse_north_pole, allow_hyphen_values = true)]
+    north_pole: Option<NorthPole>,
     /// Sea level (m, in the terrain's heights, any finite number), subtracted
     /// from them: 100 floods the land up to 100 m, -100 drains the sea's top
     /// 100 m. Default 0. Replaces a world file's sea level or ocean fraction.
@@ -261,6 +268,9 @@ impl WorldOptions {
             }
         }
         settings.override_terrain(self.heightmap.clone(), self.heightmap_range, self.continent);
+        if let Some(pole) = self.north_pole {
+            settings.north_pole = pole;
+        }
         settings
             .override_sea(self.sea_level, self.ocean_fraction)
             .map_err(|e| format!("--{e}"))?;
@@ -377,6 +387,10 @@ fn parse_range(s: &str) -> Result<(f64, f64), String> {
     world_file::parse_range(s)
 }
 
+fn parse_north_pole(s: &str) -> Result<NorthPole, String> {
+    s.parse()
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
@@ -439,8 +453,24 @@ fn build_world_with(args: &WorldArgs, settings: &WorldSettings) -> Result<World,
             import.resample_seconds,
         );
     }
+    if let Some(line) = turn_line(settings) {
+        eprintln!("{line}");
+    }
     eprintln!("sea: {}", world.sea());
     Ok(world)
+}
+
+/// What a turned world reports, or `None` when its terrain is not turned:
+/// `terrain: turned, its 0N 0E at the north pole and its north pole at
+/// 0N 180E`.
+fn turn_line(settings: &WorldSettings) -> Option<String> {
+    settings.turn()?;
+    let pole = settings.north_pole;
+    Some(format!(
+        "terrain: turned, its {} at the north pole and its north pole at {}",
+        coord_label(pole.lat(), pole.lon(), " "),
+        coord_label(pole.lat(), pole.lon() + 180.0, " ")
+    ))
 }
 
 /// `fms-climate world`: the world these options give, as a world file on
@@ -1191,5 +1221,77 @@ radius = 3390
                 .is_err()
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_north_pole_option_replaces_the_files_and_a_replaced_terrain_keeps_it() {
+        let dir = std::env::temp_dir().join(format!("fms-cli-pole-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("turned.world");
+        std::fs::write(&file, "heightmap = h.png\nnorth-pole = 0,0\nco2 = 280\n").unwrap();
+        let f = file.to_str().unwrap();
+        let settings = |args: &[&str]| {
+            WorldOptions::parse_from(["world"].iter().copied().chain(args.iter().copied()))
+                .settings()
+                .unwrap()
+        };
+        let pole = |lat, lon| NorthPole::new(lat, lon).unwrap();
+        assert_eq!(settings(&["--world", f]).north_pole, pole(0.0, 0.0));
+        // --north-pole replaces the file's, and leaves the rest.
+        let s = settings(&["--world", f, "--north-pole", "-37.5,122"]);
+        assert_eq!(s.north_pole, pole(-37.5, 122.0));
+        assert_eq!(s.planet.co2_ppm, 280.0);
+        assert!(matches!(s.terrain, fms_sim::Terrain::Heightmap { .. }));
+        assert_eq!(
+            settings(&["--world", f, "--north-pole", "90,0"]).north_pole,
+            NorthPole::default()
+        );
+        // A terrain replaced on the command line keeps the file's turn.
+        let s = settings(&["--world", f, "--continent"]);
+        assert_eq!(s.terrain, fms_sim::Terrain::Continent);
+        assert_eq!(s.north_pole, pole(0.0, 0.0));
+        let s = settings(&["--world", f, "--heightmap", "other.tif"]);
+        assert_eq!(s.north_pole, pole(0.0, 0.0));
+        // Without either, no turn.
+        assert_eq!(settings(&["--continent"]).north_pole, NorthPole::default());
+        // Bad values are refused when the options are parsed.
+        for bad in ["91,0", "nan,0", "10", "a,b", "0,inf"] {
+            assert!(
+                WorldOnly::try_parse_from(["world", "--north-pole", bad]).is_err(),
+                "{bad}"
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_turned_world_says_where_its_pole_and_the_terrains_went() {
+        let settings = |args: &[&str]| {
+            WorldOptions::parse_from(["world"].iter().copied().chain(args.iter().copied()))
+                .settings()
+                .unwrap()
+        };
+        assert_eq!(
+            turn_line(&settings(&["--continent", "--north-pole", "0,0"])).as_deref(),
+            Some("terrain: turned, its 0N 0E at the north pole and its north pole at 0N 180E")
+        );
+        assert_eq!(
+            turn_line(&settings(&[
+                "--heightmap",
+                "h.tif",
+                "--north-pole",
+                "37,-122"
+            ]))
+            .as_deref(),
+            Some("terrain: turned, its 37N 122W at the north pole and its north pole at 37N 58E")
+        );
+        // No turn, and a blank ocean (which a turn does not change), say
+        // nothing.
+        assert_eq!(turn_line(&settings(&["--continent"])), None);
+        assert_eq!(
+            turn_line(&settings(&["--continent", "--north-pole", "90,45"])),
+            None
+        );
+        assert_eq!(turn_line(&settings(&["--north-pole", "0,0"])), None);
     }
 }

@@ -687,3 +687,156 @@ fn the_command_lines_sea_replaces_the_files() {
         assert!(s.override_sea(Some(1.0), Some(0.5)).is_err());
     }
 }
+
+#[test]
+fn the_north_pole_prints_for_a_heightmap_and_the_continent_and_reads_back() {
+    use fms_sim::NorthPole;
+    let terrains = [
+        Terrain::Continent,
+        Terrain::Heightmap {
+            path: std::env::temp_dir().join("h.png"),
+            png_range: Some((-100.0, 900.0)),
+        },
+    ];
+    for terrain in terrains {
+        for (lat, lon, printed) in [
+            (90.0, 0.0, "90,0"),
+            (90.0, 123.0, "90,123"),
+            (0.0, 0.0, "0,0"),
+            (-90.0, 0.0, "-90,0"),
+            (37.5, -122.25, "37.5,-122.25"),
+            (-0.0, -0.0, "0,0"),
+            (12.0, 725.5, "12,725.5"),
+        ] {
+            let s = WorldSettings {
+                terrain: terrain.clone(),
+                north_pole: NorthPole::new(lat, lon).unwrap(),
+                ..WorldSettings::default()
+            };
+            let text = s.to_text();
+            let line = format!("\nnorth-pole = {printed} ");
+            assert!(text.contains(&line), "no `{line}` in\n{text}");
+            assert_eq!(text.matches("\nnorth-pole = ").count(), 1);
+            // In the terrain section, before the sea's key and the planet's.
+            let at = text.find(&line).unwrap();
+            assert!(at < text.find("\nsea-level = ").unwrap());
+            assert!(at < text.find("# Planet").unwrap());
+            assert_eq!(read(&text).unwrap(), s);
+        }
+    }
+    // Every bit of a pole reads back.
+    let mut rng = Lcg(0x5eed_0e01_e000_0003);
+    for _ in 0..2000 {
+        let pole = NorthPole::new(180.0 * rng.unit() - 90.0, 1440.0 * rng.unit() - 720.0).unwrap();
+        let s = WorldSettings {
+            terrain: Terrain::Continent,
+            north_pole: pole,
+            ..WorldSettings::default()
+        };
+        let back = read(&s.to_text()).unwrap();
+        assert_eq!(back.north_pole.lat().to_bits(), pole.lat().to_bits());
+        assert_eq!(back.north_pole.lon().to_bits(), pole.lon().to_bits());
+    }
+    // A blank ocean's pole is unused and not printed.
+    let s = WorldSettings {
+        north_pole: NorthPole::new(0.0, 0.0).unwrap(),
+        ..WorldSettings::default()
+    };
+    assert!(!s.to_text().contains("north-pole"));
+    assert_eq!(s.turn(), None);
+}
+
+#[test]
+fn a_north_pole_out_of_range_or_not_lat_lon_is_an_error_naming_the_line() {
+    for value in [
+        "91,0", "-90.5,0", "nan,0", "0,NaN", "inf,0", "0,-inf", "10", "a,b", "1,b", "",
+    ] {
+        let text = format!("continent = true\nco2 = 300\nnorth-pole = {value}\n");
+        let (line, message) = line_error(&text);
+        assert_eq!(line, 3, "{value}");
+        assert!(
+            message.contains("north-pole") || message.contains("NAME = VALUE"),
+            "{value}: {message}"
+        );
+    }
+    let (_, message) = line_error("north-pole = 91,0\n");
+    assert!(
+        message.contains("latitude") && message.contains("91"),
+        "{message}"
+    );
+    let (_, message) = line_error("north-pole = 10\n");
+    assert!(message.contains("LAT,LON"), "{message}");
+    let (_, message) = line_error("north-pole = a,b\n");
+    assert!(message.contains("not a number"), "{message}");
+    assert_eq!(line_error("north-pole = 0,0\nnorth-pole = 1,1\n").0, 2);
+    // Whitespace round either number is allowed, and the limits are in.
+    for (value, lat, lon) in [(" 90 , -180 ", 90.0, -180.0), ("-90,1e3", -90.0, 1000.0)] {
+        let s = read(&format!("continent = true\nnorth-pole = {value}\n")).unwrap();
+        assert_eq!((s.north_pole.lat(), s.north_pole.lon()), (lat, lon));
+    }
+}
+
+#[test]
+fn a_one_line_north_pole_file_changes_only_the_turn() {
+    use fms_sim::NorthPole;
+    let s = read("north-pole = 0,0\n").unwrap();
+    assert_eq!(
+        s,
+        WorldSettings {
+            north_pole: NorthPole::new(0.0, 0.0).unwrap(),
+            ..WorldSettings::default()
+        }
+    );
+    assert_ne!(s, WorldSettings::default());
+    assert_eq!(s.planet, PlanetParams::earth());
+    assert_eq!(s.terrain, Terrain::BlankOcean);
+    assert_eq!(s.sea_level, fms_sim::SeaLevel::default());
+    // On a blank ocean it is no turn: the world is the default one.
+    let (turned, _) = s.build(GRID).unwrap();
+    let (default, _) = WorldSettings::default().build(GRID).unwrap();
+    assert_eq!(terrain_bits(&turned), terrain_bits(&default));
+    // The default is 90,0.
+    assert_eq!(WorldSettings::default().north_pole.lat(), 90.0);
+    assert_eq!(WorldSettings::default().north_pole.lon(), 0.0);
+    assert!(!WorldSettings::default().north_pole.is_turned());
+}
+
+#[test]
+fn a_replaced_terrain_keeps_the_files_north_pole() {
+    use fms_sim::NorthPole;
+    let file = read("heightmap = file.png\nnorth-pole = 0,0\n").unwrap();
+    let mut s = file.clone();
+    s.override_terrain(None, None, true);
+    assert_eq!(s.terrain, Terrain::Continent);
+    assert_eq!(s.north_pole, NorthPole::new(0.0, 0.0).unwrap());
+    assert!(s.turn().is_some());
+    let mut s = read("continent = true\nnorth-pole = 37,-122\n").unwrap();
+    s.override_terrain(Some(PathBuf::from("cli.tif")), None, false);
+    assert_eq!(s.north_pole, NorthPole::new(37.0, -122.0).unwrap());
+}
+
+#[test]
+fn the_committed_turned_earth_is_earth_on_etopo_turned() {
+    use fms_sim::NorthPole;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds");
+    let earth = world_file::read(&dir.join("earth.world")).unwrap();
+    assert_eq!(earth.north_pole, NorthPole::default());
+    let turned = world_file::read(&dir.join("turned-earth.world")).unwrap();
+    assert_eq!(turned.planet, PlanetParams::earth());
+    assert_eq!(turned.sea_level, fms_sim::SeaLevel::Given(0.0));
+    assert_eq!(
+        turned.terrain,
+        Terrain::Heightmap {
+            path: dir.join("../data/ETOPO_2022_v1_60s_N90W180_surface.tif"),
+            png_range: None
+        }
+    );
+    assert_eq!(turned.north_pole, NorthPole::new(0.0, 0.0).unwrap());
+    assert_eq!(
+        turned,
+        WorldSettings {
+            north_pole: NorthPole::new(0.0, 0.0).unwrap(),
+            ..earth
+        }
+    );
+}
