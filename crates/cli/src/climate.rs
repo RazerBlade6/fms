@@ -49,7 +49,7 @@ use crate::ocean_transport::{edge_latitudes, northward_transport};
 use crate::pool::{self, Idle};
 use crate::render::write_png;
 use crate::restart;
-use crate::{ImageArgs, WorldArgs, build_world};
+use crate::{ImageArgs, WorldArgs, build_world_with};
 
 /// Design wind for the step: radiatively driven jets and storms reach
 /// ~100 m s⁻¹ (stronger than Held–Suarez's).
@@ -584,10 +584,8 @@ fn draws_map(all_images: bool, name: &str) -> bool {
 /// can change, with the value a run with these options would use, as a
 /// parameter file.
 pub fn print_params(args: ClimateArgs) -> Result<(), String> {
-    let co2 = args
-        .world
-        .co2
-        .unwrap_or(fms_sim::WorldConfig::default().planet.co2_ppm);
+    // The world's CO₂ as given (a world file's, then `--co2`), unvalidated.
+    let co2 = args.world.options.settings()?.planet.co2_ppm;
     let (spin_up, _) = args.spin_up(args.ocean().has_currents());
     let (params, _) = args.physics_with_overrides(co2, spin_up)?;
     print!(
@@ -662,7 +660,8 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         args.threads.map(|n| n as usize),
         args.idle,
     );
-    let mut world = build_world(&args.world)?;
+    let world_settings = args.world.options.settings()?;
+    let mut world = build_world_with(&args.world, &world_settings)?;
     let fields = Fields::register(&mut world)?;
     let planet_params = *world.planet.params();
     // Defaults, the dedicated options, then `--params` and `--set`.
@@ -1215,6 +1214,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let mut saved = Ok(());
     std::fs::create_dir_all(&out.dir)
         .map_err(|e| format!("cannot create {}: {e}", out.dir.display()))?;
+    // The run's world, as `fms-climate world` prints it.
+    let (world_text, _) = world_settings
+        .resolved_text()
+        .map_err(|e| format!("cannot make the heightmap's path absolute: {e}"))?;
+    let path = out.dir.join("world.txt");
+    std::fs::write(&path, world_text)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     // The inversion watch, every step, and the bottom layer's budget, on
     // request.
     let mut watch = InversionWatch::new(nc);

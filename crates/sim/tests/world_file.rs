@@ -1,0 +1,530 @@
+//! World files: printing and reading back exactly, the parser's rules and
+//! errors, and building a world from its settings.
+
+use std::path::{Path, PathBuf};
+
+use fms_planet::{Adjustment, PlanetParams};
+use fms_sim::world_file::{self, PLANET_KEYS, WorldFileError, describe_adjustment, parse};
+use fms_sim::{GridOptions, Terrain, World, WorldConfig, WorldSettings};
+
+/// A fixed linear congruential generator (Knuth's MMIX constants).
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0
+    }
+
+    /// Uniform in [0, 1), with 53 random bits.
+    fn unit(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+fn read(text: &str) -> Result<WorldSettings, WorldFileError> {
+    parse(text, "test.world", Path::new("base"))
+}
+
+/// The line a parse error names, and its message.
+fn line_error(text: &str) -> (usize, String) {
+    match read(text) {
+        Err(WorldFileError::Line {
+            origin,
+            line,
+            message,
+        }) => {
+            assert_eq!(origin, "test.world");
+            let shown = read(text).unwrap_err().to_string();
+            assert!(
+                shown.starts_with(&format!("test.world:{line}: ")),
+                "{shown}"
+            );
+            (line, message)
+        }
+        other => panic!("{text:?} gave {other:?}"),
+    }
+}
+
+fn bits(planet: &PlanetParams) -> Vec<u64> {
+    PLANET_KEYS.iter().map(|k| k.si(planet).to_bits()).collect()
+}
+
+#[test]
+fn the_default_world_prints_short_decimals_and_reads_back_to_itself() {
+    let default = WorldSettings::default();
+    assert_eq!(default.planet, PlanetParams::earth());
+    assert_eq!(default.terrain, Terrain::BlankOcean);
+    let text = default.to_text();
+    for line in [
+        "radius = 6371 ",
+        "gravity = 9.81 ",
+        "solar-day = 24 ",
+        "year-days = 365.2422 ",
+        "obliquity = 23.44 ",
+        "eccentricity = 0.0167 ",
+        "perihelion = 282.9 ",
+        "luminosity = 1 ",
+        "semi-major-axis = 1 ",
+        "surface-pressure = 1.01325 ",
+        "co2 = 420 ",
+    ] {
+        assert!(
+            text.contains(&format!("\n{line}")),
+            "no `{line}` in\n{text}"
+        );
+    }
+    assert!(!text.contains("\nheightmap") && !text.contains("\ncontinent"));
+    assert_eq!(read(&text).unwrap(), default);
+    // A blank file is the default world too.
+    assert_eq!(read("").unwrap(), default);
+    assert_eq!(read("\n# nothing\n\n").unwrap(), default);
+}
+
+#[test]
+fn every_value_of_every_key_prints_and_reads_back_bit_for_bit() {
+    let mut rng = Lcg(0x5eed_1234_abcd_0001);
+    for key in &PLANET_KEYS {
+        for _ in 0..3000 {
+            // A value as an option or a file sets it: the key's units times
+            // the scale.
+            let v = key.min + (key.max - key.min) * rng.unit();
+            let mut planet = PlanetParams::earth();
+            key.set(&mut planet, v);
+            let si = key.si(&planet);
+            let text = key.text(si);
+            let back: f64 = text.parse().unwrap();
+            assert_eq!(
+                (back * key.scale).to_bits(),
+                si.to_bits(),
+                "{} {v}: printed {text}",
+                key.name
+            );
+            // A value typed with a few digits prints as it was typed.
+            let n = (key.min * 1000.0) as u64 + rng.next() % ((key.max - key.min) * 1000.0) as u64;
+            let typed: f64 = format!("{}.{:03}", n / 1000, n % 1000).parse().unwrap();
+            assert_eq!(
+                key.text(typed * key.scale),
+                format!("{typed}"),
+                "{}",
+                key.name
+            );
+        }
+    }
+    // Whole files: every key at once.
+    for _ in 0..200 {
+        let mut settings = WorldSettings::default();
+        for key in &PLANET_KEYS {
+            key.set(
+                &mut settings.planet,
+                key.min + (key.max - key.min) * rng.unit(),
+            );
+        }
+        let back = read(&settings.to_text()).unwrap();
+        assert_eq!(bits(&back.planet), bits(&settings.planet));
+    }
+}
+
+#[test]
+fn every_limit_round_trips_and_matches_the_planets_clamping() {
+    for key in PLANET_KEYS.iter().filter(|k| !k.wraps) {
+        for (inside, outside) in [
+            (key.min, key.min - (key.max - key.min)),
+            (key.max, key.max + (key.max - key.min)),
+        ] {
+            let mut planet = PlanetParams::earth();
+            key.set(&mut planet, inside);
+            let si = key.si(&planet);
+            let back: f64 = key.text(si).parse().unwrap();
+            assert_eq!((back * key.scale).to_bits(), si.to_bits(), "{}", key.name);
+            assert_eq!(key.text(si), format!("{inside}"), "{}", key.name);
+            // The limit is the planet's: inside it nothing is clamped,
+            // outside it the value is clamped to it exactly.
+            let (_, adjustments) = WorldSettings {
+                planet,
+                ..WorldSettings::default()
+            }
+            .validated();
+            assert!(
+                !adjustments
+                    .iter()
+                    .any(|a| matches!(a, Adjustment::Clamped { .. })),
+                "{} {inside}: {adjustments:?}",
+                key.name
+            );
+            let mut planet = PlanetParams::earth();
+            key.set(&mut planet, outside);
+            let (validated, adjustments) = WorldSettings {
+                planet,
+                ..WorldSettings::default()
+            }
+            .validated();
+            assert_eq!(key.si(&validated.planet).to_bits(), si.to_bits());
+            assert!(
+                adjustments
+                    .iter()
+                    .any(|a| matches!(a, Adjustment::Clamped { parameter, .. } if *parameter == key.field)),
+                "{} {outside}: {adjustments:?}",
+                key.name
+            );
+            let back = read(&validated.to_text()).unwrap();
+            assert_eq!(bits(&back.planet), bits(&validated.planet));
+        }
+    }
+    // Perihelion wraps instead.
+    let key = world_file::planet_key("perihelion").unwrap();
+    for (given, used) in [(-30.0, 330.0), (360.0, 0.0), (725.5, 5.5), (0.0, 0.0)] {
+        let mut planet = PlanetParams::earth();
+        key.set(&mut planet, given);
+        let (validated, _) = WorldSettings {
+            planet,
+            ..WorldSettings::default()
+        }
+        .validated();
+        assert_eq!(validated.planet.perihelion_longitude_deg, used);
+        assert_eq!(read(&validated.to_text()).unwrap(), validated);
+    }
+}
+
+#[test]
+fn adjustments_are_described_in_the_keys_units() {
+    let mut planet = PlanetParams::earth();
+    planet.solar_day = 3600.0;
+    planet.surface_pressure = f64::NAN;
+    planet.perihelion_longitude_deg = -30.0;
+    let (_, adjustments) = WorldSettings {
+        planet,
+        ..WorldSettings::default()
+    }
+    .validated();
+    let described: Vec<String> = adjustments.iter().map(describe_adjustment).collect();
+    assert_eq!(
+        described,
+        [
+            "solar-day 1 h is outside 4–240 h; using 4",
+            "perihelion -30° wrapped to 330°",
+            "surface-pressure was not a finite number; using Earth's 1.01325 bar",
+        ]
+    );
+}
+
+#[test]
+fn errors_name_their_line() {
+    let (line, message) = line_error("co2 = 400\n\nradius = 3000\nsealevel = 2\n");
+    assert_eq!(line, 4);
+    assert!(message.contains("unknown key `sealevel`"), "{message}");
+    for key in world_file::keys() {
+        assert!(message.contains(key), "{message} lists no {key}");
+    }
+    let (line, message) = line_error("co2 = 400\n# a comment\nco2 = 500\n");
+    assert_eq!(line, 3);
+    assert!(
+        message.contains("twice") && message.contains("line 1"),
+        "{message}"
+    );
+    let (line, message) = line_error("co2 = 400\nradius 3000\n");
+    assert_eq!(line, 2);
+    assert!(message.contains("NAME = VALUE"), "{message}");
+    assert_eq!(line_error("co2 =\n").0, 1);
+    assert_eq!(line_error("= 3\n").0, 1);
+    let (line, message) = line_error("\nradius = big\n");
+    assert_eq!(line, 2);
+    assert!(message.contains("not a number"), "{message}");
+    assert_eq!(line_error("continent = yes\n").0, 1);
+    assert_eq!(line_error("heightmap-range = 5,1\n").0, 1);
+    assert_eq!(line_error("heightmap-range = 5\n").0, 1);
+    let (line, message) = line_error("continent = true\nco2 = 1\nheightmap = a.tif\n");
+    assert_eq!(line, 3);
+    assert!(
+        message.contains("line 3") && message.contains("line 1"),
+        "{message}"
+    );
+    assert_eq!(line_error("heightmap = a.tif\ncontinent = true\n").0, 2);
+    // Not errors: `continent = false` beside a heightmap, a range without a
+    // heightmap (unused), and numbers out of range or not finite, which the
+    // planet's validation handles.
+    let s = read("heightmap = a.tif\ncontinent = false\n").unwrap();
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: Path::new("base").join("a.tif"),
+            png_range: None
+        }
+    );
+    assert_eq!(
+        read("heightmap-range = 0,1\n").unwrap().terrain,
+        Terrain::BlankOcean
+    );
+    assert_eq!(
+        read("heightmap-range = 0,1\ncontinent = true\n")
+            .unwrap()
+            .terrain,
+        Terrain::Continent
+    );
+    let s = read("radius = 1e9\nco2 = inf\nsolar-day = NaN\n").unwrap();
+    assert_eq!(s.planet.radius, 1e12);
+    assert_eq!(s.planet.co2_ppm, f64::INFINITY);
+    assert!(s.planet.solar_day.is_nan());
+    // A missing file says which.
+    let missing = std::env::temp_dir().join("fms-sim-no-such.world");
+    let e = world_file::read(&missing).unwrap_err();
+    assert!(matches!(e, WorldFileError::Io(..)));
+    assert!(e.to_string().contains("fms-sim-no-such.world"));
+}
+
+#[test]
+fn comments_blank_lines_and_paths() {
+    let text = "# A world\n\n   # indented comment\nco2 = 280   # pre-industrial\n\
+                \tradius=3390\t# Mars-sized\nheightmap = my maps/terrain #2.tif # with a space\n\
+                heightmap-range = -100 , 2000\n";
+    let s = read(text).unwrap();
+    assert_eq!(s.planet.co2_ppm, 280.0);
+    assert_eq!(s.planet.radius, 3390.0 * 1e3);
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: Path::new("base").join("my maps/terrain"),
+            png_range: Some((-100.0, 2000.0))
+        }
+    );
+    let s = read("heightmap = maps/#2.tif\n").unwrap();
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: Path::new("base").join("maps/#2.tif"),
+            png_range: None
+        }
+    );
+    // A relative path is relative to the file's directory; an absolute one
+    // is left alone.
+    let s = parse(
+        "heightmap = ../data/earth.tif",
+        "w",
+        Path::new("worlds/mine"),
+    )
+    .unwrap();
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: PathBuf::from("worlds/mine/../data/earth.tif"),
+            png_range: None
+        }
+    );
+    let absolute = std::env::temp_dir().join("earth.tif");
+    let s = parse(
+        &format!("heightmap = {}", absolute.display()),
+        "w",
+        Path::new("worlds"),
+    )
+    .unwrap();
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: absolute.clone(),
+            png_range: None
+        }
+    );
+    // `read` takes the base from the file's own path.
+    let dir = std::env::temp_dir().join(format!("fms-sim-world-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("relative.world");
+    std::fs::write(&file, "heightmap = sub dir/h.png\n").unwrap();
+    assert_eq!(
+        world_file::read(&file).unwrap().terrain,
+        Terrain::Heightmap {
+            path: dir.join("sub dir/h.png"),
+            png_range: None
+        }
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    // A printed heightmap reads back, once absolute.
+    let settings = WorldSettings {
+        terrain: Terrain::Heightmap {
+            path: PathBuf::from("rel/h.png"),
+            png_range: Some((-1000.0, 1000.0)),
+        },
+        ..WorldSettings::default()
+    }
+    .with_absolute_paths()
+    .unwrap();
+    let back = parse(&settings.to_text(), "w", Path::new("elsewhere")).unwrap();
+    assert_eq!(back, settings);
+    let continent = WorldSettings {
+        terrain: Terrain::Continent,
+        ..WorldSettings::default()
+    };
+    assert_eq!(read(&continent.to_text()).unwrap(), continent);
+}
+
+#[test]
+fn a_one_line_file_changes_only_its_key() {
+    let earth = PlanetParams::earth();
+    for key in &PLANET_KEYS {
+        let s = read(&format!("{} = 2.5\n", key.name)).unwrap();
+        assert_eq!(s.terrain, Terrain::BlankOcean);
+        let mut expected = earth;
+        key.set(&mut expected, 2.5);
+        assert_eq!(s.planet, expected, "{}", key.name);
+        assert_ne!(s.planet, earth, "{}", key.name);
+    }
+    let s = read("continent = true").unwrap();
+    assert_eq!((s.terrain, s.planet), (Terrain::Continent, earth));
+    let s = read("heightmap = h.tif").unwrap();
+    assert_eq!(s.planet, earth);
+}
+
+#[test]
+fn command_line_terrain_replaces_the_files() {
+    let file = || WorldSettings {
+        terrain: Terrain::Heightmap {
+            path: PathBuf::from("file.png"),
+            png_range: Some((0.0, 1.0)),
+        },
+        ..WorldSettings::default()
+    };
+    let mut s = file();
+    s.override_terrain(None, None, true);
+    assert_eq!(s.terrain, Terrain::Continent);
+    let mut s = file();
+    s.override_terrain(Some(PathBuf::from("cli.tif")), None, false);
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: PathBuf::from("cli.tif"),
+            png_range: None
+        }
+    );
+    let mut s = file();
+    s.override_terrain(None, Some((-5.0, 5.0)), false);
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: PathBuf::from("file.png"),
+            png_range: Some((-5.0, 5.0))
+        }
+    );
+    let mut s = file();
+    s.override_terrain(None, None, false);
+    assert_eq!(s, file());
+    let mut s = WorldSettings {
+        terrain: Terrain::Continent,
+        ..WorldSettings::default()
+    };
+    s.override_terrain(Some(PathBuf::from("cli.tif")), None, false);
+    assert!(matches!(s.terrain, Terrain::Heightmap { .. }));
+    let mut s = WorldSettings::default();
+    s.override_terrain(None, Some((-5.0, 5.0)), false);
+    assert_eq!(s.terrain, Terrain::BlankOcean);
+}
+
+#[test]
+fn the_committed_earth_world_is_earth_on_etopo() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds/earth.world");
+    let s = world_file::read(&path).unwrap();
+    assert_eq!(s.planet, PlanetParams::earth());
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: path
+                .parent()
+                .unwrap()
+                .join("../data/ETOPO_2022_v1_60s_N90W180_surface.tif"),
+            png_range: None
+        }
+    );
+}
+
+const GRID: GridOptions = GridOptions {
+    terrain_frequency: 20,
+    climate_frequency: 8,
+    steps_per_day: 48,
+};
+
+fn by_hand(planet: PlanetParams) -> World {
+    World::new(WorldConfig {
+        terrain_frequency: GRID.terrain_frequency,
+        climate_frequency: GRID.climate_frequency,
+        steps_per_day: GRID.steps_per_day,
+        planet,
+    })
+}
+
+/// The terrain fields and the validated planet, as bits.
+fn terrain_bits(world: &World) -> (Vec<Vec<u64>>, Vec<u64>) {
+    let t = world.core.terrain;
+    let fields = [
+        t.elevation,
+        t.slope,
+        t.sea,
+        t.land_fraction,
+        t.surface_height,
+        t.surface_height_stddev,
+        t.mean_slope,
+    ]
+    .into_iter()
+    .map(|id| world.fields.read(id).iter().map(|v| v.to_bits()).collect())
+    .collect();
+    (fields, bits(world.planet.params()))
+}
+
+#[test]
+fn building_from_settings_is_building_by_hand() {
+    let settings = read("continent = true\nradius = 3390\nsolar-day = 30\n").unwrap();
+    let (built, import) = settings.build(GRID).unwrap();
+    assert!(import.is_none());
+    let mut hand = by_hand(settings.planet);
+    hand.set_idealized_continent();
+    assert_eq!(terrain_bits(&built), terrain_bits(&hand));
+    assert!(
+        built
+            .fields
+            .read(built.core.terrain.land_fraction)
+            .iter()
+            .any(|&f| f > 0.0)
+    );
+
+    let (blank, _) = WorldSettings::default().build(GRID).unwrap();
+    assert_eq!(
+        terrain_bits(&blank),
+        terrain_bits(&by_hand(PlanetParams::earth()))
+    );
+
+    // A synthetic PNG heightmap: a band of land with a ramp across it.
+    use std::io::BufWriter;
+    let dir = std::env::temp_dir().join(format!("fms-sim-world-build-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let png = dir.join("ramp.png");
+    let (w, h) = (64u32, 32u32);
+    let bytes: Vec<u8> = (0..w * h)
+        .map(|i| {
+            if (i / w) % 8 < 3 {
+                0
+            } else {
+                (i % w * 4) as u8
+            }
+        })
+        .collect();
+    let mut enc = png::Encoder::new(BufWriter::new(std::fs::File::create(&png).unwrap()), w, h);
+    enc.set_color(png::ColorType::Grayscale);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()
+        .unwrap()
+        .write_image_data(&bytes)
+        .unwrap();
+    let file = dir.join("ramp.world");
+    std::fs::write(
+        &file,
+        "heightmap = ramp.png\nheightmap-range = -2000,3000\n",
+    )
+    .unwrap();
+    let settings = world_file::read(&file).unwrap();
+    let (built, import) = settings.build(GRID).unwrap();
+    assert_eq!(import.unwrap().size, (64, 32));
+    let mut hand = by_hand(PlanetParams::earth());
+    hand.load_heightmap(&png, Some((-2000.0, 3000.0))).unwrap();
+    assert_eq!(terrain_bits(&built), terrain_bits(&hand));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

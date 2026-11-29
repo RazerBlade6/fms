@@ -4,13 +4,16 @@
 //! For now a world holds the two grids, the planet, a handful of geometry
 //! fields, the terrain (elevation plus its derived statistics), and the
 //! insolation systems. Later milestones add the GCM, ocean,
-//! hydrology and climate systems here.
+//! hydrology and climate systems here. A world's terrain and planet are
+//! described by [`WorldSettings`], which [`world_file`] reads and writes as
+//! text.
 //!
 //! See `docs/climate/PLAN.md` §3 for the design.
 
 mod insolation;
 pub mod probe;
 mod terrain;
+pub mod world_file;
 
 use std::time::Instant;
 
@@ -28,6 +31,7 @@ pub use probe::{Probe, ProbeError};
 pub use terrain::{
     BLANK_OCEAN_ELEVATION, HeightmapImport, SURFACE_SMOOTHING_PASSES, TerrainFields,
 };
+pub use world_file::{GridOptions, Terrain, WorldSettings};
 
 /// One of the two grids, with its precomputed geometry and point locator.
 pub struct Grid {

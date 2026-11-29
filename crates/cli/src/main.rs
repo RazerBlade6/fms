@@ -16,6 +16,7 @@
 //! fms-climate held-suarez --climate-frequency 32      # dynamical-core benchmark, 1200 days
 //! fms-climate run --climate-frequency 16 --co2 840      # radiative climate, final-year means
 //! fms-climate params > tuned.txt                       # every physics parameter, for --params
+//! fms-climate world --radius 3390 > small.world        # a world's settings, for --world
 //! fms-climate basins --heightmap earth.tif             # sea mask and ocean basins
 //! fms-climate radiation-check --columns data/reference/columns.csv  # radiation on observed columns
 //! ```
@@ -54,7 +55,8 @@ use std::time::Instant;
 use clap::{Args, Parser, Subcommand};
 use fms_fields::{ColorScale, FieldKey};
 use fms_planet::Hemisphere;
-use fms_sim::{Probe, World, WorldConfig};
+use fms_sim::world_file;
+use fms_sim::{GridOptions, Probe, World, WorldSettings};
 use glam::DVec3;
 
 use crate::arrows::ArrowLayout;
@@ -113,6 +115,11 @@ enum Command {
     /// gyres' domains) as maps, with tables of the bodies below sea level
     /// and of the basins, without running anything.
     Basins(basins::BasinsArgs),
+    /// Print the world that a command with these options would use, as a
+    /// world file (`--world FILE` reads it): the terrain and every planet
+    /// setting, validated, with units and ranges. Builds no grid and reads
+    /// no heightmap; a heightmap's path is printed absolute.
+    World(WorldOptions),
     /// Feed the model's clear-sky radiation observed columns
     /// (`scripts/build_columns.py`) and compare its outgoing longwave with
     /// CERES's and its downward longwave at the surface with NCEP's: global,
@@ -133,35 +140,116 @@ struct WorldArgs {
     /// Base steps per solar day.
     #[arg(long, default_value_t = 48)]
     steps_per_day: u32,
+    #[command(flatten)]
+    options: WorldOptions,
+}
+
+impl WorldArgs {
+    fn grid(&self) -> GridOptions {
+        GridOptions {
+            terrain_frequency: self.terrain_frequency,
+            climate_frequency: self.climate_frequency,
+            steps_per_day: self.steps_per_day,
+        }
+    }
+}
+
+/// The world: a world file, then options that replace its settings. Each
+/// option but `--world` is a key of the world file (`fms_sim::world_file`).
+#[derive(Args, Clone)]
+struct WorldOptions {
+    /// World file: the terrain and the planet, one `name = value` per line
+    /// with the names and units of the options below (`fms-climate world`
+    /// prints one). A key left out keeps Earth's value; an option given with
+    /// --world replaces its key.
+    #[arg(long, value_name = "FILE")]
+    world: Option<PathBuf>,
     /// Global heightmap to use as the terrain: a GeoTIFF such as ETOPO 2022
     /// (`scripts/fetch-etopo.sh`), or a greyscale PNG with --heightmap-range.
-    /// Without one the world is a blank ocean.
+    /// Without one the world is a blank ocean. Replaces a world file's
+    /// terrain.
     #[arg(long)]
     heightmap: Option<PathBuf>,
     /// Elevations (m) of black and white in a PNG heightmap, `MIN,MAX`.
     #[arg(long, value_parser = parse_range, allow_hyphen_values = true)]
     heightmap_range: Option<(f64, f64)>,
     /// Use an idealized continent with a mountain ridge as the terrain.
+    /// Replaces a world file's terrain.
     #[arg(long, conflicts_with = "heightmap")]
     continent: bool,
-    /// Atmospheric CO₂ (ppm, 0–100,000). Default: Earth's 420.
+    /// Planet radius (km, 1,000–20,000). Default: Earth's 6,371.
+    #[arg(long, value_name = "KM")]
+    radius: Option<f64>,
+    /// Surface gravity (m/s², 1–30). Default: Earth's 9.81.
     #[arg(long)]
-    co2: Option<f64>,
-    /// Surface pressure (bar, 0.1–10). Default: Earth's 1.013.
-    #[arg(long)]
-    surface_pressure: Option<f64>,
-    /// Axial tilt (degrees). Default: Earth's 23.44.
-    #[arg(long)]
-    obliquity: Option<f64>,
-    /// Orbital eccentricity. Default: Earth's 0.0167.
-    #[arg(long)]
-    eccentricity: Option<f64>,
+    gravity: Option<f64>,
     /// Solar day: noon to noon (hours, 4–240). Default: Earth's 24.
     #[arg(long)]
     solar_day: Option<f64>,
     /// Year (solar days, 20–5,000). Default: Earth's 365.2422.
     #[arg(long)]
     year_days: Option<f64>,
+    /// Axial tilt (degrees, 0–60). Default: Earth's 23.44.
+    #[arg(long)]
+    obliquity: Option<f64>,
+    /// Orbital eccentricity (0–0.3). Default: Earth's 0.0167.
+    #[arg(long)]
+    eccentricity: Option<f64>,
+    /// Solar longitude of perihelion (degrees from the northern vernal
+    /// equinox, wrapped into 0–360; 90 is the northern summer solstice).
+    /// Default: Earth's 282.9.
+    #[arg(long, value_name = "DEG", allow_hyphen_values = true)]
+    perihelion: Option<f64>,
+    /// Stellar luminosity (L☉, 0.05–20). Default: the Sun's 1.
+    #[arg(long)]
+    luminosity: Option<f64>,
+    /// Orbital semi-major axis (AU, 0.05–50). Default: Earth's 1.
+    #[arg(long, value_name = "AU")]
+    semi_major_axis: Option<f64>,
+    /// Surface pressure (bar, 0.1–10). Default: Earth's 1.01325.
+    #[arg(long)]
+    surface_pressure: Option<f64>,
+    /// Atmospheric CO₂ (ppm, 0–100,000). Default: Earth's 420.
+    #[arg(long)]
+    co2: Option<f64>,
+}
+
+impl WorldOptions {
+    /// The planet options, by world-file key, in the order of
+    /// `world_file::PLANET_KEYS`.
+    fn planet_options(&self) -> [(&'static str, Option<f64>); world_file::PLANET_KEYS.len()] {
+        [
+            ("radius", self.radius),
+            ("gravity", self.gravity),
+            ("solar-day", self.solar_day),
+            ("year-days", self.year_days),
+            ("obliquity", self.obliquity),
+            ("eccentricity", self.eccentricity),
+            ("perihelion", self.perihelion),
+            ("luminosity", self.luminosity),
+            ("semi-major-axis", self.semi_major_axis),
+            ("surface-pressure", self.surface_pressure),
+            ("co2", self.co2),
+        ]
+    }
+
+    /// The world these options give: Earth's defaults, then the world
+    /// file, then each option given.
+    fn settings(&self) -> Result<WorldSettings, String> {
+        let mut settings = match &self.world {
+            Some(path) => world_file::read(path).map_err(|e| format!("--world: {e}"))?,
+            None => WorldSettings::default(),
+        };
+        for (name, value) in self.planet_options() {
+            if let Some(value) = value {
+                world_file::planet_key(name)
+                    .expect("every planet option is a key")
+                    .set(&mut settings.planet, value);
+            }
+        }
+        settings.override_terrain(self.heightmap.clone(), self.heightmap_range, self.continent);
+        Ok(settings)
+    }
 }
 
 #[derive(Args)]
@@ -270,14 +358,7 @@ struct ImageArgs {
 }
 
 fn parse_range(s: &str) -> Result<(f64, f64), String> {
-    let (a, b) = s.split_once(',').ok_or("expected MIN,MAX")?;
-    let parse = |x: &str| x.trim().parse::<f64>().map_err(|e| e.to_string());
-    let (min, max) = (parse(a)?, parse(b)?);
-    if max > min {
-        Ok((min, max))
-    } else {
-        Err("MAX must be greater than MIN".into())
-    }
+    world_file::parse_range(s)
 }
 
 fn main() -> ExitCode {
@@ -295,6 +376,7 @@ fn main() -> ExitCode {
         Command::Params(args) => climate::print_params(*args),
         Command::Basins(args) => basins::run(args),
         Command::RadiationCheck(args) => radiation_check::run(args),
+        Command::World(options) => print_world(&options),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -306,32 +388,14 @@ fn main() -> ExitCode {
 }
 
 fn build_world(args: &WorldArgs) -> Result<World, String> {
+    build_world_with(args, &args.options.settings()?)
+}
+
+/// The world of `settings` on the grids of `args`, with what building it
+/// did on stderr.
+fn build_world_with(args: &WorldArgs, settings: &WorldSettings) -> Result<World, String> {
     let t = Instant::now();
-    let mut config = WorldConfig {
-        terrain_frequency: args.terrain_frequency,
-        climate_frequency: args.climate_frequency,
-        steps_per_day: args.steps_per_day,
-        ..WorldConfig::default()
-    };
-    if let Some(co2) = args.co2 {
-        config.planet.co2_ppm = co2;
-    }
-    if let Some(bar) = args.surface_pressure {
-        config.planet.surface_pressure = bar * 1.0e5;
-    }
-    if let Some(degrees) = args.obliquity {
-        config.planet.obliquity_deg = degrees;
-    }
-    if let Some(eccentricity) = args.eccentricity {
-        config.planet.eccentricity = eccentricity;
-    }
-    if let Some(hours) = args.solar_day {
-        config.planet.solar_day = hours * 3600.0;
-    }
-    if let Some(days) = args.year_days {
-        config.planet.year_days = days;
-    }
-    let mut world = World::new(config);
+    let mut world = settings.new_world(args.grid());
     eprintln!(
         "world: {} terrain cells, {} climate cells, dt = {} s (built in {:.1?}: terrain grid {:.1}s, \
          climate grid {:.1}s, mapping {:.2}s)",
@@ -344,15 +408,12 @@ fn build_world(args: &WorldArgs) -> Result<World, String> {
         world.timings.two_level,
     );
     for a in &world.adjustments {
-        eprintln!("planet: {a}");
+        eprintln!("planet: {}", world_file::describe_adjustment(a));
     }
-    if args.continent {
-        world.set_idealized_continent();
-    }
-    if let Some(path) = &args.heightmap {
-        let import = world
-            .load_heightmap(path, args.heightmap_range)
-            .map_err(|e| e.to_string())?;
+    let import = settings
+        .apply_terrain(&mut world)
+        .map_err(|e| e.to_string())?;
+    if let (Some(import), fms_sim::Terrain::Heightmap { path, .. }) = (import, &settings.terrain) {
         eprintln!(
             "heightmap: {} read at {}×{} in {:.1}s, resampled in {:.2}s",
             path.display(),
@@ -363,6 +424,20 @@ fn build_world(args: &WorldArgs) -> Result<World, String> {
         );
     }
     Ok(world)
+}
+
+/// `fms-climate world`: the world these options give, as a world file on
+/// stdout, with the planet's adjustments on stderr.
+fn print_world(options: &WorldOptions) -> Result<(), String> {
+    let (text, adjustments) = options
+        .settings()?
+        .resolved_text()
+        .map_err(|e| format!("cannot make the heightmap's path absolute: {e}"))?;
+    for a in &adjustments {
+        eprintln!("planet: {}", world_file::describe_adjustment(a));
+    }
+    print!("{text}");
+    Ok(())
 }
 
 fn list_fields(world: &World) -> Result<(), String> {
@@ -900,5 +975,134 @@ mod tests {
     fn cli_definition_is_valid() {
         use clap::CommandFactory;
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn the_world_options_are_the_world_files_keys() {
+        use clap::CommandFactory;
+        use std::collections::BTreeSet;
+        let keys: BTreeSet<&str> = world_file::keys().collect();
+        let cli = Cli::command();
+        let longs = |name: &str| -> BTreeSet<String> {
+            cli.find_subcommand(name)
+                .unwrap()
+                .get_arguments()
+                .filter_map(|a| a.get_long().map(String::from))
+                .collect()
+        };
+        let mut expected: BTreeSet<String> = keys.iter().map(|k| k.to_string()).collect();
+        expected.insert("world".into());
+        assert_eq!(longs("world"), expected);
+        // Every command that builds a world takes them too.
+        for command in ["fields", "dump", "run", "params", "basins", "held-suarez"] {
+            assert!(longs(command).is_superset(&expected), "{command}");
+        }
+        let planet: Vec<&str> = WorldOptions::parse_from(["world"])
+            .planet_options()
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        let table: Vec<&str> = world_file::PLANET_KEYS.iter().map(|k| k.name).collect();
+        assert_eq!(planet, table);
+    }
+
+    /// Parses `args` as the world options of `fms-climate world`.
+    #[derive(Parser)]
+    struct WorldOnly {
+        #[command(flatten)]
+        options: WorldOptions,
+    }
+
+    impl WorldOptions {
+        fn parse_from<'a>(args: impl IntoIterator<Item = &'a str>) -> Self {
+            WorldOnly::try_parse_from(args).unwrap().options
+        }
+    }
+
+    #[test]
+    fn options_replace_the_world_files_settings() {
+        let dir = std::env::temp_dir().join(format!("fms-cli-world-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let heightmap = dir.join("h.world");
+        std::fs::write(
+            &heightmap,
+            "heightmap = maps/h.png\nheightmap-range = 0,1000\nradius = 3390\nco2 = 280\n",
+        )
+        .unwrap();
+        let continent = dir.join("c.world");
+        std::fs::write(&continent, "continent = true\nsolar-day = 30\n").unwrap();
+        let settings = |args: &[&str]| {
+            WorldOptions::parse_from(["world"].iter().copied().chain(args.iter().copied()))
+                .settings()
+                .unwrap()
+        };
+        let h = heightmap.to_str().unwrap();
+        let c = continent.to_str().unwrap();
+
+        let s = settings(&["--world", h]);
+        assert_eq!(s.planet.radius, 3.39e6);
+        assert_eq!(s.planet.co2_ppm, 280.0);
+        assert_eq!(
+            s.terrain,
+            fms_sim::Terrain::Heightmap {
+                path: dir.join("maps/h.png"),
+                png_range: Some((0.0, 1000.0))
+            }
+        );
+        // An option replaces its key and leaves the others.
+        let s = settings(&["--world", h, "--co2", "560", "--solar-day", "12"]);
+        assert_eq!(s.planet.co2_ppm, 560.0);
+        assert_eq!(s.planet.radius, 3.39e6);
+        assert_eq!(s.planet.solar_day, 12.0 * 3600.0);
+        // A range alone applies to the file's heightmap.
+        let s = settings(&["--world", h, "--heightmap-range", "-5,5"]);
+        assert_eq!(
+            s.terrain,
+            fms_sim::Terrain::Heightmap {
+                path: dir.join("maps/h.png"),
+                png_range: Some((-5.0, 5.0))
+            }
+        );
+        // --continent replaces the file's heightmap, --heightmap its
+        // continent; a heightmap on the command line is relative to the
+        // working directory.
+        let s = settings(&["--world", h, "--continent"]);
+        assert_eq!(s.terrain, fms_sim::Terrain::Continent);
+        assert_eq!(s.planet.radius, 3.39e6);
+        let s = settings(&["--world", c, "--heightmap", "rel/e.tif"]);
+        assert_eq!(
+            s.terrain,
+            fms_sim::Terrain::Heightmap {
+                path: PathBuf::from("rel/e.tif"),
+                png_range: None
+            }
+        );
+        assert_eq!(s.planet.solar_day, 30.0 * 3600.0);
+        // Without a file, the options on Earth.
+        let s = settings(&[
+            "--radius",
+            "3390",
+            "--surface-pressure",
+            "0.7",
+            "--perihelion",
+            "-30",
+        ]);
+        let mut expected = fms_planet::PlanetParams::earth();
+        expected.radius = 3390.0 * 1.0e3;
+        expected.surface_pressure = 0.7 * 1.0e5;
+        expected.perihelion_longitude_deg = -30.0;
+        assert_eq!(s.planet, expected);
+        assert_eq!(s.terrain, fms_sim::Terrain::BlankOcean);
+        // A bad file is an error that names it.
+        let bad = dir.join("bad.world");
+        std::fs::write(&bad, "radius = 3390\nsea = 1\n").unwrap();
+        let e = WorldOptions::parse_from(["world", "--world", bad.to_str().unwrap()])
+            .settings()
+            .unwrap_err();
+        assert!(
+            e.starts_with("--world: ") && e.contains("bad.world:2: "),
+            "{e}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

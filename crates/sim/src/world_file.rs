@@ -1,0 +1,698 @@
+//! World files: a world's terrain and its planet as plain text, read by
+//! `fms-climate --world FILE` and printed by `fms-climate world`.
+//!
+//! One `name = value` per line. Blank lines are allowed, and `#` starts a
+//! comment at the start of a line or after whitespace (so a path may hold a
+//! `#` that follows no space). The value is the rest of the line, trimmed,
+//! so a path may hold spaces. Each key is spelled as its command-line option
+//! without the `--`, and takes that option's units:
+//!
+//! - the terrain: `heightmap` (a path, relative to the world file's
+//!   directory), `heightmap-range` (`MIN,MAX` in m, PNG only) and
+//!   `continent` (`true` or `false`);
+//! - the planet: one key per field of [`PlanetParams`] ([`PLANET_KEYS`]).
+//!
+//! A key left out keeps Earth's value, and the terrain defaults to a blank
+//! ocean, so a file may hold a single line. The grid (its frequencies and
+//! steps per day) is not part of a world: one world runs on any grid.
+//!
+//! Numbers outside their ranges are not errors here: [`Planet::new`] clamps
+//! them, and [`describe_adjustment`] reports what it changed in the keys'
+//! units. The printer writes each value as the shortest decimal that reads
+//! back to the same bits, so a printed world reads back exactly.
+
+use std::fmt::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use fms_planet::{Adjustment, Planet, PlanetParams};
+use fms_worldgen::HeightmapError;
+
+use crate::{HeightmapImport, World, WorldConfig};
+
+/// Where a world's terrain comes from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Terrain {
+    /// A uniform ocean floor ([`crate::BLANK_OCEAN_ELEVATION`]).
+    #[default]
+    BlankOcean,
+    /// The idealized continent ([`World::set_idealized_continent`]).
+    Continent,
+    /// A global heightmap ([`World::load_heightmap`]).
+    Heightmap {
+        /// The file: a GeoTIFF, or a greyscale PNG.
+        path: PathBuf,
+        /// Elevations (m) of black and white, for a PNG.
+        png_range: Option<(f64, f64)>,
+    },
+}
+
+/// A world: its terrain and its planet. `Default` is a blank ocean on
+/// Earth.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WorldSettings {
+    /// Where the terrain comes from.
+    pub terrain: Terrain,
+    /// The planet, as given (before [`Planet::new`]'s validation).
+    pub planet: PlanetParams,
+}
+
+/// The grids a world is built on and its base step. Not part of a world's
+/// settings: one world runs on any grid.
+#[derive(Clone, Copy, Debug)]
+pub struct GridOptions {
+    /// Terrain grid frequency (`10·f² + 2` cells).
+    pub terrain_frequency: u32,
+    /// Climate grid frequency.
+    pub climate_frequency: u32,
+    /// Base steps per solar day.
+    pub steps_per_day: u32,
+}
+
+/// One planet setting of a world file, and of the command line.
+#[derive(Clone, Copy, Debug)]
+pub struct PlanetKey {
+    /// The key, spelled as the command-line option without `--`.
+    pub name: &'static str,
+    /// The field of [`PlanetParams`] it sets, as [`Adjustment`] names it.
+    pub field: &'static str,
+    /// The key's unit, in words, for the printer's comments (empty for a
+    /// pure number).
+    pub unit: &'static str,
+    /// The unit's symbol after a number in messages, with its space
+    /// (`" km"`, `"°"`; empty for a pure number).
+    pub symbol: &'static str,
+    /// The field's value is the key's times this.
+    pub scale: f64,
+    /// The smallest supported value, in the key's unit.
+    pub min: f64,
+    /// The largest supported value, in the key's unit.
+    pub max: f64,
+    /// Whether values outside `min..max` wrap round instead of being
+    /// clamped.
+    pub wraps: bool,
+    set_si: fn(&mut PlanetParams, f64),
+}
+
+impl PlanetKey {
+    /// Set the key's field of `planet` to `value`, in the key's unit
+    /// (`value × scale`, the expression the command-line options use).
+    pub fn set(&self, planet: &mut PlanetParams, value: f64) {
+        (self.set_si)(planet, value * self.scale);
+    }
+
+    /// The key's field of `planet`, in the field's own (SI) unit.
+    pub fn si(&self, planet: &PlanetParams) -> f64 {
+        let index = PLANET_KEYS
+            .iter()
+            .position(|k| k.name == self.name)
+            .expect("a planet key is in PLANET_KEYS");
+        si_values(planet)[index]
+    }
+
+    /// `si`, a value of the field, as the shortest decimal in the key's
+    /// unit that [`set`](Self::set) turns back into the same bits.
+    pub fn text(&self, si: f64) -> String {
+        shortest_decimal(si, self.scale)
+    }
+
+    /// The supported range, in the key's unit: `MIN–MAX`, with `, wraps`
+    /// for a key that wraps.
+    pub fn range_text(&self) -> String {
+        let wraps = if self.wraps { ", wraps" } else { "" };
+        format!("{}–{}{wraps}", self.min, self.max)
+    }
+}
+
+macro_rules! planet_key {
+    ($name:literal, $field:ident, $unit:literal, $symbol:literal, $scale:expr, $min:expr, $max:expr, $wraps:expr) => {
+        PlanetKey {
+            name: $name,
+            field: stringify!($field),
+            unit: $unit,
+            symbol: $symbol,
+            scale: $scale,
+            min: $min,
+            max: $max,
+            wraps: $wraps,
+            set_si: |p, v| p.$field = v,
+        }
+    };
+}
+
+/// The planet's keys, in the order of [`PlanetParams`]' fields. Their ranges
+/// are those `Planet::new` clamps to, in the keys' units.
+pub const PLANET_KEYS: [PlanetKey; 11] = [
+    planet_key!(
+        "radius", radius, "km", " km", 1.0e3, 1000.0, 20_000.0, false
+    ),
+    planet_key!("gravity", gravity, "m/s²", " m/s²", 1.0, 1.0, 30.0, false),
+    planet_key!(
+        "solar-day",
+        solar_day,
+        "hours",
+        " h",
+        3600.0,
+        4.0,
+        240.0,
+        false
+    ),
+    planet_key!(
+        "year-days",
+        year_days,
+        "solar days",
+        " solar days",
+        1.0,
+        20.0,
+        5000.0,
+        false
+    ),
+    planet_key!(
+        "obliquity",
+        obliquity_deg,
+        "degrees",
+        "°",
+        1.0,
+        0.0,
+        60.0,
+        false
+    ),
+    planet_key!("eccentricity", eccentricity, "", "", 1.0, 0.0, 0.3, false),
+    planet_key!(
+        "perihelion",
+        perihelion_longitude_deg,
+        "degrees of solar longitude",
+        "°",
+        1.0,
+        0.0,
+        360.0,
+        true
+    ),
+    planet_key!(
+        "luminosity",
+        luminosity,
+        "L☉",
+        " L☉",
+        1.0,
+        0.05,
+        20.0,
+        false
+    ),
+    planet_key!(
+        "semi-major-axis",
+        semi_major_axis_au,
+        "AU",
+        " AU",
+        1.0,
+        0.05,
+        50.0,
+        false
+    ),
+    planet_key!(
+        "surface-pressure",
+        surface_pressure,
+        "bar",
+        " bar",
+        1.0e5,
+        0.1,
+        10.0,
+        false
+    ),
+    planet_key!("co2", co2_ppm, "ppm", " ppm", 1.0, 0.0, 100_000.0, false),
+];
+
+/// The terrain's keys.
+pub const TERRAIN_KEYS: [&str; 3] = ["heightmap", "heightmap-range", "continent"];
+
+/// The values of the fields [`PLANET_KEYS`] set, in its order (SI units).
+///
+/// The destructuring names every field of [`PlanetParams`] (no `..`), so a
+/// field added there fails to compile here until it is given a key or listed
+/// as excluded.
+fn si_values(planet: &PlanetParams) -> [f64; PLANET_KEYS.len()] {
+    let PlanetParams {
+        radius,
+        gravity,
+        solar_day,
+        year_days,
+        obliquity_deg,
+        eccentricity,
+        perihelion_longitude_deg,
+        luminosity,
+        semi_major_axis_au,
+        surface_pressure,
+        co2_ppm,
+        // Not a key yet: sub-step 0.2 (sea level) adds it with its meaning.
+        ocean_fraction: _,
+    } = *planet;
+    [
+        radius,
+        gravity,
+        solar_day,
+        year_days,
+        obliquity_deg,
+        eccentricity,
+        perihelion_longitude_deg,
+        luminosity,
+        semi_major_axis_au,
+        surface_pressure,
+        co2_ppm,
+    ]
+}
+
+/// Every key of a world file: the terrain's, then the planet's.
+pub fn keys() -> impl Iterator<Item = &'static str> {
+    TERRAIN_KEYS
+        .into_iter()
+        .chain(PLANET_KEYS.iter().map(|k| k.name))
+}
+
+/// The planet key called `name`, if there is one.
+pub fn planet_key(name: &str) -> Option<&'static PlanetKey> {
+    PLANET_KEYS.iter().find(|k| k.name == name)
+}
+
+/// The shortest decimal `v` for which `v × scale` is `si` bit for bit,
+/// written as Rust writes a float (no exponent). Falls back to `si / scale`
+/// when no decimal of up to 17 digits gives `si` back.
+pub fn shortest_decimal(si: f64, scale: f64) -> String {
+    let quotient = si / scale;
+    if scale != 1.0 && quotient.is_finite() {
+        for digits in 0..17 {
+            let v: f64 = format!("{quotient:.digits$e}")
+                .parse()
+                .expect("a formatted float parses");
+            if (v * scale).to_bits() == si.to_bits() {
+                return format!("{v}");
+            }
+        }
+    }
+    format!("{quotient}")
+}
+
+/// `MIN,MAX` (spaces round either allowed), with MAX above MIN: a heightmap
+/// range, and the command line's colour ranges.
+pub fn parse_range(s: &str) -> Result<(f64, f64), String> {
+    let (a, b) = s.split_once(',').ok_or("expected MIN,MAX")?;
+    let parse = |x: &str| x.trim().parse::<f64>().map_err(|e| e.to_string());
+    let (min, max) = (parse(a)?, parse(b)?);
+    if max > min {
+        Ok((min, max))
+    } else {
+        Err("MAX must be greater than MIN".into())
+    }
+}
+
+/// Why a world file could not be read.
+#[derive(Debug)]
+pub enum WorldFileError {
+    /// The file could not be read.
+    Io(PathBuf, std::io::Error),
+    /// A line is wrong.
+    Line {
+        /// The file, as given to [`parse`].
+        origin: String,
+        /// The line's number, from 1.
+        line: usize,
+        /// What is wrong with it.
+        message: String,
+    },
+}
+
+impl fmt::Display for WorldFileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            WorldFileError::Io(path, e) => write!(f, "cannot read {}: {e}", path.display()),
+            WorldFileError::Line {
+                origin,
+                line,
+                message,
+            } => write!(f, "{origin}:{line}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for WorldFileError {}
+
+/// The line without its comment: from a `#` at the line's start or after
+/// whitespace.
+fn strip_comment(line: &str) -> &str {
+    let mut after_space = true;
+    for (i, c) in line.char_indices() {
+        if c == '#' && after_space {
+            return &line[..i];
+        }
+        after_space = c.is_whitespace();
+    }
+    line
+}
+
+/// Read the world file at `path`; a relative heightmap in it is relative
+/// to the file's directory.
+pub fn read(path: &Path) -> Result<WorldSettings, WorldFileError> {
+    let text =
+        std::fs::read_to_string(path).map_err(|e| WorldFileError::Io(path.to_path_buf(), e))?;
+    let base = path.parent().unwrap_or(Path::new(""));
+    parse(&text, &path.display().to_string(), base)
+}
+
+/// The world of a world file's `text`. `origin` names the file in errors
+/// (`origin:LINE: …`); a relative `heightmap` is joined to `base`, the
+/// file's directory.
+pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, WorldFileError> {
+    let error = |line: usize, message: String| WorldFileError::Line {
+        origin: origin.to_owned(),
+        line,
+        message,
+    };
+    let mut seen: Vec<(&str, usize)> = Vec::new();
+    let mut planet = PlanetParams::earth();
+    let mut heightmap: Option<(PathBuf, usize)> = None;
+    let mut png_range = None;
+    let mut continent: Option<(bool, usize)> = None;
+    for (k, raw) in text.lines().enumerate() {
+        let line = k + 1;
+        let content = strip_comment(raw).trim();
+        if content.is_empty() {
+            continue;
+        }
+        let not_assignment = || error(line, format!("`{content}` is not NAME = VALUE"));
+        let (name, value) = content.split_once('=').ok_or_else(not_assignment)?;
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() || value.is_empty() {
+            return Err(not_assignment());
+        }
+        let Some(name) = keys().find(|&key| key == name) else {
+            return Err(error(
+                line,
+                format!(
+                    "unknown key `{name}`; the keys are {}",
+                    keys().collect::<Vec<_>>().join(", ")
+                ),
+            ));
+        };
+        if let Some(&(_, first)) = seen.iter().find(|(key, _)| *key == name) {
+            return Err(error(
+                line,
+                format!("`{name}` is given twice (first on line {first})"),
+            ));
+        }
+        seen.push((name, line));
+        match name {
+            "heightmap" => heightmap = Some((base.join(value), line)),
+            "heightmap-range" => {
+                png_range = Some(
+                    parse_range(value)
+                        .map_err(|e| error(line, format!("`heightmap-range = {value}`: {e}")))?,
+                );
+            }
+            "continent" => {
+                let on = match value {
+                    "true" => true,
+                    "false" => false,
+                    _ => {
+                        return Err(error(
+                            line,
+                            format!("`continent` is `true` or `false`, not `{value}`"),
+                        ));
+                    }
+                };
+                continent = Some((on, line));
+            }
+            _ => {
+                let key = planet_key(name).expect("every other key is a planet key");
+                let v: f64 = value.parse().map_err(|_| {
+                    error(
+                        line,
+                        format!("`{name} = {value}`: the value is not a number"),
+                    )
+                })?;
+                key.set(&mut planet, v);
+            }
+        }
+    }
+    let terrain = match (heightmap, continent) {
+        (Some((_, a)), Some((true, b))) => {
+            return Err(error(
+                a.max(b),
+                format!(
+                    "`heightmap` (line {a}) and `continent = true` (line {b}) are both given; \
+                     the terrain is one or the other"
+                ),
+            ));
+        }
+        (Some((path, _)), _) => Terrain::Heightmap { path, png_range },
+        (None, Some((true, _))) => Terrain::Continent,
+        (None, _) => Terrain::BlankOcean,
+    };
+    Ok(WorldSettings { terrain, planet })
+}
+
+/// `adjustment`, one of [`Planet::new`]'s, in the words and units of the
+/// key it concerns: `solar-day 1 h is outside 4–240 h; using 4`.
+pub fn describe_adjustment(adjustment: &Adjustment) -> String {
+    let key = |field: &str| PLANET_KEYS.iter().find(|k| k.field == field);
+    match *adjustment {
+        Adjustment::Clamped {
+            parameter,
+            from,
+            to,
+        } => match key(parameter) {
+            Some(k) => format!(
+                "{} {}{} is outside {}–{}{}; using {}",
+                k.name,
+                k.text(from),
+                k.symbol,
+                k.min,
+                k.max,
+                k.symbol,
+                k.text(to)
+            ),
+            None => adjustment.to_string(),
+        },
+        Adjustment::Replaced { parameter, to } => match key(parameter) {
+            Some(k) => format!(
+                "{} was not a finite number; using Earth's {}{}",
+                k.name,
+                k.text(to),
+                k.symbol
+            ),
+            None => adjustment.to_string(),
+        },
+        Adjustment::Wrapped { from, to } => match key("perihelion_longitude_deg") {
+            Some(k) => format!(
+                "{} {}{} wrapped to {}{}",
+                k.name,
+                k.text(from),
+                k.symbol,
+                k.text(to),
+                k.symbol
+            ),
+            None => adjustment.to_string(),
+        },
+        Adjustment::ExtremeFlux { .. } => adjustment.to_string(),
+    }
+}
+
+impl WorldSettings {
+    /// The settings with the planet as [`Planet::new`] validates it (values
+    /// clamped, wrapped or replaced), and what it changed.
+    pub fn validated(&self) -> (WorldSettings, Vec<Adjustment>) {
+        let (planet, adjustments) = Planet::new(self.planet);
+        (
+            WorldSettings {
+                terrain: self.terrain.clone(),
+                planet: *planet.params(),
+            },
+            adjustments,
+        )
+    }
+
+    /// The settings with a heightmap's path made absolute against the
+    /// working directory ([`std::path::absolute`]: not canonicalised, and the
+    /// file need not exist).
+    pub fn with_absolute_paths(&self) -> std::io::Result<WorldSettings> {
+        let terrain = match &self.terrain {
+            Terrain::Heightmap { path, png_range } => Terrain::Heightmap {
+                path: std::path::absolute(path)?,
+                png_range: *png_range,
+            },
+            other => other.clone(),
+        };
+        Ok(WorldSettings {
+            terrain,
+            planet: self.planet,
+        })
+    }
+
+    /// The world file `fms-climate world` prints for these settings, and the
+    /// planet's adjustments: the validated values, a heightmap's path
+    /// absolute.
+    pub fn resolved_text(&self) -> std::io::Result<(String, Vec<Adjustment>)> {
+        let (settings, adjustments) = self.validated();
+        Ok((settings.with_absolute_paths()?.to_text(), adjustments))
+    }
+
+    /// Replace the terrain with the command line's: `continent` (the
+    /// `--continent` flag) or a `heightmap` replaces it whole; a
+    /// `png_range` alone applies to the current heightmap, and is unused
+    /// without one.
+    pub fn override_terrain(
+        &mut self,
+        heightmap: Option<PathBuf>,
+        png_range: Option<(f64, f64)>,
+        continent: bool,
+    ) {
+        if continent {
+            self.terrain = Terrain::Continent;
+        } else if let Some(path) = heightmap {
+            self.terrain = Terrain::Heightmap { path, png_range };
+        } else if let (Some(range), Terrain::Heightmap { png_range, .. }) =
+            (png_range, &mut self.terrain)
+        {
+            *png_range = Some(range);
+        }
+    }
+
+    /// The settings as a world file, which [`parse`] reads back to the same
+    /// settings: a header, the terrain's keys that are set, then every
+    /// planet key with its unit and range.
+    pub fn to_text(&self) -> String {
+        let mut text = String::from(
+            "# A world for fms-climate: its terrain and its planet. `--world FILE` reads this\n\
+             # file; a key left out keeps Earth's value, and an option given with --world\n\
+             # replaces its key. `fms-climate world` prints one.\n\n",
+        );
+        let planet: Vec<(String, String)> = PLANET_KEYS
+            .iter()
+            .zip(si_values(&self.planet))
+            .map(|(k, si)| {
+                let unit = if k.unit.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} ", k.unit)
+                };
+                (
+                    format!("{} = {}", k.name, k.text(si)),
+                    format!("{unit}({})", k.range_text()),
+                )
+            })
+            .collect();
+        let width = planet
+            .iter()
+            .map(|(l, _)| l.chars().count())
+            .max()
+            .unwrap_or(0)
+            + 2;
+        let line = |text: &mut String, assignment: &str, comment: &str| {
+            let pad = width.saturating_sub(assignment.chars().count()).max(2);
+            let _ = writeln!(text, "{assignment}{:pad$}# {comment}", "");
+        };
+        match &self.terrain {
+            Terrain::BlankOcean => text.push_str(
+                "# Terrain: a blank ocean. Set `heightmap = FILE` (relative to this file's\n\
+                 # directory) or `continent = true` for land.\n",
+            ),
+            Terrain::Continent => {
+                text.push_str("# Terrain\n");
+                line(&mut text, "continent = true", "the idealized continent");
+            }
+            Terrain::Heightmap { path, png_range } => {
+                text.push_str("# Terrain\n");
+                line(
+                    &mut text,
+                    &format!("heightmap = {}", path.display()),
+                    "GeoTIFF, or greyscale PNG",
+                );
+                if let Some((min, max)) = png_range {
+                    line(
+                        &mut text,
+                        &format!("heightmap-range = {min},{max}"),
+                        "m at black and white, PNG only",
+                    );
+                }
+            }
+        }
+        text.push_str("\n# Planet\n");
+        for (assignment, comment) in &planet {
+            line(&mut text, assignment, comment);
+        }
+        text
+    }
+
+    /// A world on `grid` with this planet and a blank ocean (see
+    /// [`apply_terrain`](Self::apply_terrain)); its
+    /// [`adjustments`](World::adjustments) say what validating the planet
+    /// changed.
+    pub fn new_world(&self, grid: GridOptions) -> World {
+        World::new(WorldConfig {
+            terrain_frequency: grid.terrain_frequency,
+            climate_frequency: grid.climate_frequency,
+            steps_per_day: grid.steps_per_day,
+            planet: self.planet,
+        })
+    }
+
+    /// Give `world` this terrain. Returns what a heightmap's import read.
+    pub fn apply_terrain(
+        &self,
+        world: &mut World,
+    ) -> Result<Option<HeightmapImport>, HeightmapError> {
+        match &self.terrain {
+            Terrain::BlankOcean => Ok(None),
+            Terrain::Continent => {
+                world.set_idealized_continent();
+                Ok(None)
+            }
+            Terrain::Heightmap { path, png_range } => {
+                world.load_heightmap(path, *png_range).map(Some)
+            }
+        }
+    }
+
+    /// The world: [`new_world`](Self::new_world), then
+    /// [`apply_terrain`](Self::apply_terrain).
+    pub fn build(
+        &self,
+        grid: GridOptions,
+    ) -> Result<(World, Option<HeightmapImport>), HeightmapError> {
+        let mut world = self.new_world(grid);
+        let import = self.apply_terrain(&mut world)?;
+        Ok((world, import))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_key_table_reads_the_fields_it_sets() {
+        for (i, key) in PLANET_KEYS.iter().enumerate() {
+            let mut planet = PlanetParams::earth();
+            key.set(&mut planet, 7.0);
+            let values = si_values(&planet);
+            let earth = si_values(&PlanetParams::earth());
+            for j in 0..PLANET_KEYS.len() {
+                if i == j {
+                    assert_eq!(values[j], 7.0 * key.scale, "{}", key.name);
+                } else {
+                    assert_eq!(
+                        values[j], earth[j],
+                        "{} set {}",
+                        key.name, PLANET_KEYS[j].name
+                    );
+                }
+            }
+            assert_eq!(key.si(&planet), 7.0 * key.scale);
+        }
+    }
+
+    #[test]
+    fn comments_start_at_the_line_or_after_whitespace() {
+        assert_eq!(strip_comment("# all"), "");
+        assert_eq!(strip_comment("a = 1 # one"), "a = 1 ");
+        assert_eq!(strip_comment("a = 1\t# one"), "a = 1\t");
+        assert_eq!(strip_comment("p = maps/#3.png"), "p = maps/#3.png");
+        assert_eq!(strip_comment("p = a#b # c"), "p = a#b ");
+    }
+}
