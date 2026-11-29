@@ -181,6 +181,20 @@ _Watching; step 0.4._
 - A preset far from Earth can fail late, at M5.11. Step 0.4 runs one such planet, and
   what it finds is recorded here.
 
+### O-108: What a moved sea level leaves unchanged
+
+_Watching; steps 5 and 6._
+
+- The ocean's depths are parameters, not the terrain's: a sea placed in a narrow gap
+  between heights can be a metre deep on the map and the model's ocean is as deep as ever.
+- A placed level's target is part of the restart fingerprint, so a run with a placed level
+  restarts as a warm start from a run with the same level given.
+- `terrain.elevation` and `terrain.surface_height` can leave their declared ranges
+  (−12,000 to 10,000 m and 0 to 10,000 m) on a world with the sea far from the
+  heightmap's zero. The ranges are used for display only.
+- Ice sheets, lakes and rivers do not follow the sea level: steps 5 and 6 route to
+  whatever sea this gives.
+
 ## Vegetation
 
 ### O-104: Vegetation as an output can repeat Köppen

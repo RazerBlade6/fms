@@ -53,14 +53,23 @@ Only insolation runs through the scheduler so far. The climate run steps
 
 ## Terrain (`fms-worldgen`, `fms-sim`)
 
-Heightmaps resample onto the fine grid as area-weighted means. Each climate cell
-gets the mean and spread of surface height, the mean slope and the land
-fraction. A terrain cell is sea if it is at or below zero and its connected body
-of such cells is the world ocean (the largest) or covers at least 0.005% of the
-sphere (about 25,500 km² on Earth); smaller bodies below sea level are land. The
-Caspian and Black Sea stay water; the Qattara Depression and the Dead Sea are
-land (O-11). Surface height is `max(elevation, 0)`. The atmosphere sees it after
-ten conservative diffusion passes (O-30).
+- Heightmaps resample onto the fine grid as area-weighted means. Each climate cell gets
+  the mean and spread of surface height, the mean slope and the land fraction.
+- The world's sea level `L` is subtracted from the terrain's heights, so
+  `terrain.elevation` is the height above sea level. It applies to a heightmap, the
+  idealized continent and the blank ocean alike. The default 0 subtracts nothing.
+- `L` is given, or placed for an ocean fraction: the sea's share of the sphere is the
+  area of the terrain cells the sea mask calls sea over the sphere's.
+- Placing is a bisection over the gaps between the cells' distinct heights, `L` midway in
+  a gap so that no cell is exactly at sea level. Each candidate is judged by the sea mask
+  itself; the nearer of the two candidates around the target is taken. A flat terrain
+  gives no sea or all sea.
+- A terrain cell is sea if it is at or below zero and its connected body of such cells is
+  the world ocean (the largest) or covers at least 0.005% of the sphere (about 25,500 km²
+  on Earth); smaller bodies below sea level are land. The Caspian and Black Sea stay
+  water; the Qattara Depression and the Dead Sea are land (O-11).
+- Surface height is `max(elevation, 0)`. The atmosphere sees it after ten conservative
+  diffusion passes (O-30).
 
 ## World files (`fms-sim`)
 
@@ -76,6 +85,9 @@ ten conservative diffusion passes (O-30).
   unit.
 - A value prints as the shortest decimal that reads back to the same bits. A printed
   world reads back to the same planet exactly.
+- The sea's two keys, `sea-level` and `ocean-fraction`, are not planet keys: a file holds
+  one of them. A placed level keeps its target in the planet's ocean fraction; a given
+  level leaves it at Earth's.
 - A relative heightmap path is relative to the file; the printer writes it absolute.
 - Parse errors carry `FILE:LINE`.
 

@@ -48,6 +48,8 @@ options.
 | `--heightmap FILE` | none | Global heightmap as the terrain; without one the world is a blank ocean |
 | `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white |
 | `--continent` | off | An idealized rectangular continent with a ridge near its west coast |
+| `--sea-level M` | 0 | Sea level in the terrain's heights (m, any finite number), subtracted from them |
+| `--ocean-fraction F` | none | Place the sea level so the sea covers this share of the sphere, 0–1 |
 | `--radius KM` | 6371 | Planet radius, 1,000–20,000 km |
 | `--gravity G` | 9.81 | Surface gravity, 1–30 m/s² |
 | `--solar-day H` | 24 | Solar day, noon to noon, 4–240 hours |
@@ -79,6 +81,8 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 | `heightmap` | Path to a GeoTIFF or PNG |
 | `heightmap-range` | `MIN,MAX` in m, PNG only |
 | `continent` | `true` or `false` |
+| `sea-level` | Metres; as the option |
+| `ocean-fraction` | 0–1; as the option |
 | `radius`, `gravity`, `solar-day`, `year-days` | As the options |
 | `obliquity`, `eccentricity`, `perihelion` | As the options |
 | `luminosity`, `semi-major-axis` | As the options |
@@ -87,10 +91,18 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 - **Precedence:** Earth's defaults, then the file, then each option given.
 - **Terrain options:** `--heightmap` or `--continent` replaces the file's terrain whole.
   `--heightmap-range` alone applies to the file's heightmap.
+- **Sea:** `sea-level` is given, `ocean-fraction` is placed. A file may hold one of them,
+  not both. An option of either kind replaces the file's key of either kind. The two
+  options conflict. A non-finite `sea-level` is an error; an `ocean-fraction` outside 0–1
+  is clamped with a warning.
+- **The `sea:` line:** every command that builds a world prints one line on stderr: the
+  level, whether it was given or placed for which fraction, and the sea's share of the
+  sphere. `run` also writes it as the second line of `summary.txt`.
 - **Paths:** a relative `heightmap` in a file is relative to the file's directory.
   `--heightmap` on the command line is relative to the working directory.
 - **Errors** name `FILE:LINE`: an unknown key, a key given twice, a line without `=`, a
-  value that does not parse, and `heightmap` with `continent = true`.
+  value that does not parse, `heightmap` with `continent = true`, and `sea-level` with
+  `ocean-fraction`.
 - **`fms-climate world`** takes the world options and prints the validated world as a world
   file, with units and ranges in comments and a heightmap's path made absolute. It builds
   no grid. Its output is a valid `--world` file and reads back to the same planet exactly.
@@ -164,6 +176,12 @@ fms-climate dump -f terrain.elevation \
 - Files much finer than the grid are box-averaged while reading, down to about 4 pixels
   per terrain-cell spacing. Each terrain cell then takes the area-weighted mean of the
   pixels inside it, or a bilinear sample at its centre if no pixel centre falls inside.
+
+- The world's sea level (`--sea-level`, default 0) is subtracted from the heights, so
+  `terrain.elevation` stays the height above sea level. It applies to a heightmap, the
+  idealized continent and the blank ocean alike.
+- `--ocean-fraction F` places the level so that the sea's share is as near `F` as the
+  terrain grid allows. A flat terrain gives no sea or all sea.
 
 The importer sets `terrain.elevation`. Derived from it:
 
@@ -531,7 +549,8 @@ ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface
 GIF and the maps of the final state. The blow-up dump is written either way.
 
 - `world.txt`: the world as a world file, as `fms-climate world` prints it.
-- `summary.txt`: final-year global means (surface temperature, absorbed sunlight, outgoing
+- `summary.txt`: its second line is the world's `sea:` line;
+  then final-year global means (surface temperature, absorbed sunlight, outgoing
   longwave, planetary albedo; clouds and their radiative effects; water vapour, layer
   humidities, precipitation, evaporation; the surface's energy budget); the energy budget
   (net input at the top = atmosphere uptake, enthalpy and latent + slab uptake + kinetic
@@ -816,6 +835,10 @@ fms-climate held-suarez --terrain-frequency 64 --climate-frequency 32
 # Print a world as a world file; a run on Earth's terrain from the shipped one
 fms-climate world --solar-day 30 --radius 3390 > small.world
 fms-climate run --world worlds/earth.world
+
+# Earth's basins with the sea 120 m lower; a continent world with half ocean
+fms-climate basins --world worlds/earth.world --sea-level -120
+fms-climate world --continent --ocean-fraction 0.5
 
 # Every physics parameter and its default, as a --params file
 fms-climate params > my.params
