@@ -29,7 +29,7 @@ use fms_sched::{Calendar, Scheduler, StepReport};
 pub use insolation::{DailyInsolation, Insolation};
 pub use probe::{Probe, ProbeError};
 pub use terrain::{
-    BLANK_OCEAN_ELEVATION, HeightmapImport, SURFACE_SMOOTHING_PASSES, TerrainFields,
+    BLANK_OCEAN_ELEVATION, HeightmapImport, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel, TerrainFields,
 };
 pub use world_file::{GridOptions, Terrain, WorldSettings};
 
@@ -132,12 +132,15 @@ pub struct World {
     pub scheduler: Scheduler,
     /// How long construction took.
     pub timings: BuildTimings,
+    /// The sea, as the terrain was last set ([`World::sea`]).
+    sea: Sea,
 }
 
 impl World {
     /// Build a world: grids, mapping, planet, built-in fields and systems. The
-    /// terrain starts as a blank ocean ([`BLANK_OCEAN_ELEVATION`]); use
-    /// [`World::load_heightmap`] or [`World::set_elevation`] to change it.
+    /// terrain starts as a blank ocean ([`BLANK_OCEAN_ELEVATION`]) at sea
+    /// level 0; use [`World::load_heightmap`], [`World::set_elevation`] or
+    /// [`World::set_heights`] to change it.
     pub fn new(config: WorldConfig) -> Self {
         let (planet, adjustments) = Planet::new(config.planet);
 
@@ -191,6 +194,11 @@ impl World {
                 terrain_grid,
                 climate_grid,
                 two_level: two_level_time,
+            },
+            sea: Sea {
+                level: 0.0,
+                share: 1.0,
+                placed_for: None,
             },
         };
         world.update_terrain();

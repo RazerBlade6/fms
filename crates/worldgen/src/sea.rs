@@ -142,6 +142,135 @@ impl SeaMask {
     pub fn is_whole_ocean(&self) -> bool {
         self.bodies.iter().all(|b| b.sea)
     }
+
+    /// The sea's share of the sphere: the area of the cells this mask calls
+    /// sea over the area of all of them ([`sea_share`]).
+    pub fn share(&self, cell_areas: &[f64]) -> f64 {
+        sea_share(&self.sea, cell_areas)
+    }
+}
+
+/// The sea's share of the sphere (0–1): the summed area of the cells marked
+/// sea over the summed area of every cell, each summed in cell order.
+/// `cell_areas` are in any unit.
+///
+/// # Panics
+/// If the lengths differ.
+pub fn sea_share(sea: &[bool], cell_areas: &[f64]) -> f64 {
+    assert_eq!(sea.len(), cell_areas.len(), "one area per cell");
+    let sphere: f64 = cell_areas.iter().sum();
+    // From +0, so no sea is a share of +0 (an empty `sum` is −0).
+    let wet = cell_areas
+        .iter()
+        .zip(sea)
+        .filter(|&(_, &s)| s)
+        .fold(0.0, |wet, (a, _)| wet + a);
+    wet / sphere
+}
+
+/// A sea level placed by [`place_sea_level`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedSeaLevel {
+    /// The level (m, in the heights' datum).
+    pub level: f64,
+    /// The sea's share of the sphere at that level ([`SeaMask::share`] of
+    /// the heights less the level).
+    pub share: f64,
+    /// How many sea masks the search computed.
+    pub evaluations: usize,
+}
+
+/// The sea level that makes the sea's share of the sphere as close to
+/// `target` (0–1) as the terrain allows: the share of the [`SeaMask`] of
+/// `heights − level`, so small bodies below the level count as land as they
+/// do in the mask. `heights` (m, any datum, one per cell of `mesh`) and
+/// `cell_areas` (any unit) are as [`SeaMask::new`] takes them.
+///
+/// The candidates are the gaps between the cells' distinct heights
+/// `z_1 < … < z_m`: candidate `k` in `0..=m` puts the cells at or below
+/// `z_k` below sea level, at the level `(z_k + z_{k+1}) / 2` (`z_1 − 1` for
+/// `k = 0`, no sea; `z_m + 1` for `k = m`, all sea), so no cell is ever at
+/// exactly sea level. A flat terrain has only those two, and gives no sea or
+/// all sea, whichever is nearer `target`.
+///
+/// The search bisects for the smallest `k` whose share is at least
+/// `target`, then takes it or `k − 1`, whichever share is nearer `target`
+/// (on a tie the lower level). It assumes the share does not fall as `k`
+/// rises: a body that is sea stays inside a body at least as large. That
+/// fails only when the world ocean itself is smaller than
+/// [`MIN_SEA_FRACTION`], when joining a larger body may turn it to land;
+/// there the result is a candidate near the target but not necessarily the
+/// nearest. Each evaluation is one sea mask, about `log2(m)` of them in all;
+/// the result depends on the mesh and the heights alone, not on the thread
+/// count.
+///
+/// # Panics
+/// If the lengths differ from the mesh's cells, a height is not finite, or
+/// `target` is outside 0–1.
+pub fn place_sea_level(
+    heights: &[f64],
+    mesh: &SphereMesh,
+    cell_areas: &[f64],
+    target: f64,
+) -> PlacedSeaLevel {
+    assert!(
+        (0.0..=1.0).contains(&target),
+        "the target {target} is within 0–1"
+    );
+    assert_eq!(heights.len(), mesh.n_cells(), "one height per cell");
+    assert!(
+        heights.iter().all(|h| h.is_finite()),
+        "every height is finite"
+    );
+    let mut z = heights.to_vec();
+    z.sort_by(f64::total_cmp);
+    z.dedup();
+    let m = z.len();
+    let level = |k: usize| {
+        if k == 0 {
+            z[0] - 1.0
+        } else if k == m {
+            z[m - 1] + 1.0
+        } else {
+            0.5 * (z[k - 1] + z[k])
+        }
+    };
+    let mut shares: Vec<(usize, f64)> = Vec::new();
+    let mut share = |k: usize| {
+        if let Some(&(_, s)) = shares.iter().find(|(j, _)| *j == k) {
+            return s;
+        }
+        let l = level(k);
+        let shifted: Vec<f64> = heights.iter().map(|h| h - l).collect();
+        let s = SeaMask::new(&shifted, mesh, cell_areas).share(cell_areas);
+        shares.push((k, s));
+        s
+    };
+    // The smallest k with share(k) >= target; k = m (all sea, a share of 1)
+    // is the bound, taken without computing it.
+    let (mut lo, mut hi) = (0, m);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if share(mid) >= target {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    let mut k = lo;
+    let mut s = share(k);
+    if k > 0 {
+        let below = share(k - 1);
+        if (target - below).abs() <= (s - target).abs() {
+            k -= 1;
+            s = below;
+        }
+    }
+    PlacedSeaLevel {
+        level: level(k),
+        share: s,
+        evaluations: shares.len(),
+    }
 }
 
 #[cfg(test)]
@@ -350,6 +479,198 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn place(g: &Grid, heights: &[f64], target: f64) -> PlacedSeaLevel {
+        place_sea_level(heights, &g.mesh, &g.geometry.cell_areas, target)
+    }
+
+    /// `f(sin latitude)` at each cell centre (`sin latitude` is its `z`).
+    fn by_sine(g: &Grid, f: impl Fn(f64) -> f64) -> Vec<f64> {
+        g.mesh.cell_centers().iter().map(|p| f(p.z)).collect()
+    }
+
+    /// The largest area, as a share of the sphere, of the cells that share
+    /// one height: the largest step of the share between two candidates
+    /// when every body below sea level is sea.
+    fn largest_step(g: &Grid, heights: &[f64]) -> f64 {
+        let sphere: f64 = g.geometry.cell_areas.iter().sum();
+        let mut cells: Vec<usize> = (0..heights.len()).collect();
+        cells.sort_by(|&a, &b| heights[a].total_cmp(&heights[b]));
+        let mut largest: f64 = 0.0;
+        let mut i = 0;
+        while i < cells.len() {
+            let mut area = 0.0;
+            let mut j = i;
+            while j < cells.len() && heights[cells[j]] == heights[cells[i]] {
+                area += g.geometry.cell_areas[cells[j]];
+                j += 1;
+            }
+            largest = largest.max(area / sphere);
+            i = j;
+        }
+        largest
+    }
+
+    /// The largest angle (radians) from a cell's centre to one of its
+    /// Voronoi vertices.
+    fn largest_cell_radius(g: &Grid) -> f64 {
+        let vertices = g.mesh.vertices();
+        (0..g.mesh.n_cells())
+            .flat_map(|c| {
+                let centre = g.mesh.cell_centers()[c];
+                g.mesh
+                    .cell_vertices(c as CellId)
+                    .iter()
+                    .map(move |&v| angle(centre, vertices[v as usize]))
+            })
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn a_level_placed_on_a_sine_of_latitude_terrain_is_the_caps() {
+        // Heights 1000·sin(latitude): the sphere below z is the cap
+        // (1 + z/1000)/2, so the level for a share F is 1000·(2F − 1).
+        //
+        // The share is within half a step of F, a step being the cells at
+        // one height (here a few, which the mesh's symmetry puts at the same
+        // latitude). The cells below a level differ from the cap below it
+        // only within a cell's radius r of the cap's edge, a band of at most
+        // r/2 of the sphere, so the level is within 1000·(r + step) m.
+        let g = grid(32);
+        let heights = by_sine(&g, |s| 1000.0 * s);
+        let step = largest_step(&g, &heights);
+        let r = largest_cell_radius(&g);
+        assert!(step < 1e-3 && r < 0.03, "step {step}, radius {r}");
+        for target in [0.1, 0.3, 0.5, 0.71, 0.9] {
+            let p = place(&g, &heights, target);
+            assert!(
+                (p.share - target).abs() <= step / 2.0,
+                "{target}: share {}, step {step}",
+                p.share
+            );
+            let exact = 1000.0 * (2.0 * target - 1.0);
+            assert!(
+                (p.level - exact).abs() <= 1000.0 * (r + step),
+                "{target}: level {}, exact {exact}, tolerance {}",
+                p.level,
+                1000.0 * (r + step)
+            );
+            // About log2 of the cells' distinct heights.
+            assert!(p.evaluations <= 16, "{} evaluations", p.evaluations);
+        }
+    }
+
+    #[test]
+    fn the_hemispheres_swapped_give_the_same_level_and_share() {
+        // −1000·sin(latitude) is the same terrain with north and south
+        // exchanged, so the same heights in other cells. A target of exactly
+        // 0.5 is left out: there the cells on the equator, at heights within
+        // round-off of 0, are an exact tie between the shares just below and
+        // just above a half, which round-off breaks either way.
+        let g = grid(32);
+        let north = by_sine(&g, |s| 1000.0 * s);
+        let south = by_sine(&g, |s| -1000.0 * s);
+        for target in [0.0, 0.1, 0.3, 0.45, 0.55, 0.71, 0.9, 1.0] {
+            let (a, b) = (place(&g, &north, target), place(&g, &south, target));
+            assert!(
+                (a.level - b.level).abs() <= 1e-9 && (a.share - b.share).abs() <= 1e-12,
+                "{target}: {a:?} and {b:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_sea_all_sea_and_a_flat_terrain() {
+        let g = grid(16);
+        let heights = by_sine(&g, |s| 1000.0 * s);
+        let (lowest, highest) = (
+            heights.iter().copied().fold(f64::INFINITY, f64::min),
+            heights.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        );
+        let none = place(&g, &heights, 0.0);
+        assert_eq!((none.share, none.level), (0.0, lowest - 1.0));
+        assert_eq!(none.share.to_bits(), 0, "no sea is a share of +0");
+        let all = place(&g, &heights, 1.0);
+        assert_eq!((all.share, all.level), (1.0, highest + 1.0));
+        // A flat terrain can only give no sea or all sea: the nearer, and no
+        // sea on a tie.
+        let flat = vec![-4000.0; g.mesh.n_cells()];
+        for (target, share, level) in [
+            (0.0, 0.0, -4001.0),
+            (0.3, 0.0, -4001.0),
+            (0.5, 0.0, -4001.0),
+            (0.71, 1.0, -3999.0),
+            (1.0, 1.0, -3999.0),
+        ] {
+            let p = place(&g, &flat, target);
+            assert_eq!((p.share, p.level), (share, level), "{target}");
+        }
+    }
+
+    #[test]
+    fn the_share_never_falls_as_the_target_rises_and_no_cell_is_at_sea_level() {
+        // A tilted continent with depressions and islands, at frequency 64,
+        // where a cell is below the minimum sea's area: a depression of one
+        // cell that the level floods is land.
+        let g = grid(64);
+        let continent = continent_with(
+            &g,
+            1.2,
+            &[
+                (from_lat_lon(0.0, 0.5), cap_radius(0.3e-2)),
+                (from_lat_lon(0.3, -0.4), cap_radius(1e-2)),
+                (from_lat_lon(-0.2, 0.1), cap_radius(2e-5)),
+            ],
+        );
+        let islands = [
+            from_lat_lon(0.0, 2.5),
+            from_lat_lon(-0.8, -2.0),
+            from_lat_lon(0.9, 3.0),
+        ];
+        let heights: Vec<f64> = g
+            .mesh
+            .cell_centers()
+            .iter()
+            .zip(&continent)
+            .map(|(&p, &z)| {
+                let island = islands.iter().any(|&c| angle(p, c) <= 0.1);
+                let base = if island { 150.0 } else { z };
+                base + 400.0 * p.x + 250.0 * p.y + 100.0 * p.z
+            })
+            .collect();
+        let mut previous = (0.0, f64::NEG_INFINITY);
+        for i in 0..=100 {
+            let target = f64::from(i) / 100.0;
+            let p = place(&g, &heights, target);
+            assert!(
+                p.share >= previous.0 && p.level >= previous.1,
+                "{target}: {p:?} after {previous:?}"
+            );
+            previous = (p.share, p.level);
+            assert!(heights.iter().all(|&h| h != p.level && h - p.level != 0.0));
+            let shifted: Vec<f64> = heights.iter().map(|h| h - p.level).collect();
+            let m = SeaMask::new(&shifted, &g.mesh, &g.geometry.cell_areas);
+            assert_eq!(m.share(&g.geometry.cell_areas), p.share);
+        }
+        assert_eq!(previous.0, 1.0);
+    }
+
+    #[test]
+    fn the_idealized_continents_level_for_half_the_sphere_is_pinned() {
+        // The continent's ocean floor is flat, so half the sphere is out of
+        // reach: the nearest share is the ocean's, at the level halfway
+        // between the floor and the lowest land.
+        let g = grid(32);
+        let heights = crate::Continent::default().elevation(g.mesh.cell_centers());
+        let p = place(&g, &heights, 0.5);
+        assert_eq!(
+            (p.level.to_bits(), p.share.to_bits()),
+            (0xc09d_b000_0000_0000, 0x3fec_2a6e_d1ee_638b),
+            "{p:?}: {:#018x}, {:#018x}",
+            p.level.to_bits(),
+            p.share.to_bits()
+        );
     }
 
     #[test]

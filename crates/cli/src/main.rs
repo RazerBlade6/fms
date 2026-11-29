@@ -116,8 +116,9 @@ enum Command {
     /// and of the basins, without running anything.
     Basins(basins::BasinsArgs),
     /// Print the world that a command with these options would use, as a
-    /// world file (`--world FILE` reads it): the terrain and every planet
-    /// setting, validated, with units and ranges. Builds no grid and reads
+    /// world file (`--world FILE` reads it): the terrain, its sea level or
+    /// ocean fraction, and every planet setting, validated, with units and
+    /// ranges. Builds no grid and reads
     /// no heightmap; a heightmap's path is printed absolute.
     World(WorldOptions),
     /// Feed the model's clear-sky radiation observed columns
@@ -177,6 +178,17 @@ struct WorldOptions {
     /// Replaces a world file's terrain.
     #[arg(long, conflicts_with = "heightmap")]
     continent: bool,
+    /// Sea level (m, in the terrain's heights, any finite number), subtracted
+    /// from them: 100 floods the land up to 100 m, -100 drains the sea's top
+    /// 100 m. Default 0. Replaces a world file's sea level or ocean fraction.
+    #[arg(long, value_name = "M", allow_hyphen_values = true)]
+    sea_level: Option<f64>,
+    /// Place the sea level so that the sea covers this share of the sphere
+    /// (0–1), as near as the terrain grid allows; land below the level away
+    /// from the sea stays land. Replaces a world file's sea level or ocean
+    /// fraction.
+    #[arg(long, value_name = "F", conflicts_with = "sea_level")]
+    ocean_fraction: Option<f64>,
     /// Planet radius (km, 1,000–20,000). Default: Earth's 6,371.
     #[arg(long, value_name = "KM")]
     radius: Option<f64>,
@@ -234,7 +246,8 @@ impl WorldOptions {
     }
 
     /// The world these options give: Earth's defaults, then the world
-    /// file, then each option given.
+    /// file, then each option given. A sea level that is not a finite
+    /// number is an error.
     fn settings(&self) -> Result<WorldSettings, String> {
         let mut settings = match &self.world {
             Some(path) => world_file::read(path).map_err(|e| format!("--world: {e}"))?,
@@ -248,6 +261,9 @@ impl WorldOptions {
             }
         }
         settings.override_terrain(self.heightmap.clone(), self.heightmap_range, self.continent);
+        settings
+            .override_sea(self.sea_level, self.ocean_fraction)
+            .map_err(|e| format!("--{e}"))?;
         Ok(settings)
     }
 }
@@ -423,6 +439,7 @@ fn build_world_with(args: &WorldArgs, settings: &WorldSettings) -> Result<World,
             import.resample_seconds,
         );
     }
+    eprintln!("sea: {}", world.sea());
     Ok(world)
 }
 
@@ -1102,6 +1119,76 @@ mod tests {
         assert!(
             e.starts_with("--world: ") && e.contains("bad.world:2: "),
             "{e}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_sea_options_replace_either_of_the_files_sea_keys() {
+        use fms_sim::SeaLevel;
+        let dir = std::env::temp_dir().join(format!("fms-cli-sea-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let placed = dir.join("placed.world");
+        std::fs::write(
+            &placed,
+            "continent = true
+ocean-fraction = 0.4
+co2 = 280
+",
+        )
+        .unwrap();
+        let given = dir.join("given.world");
+        std::fs::write(
+            &given,
+            "sea-level = 25
+radius = 3390
+",
+        )
+        .unwrap();
+        let settings = |args: &[&str]| {
+            WorldOptions::parse_from(["world"].iter().copied().chain(args.iter().copied()))
+                .settings()
+        };
+        let (p, g) = (placed.to_str().unwrap(), given.to_str().unwrap());
+
+        let s = settings(&["--world", p]).unwrap();
+        assert_eq!(
+            (s.sea_level, s.planet.ocean_fraction),
+            (SeaLevel::Placed, 0.4)
+        );
+        let s = settings(&["--world", g]).unwrap();
+        assert_eq!(s.sea_level, SeaLevel::Given(25.0));
+        for file in [p, g] {
+            let s = settings(&["--world", file, "--sea-level", "-120.5"]).unwrap();
+            assert_eq!(s.sea_level, SeaLevel::Given(-120.5));
+            assert_eq!(s.planet.ocean_fraction, 0.71);
+            let s = settings(&["--world", file, "--ocean-fraction", "0.65"]).unwrap();
+            assert_eq!(
+                (s.sea_level, s.planet.ocean_fraction),
+                (SeaLevel::Placed, 0.65)
+            );
+        }
+        // The rest of the file stays.
+        let s = settings(&["--world", p, "--sea-level", "0"]).unwrap();
+        assert_eq!(s.terrain, fms_sim::Terrain::Continent);
+        assert_eq!(s.planet.co2_ppm, 280.0);
+        assert_eq!(
+            s.planet,
+            fms_planet::PlanetParams {
+                co2_ppm: 280.0,
+                ..fms_planet::PlanetParams::earth()
+            }
+        );
+        // Without either, the default: a given level of 0.
+        assert_eq!(settings(&[]).unwrap().sea_level, SeaLevel::Given(0.0));
+        // A level that is not finite is an error; the two options conflict.
+        for value in ["inf", "NaN", "-inf"] {
+            let e = settings(&["--sea-level", value]).unwrap_err();
+            assert!(e.starts_with("--sea-level ") && e.contains("finite"), "{e}");
+        }
+        assert!(
+            WorldOnly::try_parse_from(["world", "--sea-level", "1", "--ocean-fraction", "0.5"])
+                .is_err()
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

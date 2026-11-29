@@ -528,3 +528,162 @@ fn building_from_settings_is_building_by_hand() {
     assert_eq!(terrain_bits(&built), terrain_bits(&hand));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_sea_prints_one_key_for_every_terrain_and_reads_back() {
+    let terrains = [
+        Terrain::BlankOcean,
+        Terrain::Continent,
+        Terrain::Heightmap {
+            path: std::env::temp_dir().join("h.png"),
+            png_range: Some((-100.0, 900.0)),
+        },
+    ];
+    for terrain in terrains {
+        let default = WorldSettings {
+            terrain: terrain.clone(),
+            ..WorldSettings::default()
+        };
+        let mut given = default.clone();
+        given.set_sea_level(-123.456).unwrap();
+        let mut placed = default.clone();
+        placed.set_ocean_fraction(0.37);
+        for (s, line) in [
+            (&default, "sea-level = 0 "),
+            (&given, "sea-level = -123.456 "),
+            (&placed, "ocean-fraction = 0.37 "),
+        ] {
+            let text = s.to_text();
+            assert!(
+                text.contains(&format!("\n{line}")),
+                "no `{line}` in\n{text}"
+            );
+            assert_eq!(
+                text.matches("\nsea-level = ").count()
+                    + text.matches("\nocean-fraction = ").count(),
+                1,
+                "{text}"
+            );
+            // In the terrain section, before the planet's.
+            assert!(text.find(line).unwrap() < text.find("# Planet").unwrap());
+            assert_eq!(&read(&text).unwrap(), s);
+        }
+        assert_eq!(given.sea_level, fms_sim::SeaLevel::Given(-123.456));
+        assert_eq!(given.planet, PlanetParams::earth());
+        assert_eq!(placed.sea_level, fms_sim::SeaLevel::Placed);
+        assert_eq!(placed.planet.ocean_fraction, 0.37);
+    }
+    // Every bit of a level and of a fraction reads back.
+    let mut rng = Lcg(0x5eed_5ea1_e7e1_0002);
+    for _ in 0..2000 {
+        let mut s = WorldSettings::default();
+        s.set_sea_level(20_000.0 * rng.unit() - 10_000.0).unwrap();
+        assert_eq!(read(&s.to_text()).unwrap(), s);
+        s.set_ocean_fraction(rng.unit());
+        assert_eq!(read(&s.to_text()).unwrap(), s);
+    }
+}
+
+#[test]
+fn both_sea_keys_in_one_file_are_an_error_naming_the_line() {
+    let (line, message) = line_error("sea-level = 3\nco2 = 1\nocean-fraction = 0.5\n");
+    assert_eq!(line, 3);
+    assert!(
+        message.contains("line 1") && message.contains("line 3"),
+        "{message}"
+    );
+    let (line, _) = line_error("ocean-fraction = 0.5\n\nsea-level = 3\n");
+    assert_eq!(line, 3);
+    assert_eq!(line_error("sea-level = 1\nsea-level = 2\n").0, 2);
+    assert_eq!(line_error("ocean-fraction = half\n").0, 1);
+}
+
+#[test]
+fn a_sea_level_that_is_not_a_finite_number_is_an_error() {
+    for value in ["inf", "-inf", "NaN"] {
+        let (line, message) = line_error(&format!("co2 = 300\nsea-level = {value}\n"));
+        assert_eq!(line, 2);
+        assert!(message.contains("finite"), "{message}");
+    }
+    let (line, message) = line_error("sea-level = deep\n");
+    assert_eq!(line, 1);
+    assert!(message.contains("not a number"), "{message}");
+    let mut s = WorldSettings::default();
+    assert!(s.set_sea_level(f64::NAN).is_err());
+    assert!(s.override_sea(Some(f64::INFINITY), None).is_err());
+    assert_eq!(s, WorldSettings::default());
+}
+
+#[test]
+fn a_one_line_sea_file_changes_only_the_sea() {
+    let s = read("ocean-fraction = 0.5\n").unwrap();
+    let mut planet = PlanetParams::earth();
+    planet.ocean_fraction = 0.5;
+    assert_eq!(s.terrain, Terrain::BlankOcean);
+    assert_eq!(s.sea_level, fms_sim::SeaLevel::Placed);
+    assert_eq!(s.planet, planet);
+    assert_eq!(s.planet_params(), planet);
+    let s = read("sea-level = -40\n").unwrap();
+    assert_eq!(
+        (s.terrain, s.sea_level, s.planet),
+        (
+            Terrain::BlankOcean,
+            fms_sim::SeaLevel::Given(-40.0),
+            PlanetParams::earth()
+        )
+    );
+}
+
+#[test]
+fn an_ocean_fraction_outside_0_1_is_clamped_and_described() {
+    let s = read("ocean-fraction = 1.5\n").unwrap();
+    let (validated, adjustments) = s.validated();
+    assert_eq!(validated.planet.ocean_fraction, 1.0);
+    assert_eq!(validated.sea_level, fms_sim::SeaLevel::Placed);
+    let described: Vec<String> = adjustments.iter().map(describe_adjustment).collect();
+    assert_eq!(described, ["ocean-fraction 1.5 is outside 0–1; using 1"]);
+    assert!(validated.to_text().contains("\nocean-fraction = 1 "));
+    let (validated, adjustments) = read("ocean-fraction = -0.2\n").unwrap().validated();
+    assert_eq!(validated.planet.ocean_fraction, 0.0);
+    assert_eq!(
+        describe_adjustment(&adjustments[0]),
+        "ocean-fraction -0.2 is outside 0–1; using 0"
+    );
+    let (_, adjustments) = read("ocean-fraction = NaN\n").unwrap().validated();
+    assert_eq!(
+        describe_adjustment(&adjustments[0]),
+        "ocean-fraction was not a finite number; using Earth's 0.71"
+    );
+    // With a given level the ocean fraction is unused: Earth's, unprinted
+    // and unvalidated, whatever the settings hold.
+    let mut planet = PlanetParams::earth();
+    planet.ocean_fraction = 7.0;
+    let s = WorldSettings {
+        planet,
+        ..WorldSettings::default()
+    };
+    let (validated, adjustments) = s.validated();
+    assert!(adjustments.is_empty(), "{adjustments:?}");
+    assert_eq!(validated.planet, PlanetParams::earth());
+    assert_eq!(s.planet_params(), PlanetParams::earth());
+    assert!(!s.to_text().contains("\nocean-fraction ="));
+}
+
+#[test]
+fn the_command_lines_sea_replaces_the_files() {
+    let placed = read("continent = true\nocean-fraction = 0.4\n").unwrap();
+    let given = read("continent = true\nsea-level = 25\n").unwrap();
+    for file in [&placed, &given] {
+        let mut s = file.clone();
+        s.override_sea(None, None).unwrap();
+        assert_eq!(&s, file);
+        let mut s = file.clone();
+        s.override_sea(Some(-10.0), None).unwrap();
+        assert_eq!(s, read("continent = true\nsea-level = -10\n").unwrap());
+        let mut s = file.clone();
+        s.override_sea(None, Some(0.6)).unwrap();
+        assert_eq!(s, read("continent = true\nocean-fraction = 0.6\n").unwrap());
+        let mut s = file.clone();
+        assert!(s.override_sea(Some(1.0), Some(0.5)).is_err());
+    }
+}

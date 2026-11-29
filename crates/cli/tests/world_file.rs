@@ -2,7 +2,8 @@
 //! smallest world (162 cells, a 20-day year, a year and a tenth in true
 //! time): `world`'s output read back prints the same text, and a run given
 //! the settings as a world file writes the same text files, byte for byte,
-//! as the run given them as options.
+//! as the run given them as options; a sea level placed for an ocean
+//! fraction is reported, and is the same world as that level given.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -139,4 +140,92 @@ fn a_world_file_is_the_same_world_as_its_options() {
     // The run records its world as `world` prints it.
     let recorded = std::fs::read_to_string(by_file.join("climate/world.txt")).unwrap();
     assert_eq!(recorded, text);
+}
+
+/// `fms-climate world` with `args`: the world file it prints.
+fn world(args: &[&str]) -> String {
+    let mut all = vec!["world"];
+    all.extend_from_slice(args);
+    String::from_utf8(fms(&all).stdout).unwrap()
+}
+
+#[test]
+fn a_placed_sea_level_is_reported_and_is_the_same_world_as_the_level_given() {
+    let dir = TempDir::new("sea");
+    let options = ["--continent", "--ocean-fraction", "0.5"];
+    let text = world(&options);
+    assert!(text.contains("\nocean-fraction = 0.5 "), "{text}");
+    let file = dir.join("half.world");
+    std::fs::write(&file, &text).unwrap();
+    let path = file.to_str().unwrap();
+    assert_eq!(world(&["--world", path]), text);
+
+    // The level the run places, at full precision, from the library.
+    let mut settings = fms_sim::WorldSettings {
+        terrain: fms_sim::Terrain::Continent,
+        ..fms_sim::WorldSettings::default()
+    };
+    settings.set_ocean_fraction(0.5);
+    let grid = fms_sim::GridOptions {
+        terrain_frequency: 8,
+        climate_frequency: 4,
+        steps_per_day: 48,
+    };
+    let sea = settings.build(grid).unwrap().0.sea();
+    assert_eq!(sea.placed_for, Some(0.5));
+
+    let by_options = dir.join("options");
+    let by_file = dir.join("file");
+    let by_level = dir.join("level");
+    run(&by_options, &options);
+    run(&by_file, &["--world", path]);
+    let level = format!("{}", sea.level);
+    run(&by_level, &["--continent", "--sea-level", &level]);
+    let read = |out: &Path, name: &str| {
+        std::fs::read(out.join("climate").join(name))
+            .unwrap_or_else(|e| panic!("{name} in {}: {e}", out.display()))
+    };
+    for name in [
+        "summary.txt",
+        "annual_cells.csv",
+        "global_means.csv",
+        "world.txt",
+    ] {
+        assert!(
+            read(&by_options, name) == read(&by_file, name),
+            "{name} differs between the options and the world file"
+        );
+    }
+    // The summary's second line is the sea's, after the unchanged first.
+    let summary = |out: &Path| String::from_utf8(read(out, "summary.txt")).unwrap();
+    let placed = summary(&by_options);
+    let lines: Vec<&str> = placed.lines().take(2).collect();
+    assert!(
+        lines[0].starts_with("fms-climate run: 162 cells, "),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(lines[1], format!("sea: {sea}"));
+    assert!(
+        lines[1].starts_with("sea: level -1900 m (placed for an ocean fraction of 0.5), "),
+        "{}",
+        lines[1]
+    );
+    let given = summary(&by_level);
+    assert_eq!(given.lines().next(), placed.lines().next());
+    assert!(
+        given
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("sea: level -1900 m (given), "),
+        "{given}"
+    );
+    // The level given is the world the fraction placed.
+    for name in ["annual_cells.csv", "global_means.csv"] {
+        assert!(
+            read(&by_options, name) == read(&by_level, name),
+            "{name} differs between the placed level and the level given"
+        );
+    }
 }

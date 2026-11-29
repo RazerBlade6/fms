@@ -19,5 +19,5 @@ pub use heightmap::{HeightmapError, LoadOptions, load};
 pub use idealized::Continent;
 pub use raster::{Raster, RasterError};
 pub use resample::resample;
-pub use sea::{MIN_SEA_FRACTION, SeaBody, SeaMask};
+pub use sea::{MIN_SEA_FRACTION, PlacedSeaLevel, SeaBody, SeaMask, place_sea_level, sea_share};
 pub use subgrid::TerrainStats;

@@ -1142,8 +1142,11 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         (years * world.planet.year_seconds() / setup.day).round(),
         &surface,
     );
-    let description = description + &crate::overrides::describe(&overrides);
-    eprintln!("climate: {description}");
+    let overrides = crate::overrides::describe(&overrides);
+    eprintln!("climate: {description}{overrides}");
+    // The sea's line (printed when the world was built) after the first,
+    // with the overrides'.
+    let description = format!("{description}\nsea: {}{overrides}", world.sea());
 
     let dt = setup.dt;
     let per_year = (world.planet.year_seconds() / dt).round() as u64;

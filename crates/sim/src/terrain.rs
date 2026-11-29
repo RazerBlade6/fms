@@ -4,13 +4,22 @@
 //!
 //! Elevation is the saved state; everything else is recomputed by
 //! [`World::set_elevation`] whenever it changes.
+//!
+//! A terrain's heights (a heightmap's, the idealized continent's, the blank
+//! ocean's floor) are in their own datum; the world's sea level `L`, in that
+//! datum, is subtracted from them to give the elevation, the height above
+//! sea level ([`World::set_heights`]). `L` is given, 0 by default, or placed
+//! so that the sea covers the planet's ocean fraction
+//! ([`fms_worldgen::place_sea_level`]).
 
 use std::path::Path;
 use std::time::Instant;
 
 use fms_fields::{ColorScale, FieldError, FieldId, FieldRegistry, FieldSpec, Location};
 use fms_worldgen::subgrid::{slope, smooth_height, surface_height};
-use fms_worldgen::{Continent, HeightmapError, LoadOptions, SeaMask, TerrainStats};
+use fms_worldgen::{
+    Continent, HeightmapError, LoadOptions, SeaMask, TerrainStats, place_sea_level,
+};
 
 use crate::World;
 
@@ -28,6 +37,62 @@ const PIXELS_PER_CELL_SPACING: f64 = 4.0;
 /// 0.87 m/s, near the 0.58 of forty, for 9% of the highest cell's height
 /// ([`smooth_height`]; `docs/climate/OBSERVATIONS.md` O-30).
 pub const SURFACE_SMOOTHING_PASSES: usize = 10;
+
+/// How a world's sea level is set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SeaLevel {
+    /// Given: the level (m, in the terrain heights' datum). The default is
+    /// 0, the heights as they are.
+    Given(f64),
+    /// Placed so that the sea's share of the sphere is as near the planet's
+    /// [`ocean_fraction`](fms_planet::PlanetParams::ocean_fraction) as the
+    /// terrain grid allows.
+    Placed,
+}
+
+impl Default for SeaLevel {
+    fn default() -> Self {
+        SeaLevel::Given(0.0)
+    }
+}
+
+/// A world's sea, as its terrain was last set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sea {
+    /// Sea level (m, in the terrain heights' datum): what was subtracted from
+    /// the heights to give the elevation.
+    pub level: f64,
+    /// The sea's share of the sphere (0–1): the area of the terrain cells
+    /// the sea mask calls sea over the sphere's.
+    pub share: f64,
+    /// The ocean fraction the level was placed for, or `None` if the level
+    /// was given.
+    pub placed_for: Option<f64>,
+}
+
+impl std::fmt::Display for Sea {
+    /// `level -134.21 m (placed for an ocean fraction of 0.6), 60.00% of the
+    /// sphere is sea`: the level to the centimetre, without trailing zeros,
+    /// and the share to a hundredth of a percent.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut level = format!("{:.2}", self.level);
+        if level.contains('.') {
+            level = level.trim_end_matches('0').trim_end_matches('.').to_owned();
+        }
+        if level == "-0" {
+            level = "0".to_owned();
+        }
+        let how = match self.placed_for {
+            Some(target) => format!("placed for an ocean fraction of {target}"),
+            None => "given".to_owned(),
+        };
+        write!(
+            f,
+            "level {level} m ({how}), {:.2}% of the sphere is sea",
+            100.0 * self.share
+        )
+    }
+}
 
 /// Handles to the terrain fields.
 #[derive(Clone, Copy, Debug)]
@@ -150,29 +215,86 @@ pub(crate) fn register(fields: &mut FieldRegistry) -> Result<TerrainFields, Fiel
 }
 
 impl World {
-    /// Replace the terrain-grid elevation (m) and recompute every field
-    /// derived from it.
+    /// Replace the terrain-grid elevation (m, height above sea level) and
+    /// recompute every field derived from it. The sea level is then 0 in the
+    /// elevation's datum, given ([`sea`](Self::sea)).
     ///
     /// # Panics
     /// If `elevation` doesn't have one value per terrain cell.
     pub fn set_elevation(&mut self, elevation: Vec<f64>) {
+        self.set_heights(elevation, SeaLevel::default());
+    }
+
+    /// Make `heights` (m, one per terrain cell, in any datum) the terrain
+    /// with the sea level `sea_level` subtracted: the elevation is
+    /// `height − L`, and every field derived from it is recomputed. A level
+    /// given as 0 subtracts nothing, so the elevation is `heights` bit for
+    /// bit, as [`set_elevation`](Self::set_elevation) sets it. A placed
+    /// level takes the planet's ocean fraction as its target
+    /// ([`fms_worldgen::place_sea_level`]).
+    ///
+    /// # Panics
+    /// If `heights` doesn't have one value per terrain cell, or a given level
+    /// (or, for a placed one, a height) is not finite.
+    pub fn set_heights(&mut self, mut heights: Vec<f64>, sea_level: SeaLevel) {
         assert_eq!(
-            elevation.len(),
+            heights.len(),
             self.terrain.mesh.n_cells(),
             "one elevation per terrain cell"
         );
+        let (level, placed_for) = match sea_level {
+            SeaLevel::Given(level) => {
+                assert!(level.is_finite(), "the sea level {level} is finite");
+                (level, None)
+            }
+            SeaLevel::Placed => {
+                let target = self.planet.params().ocean_fraction;
+                let placed = place_sea_level(
+                    &heights,
+                    &self.terrain.mesh,
+                    &self.terrain.geometry.cell_areas,
+                    target,
+                );
+                (placed.level, Some(target))
+            }
+        };
+        if level != 0.0 {
+            for h in &mut heights {
+                *h -= level;
+            }
+        }
         self.fields
             .write(self.core.terrain.elevation)
-            .copy_from_slice(&elevation);
+            .copy_from_slice(&heights);
         self.update_terrain();
+        self.sea.level = level;
+        self.sea.placed_for = placed_for;
+    }
+
+    /// The sea: its level in the terrain heights' datum, how it was set, and
+    /// its share of the sphere, as the terrain was last set.
+    pub fn sea(&self) -> Sea {
+        self.sea
     }
 
     /// Read a global heightmap (GeoTIFF, or greyscale PNG with `png_range` the
-    /// elevations of black and white) and make it the terrain.
+    /// elevations of black and white) and make it the terrain, with its
+    /// heights as heights above sea level.
     pub fn load_heightmap(
         &mut self,
         path: &Path,
         png_range: Option<(f64, f64)>,
+    ) -> Result<HeightmapImport, HeightmapError> {
+        self.load_heightmap_with_sea(path, png_range, SeaLevel::default())
+    }
+
+    /// [`load_heightmap`](Self::load_heightmap) with the sea level
+    /// `sea_level` ([`set_heights`](Self::set_heights)).
+    pub fn load_heightmap_with_sea(
+        &mut self,
+        path: &Path,
+        png_range: Option<(f64, f64)>,
+        sea_level: SeaLevel,
     ) -> Result<HeightmapImport, HeightmapError> {
         let t = Instant::now();
         let options = LoadOptions {
@@ -182,7 +304,10 @@ impl World {
         let raster = fms_worldgen::load(path, &options)?;
         let read_seconds = t.elapsed().as_secs_f64();
         let t = Instant::now();
-        self.set_elevation(fms_worldgen::resample(&raster, &self.terrain.mesh));
+        self.set_heights(
+            fms_worldgen::resample(&raster, &self.terrain.mesh),
+            sea_level,
+        );
         Ok(HeightmapImport {
             size: (raster.width(), raster.height()),
             read_seconds,
@@ -192,8 +317,14 @@ impl World {
 
     /// Make the terrain the default idealized [`Continent`].
     pub fn set_idealized_continent(&mut self) {
-        let elevation = Continent::default().elevation(self.terrain.mesh.cell_centers());
-        self.set_elevation(elevation);
+        self.set_idealized_continent_with_sea(SeaLevel::default());
+    }
+
+    /// [`set_idealized_continent`](Self::set_idealized_continent) with the
+    /// sea level `sea_level` ([`set_heights`](Self::set_heights)).
+    pub fn set_idealized_continent_with_sea(&mut self, sea_level: SeaLevel) {
+        let heights = Continent::default().elevation(self.terrain.mesh.cell_centers());
+        self.set_heights(heights, sea_level);
     }
 
     /// Surface geopotential of each climate cell (m² s⁻²): gravity times the
@@ -219,8 +350,8 @@ impl World {
         .collect()
     }
 
-    /// Recompute slope, the sea mask and the climate grid's terrain
-    /// statistics from the current elevation.
+    /// Recompute slope, the sea mask (and the sea's share) and the climate
+    /// grid's terrain statistics from the current elevation.
     pub(crate) fn update_terrain(&mut self) {
         let f = self.core.terrain;
         let elevation = self.fields.read(f.elevation).to_vec();
@@ -231,12 +362,13 @@ impl World {
             &self.terrain.geometry,
             radius,
         );
-        let sea = SeaMask::new(
+        let mask = SeaMask::new(
             &elevation,
             &self.terrain.mesh,
             &self.terrain.geometry.cell_areas,
-        )
-        .sea;
+        );
+        self.sea.share = mask.share(&self.terrain.geometry.cell_areas);
+        let sea = mask.sea;
         let stats = TerrainStats::compute(&elevation, &sea, &s, &self.two_level);
         self.fields.write(f.slope).copy_from_slice(&s);
         for (out, &sea) in self.fields.write(f.sea).iter_mut().zip(&sea) {

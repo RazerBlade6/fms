@@ -1,4 +1,4 @@
-//! World files: a world's terrain and its planet as plain text, read by
+//! World files: a world's terrain, its sea and its planet as plain text, read by
 //! `fms-climate --world FILE` and printed by `fms-climate world`.
 //!
 //! One `name = value` per line. Blank lines are allowed, and `#` starts a
@@ -10,16 +10,23 @@
 //! - the terrain: `heightmap` (a path, relative to the world file's
 //!   directory), `heightmap-range` (`MIN,MAX` in m, PNG only) and
 //!   `continent` (`true` or `false`);
-//! - the planet: one key per field of [`PlanetParams`] ([`PLANET_KEYS`]).
+//! - the sea, one of: `sea-level` (m, in the terrain's heights, subtracted
+//!   from them) or `ocean-fraction` (0–1: the level is placed so that the sea
+//!   covers that share of the sphere; [`OCEAN_FRACTION_KEY`]);
+//! - the planet: one key per field of [`PlanetParams`] ([`PLANET_KEYS`]),
+//!   but its ocean fraction, which is the sea's key.
 //!
-//! A key left out keeps Earth's value, and the terrain defaults to a blank
-//! ocean, so a file may hold a single line. The grid (its frequencies and
-//! steps per day) is not part of a world: one world runs on any grid.
+//! A key left out keeps Earth's value, the terrain defaults to a blank
+//! ocean and the sea level to 0, so a file may hold a single line. The grid
+//! (its frequencies and steps per day) is not part of a world: one world
+//! runs on any grid.
 //!
 //! Numbers outside their ranges are not errors here: [`Planet::new`] clamps
 //! them, and [`describe_adjustment`] reports what it changed in the keys'
-//! units. The printer writes each value as the shortest decimal that reads
-//! back to the same bits, so a printed world reads back exactly.
+//! units; a sea level that is not a finite number is an error, and so are
+//! `sea-level` and `ocean-fraction` together. The printer writes each value
+//! as the shortest decimal that reads back to the same bits, so a printed
+//! world reads back exactly.
 
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -27,7 +34,7 @@ use std::path::{Path, PathBuf};
 use fms_planet::{Adjustment, Planet, PlanetParams};
 use fms_worldgen::HeightmapError;
 
-use crate::{HeightmapImport, World, WorldConfig};
+use crate::{BLANK_OCEAN_ELEVATION, HeightmapImport, SeaLevel, World, WorldConfig};
 
 /// Where a world's terrain comes from.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,11 +54,20 @@ pub enum Terrain {
 }
 
 /// A world: its terrain and its planet. `Default` is a blank ocean on
-/// Earth.
+/// Earth at sea level 0.
+///
+/// The sea level is given, or placed for the planet's
+/// [`ocean_fraction`](PlanetParams::ocean_fraction), which is in force only
+/// then: with a given level the world uses Earth's ocean fraction whatever
+/// `planet` holds ([`planet_params`](Self::planet_params)), and
+/// [`set_sea_level`](Self::set_sea_level) and
+/// [`set_ocean_fraction`](Self::set_ocean_fraction) keep the two in step.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorldSettings {
     /// Where the terrain comes from.
     pub terrain: Terrain,
+    /// How the sea level is set.
+    pub sea_level: SeaLevel,
     /// The planet, as given (before [`Planet::new`]'s validation).
     pub planet: PlanetParams,
 }
@@ -91,6 +107,7 @@ pub struct PlanetKey {
     /// clamped.
     pub wraps: bool,
     set_si: fn(&mut PlanetParams, f64),
+    get_si: fn(&PlanetParams) -> f64,
 }
 
 impl PlanetKey {
@@ -102,11 +119,7 @@ impl PlanetKey {
 
     /// The key's field of `planet`, in the field's own (SI) unit.
     pub fn si(&self, planet: &PlanetParams) -> f64 {
-        let index = PLANET_KEYS
-            .iter()
-            .position(|k| k.name == self.name)
-            .expect("a planet key is in PLANET_KEYS");
-        si_values(planet)[index]
+        (self.get_si)(planet)
     }
 
     /// `si`, a value of the field, as the shortest decimal in the key's
@@ -135,6 +148,7 @@ macro_rules! planet_key {
             max: $max,
             wraps: $wraps,
             set_si: |p, v| p.$field = v,
+            get_si: |p| p.$field,
         }
     };
 }
@@ -220,8 +234,30 @@ pub const PLANET_KEYS: [PlanetKey; 11] = [
     planet_key!("co2", co2_ppm, "ppm", " ppm", 1.0, 0.0, 100_000.0, false),
 ];
 
-/// The terrain's keys.
-pub const TERRAIN_KEYS: [&str; 3] = ["heightmap", "heightmap-range", "continent"];
+/// The planet's ocean fraction as a key of the sea, not of [`PLANET_KEYS`]:
+/// it is read and printed with the terrain, as the other way to set the sea
+/// level, and is in force only when the level is placed
+/// ([`SeaLevel::Placed`]).
+pub const OCEAN_FRACTION_KEY: PlanetKey = planet_key!(
+    "ocean-fraction",
+    ocean_fraction,
+    "",
+    "",
+    1.0,
+    0.0,
+    1.0,
+    false
+);
+
+/// The terrain's keys, with the sea's two (`sea-level` and
+/// [`OCEAN_FRACTION_KEY`]'s), of which a world takes one.
+pub const TERRAIN_KEYS: [&str; 5] = [
+    "heightmap",
+    "heightmap-range",
+    "continent",
+    "sea-level",
+    "ocean-fraction",
+];
 
 /// The values of the fields [`PLANET_KEYS`] set, in its order (SI units).
 ///
@@ -241,7 +277,8 @@ fn si_values(planet: &PlanetParams) -> [f64; PLANET_KEYS.len()] {
         semi_major_axis_au,
         surface_pressure,
         co2_ppm,
-        // Not a key yet: sub-step 0.2 (sea level) adds it with its meaning.
+        // The sea's key, not a planet key: `OCEAN_FRACTION_KEY`, read and
+        // printed with the terrain (`parse`, `WorldSettings::to_text`).
         ocean_fraction: _,
     } = *planet;
     [
@@ -369,6 +406,8 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
     let mut heightmap: Option<(PathBuf, usize)> = None;
     let mut png_range = None;
     let mut continent: Option<(bool, usize)> = None;
+    let mut sea_level: Option<(f64, usize)> = None;
+    let mut ocean_fraction: Option<(f64, usize)> = None;
     for (k, raw) in text.lines().enumerate() {
         let line = k + 1;
         let content = strip_comment(raw).trim();
@@ -381,6 +420,11 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
         if name.is_empty() || value.is_empty() {
             return Err(not_assignment());
         }
+        let number = |value: &str| {
+            value
+                .parse::<f64>()
+                .map_err(|_| format!("`{name} = {value}`: the value is not a number"))
+        };
         let Some(name) = keys().find(|&key| key == name) else {
             return Err(error(
                 line,
@@ -418,15 +462,17 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
                 };
                 continent = Some((on, line));
             }
+            "sea-level" => {
+                let v = number(value).map_err(|e| error(line, e))?;
+                check_sea_level(v).map_err(|e| error(line, e))?;
+                sea_level = Some((v, line));
+            }
+            "ocean-fraction" => {
+                ocean_fraction = Some((number(value).map_err(|e| error(line, e))?, line));
+            }
             _ => {
                 let key = planet_key(name).expect("every other key is a planet key");
-                let v: f64 = value.parse().map_err(|_| {
-                    error(
-                        line,
-                        format!("`{name} = {value}`: the value is not a number"),
-                    )
-                })?;
-                key.set(&mut planet, v);
+                key.set(&mut planet, number(value).map_err(|e| error(line, e))?);
             }
         }
     }
@@ -444,13 +490,50 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
         (None, Some((true, _))) => Terrain::Continent,
         (None, _) => Terrain::BlankOcean,
     };
-    Ok(WorldSettings { terrain, planet })
+    let mut settings = WorldSettings {
+        terrain,
+        planet,
+        ..WorldSettings::default()
+    };
+    match (sea_level, ocean_fraction) {
+        (Some((_, a)), Some((_, b))) => {
+            return Err(error(
+                a.max(b),
+                format!(
+                    "`sea-level` (line {a}) and `ocean-fraction` (line {b}) are both given; \
+                     the sea level is given or placed for an ocean fraction, not both"
+                ),
+            ));
+        }
+        (Some((level, _)), None) => settings
+            .set_sea_level(level)
+            .expect("the level was checked"),
+        (None, Some((fraction, _))) => settings.set_ocean_fraction(fraction),
+        (None, None) => {}
+    }
+    Ok(settings)
+}
+
+/// A sea level (m) is any finite number.
+fn check_sea_level(metres: f64) -> Result<(), String> {
+    if metres.is_finite() {
+        Ok(())
+    } else {
+        Err(format!(
+            "sea-level is a finite number of metres, not {metres}"
+        ))
+    }
 }
 
 /// `adjustment`, one of [`Planet::new`]'s, in the words and units of the
 /// key it concerns: `solar-day 1 h is outside 4–240 h; using 4`.
 pub fn describe_adjustment(adjustment: &Adjustment) -> String {
-    let key = |field: &str| PLANET_KEYS.iter().find(|k| k.field == field);
+    let key = |field: &str| {
+        PLANET_KEYS
+            .iter()
+            .chain([&OCEAN_FRACTION_KEY])
+            .find(|k| k.field == field)
+    };
     match *adjustment {
         Adjustment::Clamped {
             parameter,
@@ -494,13 +577,66 @@ pub fn describe_adjustment(adjustment: &Adjustment) -> String {
 }
 
 impl WorldSettings {
+    /// Give the sea level directly: `metres` in the terrain heights' datum,
+    /// subtracted from them. The planet's ocean fraction goes back to
+    /// Earth's, unused. An error if `metres` is not a finite number.
+    pub fn set_sea_level(&mut self, metres: f64) -> Result<(), String> {
+        check_sea_level(metres)?;
+        self.sea_level = SeaLevel::Given(metres);
+        self.planet.ocean_fraction = PlanetParams::earth().ocean_fraction;
+        Ok(())
+    }
+
+    /// Place the sea level so that the sea covers `fraction` of the sphere
+    /// (0–1; [`Planet::new`] clamps it, as the planet's ocean fraction).
+    pub fn set_ocean_fraction(&mut self, fraction: f64) {
+        self.sea_level = SeaLevel::Placed;
+        self.planet.ocean_fraction = fraction;
+    }
+
+    /// Replace the sea with the command line's: a `sea_level` or an
+    /// `ocean_fraction` replaces either of the settings', and neither leaves
+    /// it. An error if both are given or the level is not finite; the error
+    /// begins with the key's name.
+    pub fn override_sea(
+        &mut self,
+        sea_level: Option<f64>,
+        ocean_fraction: Option<f64>,
+    ) -> Result<(), String> {
+        match (sea_level, ocean_fraction) {
+            (Some(_), Some(_)) => Err(
+                "sea-level and ocean-fraction are both given; the sea level is given \
+                     or placed, not both"
+                    .into(),
+            ),
+            (Some(metres), None) => self.set_sea_level(metres),
+            (None, Some(fraction)) => {
+                self.set_ocean_fraction(fraction);
+                Ok(())
+            }
+            (None, None) => Ok(()),
+        }
+    }
+
+    /// The planet the world uses: `planet`, with Earth's ocean fraction when
+    /// the sea level is given (the field is in force only for a placed
+    /// level).
+    pub fn planet_params(&self) -> PlanetParams {
+        let mut planet = self.planet;
+        if let SeaLevel::Given(_) = self.sea_level {
+            planet.ocean_fraction = PlanetParams::earth().ocean_fraction;
+        }
+        planet
+    }
+
     /// The settings with the planet as [`Planet::new`] validates it (values
     /// clamped, wrapped or replaced), and what it changed.
     pub fn validated(&self) -> (WorldSettings, Vec<Adjustment>) {
-        let (planet, adjustments) = Planet::new(self.planet);
+        let (planet, adjustments) = Planet::new(self.planet_params());
         (
             WorldSettings {
                 terrain: self.terrain.clone(),
+                sea_level: self.sea_level,
                 planet: *planet.params(),
             },
             adjustments,
@@ -520,6 +656,7 @@ impl WorldSettings {
         };
         Ok(WorldSettings {
             terrain,
+            sea_level: self.sea_level,
             planet: self.planet,
         })
     }
@@ -554,7 +691,8 @@ impl WorldSettings {
     }
 
     /// The settings as a world file, which [`parse`] reads back to the same
-    /// settings: a header, the terrain's keys that are set, then every
+    /// settings: a header, the terrain's keys that are set and the sea's one
+    /// key (`sea-level`, also when it is 0, or `ocean-fraction`), then every
     /// planet key with its unit and range.
     pub fn to_text(&self) -> String {
         let mut text = String::from(
@@ -588,10 +726,13 @@ impl WorldSettings {
             let _ = writeln!(text, "{assignment}{:pad$}# {comment}", "");
         };
         match &self.terrain {
-            Terrain::BlankOcean => text.push_str(
-                "# Terrain: a blank ocean. Set `heightmap = FILE` (relative to this file's\n\
-                 # directory) or `continent = true` for land.\n",
-            ),
+            Terrain::BlankOcean => {
+                let _ = writeln!(
+                    text,
+                    "# Terrain: a uniform floor at {BLANK_OCEAN_ELEVATION} m. Set `heightmap = FILE` (relative to\n\
+                     # this file's directory) or `continent = true` for relief."
+                );
+            }
             Terrain::Continent => {
                 text.push_str("# Terrain\n");
                 line(&mut text, "continent = true", "the idealized continent");
@@ -612,6 +753,21 @@ impl WorldSettings {
                 }
             }
         }
+        match self.sea_level {
+            SeaLevel::Given(metres) => line(
+                &mut text,
+                &format!("sea-level = {metres}"),
+                "m in the terrain's heights; or ocean-fraction = 0–1",
+            ),
+            SeaLevel::Placed => line(
+                &mut text,
+                &format!(
+                    "ocean-fraction = {}",
+                    OCEAN_FRACTION_KEY.text(self.planet.ocean_fraction)
+                ),
+                "the sea's share of the sphere (0–1); or sea-level = M",
+            ),
+        }
         text.push_str("\n# Planet\n");
         for (assignment, comment) in &planet {
             line(&mut text, assignment, comment);
@@ -619,7 +775,8 @@ impl WorldSettings {
         text
     }
 
-    /// A world on `grid` with this planet and a blank ocean (see
+    /// A world on `grid` with this planet ([`planet_params`](Self::planet_params))
+    /// and a blank ocean at sea level 0 (see
     /// [`apply_terrain`](Self::apply_terrain)); its
     /// [`adjustments`](World::adjustments) say what validating the planet
     /// changed.
@@ -628,24 +785,33 @@ impl WorldSettings {
             terrain_frequency: grid.terrain_frequency,
             climate_frequency: grid.climate_frequency,
             steps_per_day: grid.steps_per_day,
-            planet: self.planet,
+            planet: self.planet_params(),
         })
     }
 
-    /// Give `world` this terrain. Returns what a heightmap's import read.
+    /// Give `world` this terrain at this sea level ([`World::set_heights`];
+    /// a placed level's target is `world`'s planet's ocean fraction). A
+    /// blank ocean at a given level of 0 is the new world's terrain as it
+    /// is, and is left alone. Returns what a heightmap's import read.
     pub fn apply_terrain(
         &self,
         world: &mut World,
     ) -> Result<Option<HeightmapImport>, HeightmapError> {
         match &self.terrain {
-            Terrain::BlankOcean => Ok(None),
-            Terrain::Continent => {
-                world.set_idealized_continent();
+            Terrain::BlankOcean => {
+                if self.sea_level != SeaLevel::default() {
+                    let n = world.terrain.mesh.n_cells();
+                    world.set_heights(vec![BLANK_OCEAN_ELEVATION; n], self.sea_level);
+                }
                 Ok(None)
             }
-            Terrain::Heightmap { path, png_range } => {
-                world.load_heightmap(path, *png_range).map(Some)
+            Terrain::Continent => {
+                world.set_idealized_continent_with_sea(self.sea_level);
+                Ok(None)
             }
+            Terrain::Heightmap { path, png_range } => world
+                .load_heightmap_with_sea(path, *png_range, self.sea_level)
+                .map(Some),
         }
     }
 
