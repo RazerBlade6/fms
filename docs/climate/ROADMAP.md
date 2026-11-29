@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 2.
+**Next:** M3 step 0.7.
 
 ## M1 — Foundations
 
@@ -55,9 +55,12 @@ finished step is one or two lines.
 Every step is shown on Earth and on one imagined world. Step 2 is worked
 before step 1.
 M3 closes on 2026-12-27; what is unfinished then goes under Later.
-- [x] 0. Worlds from a file (`--world`): every planet setting, sea level, a
-  turned heightmap and the turned Earth; other planets run within limits, their
-  blow-ups diagnosed (O-103)
+- [ ] 0. Worlds from a file
+  - [x] 0.1–0.6. The world file (`--world`): every planet setting, sea level, a
+    turned heightmap and the turned Earth; other planets run within limits,
+    their blow-ups diagnosed (O-103)
+  - [ ] 0.7. The single-column start's lapse rate scaled with gravity, behind a
+    parameter (O-103)
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
 - [ ] 2. Rolling monthly temperature and precipitation statistics
 - [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007
@@ -119,6 +122,8 @@ View only; the viewer code is shared with `fms-geo`.
     storm and flood statistics `fms-civ` reads
   - [ ] Layer states for imported layers (PLAN §4.9), with their validation:
     unstable drawn deserts fade, stable ones persist
+- [ ] Planets far from Earth at the default step: the step bounded by the
+  physics' rates, or the stiff tendencies limited (O-103)
 - [ ] 20,252 cells: the Earth scorecard and the tuned constants judged there
 - [ ] About a dozen preset worlds
 - [ ] Port the hot loops to wgpu compute shaders
