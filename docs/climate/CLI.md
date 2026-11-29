@@ -26,6 +26,7 @@ How the model works is in [DESIGN.md](DESIGN.md); this file says how to run it.
 | `baroclinic` | Run the two-layer dry core on a sheared jet seeded with waves; write to `output/baroclinic/` |
 | `held-suarez` | Run the Held–Suarez dynamical-core benchmark; write to `output/held_suarez/` |
 | `run` | Run the climate model on the world's planet; write to `output/climate/` |
+| `world` | Print the world (terrain and planet, validated) as a world file; builds no grid |
 | `params` | Print every physics parameter `run --set` and `--params` can change, with its value |
 | `radiation-check --columns FILE` | Compare the clear-sky radiation on a file of columns with CERES and NCEP; runs no model |
 
@@ -35,24 +36,65 @@ would use (the defaults without any), one `name = value` per line. Its output is
 
 ### Options for every world
 
-Every command except `radiation-check` takes these.
+Every command except `radiation-check` takes these; `world` takes all but the three grid options.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--terrain-frequency F` | 160 | Terrain grid frequency: 10·F² + 2 cells (160 ≈ 256k, 400 ≈ 1.6M) |
 | `--climate-frequency F` | 32 | Climate grid frequency (32 ≈ 10k cells, the grid the defaults were tuned on; 16 ≈ 2.5k, 45 ≈ 20k) |
 | `--steps-per-day N` | 48 | Base steps per solar day (a 30-minute step on Earth) |
+| `--world FILE` | none | A [world file](#world-files): the terrain and the planet |
 | `--heightmap FILE` | none | Global heightmap as the terrain; without one the world is a blank ocean |
 | `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white |
 | `--continent` | off | An idealized rectangular continent with a ridge near its west coast |
+| `--radius KM` | 6371 | Planet radius, 1,000–20,000 km |
+| `--gravity G` | 9.81 | Surface gravity, 1–30 m/s² |
+| `--solar-day H` | 24 | Solar day, noon to noon, 4–240 hours |
+| `--year-days D` | 365.2422 | Year in solar days, 20–5,000 |
+| `--obliquity DEG` | 23.44 | Axial tilt, 0–60° |
+| `--eccentricity E` | 0.0167 | Orbital eccentricity, 0–0.3 |
+| `--perihelion DEG` | 282.9 | Solar longitude of perihelion from the northern vernal equinox; wraps into 0–360 |
+| `--luminosity L` | 1 | Stellar luminosity, 0.05–20 L☉ |
+| `--semi-major-axis AU` | 1 | Orbital semi-major axis, 0.05–50 AU |
+| `--surface-pressure BAR` | 1.01325 | Surface pressure, 0.1–10 bar |
 | `--co2 PPM` | 420 | Atmospheric CO₂, 0–100,000 ppm |
-| `--surface-pressure BAR` | 1.013 | Surface pressure, 0.1–10 bar |
-| `--obliquity DEG` | 23.44 | Axial tilt |
-| `--eccentricity E` | 0.0167 | Orbital eccentricity |
-| `--solar-day H` | 24 | Solar day, noon to noon, in hours, 4–240 |
-| `--year-days D` | 365.2422 | Length of the year in solar days, 20–5,000 |
 
-Values outside the ranges are clamped with a warning (PLAN §4.1).
+Every option except the three grid options and `--world` is also a world-file key.
+Values outside the ranges are clamped with a warning in the option's name and units (PLAN §4.1).
+
+### World files
+
+`--world FILE` reads a world: its terrain and its planet.
+
+- **Format:** one `name = value` per line. Blank lines are allowed. `#` starts a comment at
+  the start of a line or after whitespace. A value is the rest of the line, trimmed, so a
+  path may hold spaces.
+- **Keys:** each is an option's name without `--`, in the option's units. A key left out
+  keeps Earth's value; the terrain defaults to a blank ocean.
+- **Not in a file:** the grid options. One world runs on any grid.
+
+| Key | Value |
+|---|---|
+| `heightmap` | Path to a GeoTIFF or PNG |
+| `heightmap-range` | `MIN,MAX` in m, PNG only |
+| `continent` | `true` or `false` |
+| `radius`, `gravity`, `solar-day`, `year-days` | As the options |
+| `obliquity`, `eccentricity`, `perihelion` | As the options |
+| `luminosity`, `semi-major-axis` | As the options |
+| `surface-pressure`, `co2` | As the options |
+
+- **Precedence:** Earth's defaults, then the file, then each option given.
+- **Terrain options:** `--heightmap` or `--continent` replaces the file's terrain whole.
+  `--heightmap-range` alone applies to the file's heightmap.
+- **Paths:** a relative `heightmap` in a file is relative to the file's directory.
+  `--heightmap` on the command line is relative to the working directory.
+- **Errors** name `FILE:LINE`: an unknown key, a key given twice, a line without `=`, a
+  value that does not parse, and `heightmap` with `continent = true`.
+- **`fms-climate world`** takes the world options and prints the validated world as a world
+  file, with units and ranges in comments and a heightmap's path made absolute. It builds
+  no grid. Its output is a valid `--world` file and reads back to the same planet exactly.
+- **`run`** writes the same text as `world.txt` in its output folder.
+- **`worlds/earth.world`** is Earth on ETOPO 2022 (fetch it with `scripts/fetch-etopo.sh`).
 
 ### Images
 
@@ -487,6 +529,7 @@ final-year mean maps: `rad.surface_temperature`, `atm.precipitation`, `atm.evapo
 ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
 GIF and the maps of the final state. The blow-up dump is written either way.
 
+- `world.txt`: the world as a world file, as `fms-climate world` prints it.
 - `summary.txt`: final-year global means (surface temperature, absorbed sunlight, outgoing
   longwave, planetary albedo; clouds and their radiative effects; water vapour, layer
   humidities, precipitation, evaporation; the surface's energy budget); the energy budget
@@ -768,6 +811,10 @@ fms-climate baroclinic --terrain-frequency 90
 
 # The dynamical-core benchmark, 1200 days
 fms-climate held-suarez --terrain-frequency 64 --climate-frequency 32
+
+# Print a world as a world file; a run on Earth's terrain from the shipped one
+fms-climate world --solar-day 30 --radius 3390 > small.world
+fms-climate run --world worlds/earth.world
 
 # Every physics parameter and its default, as a --params file
 fms-climate params > my.params

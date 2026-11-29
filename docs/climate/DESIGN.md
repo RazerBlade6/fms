@@ -62,6 +62,23 @@ Caspian and Black Sea stay water; the Qattara Depression and the Dead Sea are
 land (O-11). Surface height is `max(elevation, 0)`. The atmosphere sees it after
 ten conservative diffusion passes (O-30).
 
+## World files (`fms-sim`)
+
+- A world is its terrain (a blank ocean, the idealized continent or a heightmap with
+  its PNG range) and its planet settings. `world_file.rs` holds the description.
+- The grid (frequencies, steps per day) is not part of a world: one world runs on any
+  grid.
+- One key table drives the parser, the printer and the option check. Each planet key
+  names its option without `--`, its field of the planet, its unit scale and its range.
+- The command-line options read and write through the same table, so a file and an
+  option mean the same.
+- Values are validated by `Planet::new`, which clamps them. Messages name the key and its
+  unit.
+- A value prints as the shortest decimal that reads back to the same bits. A printed
+  world reads back to the same planet exactly.
+- A relative heightmap path is relative to the file; the printer writes it absolute.
+- Parse errors carry `FILE:LINE`.
+
 ## Dynamical core (`fms-atmos`)
 
 **Vertical.** σ layers (`σ = p/p_s`, top at p = 0) at any interfaces, up to 16.
