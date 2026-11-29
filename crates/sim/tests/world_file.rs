@@ -840,3 +840,38 @@ fn the_committed_turned_earth_is_earth_on_etopo_turned() {
         }
     );
 }
+
+#[test]
+fn the_committed_larger_planet_is_the_turned_earth_on_a_larger_planet_of_a_dimmer_star() {
+    use fms_sim::NorthPole;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds");
+    let turned = world_file::read(&dir.join("turned-earth.world")).unwrap();
+    let larger = world_file::read(&dir.join("larger-planet.world")).unwrap();
+    assert_eq!(
+        larger.planet,
+        PlanetParams {
+            radius: 8.0e6,
+            gravity: 14.5,
+            year_days: 207.0,
+            luminosity: 0.4,
+            semi_major_axis_au: 0.63,
+            ..PlanetParams::earth()
+        }
+    );
+    assert_eq!(larger.sea_level, fms_sim::SeaLevel::Given(0.0));
+    assert_eq!(
+        larger.terrain,
+        Terrain::Heightmap {
+            path: dir.join("../data/ETOPO_2022_v1_60s_N90W180_surface.tif"),
+            png_range: None
+        }
+    );
+    assert_eq!(larger.north_pole, NorthPole::new(0.0, 0.0).unwrap());
+    assert_eq!(
+        larger,
+        WorldSettings {
+            planet: larger.planet,
+            ..turned
+        }
+    );
+}

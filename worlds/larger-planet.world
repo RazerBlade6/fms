@@ -1,0 +1,30 @@
+# A world for fms-climate: its terrain and its planet. `--world FILE` reads this
+# file; a key left out keeps Earth's value, and an option given with --world
+# replaces its key. `fms-climate world` prints one.
+
+# The larger planet: the turned Earth's relief (0° N, 0° E at the north pole)
+# on a rocky planet of about 2.3 Earth masses, 8000 km in radius with a
+# surface gravity of 14.5 m/s². Its star is a K dwarf of 0.4 L☉ and about
+# 0.78 solar masses; at 0.63 AU the planet takes Earth's sunlight
+# (1,372 W/m²) and its year is 207 days. The star's colour is not modelled:
+# only its luminosity and distance are. Every other key is Earth's. The
+# relief is `scripts/fetch-etopo.sh`'s, in data/ (relative to this file's
+# directory).
+
+# Terrain
+heightmap = ../data/ETOPO_2022_v1_60s_N90W180_surface.tif  # GeoTIFF, or greyscale PNG
+north-pole = 0,0            # the terrain's LAT,LON put at the pole; 90,0 is no turn
+sea-level = 0               # m in the terrain's heights; or ocean-fraction = 0–1
+
+# Planet
+radius = 8000               # km (1000–20000)
+gravity = 14.5              # m/s² (1–30)
+solar-day = 24              # hours (4–240)
+year-days = 207             # solar days (20–5000)
+obliquity = 23.44           # degrees (0–60)
+eccentricity = 0.0167       # (0–0.3)
+perihelion = 282.9          # degrees of solar longitude (0–360, wraps)
+luminosity = 0.4            # L☉ (0.05–20)
+semi-major-axis = 0.63      # AU (0.05–50)
+surface-pressure = 1.01325  # bar (0.1–10)
+co2 = 420                   # ppm (0–100000)
