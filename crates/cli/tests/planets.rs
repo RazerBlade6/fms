@@ -251,7 +251,7 @@ fn known_gap_gravity_1_runs() {
 }
 
 #[test]
-#[ignore = "known gap (O-103): at gravity 3.7 m/s² the run blows up within a month"]
+#[ignore = "known gap (O-103): at gravity 3.7 m/s² the run blows up in its third year"]
 fn known_gap_gravity_3_7_runs() {
     runs_on_the_642_cell_continent("gravity-3.7", &["--gravity", "3.7"]);
 }
