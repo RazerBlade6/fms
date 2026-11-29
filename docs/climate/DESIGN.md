@@ -68,6 +68,13 @@ Only insolation runs through the scheduler so far. The climate run steps
   the world ocean (the largest) or covers at least 0.005% of the sphere (about 25,500 km²
   on Earth); smaller bodies below sea level are land. The Caspian and Black Sea stay
   water; the Qattara Depression and the Dead Sea are land (O-11).
+- The terrain turns by a rigid rotation along the meridian of the `north-pole` point
+  (`worldgen/turn.rs`). A latitude of 90 builds no rotation, so an unturned world is
+  unchanged bit for bit.
+- A heightmap is not re-gridded: the terrain cells' centres and corners are taken into the
+  terrain's frame and the same area-weighted resampling runs there, so it stays an exact
+  mean with every pixel in one cell. The continent is evaluated at the turned centres.
+- The sea level is applied after the turn; the two are independent.
 - Surface height is `max(elevation, 0)`. The atmosphere sees it after ten conservative
   diffusion passes (O-30).
 
@@ -88,6 +95,8 @@ Only insolation runs through the scheduler so far. The climate run steps
 - The sea's two keys, `sea-level` and `ocean-fraction`, are not planet keys: a file holds
   one of them. A placed level keeps its target in the planet's ocean fraction; a given
   level leaves it at Earth's.
+- `north-pole` is a `LAT,LON` pair, not a planet key; the option replaces the file's key,
+  and a replaced terrain keeps it.
 - A relative heightmap path is relative to the file; the printer writes it absolute.
 - Parse errors carry `FILE:LINE`.
 

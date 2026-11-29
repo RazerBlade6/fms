@@ -162,7 +162,7 @@ _Watching; step 1 measures it._
 
 ### O-102: The turned Earth has nothing to be compared with
 
-_Watching; step 0.3._
+_Watching._
 
 - It runs coupled only, because the prescribed sea is Earth's, so it carries the coupled
   run's faults.
@@ -170,6 +170,10 @@ _Watching; step 0.3._
   are implausible. It cannot show that a result is right.
 - ETOPO is the ice surface: Antarctica and Greenland become tropical plateaus 2 to 3 km
   high. Ice sheets are seeded from the start temperature (O-39).
+- Its sea covers 70.82% of the sphere against Earth's 70.83% at 256,002 terrain cells, so
+  the turn keeps the terrain's areas.
+- The turn fixes the map's longitudes by the point's meridian: a spin about the new pole
+  is not offered.
 
 ### O-103: Radius, gravity and the star have never been varied in a run
 

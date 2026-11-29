@@ -48,6 +48,7 @@ options.
 | `--heightmap FILE` | none | Global heightmap as the terrain; without one the world is a blank ocean |
 | `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white |
 | `--continent` | off | An idealized rectangular continent with a ridge near its west coast |
+| `--north-pole LAT,LON` | 90,0 | Turn the terrain so its point at LAT, LON becomes the world's north pole; 90,0 is no turn |
 | `--sea-level M` | 0 | Sea level in the terrain's heights (m, any finite number), subtracted from them |
 | `--ocean-fraction F` | none | Place the sea level so the sea covers this share of the sphere, 0–1 |
 | `--radius KM` | 6371 | Planet radius, 1,000–20,000 km |
@@ -81,6 +82,7 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 | `heightmap` | Path to a GeoTIFF or PNG |
 | `heightmap-range` | `MIN,MAX` in m, PNG only |
 | `continent` | `true` or `false` |
+| `north-pole` | `LAT,LON` in degrees; as the option |
 | `sea-level` | Metres; as the option |
 | `ocean-fraction` | 0–1; as the option |
 | `radius`, `gravity`, `solar-day`, `year-days` | As the options |
@@ -91,23 +93,38 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 - **Precedence:** Earth's defaults, then the file, then each option given.
 - **Terrain options:** `--heightmap` or `--continent` replaces the file's terrain whole.
   `--heightmap-range` alone applies to the file's heightmap.
+- **Turn:** `north-pole = LAT,LON` names the terrain's own point, in its own latitude and
+  longitude, that becomes the world's north pole. The default `90,0` is no turn.
+  - The latitude is within −90 to 90; the longitude is any finite number.
+  - The turn is a rotation along that point's meridian. The terrain's own north pole lands
+    at latitude LAT, longitude LON + 180°; the two points of its equator at LON ± 90° do
+    not move. The map's longitudes follow from this: there is no spin about the new pole.
+  - It applies to a heightmap and the continent; a blank ocean takes the key without
+    effect. `--heightmap` or `--continent` replaces the file's terrain but keeps its
+    `north-pole`; `--north-pole` replaces the key.
+  - The sea level is applied after the turn.
 - **Sea:** `sea-level` is given, `ocean-fraction` is placed. A file may hold one of them,
   not both. An option of either kind replaces the file's key of either kind. The two
   options conflict. A non-finite `sea-level` is an error; an `ocean-fraction` outside 0–1
   is clamped with a warning.
 - **The `sea:` line:** every command that builds a world prints one line on stderr: the
   level, whether it was given or placed for which fraction, and the sea's share of the
-  sphere. `run` also writes it as the second line of `summary.txt`.
+  sphere. `run` also writes it as the second line of `summary.txt`. A turned world prints
+  a `terrain: turned, its 0N 0E at the north pole and its north pole at 0N 180E` line
+  before it.
 - **Paths:** a relative `heightmap` in a file is relative to the file's directory.
   `--heightmap` on the command line is relative to the working directory.
 - **Errors** name `FILE:LINE`: an unknown key, a key given twice, a line without `=`, a
-  value that does not parse, `heightmap` with `continent = true`, and `sea-level` with
+  value that does not parse, a `north-pole` that is not `LAT,LON` in range, `heightmap` with `continent = true`, and `sea-level` with
   `ocean-fraction`.
 - **`fms-climate world`** takes the world options and prints the validated world as a world
   file, with units and ranges in comments and a heightmap's path made absolute. It builds
   no grid. Its output is a valid `--world` file and reads back to the same planet exactly.
 - **`run`** writes the same text as `world.txt` in its output folder.
 - **`worlds/earth.world`** is Earth on ETOPO 2022 (fetch it with `scripts/fetch-etopo.sh`).
+- **`worlds/turned-earth.world`** is Earth's planet on the same relief with
+  `north-pole = 0,0`: the Gulf of Guinea at the north pole, Antarctica on the equator at
+  0° E, the old Arctic on the equator at 180°.
 
 ### Images
 
@@ -176,6 +193,9 @@ fms-climate dump -f terrain.elevation \
 - Files much finer than the grid are box-averaged while reading, down to about 4 pixels
   per terrain-cell spacing. Each terrain cell then takes the area-weighted mean of the
   pixels inside it, or a bilinear sample at its centre if no pixel centre falls inside.
+- With `--north-pole` the heightmap is not re-gridded: the terrain cells are taken into the
+  terrain's frame and resampled there, and the continent is evaluated at the turned cell
+  centres.
 
 - The world's sea level (`--sea-level`, default 0) is subtracted from the heights, so
   `terrain.elevation` stays the height above sea level. It applies to a heightmap, the
@@ -470,6 +490,9 @@ up whatever arrives, so the summary's energy line names "the prescribed sea's up
 place of "surface uptake". `ocean_heat_transport.csv` and `.png` and the maps
 `ocean.deep_temperature`, `ocean.gyre_streamfunction` and `ocean.gyre_heating` are not
 written. The two options conflict.
+
+- On a turned world `run` warns that `--prescribed-sea` is read in the turned world's
+  latitudes and longitudes, and carries on.
 
 - `--fixed-sea-temperature`: CONTROL is a function of latitude alone (27 °C at the
   equator, 0 °C poleward of 60°). It needs a world with no land, has no sea ice, cannot be
@@ -839,6 +862,10 @@ fms-climate run --world worlds/earth.world
 # Earth's basins with the sea 120 m lower; a continent world with half ocean
 fms-climate basins --world worlds/earth.world --sea-level -120
 fms-climate world --continent --ocean-fraction 0.5
+
+# The turned Earth's terrain; a run of it at 2.5k cells
+fms-climate dump -f terrain.elevation --world worlds/turned-earth.world
+fms-climate run --world worlds/turned-earth.world --climate-frequency 16
 
 # Every physics parameter and its default, as a --params file
 fms-climate params > my.params
