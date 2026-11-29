@@ -48,7 +48,7 @@ options.
 | `--heightmap FILE` | none | Global heightmap as the terrain; without one the world is a blank ocean |
 | `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white |
 | `--continent` | off | An idealized rectangular continent with a ridge near its west coast |
-| `--north-pole LAT,LON` | 90,0 | Turn the terrain so its point at LAT, LON becomes the world's north pole; 90,0 is no turn |
+| `--north-pole LAT,LON` | 90,0 | The terrain's point, in its own latitude and longitude, put at the north pole |
 | `--sea-level M` | 0 | Sea level in the terrain's heights (m, any finite number), subtracted from them |
 | `--ocean-fraction F` | none | Place the sea level so the sea covers this share of the sphere, 0–1 |
 | `--radius KM` | 6371 | Planet radius, 1,000–20,000 km |
@@ -115,8 +115,8 @@ outside the ranges are clamped with a warning in the option's name and units (PL
 - **Paths:** a relative `heightmap` in a file is relative to the file's directory.
   `--heightmap` on the command line is relative to the working directory.
 - **Errors** name `FILE:LINE`: an unknown key, a key given twice, a line without `=`, a
-  value that does not parse, a `north-pole` that is not `LAT,LON` in range, `heightmap` with `continent = true`, and `sea-level` with
-  `ocean-fraction`.
+  value that does not parse, a `north-pole` that is not `LAT,LON` in range, `heightmap`
+  with `continent = true`, and `sea-level` with `ocean-fraction`.
 - **`fms-climate world`** takes the world options and prints the validated world as a world
   file, with units and ranges in comments and a heightmap's path made absolute. It builds
   no grid. Its output is a valid `--world` file and reads back to the same planet exactly.
