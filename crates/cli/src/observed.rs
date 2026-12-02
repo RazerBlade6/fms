@@ -32,11 +32,13 @@ use std::time::Instant;
 
 use clap::Args;
 use fms_climatology::downscale::{self, Spread};
+use fms_climatology::koppen::{self, Koppen};
 use fms_fields::ColorScale;
 use fms_grid::coords::to_lat_lon;
 use fms_grid::{SphereMesh, TwoLevelMap};
 use fms_sim::Grid;
 use fms_worldgen::Raster;
+use rayon::prelude::*;
 
 use crate::colormap::Colormap;
 use crate::render::{CellRaster, Legend, format_value, image_height, render, write_png};
@@ -257,6 +259,10 @@ pub struct Truth {
     pub temperature: Vec<Vec<f64>>,
     /// Precipitation (mm/day), one array per model month.
     pub precipitation: Vec<Vec<f64>>,
+    /// Temperature (K), one array per calendar month, January first.
+    pub calendar_temperature: Vec<Vec<f64>>,
+    /// Precipitation (mm/day), one array per calendar month.
+    pub calendar_precipitation: Vec<Vec<f64>>,
 }
 
 impl ObservedFile {
@@ -271,7 +277,7 @@ impl ObservedFile {
         Raster::global(nlon, nlat, rows).expect("the sizes match and every value is finite")
     }
 
-    /// The height, land share and the model's months on `mesh`'s cells: the
+    /// The height, land share and both sets of months on `mesh`'s cells: the
     /// area-weighted mean of the points inside each, else a bilinear sample
     /// at its centre.
     pub fn on_cells(&self, mesh: &SphereMesh) -> Truth {
@@ -284,6 +290,8 @@ impl ObservedFile {
             land_share: cells(&self.land_share),
             temperature: months(&self.model.temperature),
             precipitation: months(&self.model.precipitation),
+            calendar_temperature: months(&self.calendar.temperature),
+            calendar_precipitation: months(&self.calendar.precipitation),
         }
     }
 }
@@ -415,6 +423,8 @@ pub struct Assessment {
     pub rain_spread: f64,
     /// Maps.
     pub maps: AnnualMaps,
+    /// The Köppen–Geiger classes.
+    pub koppen: KoppenAssessment,
 }
 
 /// Names of the latitude bands, north to south.
@@ -484,18 +494,22 @@ fn annual(months: &[Vec<f64>]) -> Vec<f64> {
 }
 
 /// Judge the operator on `truth`, on the terrain grid of `map` whose cells
-/// have `areas` and latitudes `latitude` (degrees), with the fixed
-/// `lapse_rate` (K/km).
+/// have `areas`, latitudes `latitude` and longitudes `longitude` (degrees),
+/// with the fixed `lapse_rate` (K/km).
 pub fn assess(
     map: &TwoLevelMap,
     areas: &[f64],
     latitude: &[f64],
+    longitude: &[f64],
     truth: &Truth,
     lapse_rate: f64,
 ) -> Assessment {
     let (nf, nc) = (map.n_fine(), map.n_coarse());
     assert_eq!(areas.len(), nf);
     assert_eq!(latitude.len(), nf);
+    assert_eq!(longitude.len(), nf);
+    assert_eq!(truth.calendar_temperature.len(), MONTHS);
+    assert_eq!(truth.calendar_precipitation.len(), MONTHS);
     assert_eq!(truth.temperature.len(), MONTHS);
     assert_eq!(truth.precipitation.len(), MONTHS);
     let land: Vec<bool> = truth.land_share.iter().map(|&s| s >= LAND).collect();
@@ -601,6 +615,7 @@ pub fn assess(
     // Temperature errors at each rate.
     let truth_t_annual = annual(&truth.temperature);
     let mut temperature_error = Vec::new();
+    let mut returned_t = Vec::new();
     let mut rates = Vec::new();
     for (name, k_per_km) in [("none", 0.0), ("fixed", lapse_rate), ("best fit", best)] {
         let down = if k_per_km == 0.0 {
@@ -633,6 +648,7 @@ pub fn assess(
                     }
                 })
                 .collect();
+            returned_t = down.clone();
         }
         let groups = sums
             .iter()
@@ -669,6 +685,7 @@ pub fn assess(
     };
     let (truth_global, truth_land) = (total(&truth_p_annual, false), total(&truth_p_annual, true));
     let mut precipitation_error = Vec::new();
+    let (mut parent_p, mut conserving_p) = (Vec::new(), Vec::new());
     let mut spreads = Vec::new();
     for k in 0..3 {
         let (name, _) = spread(k);
@@ -710,6 +727,11 @@ pub fn assess(
             global_total: total(&down_annual, false) / truth_global - 1.0,
             land_total: total(&down_annual, true) / truth_land - 1.0,
         });
+        match name {
+            "parent" => parent_p = down,
+            "conserving" => conserving_p = down,
+            _ => {}
+        }
     }
     let land_mean = truth_land / land_area;
     let rain_spread = ((0..nf)
@@ -719,7 +741,31 @@ pub fn assess(
         / land_area)
         .sqrt();
 
+    let koppen = assess_koppen(
+        &land,
+        LandClimate::cells(areas, latitude, longitude, truth),
+        truth,
+        [
+            (
+                format!("rate {lapse_rate:.2} K/km, conserving rain (the ceiling)"),
+                &returned_t[..],
+                &conserving_p[..],
+            ),
+            (
+                "rate 0, conserving rain".to_owned(),
+                &plain[..],
+                &conserving_p[..],
+            ),
+            (
+                format!("rate {lapse_rate:.2} K/km, parent rain"),
+                &returned_t[..],
+                &parent_p[..],
+            ),
+        ],
+    );
+
     Assessment {
+        koppen,
         land_share: land_area / total_area,
         land_cells: land.iter().filter(|&&l| l).count(),
         rates,
@@ -732,6 +778,272 @@ pub fn assess(
             temperature_error,
             precipitation_error,
         },
+    }
+}
+
+/// Days of each calendar month, January first, in a 365-day year.
+const CALENDAR_DAYS: [f64; MONTHS] = [
+    31.0, 28.0, 31.0, 30.0, 31.0, 30.0, 31.0, 31.0, 30.0, 31.0, 30.0, 31.0,
+];
+/// 0 °C (K).
+const KELVIN: f64 = 273.15;
+/// The calendar month that starts Peel et al.'s summer half (April, as
+/// their AMJJAS) and the model month that starts it (the March equinox).
+const CALENDAR_HALF: usize = 3;
+const MODEL_HALF: usize = 0;
+/// Peel, Finlayson & McMahon (2007), shares of the land area on their
+/// station-based map: the two largest classes (abstract) and the five
+/// groups (§4). Reported beside ERA5's, never asserted.
+const PEEL_CLASSES: [(Koppen, f64); 2] = [(Koppen::BWh, 0.142), (Koppen::Aw, 0.115)];
+const PEEL_GROUPS: [f64; 5] = [0.190, 0.302, 0.134, 0.246, 0.128];
+/// Disagreeing class pairs printed in the summary.
+const PAIRS: usize = 5;
+
+/// How far two sets of classes agree, as shares of the land area.
+#[derive(Clone, Debug)]
+pub struct Agreement {
+    /// What was classified.
+    pub name: String,
+    /// What it is compared with.
+    pub reference: &'static str,
+    /// The share of the land on which the classes are the same.
+    pub same_class: f64,
+    /// The share on which their first letters ([`koppen::Group`]) are.
+    pub same_group: f64,
+}
+
+/// The land terrain cells' climate, for maps and a per-cell table: every
+/// array is one value per terrain cell; classes are [`Koppen::index`], 0 at
+/// sea.
+// Kept for the class maps and the per-cell table of the next stage, which
+// read the fields the report does not.
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub struct LandClimate {
+    /// Latitude (degrees).
+    pub latitude: Vec<f64>,
+    /// Longitude (degrees).
+    pub longitude: Vec<f64>,
+    /// Area (unit sphere).
+    pub area: Vec<f64>,
+    /// Height (m).
+    pub height: Vec<f64>,
+    /// The truth's class from the model's months.
+    pub model_class: Vec<u8>,
+    /// The truth's class from the calendar months.
+    pub calendar_class: Vec<u8>,
+    /// The class of the climate returned from the climate grid (temperature
+    /// at the fixed rate, conserving rain).
+    pub returned_class: Vec<u8>,
+    /// The truth's mean temperature over the model's months (°C).
+    pub annual_temperature_c: Vec<f64>,
+    /// Its coldest model month (°C).
+    pub coldest_month_c: Vec<f64>,
+    /// Its warmest model month (°C).
+    pub warmest_month_c: Vec<f64>,
+    /// Its year's precipitation over the model's months (mm, months of a
+    /// twelfth of Earth's year).
+    pub annual_precipitation_mm: Vec<f64>,
+}
+
+impl LandClimate {
+    /// The cells' positions, areas and heights and the truth's annual
+    /// values; the classes are left empty.
+    fn cells(areas: &[f64], latitude: &[f64], longitude: &[f64], truth: &Truth) -> Self {
+        let n = areas.len();
+        let t = |f: usize| months_of(&truth.temperature, f).map(|k| k - KELVIN);
+        LandClimate {
+            latitude: latitude.to_vec(),
+            longitude: longitude.to_vec(),
+            area: areas.to_vec(),
+            height: truth.height.clone(),
+            model_class: Vec::new(),
+            calendar_class: Vec::new(),
+            returned_class: Vec::new(),
+            annual_temperature_c: (0..n)
+                .map(|f| t(f).iter().sum::<f64>() / MONTHS as f64)
+                .collect(),
+            coldest_month_c: (0..n)
+                .map(|f| t(f).into_iter().fold(f64::INFINITY, f64::min))
+                .collect(),
+            warmest_month_c: (0..n)
+                .map(|f| t(f).into_iter().fold(f64::NEG_INFINITY, f64::max))
+                .collect(),
+            annual_precipitation_mm: (0..n)
+                .map(|f| {
+                    koppen::monthly_totals(&months_of(&truth.precipitation, f))
+                        .iter()
+                        .sum()
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The Köppen–Geiger classes of the truth and of the returned climates.
+#[derive(Clone, Debug)]
+pub struct KoppenAssessment {
+    /// The calendar months' classes against the model months' (O-94).
+    pub calendar: Agreement,
+    /// Every pair of differing classes (model months, calendar months) with
+    /// its share of the land, largest first.
+    pub disagreements: Vec<(Koppen, Koppen, f64)>,
+    /// Each returned climate against the model months' classes, the
+    /// ceiling first.
+    pub returns: Vec<Agreement>,
+    /// Each class's share of the land, in [`Koppen::ALL`]'s order: model
+    /// months, calendar months, the returned climate (the ceiling's).
+    pub shares: Vec<[f64; 3]>,
+    /// Per cell, for the class maps and the per-cell table of the next stage.
+    #[allow(dead_code)]
+    pub cells: LandClimate,
+}
+
+impl KoppenAssessment {
+    /// Each group's share of the land, A to E: model months, calendar
+    /// months, returned.
+    pub fn group_shares(&self) -> [[f64; 3]; 5] {
+        let mut out = [[0.0; 3]; 5];
+        for (class, share) in Koppen::ALL.iter().zip(&self.shares) {
+            let g = usize::from(class.group().index());
+            for k in 0..3 {
+                out[g][k] += share[k];
+            }
+        }
+        out
+    }
+
+    /// The share of the land in `class`: model months, calendar months,
+    /// returned.
+    pub fn share(&self, class: Koppen) -> [f64; 3] {
+        self.shares[usize::from(class.index()) - 1]
+    }
+}
+
+/// A climate returned from the climate grid: its name, then twelve model
+/// months of temperature (K) and precipitation (mm/day) on the terrain grid.
+type Returned<'a> = (String, &'a [Vec<f64>], &'a [Vec<f64>]);
+
+/// Twelve months of cell `f` of `fields`.
+fn months_of(fields: &[Vec<f64>], f: usize) -> [f64; MONTHS] {
+    std::array::from_fn(|m| fields[m][f])
+}
+
+/// The class of each land cell (0 at sea) of `temperature` (K) and
+/// `precipitation` (mm/day): the model's months (totals over twelfths of
+/// Earth's year, halves from the equinox) or, if `calendar`, the calendar
+/// months (totals over each month's days, halves from April).
+fn classes(
+    land: &[bool],
+    temperature: &[Vec<f64>],
+    precipitation: &[Vec<f64>],
+    calendar: bool,
+) -> Vec<u8> {
+    (0..land.len())
+        .into_par_iter()
+        .map(|f| {
+            if !land[f] {
+                return 0;
+            }
+            let t = months_of(temperature, f).map(|k| k - KELVIN);
+            let rate = months_of(precipitation, f);
+            let (p, half) = if calendar {
+                (
+                    std::array::from_fn(|m| rate[m] * CALENDAR_DAYS[m]),
+                    CALENDAR_HALF,
+                )
+            } else {
+                (koppen::monthly_totals(&rate), MODEL_HALF)
+            };
+            koppen::classify(&t, &p, half).index()
+        })
+        .collect()
+}
+
+/// The class of index `k`.
+fn class(k: u8) -> Koppen {
+    Koppen::from_index(k).expect("a land cell has a class")
+}
+
+/// Shares of the land (cells with a class in `a`) where `a` and `b` have
+/// the same class and the same group.
+fn agree(areas: &[f64], a: &[u8], b: &[u8]) -> (f64, f64) {
+    let (mut land, mut same, mut group) = (0.0, 0.0, 0.0);
+    for f in (0..a.len()).filter(|&f| a[f] != 0) {
+        land += areas[f];
+        if a[f] == b[f] {
+            same += areas[f];
+        }
+        if class(a[f]).group() == class(b[f]).group() {
+            group += areas[f];
+        }
+    }
+    (same / land, group / land)
+}
+
+/// The classes of `truth` two ways and of each returned climate
+/// (`(name, temperature, precipitation)` on the terrain grid, model months).
+fn assess_koppen(
+    land: &[bool],
+    mut cells: LandClimate,
+    truth: &Truth,
+    returns: [Returned<'_>; 3],
+) -> KoppenAssessment {
+    let areas = &cells.area;
+    let model = classes(land, &truth.temperature, &truth.precipitation, false);
+    let calendar = classes(
+        land,
+        &truth.calendar_temperature,
+        &truth.calendar_precipitation,
+        true,
+    );
+    let (same_class, same_group) = agree(areas, &model, &calendar);
+    let land_area: f64 = (0..land.len()).filter(|&f| land[f]).map(|f| areas[f]).sum();
+    let mut pairs = std::collections::BTreeMap::new();
+    for f in (0..land.len()).filter(|&f| land[f] && model[f] != calendar[f]) {
+        *pairs.entry((model[f], calendar[f])).or_insert(0.0) += areas[f] / land_area;
+    }
+    let mut disagreements: Vec<(Koppen, Koppen, f64)> = pairs
+        .into_iter()
+        .map(|((a, b), share)| (class(a), class(b), share))
+        .collect();
+    disagreements.sort_by(|a, b| b.2.total_cmp(&a.2));
+
+    let mut agreements = Vec::new();
+    let mut returned_class = Vec::new();
+    for (name, t, p) in returns {
+        let returned = classes(land, t, p, false);
+        let (same_class, same_group) = agree(areas, &model, &returned);
+        agreements.push(Agreement {
+            name,
+            reference: "model months",
+            same_class,
+            same_group,
+        });
+        if returned_class.is_empty() {
+            returned_class = returned;
+        }
+    }
+    let mut shares = vec![[0.0; 3]; Koppen::ALL.len()];
+    for f in (0..land.len()).filter(|&f| land[f]) {
+        for (k, set) in [&model, &calendar, &returned_class].iter().enumerate() {
+            shares[usize::from(set[f]) - 1][k] += areas[f] / land_area;
+        }
+    }
+    cells.model_class = model;
+    cells.calendar_class = calendar;
+    cells.returned_class = returned_class;
+    KoppenAssessment {
+        calendar: Agreement {
+            name: "calendar months".into(),
+            reference: "model months",
+            same_class,
+            same_group,
+        },
+        disagreements,
+        returns: agreements,
+        shares,
+        cells,
     }
 }
 
@@ -918,6 +1230,154 @@ impl Assessment {
             conserving.annual.rms,
             removed(parent.annual.rms.powi(2), conserving.annual.rms.powi(2))
         );
+        s.push_str(&self.koppen_summary());
+        s
+    }
+
+    /// The Köppen–Geiger part of the report.
+    fn koppen_summary(&self) -> String {
+        let k = &self.koppen;
+        let pct = |x: f64| 100.0 * x;
+        let mut s = String::new();
+        let _ = writeln!(
+            s,
+            "\nKoppen-Geiger classes over land (Peel et al. 2007's criteria, fms_climatology::koppen)"
+        );
+        let _ = writeln!(
+            s,
+            "  Model months against calendar months (O-94): the truth classified from the model's months \
+             (twelfths of the year from the March equinox, summer half from M0, totals over twelfths of \
+             Earth's year) and from the calendar months (summer half April-September, totals over each \
+             month's days); the share of land where the two agree."
+        );
+        let _ = writeln!(
+            s,
+            "    same class {:.2}%, same first letter {:.2}%",
+            pct(k.calendar.same_class),
+            pct(k.calendar.same_group)
+        );
+        let _ = writeln!(
+            s,
+            "    largest disagreements (model months -> calendar months, share of land): {}",
+            k.disagreements
+                .iter()
+                .take(PAIRS)
+                .map(|(a, b, x)| format!("{} -> {} {:.2}%", a.code(), b.code(), pct(*x)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let _ = writeln!(
+            s,
+            "  The climate grid's ceiling: the truth's model-month classes against those of the climate \
+             averaged onto the climate grid and brought back; the first is the most a perfect model on \
+             this climate grid could score, the others show what each part of the downscaling buys."
+        );
+        for a in &k.returns {
+            let _ = writeln!(
+                s,
+                "    {:<46} same class {:>6.2}%, same first letter {:>6.2}%",
+                a.name,
+                pct(a.same_class),
+                pct(a.same_group)
+            );
+        }
+        let _ = writeln!(
+            s,
+            "  Group shares of the land (%): the truth by model months and by calendar months, the \
+             ceiling's returned climate, and Peel et al. (2007, section 4, their station-based map; a \
+             comparison, not a target)"
+        );
+        let _ = writeln!(
+            s,
+            "    {:<6} {:>7} {:>9} {:>9} {:>9}",
+            "group", "model", "calendar", "returned", "Peel"
+        );
+        for (g, (shares, peel)) in koppen::Group::ALL
+            .iter()
+            .zip(k.group_shares().iter().zip(PEEL_GROUPS))
+        {
+            let _ = writeln!(
+                s,
+                "    {:<6} {:>7.2} {:>9.2} {:>9.2} {:>9.1}",
+                g.code(),
+                pct(shares[0]),
+                pct(shares[1]),
+                pct(shares[2]),
+                pct(peel)
+            );
+        }
+        let _ = writeln!(
+            s,
+            "  Peel et al. (2007, abstract): {}",
+            PEEL_CLASSES
+                .iter()
+                .map(|(c, peel)| format!(
+                    "{} {:.1}% of the land, ERA5 by calendar months {:.2}%",
+                    c.code(),
+                    pct(*peel),
+                    pct(k.share(*c)[1])
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+        let _ = writeln!(
+            s,
+            "  Class shares of the land (%): model months / calendar months / returned"
+        );
+        for (c, x) in Koppen::ALL.iter().zip(&k.shares) {
+            let _ = writeln!(
+                s,
+                "    {:<4} {:>6.2} {:>6.2} {:>6.2}  {}",
+                c.code(),
+                pct(x[0]),
+                pct(x[1]),
+                pct(x[2]),
+                c.name()
+            );
+        }
+        s
+    }
+
+    /// `koppen_shares.csv`: each class's share of the land.
+    pub fn koppen_shares_csv(&self) -> String {
+        let mut s = String::from("class,code,name,group,model_months,calendar_months,returned\n");
+        for (c, x) in Koppen::ALL.iter().zip(&self.koppen.shares) {
+            let _ = writeln!(
+                s,
+                "{},{},{},{},{:.6},{:.6},{:.6}",
+                c.index(),
+                c.code(),
+                c.name(),
+                c.group().code(),
+                x[0],
+                x[1],
+                x[2]
+            );
+        }
+        s
+    }
+
+    /// `koppen_agreement.csv`: the shares of the land where two sets of
+    /// classes agree.
+    pub fn koppen_agreement_csv(&self) -> String {
+        let mut s = String::from("comparison,reference,same_class,same_group\n");
+        for a in std::iter::once(&self.koppen.calendar).chain(&self.koppen.returns) {
+            let _ = writeln!(
+                s,
+                "{},{},{:.6},{:.6}",
+                a.name, a.reference, a.same_class, a.same_group
+            );
+        }
+        s
+    }
+
+    /// `koppen_disagreements.csv`: every pair of differing classes, model
+    /// months against calendar months, with its share of the land.
+    pub fn koppen_disagreements_csv(&self) -> String {
+        let mut s = String::from("model_months,calendar_months,land_area_share\n");
+        for (a, b, x) in &self.koppen.disagreements {
+            let _ = writeln!(s, "{},{},{:.6}", a.code(), b.code(), x);
+        }
         s
     }
 
@@ -983,12 +1443,15 @@ impl Assessment {
     }
 }
 
-/// Latitudes (degrees) of `mesh`'s cell centres.
-fn latitudes(mesh: &SphereMesh) -> Vec<f64> {
+/// Latitudes and longitudes (degrees) of `mesh`'s cell centres.
+fn positions(mesh: &SphereMesh) -> (Vec<f64>, Vec<f64>) {
     mesh.cell_centers()
         .iter()
-        .map(|&p| to_lat_lon(p).0.to_degrees())
-        .collect()
+        .map(|&p| {
+            let (lat, lon) = to_lat_lon(p);
+            (lat.to_degrees(), lon.to_degrees())
+        })
+        .unzip()
 }
 
 /// `± the ERROR_QUANTILE` of `values`' finite magnitudes.
@@ -1083,10 +1546,12 @@ pub fn run(args: ObservedArgs) -> Result<(), String> {
     let truth = file.on_cells(&terrain.mesh);
     let regrid = t.elapsed().as_secs_f64();
     let t = Instant::now();
+    let (latitude, longitude) = positions(&terrain.mesh);
     let assessment = assess(
         &map,
         &terrain.geometry.cell_areas,
-        &latitudes(&terrain.mesh),
+        &latitude,
+        &longitude,
         &truth,
         args.lapse_rate,
     );
@@ -1116,6 +1581,17 @@ pub fn run(args: ObservedArgs) -> Result<(), String> {
     write_text(&dir, "temperature.csv", &assessment.temperature_csv())?;
     write_text(&dir, "lapse_rate_fit.csv", &assessment.fit_csv())?;
     write_text(&dir, "precipitation.csv", &assessment.precipitation_csv())?;
+    write_text(&dir, "koppen_shares.csv", &assessment.koppen_shares_csv())?;
+    write_text(
+        &dir,
+        "koppen_agreement.csv",
+        &assessment.koppen_agreement_csv(),
+    )?;
+    write_text(
+        &dir,
+        "koppen_disagreements.csv",
+        &assessment.koppen_disagreements_csv(),
+    )?;
 
     let raster = CellRaster::new(&terrain, args.image.width, args.image.smooth);
     let maps = &assessment.maps;
@@ -1271,10 +1747,12 @@ mod tests {
         let file = parse(&encode(nlat, nlon, &arrays(nlat, nlon, f))).unwrap();
         let (terrain, map) = grids();
         let truth = file.on_cells(&terrain.mesh);
+        let (latitude, longitude) = positions(&terrain.mesh);
         assess(
             &map,
             &terrain.geometry.cell_areas,
-            &latitudes(&terrain.mesh),
+            &latitude,
+            &longitude,
             &truth,
             lapse_rate,
         )
@@ -1386,6 +1864,170 @@ mod tests {
             a.spreads[0].global_total
         );
         assert!(conserving.annual.rms > 0.0);
+    }
+
+    /// One terrain cell's climate in a directly given truth: height (m),
+    /// land share, twelve temperatures (K) and rates (mm/day), the same for
+    /// both sets of months.
+    type CellClimate = (f64, f64, [f64; MONTHS], [f64; MONTHS]);
+
+    /// Assess a truth given directly on the terrain cells by `f(lat, lon)`
+    /// (degrees).
+    fn direct(lapse_rate: f64, f: impl Fn(f64, f64) -> CellClimate) -> Assessment {
+        let (terrain, map) = grids();
+        let (latitude, longitude) = positions(&terrain.mesh);
+        let cells: Vec<CellClimate> = latitude
+            .iter()
+            .zip(&longitude)
+            .map(|(&lat, &lon)| f(lat, lon))
+            .collect();
+        let months = |k: usize| -> Vec<Vec<f64>> {
+            (0..MONTHS)
+                .map(|m| {
+                    cells
+                        .iter()
+                        .map(|c| if k == 0 { c.2[m] } else { c.3[m] })
+                        .collect()
+                })
+                .collect()
+        };
+        let truth = Truth {
+            height: cells.iter().map(|c| c.0).collect(),
+            land_share: cells.iter().map(|c| c.1).collect(),
+            temperature: months(0),
+            precipitation: months(1),
+            calendar_temperature: months(0),
+            calendar_precipitation: months(1),
+        };
+        assess(
+            &map,
+            &terrain.geometry.cell_areas,
+            &latitude,
+            &longitude,
+            &truth,
+            lapse_rate,
+        )
+    }
+
+    /// The number of different classes among the land cells.
+    fn distinct(classes: &[u8]) -> usize {
+        let set: std::collections::BTreeSet<u8> =
+            classes.iter().copied().filter(|&c| c != 0).collect();
+        set.len()
+    }
+
+    #[test]
+    fn calendar_and_model_months_holding_the_same_year_give_the_same_classes() {
+        // Calendar month m and model month s = m − 3 (mod 12) hold the same
+        // temperature and the same total: the model's halves from the
+        // equinox are then the calendar's April and October halves.
+        let temperature = |m: usize, lat: f64, lon: f64| -> f64 {
+            let peak = if lat >= 0.0 { 6.5 } else { 0.5 };
+            let phase = std::f64::consts::TAU * (m as f64 - peak) / MONTHS as f64;
+            273.15 + 28.0 - 0.5 * lat.abs()
+                + 3.0 * fms_math::sin(lon.to_radians())
+                + 0.35 * lat.abs() * fms_math::cos(phase)
+        };
+        let total = |m: usize, lat: f64, lon: f64| -> f64 {
+            let peak = if lat >= 0.0 { 6.5 } else { 0.5 } + 3.0 * fms_math::cos(lon.to_radians());
+            let phase = std::f64::consts::TAU * (m as f64 - peak) / MONTHS as f64;
+            let wet = fms_math::cos(lat.to_radians()).powi(2)
+                * (1.0 + fms_math::cos(2.0 * lon.to_radians()))
+                / 2.0;
+            (5.0 + 220.0 * wet) * (1.0 + 0.9 * fms_math::cos(phase))
+        };
+        let a = synthetic(6.5, |k, lat, lon| {
+            let (block, m) = ((k.max(2) - 2) / MONTHS, (k.max(2) - 2) % MONTHS);
+            let calendar_month = (m + 3) % MONTHS;
+            match (k, block) {
+                (0, _) => 0.0,
+                (1, _) => 1.0,
+                (_, 0) => temperature(m, lat, lon),
+                (_, 1) => total(m, lat, lon) / CALENDAR_DAYS[m],
+                (_, 2) => temperature(calendar_month, lat, lon),
+                _ => total(calendar_month, lat, lon) / koppen::EARTH_MONTH_DAYS,
+            }
+        });
+        let k = &a.koppen;
+        println!(
+            "{} classes; same class {}, same group {}",
+            distinct(&k.cells.model_class),
+            k.calendar.same_class,
+            k.calendar.same_group
+        );
+        assert!(distinct(&k.cells.model_class) >= 5);
+        assert_eq!(k.cells.model_class, k.cells.calendar_class);
+        assert_eq!((k.calendar.same_class, k.calendar.same_group), (1.0, 1.0));
+        assert!(k.disagreements.is_empty());
+    }
+
+    #[test]
+    fn a_climate_uniform_across_whole_stencils_has_a_ceiling_of_one() {
+        // Three climates in latitude zones split at ±40°, land only well
+        // inside them (|lat| < 15° and > 65°), so that every climate cell a
+        // land cell's return reads, and its parent's children's, lies in
+        // one zone.
+        let a = direct(6.5, |lat, _| {
+            let (t, p): ([f64; MONTHS], [f64; MONTHS]) = if lat.abs() < 40.0 {
+                (
+                    std::array::from_fn(|m| 299.3 + 0.7 * fms_math::cos(m as f64)),
+                    [7.3; MONTHS],
+                )
+            } else if lat > 0.0 {
+                (
+                    std::array::from_fn(|m| {
+                        271.1 + 17.3 * fms_math::sin(std::f64::consts::TAU * m as f64 / 12.0)
+                    }),
+                    [2.1; MONTHS],
+                )
+            } else {
+                ([241.7; MONTHS], [0.3; MONTHS])
+            };
+            let land = f64::from(u8::from(lat.abs() < 15.0 || lat.abs() > 65.0));
+            (250.0, land, t, p)
+        });
+        let k = &a.koppen;
+        println!(
+            "{} classes; {:?}",
+            distinct(&k.cells.model_class),
+            k.returns
+                .iter()
+                .map(|r| (r.same_class, r.same_group))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(distinct(&k.cells.model_class), 3);
+        for r in &k.returns {
+            assert_eq!((r.same_class, r.same_group), (1.0, 1.0), "{}", r.name);
+        }
+    }
+
+    #[test]
+    fn a_climate_differing_only_by_height_has_a_ceiling_of_one_at_its_lapse_rate() {
+        // T = T0(month) − Γ·height with Γ = 6.5 K/km, sea-level coldest
+        // month 22 °C and warmest 30 °C, so that the hills cross the A/C and
+        // a/b/c thresholds; rain uniform.
+        let a = direct(6.5, |lat, lon| {
+            let h = height(lat, lon);
+            let t = std::array::from_fn(|m| {
+                273.15 + 26.0 + 4.0 * fms_math::cos(std::f64::consts::TAU * m as f64 / 12.0)
+                    - 6.5e-3 * h
+            });
+            (h, 1.0, t, [5.0; MONTHS])
+        });
+        let k = &a.koppen;
+        println!(
+            "{} classes; {:?}",
+            distinct(&k.cells.model_class),
+            k.returns
+                .iter()
+                .map(|r| (r.name.as_str(), r.same_class, r.same_group))
+                .collect::<Vec<_>>()
+        );
+        assert!(distinct(&k.cells.model_class) >= 3);
+        let (ceiling, flat, parent) = (&k.returns[0], &k.returns[1], &k.returns[2]);
+        assert_eq!((ceiling.same_class, ceiling.same_group), (1.0, 1.0));
+        assert_eq!((parent.same_class, parent.same_group), (1.0, 1.0));
+        assert!(flat.same_class < 1.0, "{}", flat.same_class);
     }
 
     #[test]
