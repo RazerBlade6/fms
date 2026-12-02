@@ -138,6 +138,12 @@ pub fn spread(map: &TwoLevelMap, how: Spread, coarse: &[f64], fine: &mut [f64]) 
 /// the parent's `coarse / land_fraction`; where the parent's land fraction is
 /// not positive either, 0. The caller masks the sea.
 ///
+/// It is meant for land terrain cells, where the denominator is at least about
+/// a third of the parent's land fraction (the parent is one of the three
+/// stencil cells, with a weight of at least about a third). On sea cells whose
+/// stencil holds almost no land the value can jump between neighbours, and the
+/// caller masks them.
+///
 /// # Panics
 /// If a slice's length does not match its grid.
 pub fn land_tile(map: &TwoLevelMap, coarse: &[f64], land_fraction: &[f64], fine: &mut [f64]) {
@@ -554,16 +560,18 @@ mod tests {
     fn swapping_the_hemispheres_mirrors_the_result() {
         // Downscaling the mirrored inputs gives the mirror of the result. The
         // meshes repeat under z → −z only to about 3e-8 rad, so the stencils'
-        // weights differ slightly. Measured: temperature 2.0e-12 K on a 60 K
-        // range; the tolerance is ten times that.
+        // weights differ slightly. Measured largest differences, with
+        // tolerances about ten times them: temperature 2.0e-12 K on a 60 K
+        // range (2e-11); Conserving 1.3e-17 on values up to 1e-4
+        // (1.5e-16); land_tile 5.3e-13 on values up to 0.2 (5e-12). The cells
+        // tested are 62% and 68% of the terrain cells.
         //
-        // Conserving and land_tile are measured, not asserted. 240 terrain
-        // centres lie on a boundary between two climate cells (their two
-        // nearest climate centres tie to 1e-15), so the parent that
-        // `TwoLevelMap` gives them is decided by round-off, and for 140 of
-        // them it is not the mirror of the mirrored cell's parent. Measured:
-        // Conserving 6.7e-6 on values up to 1e-4, land_tile 4.5e-3 on values
-        // up to 0.2 (where a stencil's land is nearly zero).
+        // A terrain centre on a climate cell's boundary gets its parent in
+        // `TwoLevelMap` by round-off, so the parents do not all mirror. For
+        // Conserving, cells whose climate parent, or whose mirror's climate
+        // parent, has such a tie-moved child are left out. For land_tile,
+        // cells whose stencil holds almost no land (1e-6 or less, here or in
+        // the mirror) are left out: there the value jumps with the stencil.
         let w = world();
         let (mc, mf) = (mirror(&w.coarse), mirror(&w.fine));
         let t = of_centres(&w.coarse, |x, y, z| {
@@ -585,6 +593,18 @@ mod tests {
             (0.5 + 0.8 * fms_math::sin(2.0 * x - y)).clamp(0.0, 1.0)
         });
         let snow: Vec<f64> = land.iter().zip(&rain).map(|(l, r)| l * 2e3 * r).collect();
+        let n = w.map.n_fine();
+        let parents = w.map.parents();
+        let differences = |mirrored: &[f64], direct: &[f64]| -> Vec<f64> {
+            (0..n)
+                .map(|g| (mirrored[g] - direct[mf[g]]).abs())
+                .collect()
+        };
+        let largest = |d: &[f64], keep: &dyn Fn(usize) -> bool| {
+            (0..n)
+                .filter(|&g| keep(g))
+                .fold(0.0, |m: f64, g| m.max(d[g]))
+        };
 
         let direct = down_temperature(&t, &rate, &ch, &fh);
         let mirrored = down_temperature(
@@ -595,24 +615,49 @@ mod tests {
         );
         let dt = largest_difference(&mirrored, &permute(&direct, &mf));
 
-        let direct = down(Spread::Conserving, &rain);
-        let mirrored = down(Spread::Conserving, &permute(&rain, &mc));
-        let dr = largest_difference(&mirrored, &permute(&direct, &mf));
+        // Climate cells with a tie-moved child: a terrain cell whose parent is
+        // not the mirror of its mirrored cell's parent.
+        let mut tied = vec![false; w.map.n_coarse()];
+        let mut moved = 0;
+        for g in 0..n {
+            if mc[parents[g] as usize] != parents[mf[g]] as usize {
+                tied[parents[g] as usize] = true;
+                moved += 1;
+            }
+        }
+        let untied = |g: usize| !tied[parents[g] as usize] && !tied[parents[mf[g]] as usize];
+        let d = differences(
+            &down(Spread::Conserving, &permute(&rain, &mc)),
+            &down(Spread::Conserving, &rain),
+        );
+        let (dr_all, dr) = (largest(&d, &|_| true), largest(&d, &untied));
+        let share_r = (0..n).filter(|&g| untied(g)).count() as f64 / n as f64;
 
-        let direct = down_land(&snow, &land);
-        let mirrored = down_land(&permute(&snow, &mc), &permute(&land, &mc));
-        let dl = largest_difference(&mirrored, &permute(&direct, &mf));
+        let stencil_land = |g: usize, land: &[f64]| -> f64 {
+            let (cells, wt) = w.map.interpolation(g as CellId);
+            (0..3).map(|k| wt[k] * land[cells[k] as usize]).sum()
+        };
+        let mirrored_land = permute(&land, &mc);
+        let landed =
+            |g: usize| stencil_land(g, &mirrored_land) > 1e-6 && stencil_land(mf[g], &land) > 1e-6;
+        let d = differences(
+            &down_land(&permute(&snow, &mc), &mirrored_land),
+            &down_land(&snow, &land),
+        );
+        let (dl_all, dl) = (largest(&d, &|_| true), largest(&d, &landed));
+        let share_l = (0..n).filter(|&g| landed(g)).count() as f64 / n as f64;
 
-        let parents = w.map.parents();
-        let unmirrored = (0..w.map.n_fine())
-            .filter(|&f| mc[parents[f] as usize] != parents[mf[f]] as usize)
-            .count();
         eprintln!(
-            "mirror: temperature {dt:.3e} K, Conserving {dr:.3e}, land_tile {dl:.3e}; \
-             parents that are not mirrored {unmirrored} of {}",
-            w.map.n_fine()
+            "mirror: temperature {dt:.3e} K; Conserving {dr:.3e} on {:.1}% of cells \
+             ({dr_all:.3e} on all); land_tile {dl:.3e} on {:.1}% ({dl_all:.3e} on all); \
+             tie-moved children {moved} of {n}",
+            100.0 * share_r,
+            100.0 * share_l
         );
         assert!(dt < 2e-11, "{dt:e}");
+        assert!(dr < 1.5e-16, "{dr:e}");
+        assert!(dl < 5e-12, "{dl:e}");
+        assert!(share_r > 0.5 && share_l > 0.5, "{share_r} {share_l}");
     }
 
     // 11.
