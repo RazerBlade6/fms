@@ -29,6 +29,7 @@ How the model works is in [DESIGN.md](DESIGN.md); this file says how to run it.
 | `world` | Print the world (terrain and planet, validated) as a world file; builds no grid |
 | `params` | Print every physics parameter `run --set` and `--params` can change, with its value |
 | `radiation-check --columns FILE` | Compare the clear-sky radiation on a file of columns with CERES and NCEP; runs no model |
+| `observed` | Judge the downscaling operator on ERA5's climate on the terrain grid; runs no model |
 
 `params` takes the same options as `run` and prints the values a run with those options
 would use (the defaults without any), one `name = value` per line. Its output is a valid
@@ -484,6 +485,7 @@ At least two true-time years must follow the last jump (a warning, not an error,
 | `--imprint-spinup D` | 200 | Days from the start left out of the imprint check |
 | `--bottom-budget LAT,LON,RADIUS` | none | Write the bottom layer's heat budget every step for cells within RADIUS degrees |
 | `--monthly-cells` | off | Also write `monthly_cells.csv` |
+| `--normal-years N` | 2 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
@@ -530,9 +532,20 @@ in legs or a changed setting can start from a spun-up climate.
   a changed time step, radiation or ocean-transport interval, or ocean-jump schedule, or
   with Ekman transport, eddy transport, gyres or sea ice switched (one switched on starts
   fresh, one switched off is dropped).
+- The monthly normals (`--normal-years`) cross only an exact continuation; a warm start
+  begins an empty window. The report adds one line, `monthly normals: …`, which is one of:
+  - `restored exactly, A to B years held per month (window W years)`
+  - `none in the file, the window starts empty` (a file from before the normals)
+  - `adapted: TEXT` (another window keeps the newest years that fit; a file for another
+    number of steps in the year or lacking a field starts empty)
+  - `not restored (REASON), the window starts empty`
+  - `not carried over a warm start, the window starts empty`
+
+  `; the month in progress is left out` follows when the window starts in the middle of a
+  month: a partial month is not a year.
 - Refused: a file from another grid, other σ levels or another land fraction, a file with
   no physics state, and a file that is not a restart or is damaged. Older files without
-  the shortwave's split by sky still load.
+  the shortwave's split by sky or without normals still load.
 - An exact continuation (bit for bit, on any thread count) needs the same settings and the
   same build; the settings note says that something differs, not which setting.
 - The outputs cover only the new run and replace those in the same `--out-dir`.
@@ -573,9 +586,11 @@ built and off by default: `radiation.sun_angle`, `radiation.top_interface_profil
 with gravity; `false` is the rate per metre at every gravity).
 What each parameter does is in [DESIGN.md](DESIGN.md).
 
-**Outputs** in `output/climate/`. By default `run` writes the text files below and four
-final-year mean maps: `rad.surface_temperature`, `atm.precipitation`, `atm.evaporation` and
-`land.ice_sheet`. `--all-images` adds every other image named below: the charts
+**Outputs** in `output/climate/`. By default `run` writes the text files below, four
+final-year mean maps (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation` and
+`land.ice_sheet`) and, once the monthly normals hold every month, the four maps of the
+climate on the terrain grid (`climate.temperature.png`, `climate.precipitation.png`,
+`climate.koppen.png` and `climate.biome.png`). `--all-images` adds every other image named below: the charts
 (`zonal_mean.png`, `overturning.png`, `rain_belt.png`, `ocean_heat_transport.png`), the
 ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
 GIF and the maps of the final state. The blow-up dump is written either way.
@@ -591,8 +606,10 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   the circulation (overturning cells, Hadley-cell edge, trades' edge, jets, the lowest
   layer's equator-to-pole contrast, the rain belt's mean, furthest north and south with
   their months, and swing, and the largest seasonal range of surface temperature within
-  60° of the equator); an inversion block; a line "More global means: …"; and, with
-  `--imprint-block`, a grid-imprint block;
+  60° of the equator); an inversion block; a line "More global means: …"; a line
+  "Monthly normals: …" (the window, the years held per month and their annual means beside
+  the final year's, or why `monthly_normals.csv` is not written); the terrain grid's lines
+  (below); and, with `--imprint-block`, a grid-imprint block;
 - `inversions.csv`: the inversion watch as `measure,value` rows (the largest jump in
   potential temperature across the lowest interface, cell-steps and cells over 63 K, the
   bottom layer's sawtooth, the most top-heavy pair of layers aloft); covers this run's own
@@ -660,6 +677,26 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   `rad.clear_absorbed_shortwave`, `rad.shortwave_cloud_effect`,
   `rad.longwave_cloud_effect`, `atm.surface_net_heat`, `land.snow`, `land.soil_water` and
   `ocean.ice_fraction`; `cell` is the index in the order of `annual_cells.csv`;
+- `monthly_normals.csv`: `month,cell,years`, then each of the six normals' fields
+  (`atm.surface_air_temperature` in K, `atm.precipitation` and `atm.evaporation` in
+  mm/day, `atm.snowfall`, `land.soil_water` and `land.snow`); `month` is 1 to 12 from the
+  March equinox, `cell` a climate cell and `years` the years held of that month; rows by
+  month, then cell; written only when every month holds a year;
+- `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty Köppen–Geiger
+  classes of the terrain grid's land by the normals; `biomes.csv`:
+  `biome,key,name,land_share,area_km2`, the twelve biomes;
+- `land_climate.csv`: one row per land terrain cell,
+  `cell,latitude_deg,longitude_deg,area_km2,height_m,temperature_k,precipitation_mm_day,warmest_month_k,coldest_month_k,koppen,moisture,biome`:
+  annual means of the terrain-grid climate, the warmest and coldest month, the class's
+  code, the moisture index (empty with no growing month) and the biome's key; areas use
+  the planet's radius; `cell` is the terrain cell's index;
+- the terrain grid's four maps (`climate.temperature.png`, `climate.precipitation.png`,
+  `climate.koppen.png`, `climate.biome.png`): annual means of the monthly normals at the
+  terrain's height, and the classes in colour with a legend; the terrain grid's lines in
+  `summary.txt` give the grid and its land share, the land's annual mean temperature on
+  each grid and their difference, the global mean rain on each grid and their ratio, the
+  Köppen groups' and largest classes' land shares, the biomes' land shares and the
+  moisture index. Where there is no land, or the normals lack a month, one line says so;
 - `imprint.csv` and its maps (with `--imprint-block`), as for `held-suarez`, for the seven
   fields of the check;
 - `bottom_budget.csv` (with `--bottom-budget`): one row per step and cell, the bottom
@@ -684,6 +721,13 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   constants, each evaluation an Earth run with the sea prescribed, scored by the
   scorecard; it writes `evaluations.csv`, `best.params`, `report.txt` and `fit.log` in its
   `out_dir`.
+- `python3 -I scripts/koppen_agreement.py A/land_climate.csv B/land_climate.csv`: how far
+  two climates on one terrain grid agree, cell by cell and by area (the files must have
+  the same `--terrain-frequency`): the share of area with the same class, for Köppen the
+  same first letter and the first letters' confusion table, the largest disagreements and
+  each class's share in A and in B. `--column biome` compares the biomes of two runs;
+  `--pairs N` (12) sets the pairs listed. Two runs of one model give the noise floor; a
+  run against the file of `observed` gives its score.
 - `.venv/bin/python -I scripts/earth_chain.py run --params FILE --out DIR`: the
   refit-and-check sequence as one command, ending in `DIR/report.txt`. Exit status 3 means
   a fit ended within 2% of a bound, 1 a failed run, 2 an `--out` that already holds a
@@ -804,6 +848,65 @@ Other options (see `--help`):
 - `--lbl-temperatures` (`260,270,280,290,300`), `--iterations` (12), `--archive` and
   `--bin` (as above), `--threads` (calls at a time, 8).
 
+### Observed climate
+
+`fms-climate observed` judges the downscaling operator on observed Earth. ERA5's climate
+on the terrain grid is the truth; its area mean on the climate grid is brought back to
+the terrain grid, temperature with a lapse-rate correction and precipitation by each
+spread, so the errors are the operator's alone. It also classifies the truth and the
+returned climate by Köppen–Geiger. It runs no model.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--observed FILE` | `data/reference/observed_climate.bin` | The observed climate, from `scripts/build_observed_climate.py` |
+| `--terrain-frequency F` | 160 | Terrain grid frequency (10·F² + 2 cells; 160 ≈ 256k cells, about 48 km) |
+| `--climate-frequency F` | 32 | Climate grid frequency (32 ≈ 10k cells, about 240 km; 16 ≈ 2.5k); at most half the terrain grid's |
+| `--lapse-rate K` | 6.5 | The fixed lapse rate of the temperature correction (K/km, positive = colder higher) |
+| `--threads N` | every core | Threads; `RAYON_NUM_THREADS` also sets it |
+| `--width W` | 1024 | Image width in pixels (height is half) |
+| `--out-dir DIR` | `output` | Files go to `DIR/observed/` |
+| `--smooth` | off | Blend between cell centres instead of drawing each cell flat |
+
+The other [image options](#images) are accepted and not used.
+
+The file is built from ERA5 by
+`.venv/bin/python -I scripts/build_observed_climate.py [--out FILE]` (default
+`data/reference/observed_climate.bin`, gitignored), from the cache that
+`scripts/build_prescribed_sea.py` makes of ERA5's 1991–2020 monthly climatology: 2 m
+temperature, precipitation, surface height and the land–sea mask on a 0.25° grid. It is
+`FMSOBS 1 <nlat> <nlon>` on one line, then little-endian `f32` arrays of `nlat × nlon`:
+height (m), land share (0–1), then 12 × temperature (K) and 12 × precipitation (mm/day)
+for the calendar months, then the same for the model's months (twelfths of the year from
+the March equinox).
+
+Outputs in `output/observed/`:
+
+- `summary.txt`: the errors at no lapse rate, at `--lapse-rate` and at the best-fit rate,
+  by group and by month; the best-fit rate over all land, by month and by latitude band;
+  the precipitation's errors by spread; the Köppen–Geiger classes and their agreements;
+  the printed summary is the same;
+- `temperature.csv`: `rate,rate_k_per_km,group_kind,group,land_area_share,period,rms_k,
+  bias_k`, for each rate, group (all land, latitude bands, height-difference classes,
+  coast and interior) and period (annual, each month `M0`…`M11`, and the monthly RMS);
+- `lapse_rate_fit.csv`: `scope,name,rate_k_per_km` (all land, by month, by band);
+- `precipitation.csv`: `spread,annual_rms_mm_day,annual_mae_mm_day,annual_bias_mm_day,
+  monthly_rms_mm_day,global_total_relative_error,land_total_relative_error`, for the
+  `parent`, `interpolated` and `conserving` spreads;
+- `koppen_shares.csv`: `class,code,name,group,model_months,calendar_months,returned`, each
+  class's land share in the truth by the model's months, by the calendar months, and in the
+  returned climate; `koppen_agreement.csv`: `comparison,reference,same_class,same_group`;
+  `koppen_disagreements.csv`: `model_months,calendar_months,land_area_share`;
+- the maps `observed_temperature.png`, `observed_precipitation.png`,
+  `temperature_error.png` (at `--lapse-rate`) and `precipitation_error.png` (conserving),
+  and the class maps `koppen_observed.png` (the truth by the model's months) and
+  `koppen_returned.png` (the climate returned from the climate grid);
+- `land_climate.csv` (the truth's classes by the model's months), `land_climate_calendar.csv`
+  (by the calendar months, with the model months' annual values) and
+  `land_climate_returned.csv` (the returned climate's classes and own annual values), in
+  the format of `run`'s `land_climate.csv` without its `moisture` and `biome` columns, with
+  areas in km² for Earth's radius of 6,371 km. `land_climate.csv` is the reference that
+  `scripts/koppen_agreement.py` scores a run's against.
+
 ### Point probes
 
 `fms-climate probe` reads each field at the cell nearest the point, on that field's own
@@ -890,4 +993,15 @@ fms-climate run --terrain-frequency 32 --climate-frequency 16 \
     --save-restart output/spun.fmsrst
 fms-climate run --terrain-frequency 32 --climate-frequency 16 \
     --restart output/spun.fmsrst --years 1
+
+# Three more years from it, the monthly normals averaged over three years of each month
+fms-climate run --terrain-frequency 32 --climate-frequency 16 \
+    --restart output/spun.fmsrst --years 3 --normal-years 3
+
+# The downscaling operator on ERA5 (build the file first), then a run's Köppen classes
+# against the observed ones, both on the default terrain grid
+.venv/bin/python -I scripts/build_observed_climate.py
+fms-climate observed
+python3 -I scripts/koppen_agreement.py output/climate/land_climate.csv \
+    output/observed/land_climate.csv
 ```
