@@ -69,8 +69,8 @@ the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
 | Alias        | Runs                                                              |
 | ------------ | ----------------------------------------------------------------- |
 | `cargo t1`   | Unit tests                                                        |
-| `cargo m3`   | Every test but `fms-atmos`'s own: 36 s, 402 tests (2026-11-29)    |
-| `cargo t2`   | The whole suite: 3.0 minutes, 663 tests (2026-11-29)              |
+| `cargo m3`   | Every test but `fms-atmos`'s own: 45 s, 533 tests (2026-12-03)    |
+| `cargo t2`   | The whole suite: 3.1 minutes, 794 tests (2026-12-03)              |
 | `cargo t3`   | The slow tier: ten long model runs, 40 to 100 minutes (not timed) |
 | `cargo gaps` | Tests of known gaps, which are expected to fail                   |
 
