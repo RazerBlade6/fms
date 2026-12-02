@@ -1,5 +1,5 @@
 //! The terrain-grid climate's products, written once at the end of a climate
-//! run ([`write`]): maps of the annual mean temperature and precipitation and
+//! run ([`write()`]): maps of the annual mean temperature and precipitation and
 //! of the Köppen–Geiger classes and the biomes, `koppen.csv`, `biomes.csv`,
 //! `land_climate.csv` and the summary's lines comparing the two grids.
 //!

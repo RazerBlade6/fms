@@ -9,6 +9,7 @@ use std::path::Path;
 
 use fms_atmos::eddies::{EddyRow, LayerSample};
 use fms_atmos::{CellField, LayerHeating, LayeredModel, LayeredState, Levels, layer_name};
+use fms_climatology::monthly::MonthlyNormals;
 use fms_grid::{LatitudeBands, MeshGeometry};
 
 /// Lapse rate of the reduction to sea level (K m⁻¹).
@@ -354,6 +355,104 @@ pub fn monthly_cell_rows(month: u64, sums: &[Vec<f64>], samples: f64) -> String 
     rows
 }
 
+/// Writes `monthly_normals.csv`: `month,cell,years,<fields>`, month 1 to
+/// 12 from the March equinox (as `monthly_zonal.csv` numbers them), the
+/// climate cell, the years held of that month and each field's normal with 7
+/// significant digits; rows by month, then cell. Writes nothing and returns
+/// `false` unless every month holds a year.
+pub fn write_monthly_normals(path: &Path, normals: &MonthlyNormals) -> Result<bool, String> {
+    if !normals.is_complete() {
+        return Ok(false);
+    }
+    let fields = normals.fields();
+    let mut csv = format!("month,cell,years,{}\n", fields.join(","));
+    for month in 0..12 {
+        let values: Vec<Vec<f64>> = (0..fields.len())
+            .map(|f| normals.normal(f, month).expect("a complete window"))
+            .collect();
+        let years = normals.years(month);
+        for cell in 0..normals.cells() {
+            let _ = write!(csv, "{},{cell},{years}", month + 1);
+            for v in &values {
+                let _ = write!(csv, ",{}", significant(v[cell]));
+            }
+            csv.push('\n');
+        }
+    }
+    std::fs::write(path, csv).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    Ok(true)
+}
+
+/// Each cell's annual mean of field `field` of complete `normals`: the mean
+/// of its 12 monthly normals.
+pub fn annual_normal(normals: &MonthlyNormals, field: usize) -> Vec<f64> {
+    let months = normals.normals(field).expect("a complete window");
+    let mut out = vec![0.0; normals.cells()];
+    for month in &months {
+        for (o, v) in out.iter_mut().zip(month) {
+            *o += v;
+        }
+    }
+    for o in &mut out {
+        *o /= months.len() as f64;
+    }
+    out
+}
+
+/// The summary's line on the monthly normals: the window, the years held
+/// (fewest and most over the months), and, when every month holds a year,
+/// the normals' area-weighted annual means of surface air temperature
+/// (global, and over land weighted by land fraction) and of precipitation,
+/// beside the final year's (`final_year`: the same three).
+pub fn normals_summary(
+    normals: &MonthlyNormals,
+    areas: &[f64],
+    land: &[f64],
+    final_year: [Option<f64>; 3],
+) -> String {
+    let held: Vec<usize> = (0..12).map(|m| normals.years(m)).collect();
+    let (fewest, most) = (
+        held.iter().copied().min().unwrap_or(0),
+        held.iter().copied().max().unwrap_or(0),
+    );
+    let mut line = format!(
+        "Monthly normals: a window of {} years, {fewest} to {most} years held per month",
+        normals.window_years()
+    );
+    let field = |name: &str| {
+        normals
+            .field(name)
+            .unwrap_or_else(|| panic!("the normals hold {name}"))
+    };
+    if normals.is_complete() {
+        let temperature = annual_normal(normals, field("atm.surface_air_temperature"));
+        let precipitation = annual_normal(normals, field("atm.precipitation"));
+        let [t, t_land, _] = global_land_sea(areas, land, &temperature);
+        let [p, _, _] = global_land_sea(areas, land, &precipitation);
+        let k = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.3} K"));
+        let mm = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.3} mm/day"));
+        let _ = write!(
+            line,
+            "; their annual means: surface air temperature {} (land {}), precipitation {} \
+             (the final year's samples: {} (land {}), {})",
+            k(t),
+            k(t_land),
+            mm(p),
+            k(final_year[0]),
+            k(final_year[1]),
+            mm(final_year[2]),
+        );
+    } else {
+        let empty = held.iter().filter(|&&n| n == 0).count();
+        let _ = write!(
+            line,
+            "; monthly_normals.csv is not written: {empty} of the 12 months hold no year yet"
+        );
+    }
+    line.push('\n');
+    line
+}
+
 /// The summary's line of the new global means, from `g`, the global mean
 /// of a field by name.
 pub fn summary_line(g: impl Fn(&str) -> f64) -> String {
@@ -427,5 +526,71 @@ mod tests {
         );
         let unique: std::collections::HashSet<_> = names.iter().collect();
         assert_eq!(unique.len(), names.len());
+    }
+
+    /// Normals of the six fields over 2 cells, `months` months closed from
+    /// month 0, each sample's values `base + field + cell`.
+    fn normals(months: usize) -> MonthlyNormals {
+        let names = fms_sim::NORMAL_FIELDS;
+        let mut n = MonthlyNormals::new(&names, 2, 2);
+        for m in 0..months {
+            let base = 280.0 + m as f64;
+            let values: Vec<Vec<f64>> = (0..names.len())
+                .map(|f| (0..2).map(|c| base + f as f64 + c as f64).collect())
+                .collect();
+            let sample: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
+            n.add(&sample);
+            n.close_month(m % 12);
+        }
+        n
+    }
+
+    #[test]
+    fn monthly_normals_are_written_only_when_every_month_holds_a_year() {
+        let dir = std::env::temp_dir().join(format!("fms-normals-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("monthly_normals.csv");
+        let (areas, land) = ([1.0, 3.0], [0.0, 0.5]);
+
+        // Eleven months: nothing written, and the summary says why.
+        let short = normals(11);
+        assert!(!write_monthly_normals(&path, &short).unwrap());
+        assert!(!path.exists());
+        let line = normals_summary(&short, &areas, &land, [None; 3]);
+        assert_eq!(
+            line,
+            "Monthly normals: a window of 2 years, 0 to 1 years held per month; \
+             monthly_normals.csv is not written: 1 of the 12 months hold no year yet\n"
+        );
+
+        // Thirteen: month 1 holds two years, the others one.
+        let full = normals(13);
+        assert!(write_monthly_normals(&path, &full).unwrap());
+        let csv = std::fs::read_to_string(&path).unwrap();
+        let rows: Vec<&str> = csv.lines().collect();
+        assert_eq!(rows.len(), 1 + 24);
+        assert_eq!(
+            rows[0],
+            "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
+             atm.evaporation,land.soil_water,land.snow"
+        );
+        // Month 1: the mean of 280 and 292.
+        assert_eq!(rows[1], "1,0,2,286,287,288,289,290,291");
+        assert_eq!(rows[2], "1,1,2,287,288,289,290,291,292");
+        assert_eq!(rows[24], "12,1,1,292,293,294,295,296,297");
+        // Annual means: cell 0 is (286 + 281 + ... + 291) / 12, cell 1 one
+        // more; global weights 1 and 3, land only cell 1.
+        let annual0 = (286.0 + (281..=291).map(f64::from).sum::<f64>()) / 12.0;
+        let line = normals_summary(&full, &areas, &land, [Some(1.0), Some(2.0), Some(3.0)]);
+        let expect = format!(
+            "Monthly normals: a window of 2 years, 1 to 2 years held per month; their annual \
+             means: surface air temperature {:.3} K (land {:.3} K), precipitation {:.3} mm/day \
+             (the final year's samples: 1.000 K (land 2.000 K), 3.000 mm/day)\n",
+            annual0 + 0.75,
+            annual0 + 1.0,
+            annual0 + 1.75,
+        );
+        assert_eq!(line, expect);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

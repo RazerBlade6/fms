@@ -40,11 +40,12 @@
 //!   Köppen's as given by Peel et al. (2007), Table 1: E below 10 °C, A from
 //!   18 °C, the `c` summers with fewer than four months above 10 °C, `h` from
 //!   a mean of 18 °C.
-//! - `free_evaporation` is the model's soil bucket's: it evaporates freely
-//!   above 75 % of its capacity.
-//! - The growing threshold, the snow threshold and the five moisture limits
-//!   are provisional, after Prentice et al. (1992), and not yet checked
-//!   against that paper (observation O-104).
+//! - `free_evaporation` and `snow_cover` are the model's land's: its soil
+//!   evaporates freely above 75 % of its capacity, and 10 kg m⁻² of snow
+//!   covers it fully. A run passes its own values.
+//! - The growing threshold and the five moisture limits are provisional,
+//!   after Prentice et al. (1992), and not yet checked against that paper
+//!   (observation O-104).
 
 /// The twelve biomes, numbered 1..=12 in this order (0 is kept for "none",
 /// e.g. sea).

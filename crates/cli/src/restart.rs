@@ -11,7 +11,9 @@ use std::path::Path;
 
 use fms_atmos::prescribed_sea::PrescribedSea;
 use fms_atmos::{HyperdiffusionOptions, LayeredSemiImplicit, PhysicsParams, Restart};
+use fms_climatology::monthly::Restored;
 use fms_planet::PlanetParams;
+use fms_sim::RunNormals;
 
 /// The CLI's array: the settings' fingerprint, its high and low 32 bits.
 const SETTINGS: &str = "run.settings";
@@ -88,9 +90,15 @@ impl Settings<'_> {
     }
 }
 
-/// Write the stepper's state, with the `settings` fingerprint, to `path`,
-/// creating its directory if needed.
-pub fn save(path: &Path, si: &LayeredSemiImplicit, settings: u64) -> Result<(), String> {
+/// Write the stepper's state, with the `settings` fingerprint and then the
+/// `extra` arrays (the run's monthly normals), to `path`, creating its
+/// directory if needed.
+pub fn save(
+    path: &Path,
+    si: &LayeredSemiImplicit,
+    settings: u64,
+    extra: &[(String, Vec<f64>)],
+) -> Result<(), String> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -100,6 +108,9 @@ pub fn save(path: &Path, si: &LayeredSemiImplicit, settings: u64) -> Result<(), 
         SETTINGS,
         &[(settings >> 32) as f64, (settings & 0xffff_ffff) as f64],
     );
+    for (name, values) in extra {
+        restart.put(name, values);
+    }
     restart
         .save(path)
         .map_err(|e| format!("cannot write the restart {}: {e}", path.display()))?;
@@ -109,12 +120,14 @@ pub fn save(path: &Path, si: &LayeredSemiImplicit, settings: u64) -> Result<(), 
 
 /// Load the state in `path` into the freshly built stepper, whose run has
 /// the `settings` fingerprint. Returns how the state was adapted to this
-/// run, its settings first; none means it continues the saved run exactly.
+/// run, its settings first (none means it continues the saved run exactly),
+/// and the file, for the arrays the stepper does not read (the monthly
+/// normals').
 pub fn load(
     path: &Path,
     si: &mut LayeredSemiImplicit,
     settings: u64,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Restart), String> {
     let refused =
         |e: &dyn std::fmt::Display| format!("cannot restart from {}: {e}", path.display());
     let restart = Restart::load(path).map_err(|e| refused(&e))?;
@@ -135,7 +148,43 @@ pub fn load(
         ),
     }
     notes.extend(loaded);
-    Ok(notes)
+    Ok((notes, restart))
+}
+
+/// The array called `name` in `restart`, of any length.
+pub fn array<'a>(restart: &'a Restart, name: &str) -> Option<&'a [f64]> {
+    restart
+        .arrays()
+        .find(|(n, _)| *n == name)
+        .map(|(_, values)| values)
+}
+
+/// The restart report's line on the monthly normals, from what loading them
+/// gave (`None`: not loaded, the restart being a warm start); `normals` is the
+/// state they were loaded into (empty on an error).
+pub fn normals_report(loaded: Option<&Result<Restored, String>>, normals: &RunNormals) -> String {
+    let n = normals.normals();
+    let mut line = match loaded {
+        Some(Ok(Restored::Exact)) => {
+            let held: Vec<usize> = (0..12).map(|m| n.years(m)).collect();
+            format!(
+                "monthly normals: restored exactly, {} to {} years held per month (window {} years)",
+                held.iter().min().unwrap_or(&0),
+                held.iter().max().unwrap_or(&0),
+                n.window_years()
+            )
+        }
+        Some(Ok(Restored::Empty)) => {
+            "monthly normals: none in the file, the window starts empty".into()
+        }
+        Some(Ok(Restored::Adapted(text))) => format!("monthly normals: adapted: {text}"),
+        Some(Err(e)) => format!("monthly normals: not restored ({e}), the window starts empty"),
+        None => "monthly normals: not carried over a warm start, the window starts empty".into(),
+    };
+    if normals.leaves_out_month() {
+        line.push_str("; the month in progress is left out");
+    }
+    line
 }
 
 /// What a restart from `path` is, for stderr and the run's description:

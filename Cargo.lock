@@ -341,6 +341,7 @@ dependencies = [
  "fms-math",
  "fms-ocean",
  "fms-planet",
+ "fms-restart",
  "fms-sim",
  "fms-worldgen",
  "gif",
