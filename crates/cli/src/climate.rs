@@ -295,9 +295,11 @@ pub struct ClimateArgs {
     #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
     normal_years: u32,
     /// Also write the charts, the other maps and the GIF: without it `run`
-    /// writes its text files and four final-year mean maps
+    /// writes its text files, four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
-    /// and `land.ice_sheet`).
+    /// and `land.ice_sheet`) and the terrain-grid climate's four maps
+    /// (`climate.temperature`, `climate.precipitation`, `climate.koppen`
+    /// and `climate.biome`).
     #[arg(long)]
     all_images: bool,
     #[command(flatten)]

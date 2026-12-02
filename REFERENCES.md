@@ -262,9 +262,9 @@ These are currently only for the `fms-climate` module.
   of the Köppen–Geiger climate classification. _Hydrol. Earth Syst. Sci._
   11, 1633–1644.
   [doi:10.5194/hess-11-1633-2007](https://doi.org/10.5194/hess-11-1633-2007)
-  — the Köppen–Geiger criteria and the Earth map to score against (M3). Used: the
-  criteria of its Table 1, its worked example and its land shares as checks. Its own map
-  is not held.
+  — the Köppen–Geiger criteria (its Table 1), with its worked example and its land shares
+  as checks of the classifier (M3). Its own map, the Earth map to score against, is not
+  held.
 - **Prentice, I. C., Cramer, W., Harrison, S. P., Leemans, R., Monserud, R. A. &
   Solomon, A. M. (1992).** A global biome model based on plant physiology and dominance,
   soil properties and climate. _J. Biogeogr._ 19(2), 117.

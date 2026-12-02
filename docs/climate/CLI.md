@@ -533,7 +533,8 @@ in legs or a changed setting can start from a spun-up climate.
   with Ekman transport, eddy transport, gyres or sea ice switched (one switched on starts
   fresh, one switched off is dropped).
 - The monthly normals (`--normal-years`) cross only an exact continuation; a warm start
-  begins an empty window. The report adds one line, `monthly normals: …`, which is one of:
+  begins an empty window. `--normal-years` is not one of the run's settings: a restart
+  with another window is still exact, and keeps the newest years that fit. The report adds one line, `monthly normals: …`, which is one of:
   - `restored exactly, A to B years held per month (window W years)`
   - `none in the file, the window starts empty` (a file from before the normals)
   - `adapted: TEXT` (another window keeps the newest years that fit; a file for another
