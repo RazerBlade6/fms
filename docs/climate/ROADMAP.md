@@ -59,7 +59,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   turned heightmap and the turned Earth; other planets run within limits, their
   blow-ups diagnosed and the start's lapse rate scaled with gravity (O-103)
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
-  - [ ] 1.1 The operator on synthetic worlds: temperature with a lapse rate, rain
+  - [x] 1.1 The operator on synthetic worlds: temperature with a lapse rate, rain
     with each climate cell's total kept
   - [ ] 1.2 Observed Earth on the model's grids (`fms-climate observed`): the
     lapse rate and the rain's form measured against ERA5
@@ -67,19 +67,19 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     terrain grid's cost measured (O-101)
   - [ ] 1.4 Shown on Earth and the turned Earth at 10,242 cells
 - [ ] 2. Rolling monthly temperature and precipitation statistics
-  - [ ] 2.1 The rolling monthly normals on synthetic series
+  - [x] 2.1 The rolling monthly normals on synthetic series
   - [ ] 2.2 In the run: sampled, written, and kept in restart files, with the
     run's state unchanged (O-96)
   - [ ] 2.3 The window and Earth's reference run measured (O-92, O-93)
 - [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007
-  - [ ] 3.1 The classifier: Peel et al.'s criteria, a class for every input
+  - [x] 3.1 The classifier: Peel et al.'s criteria, a class for every input
     (O-95)
   - [ ] 3.2 In the run: classes on the terrain grid, as a map and a table
   - [ ] 3.3 Earth's classes from ERA5 by the same criteria: calendar against
     model months (O-94), the climate grid's ceiling, and the model's agreement
   - [ ] 3.4 Agreement against Peel et al.'s own map
 - [ ] 4. Vegetation from the climate, as an output
-  - [ ] 4.1 The family's biome list drafted, and the rule that reads a biome off
+  - [x] 4.1 The family's biome list drafted, and the rule that reads a biome off
     the climate's growing season, soil water and snow (O-104)
   - [ ] 4.2 In the run: biomes on the terrain grid, as a map and a table
   - [ ] 4.3 Shown on Earth and the turned Earth at 10,242 cells
