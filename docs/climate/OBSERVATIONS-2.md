@@ -25,8 +25,12 @@ week. Fault 20._
   against 1.1.
 - **Inner Australia** is temperate (Cfa, Cwa, Csa) where desert is observed: 2.3 mm/day
   against 0.76.
-- **Elsewhere.** Siberia is Dwc where Dfc is observed: its winters meet the dry-winter
-  rule. India and South-East Asia are partly temperate, their coldest month under 18 °C
+- **The excess is the summer's.** The Sahara gets about 3 mm/day in the two months after
+  the June solstice where 0.3 is observed, the Sahel 7.6 against 4.2, and inner Australia
+  3.4 to 3.7 mm/day in southern summer against 1.1 to 1.9: over land the summer rain
+  reaches too far poleward. The dry seasons are near the observed.
+- **Elsewhere.** Siberia is Dwc where Dfc is observed: its winter rain is half the
+  observed and its summer rain half as much again, which meets the dry-winter rule. India and South-East Asia are partly temperate, their coldest month under 18 °C
   in the coupled run (fault 1). Tibet is frozen (EF) coupled, 3 K too cold (fault 7).
 - These are the subtropics' rain (step 7) and the coupled ocean's faults, read as classes.
 - Cause of the wet deserts, untested: one albedo for all land. Albedo by vegetation is the
@@ -74,6 +78,9 @@ _Open; measured at steps 2.3 and 3. The window's default (two years) is not deci
 - So a default run's class map is good to its first letter. Its full classes need about
   fifteen years of normals, which a default run does not hold, and a change in the score
   under about two points is not a gain.
+- The coupled run also drifts in true time: its surface air warms by 0.12 K a decade over
+  years 10 to 39 at 2,562 cells, with 0.05 K of scatter about that (O-44). Two windows
+  fifteen years apart differ by 0.16 K in the global mean beside their scatter.
 
 ## Statistics and classification
 
