@@ -335,6 +335,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "fms-atmos",
+ "fms-climatology",
  "fms-fields",
  "fms-grid",
  "fms-math",
@@ -354,8 +355,10 @@ version = "0.1.0"
 dependencies = [
  "fms-fields",
  "fms-grid",
+ "fms-math",
  "fms-planet",
  "fms-sched",
+ "rayon",
 ]
 
 [[package]]
