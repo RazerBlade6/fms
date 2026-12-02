@@ -239,25 +239,33 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     }
     older.save(&file("older")).unwrap();
 
-    // The second legs, and the continuation of the older file.
+    // The second legs, the continuation of the older file, and two warm
+    // starts (another CO₂) from the mid-month file (step 504, in month 13).
     let mut legs: Vec<(&str, &str, &str, PathBuf)> = SPLITS
         .iter()
         .map(|s| (s.name, s.second, s.window, file(&format!("{}-1", s.name))))
         .collect();
     legs.push(("older", "1", "5", file("older")));
+    legs.push(("warm", "1", "5", file("mid-1")));
+    legs.push(("warm-long", "1.1", "5", file("mid-1")));
     let jobs: Vec<(PathBuf, Vec<String>)> = legs
         .iter()
         .map(|(name, years, window, from)| {
+            let warm = name.starts_with("warm");
             let name = format!("{name}-2");
             let mut args = with_file(&["--restart"], from);
             args.extend(with_file(
                 &["--years", years, "--normal-years", window, "--save-restart"],
                 &file(&name),
             ));
+            if warm {
+                args.extend(["--co2".to_owned(), "840".to_owned()]);
+            }
             (dir.join(&name), args)
         })
         .collect();
     let reports = run_all(&jobs);
+    let report = |name: &str| &reports[legs.iter().position(|l| l.0 == name).unwrap()];
 
     // 1. Each split gives the unsplit run's normals, and its whole restart
     // file, byte for byte.
@@ -298,10 +306,11 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     }
 
     // 2. The older file continues the model exactly, with an empty window.
-    let older = reports.last().unwrap();
+    // It starts on a year's end, so nothing is left out.
+    let older = report("older");
     assert!(
         older.contains("restart: an exact continuation")
-            && older.contains("monthly normals: none in the file, the window starts empty"),
+            && older.contains("monthly normals: none in the file, the window starts empty\n"),
         "{older}"
     );
     let summary = text(&dir.join("older-2/climate/summary.txt"));
@@ -314,6 +323,35 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
         model_arrays(&file("older-2")),
         model_arrays(&file("year-2"))
     );
+
+    // A warm start carries no normals over, and leaves out the month in
+    // progress (13, ending at step 520): a year from step 504 then closes
+    // only 11 months it keeps, and writes no normals; 1.1 years (to step
+    // 1032, past month 25's end at 1000) close all 12, one year each.
+    for name in ["warm", "warm-long"] {
+        let r = report(name);
+        assert!(
+            r.contains("not an exact continuation")
+                && r.contains(
+                    "monthly normals: not carried over a warm start, the window starts empty; \
+                     the month in progress is left out"
+                ),
+            "{name}: {r}"
+        );
+    }
+    assert!(!normals_csv(&dir.join("warm-2")).exists());
+    let summary = text(&dir.join("warm-2/climate/summary.txt"));
+    assert!(
+        summary.contains(
+            "Monthly normals: a window of 5 years, 0 to 1 years held per month; \
+             monthly_normals.csv is not written: 1 of the 12 months hold no year yet"
+        ),
+        "{summary}"
+    );
+    let csv = text(&normals_csv(&dir.join("warm-long-2")));
+    let rows: Vec<&str> = csv.lines().skip(1).collect();
+    assert_eq!(rows.len(), 12 * 162);
+    assert!(rows.iter().all(|r| r.split(',').nth(2) == Some("1")));
 
     // 3. The window never changes the model's state.
     assert_eq!(

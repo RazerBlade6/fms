@@ -13,8 +13,14 @@
 //! before the first; the months closed are those that end at or before it.
 //! [`RunNormals::save`] writes the clock beside the normals' arrays as
 //! `climatology.run_clock` (`steps_per_year`, the clock's step, the months
-//! closed), so a run continued from the file goes on with the very month it
-//! had open. Normals only read the fields; they never change a run.
+//! closed, and 1 if the month in progress is to be left out, else 0), so a run
+//! continued from the file goes on with the very month it had open. A clock of
+//! three values (written before the fourth existed) leaves nothing out.
+//!
+//! A partial month is not a year: when the window starts empty in the middle of
+//! a month, the samples up to that month's end are left out, and the month's
+//! close records nothing. A start on a month's end (step 0 included) records
+//! its first month. Normals only read the fields; they never change a run.
 
 use fms_atmos::CellField;
 use fms_climatology::monthly::{MonthlyNormals, Restored};
@@ -77,23 +83,35 @@ pub struct RunNormals {
     positions: Option<[usize; 6]>,
     /// Samples taken by this run.
     taken: u64,
+    /// The month in progress is left out: the window started empty in its
+    /// middle, and its close records nothing.
+    leave_out: bool,
 }
 
 impl RunNormals {
     /// Normals over `cells` cells and a window of `window_years` (≥ 1) years
     /// per month, for a run whose year is `steps_per_year` (> 0) steps and
     /// which starts at `start_step`: months ending at or before it count as
-    /// complete.
+    /// complete. The window starts empty; if `start_step` is not a month's
+    /// end, the month in progress is left out.
     pub fn new(cells: usize, window_years: usize, steps_per_year: u64, start_step: u64) -> Self {
+        let months_done = months_ended(start_step, steps_per_year);
         Self {
             normals: MonthlyNormals::new(&NORMAL_FIELDS, cells, window_years),
             steps_per_year,
             start_step,
             clock: start_step,
-            months_done: months_ended(start_step, steps_per_year),
+            months_done,
             positions: None,
             taken: 0,
+            leave_out: month_end_step(months_done, steps_per_year) != start_step,
         }
+    }
+
+    /// Whether the month in progress will be left out (the window started
+    /// empty in its middle).
+    pub fn leaves_out_month(&self) -> bool {
+        self.leave_out
     }
 
     /// The normals.
@@ -163,8 +181,15 @@ impl RunNormals {
         self.clock = step;
         self.taken += 1;
         if step >= month_end_step(self.months_done + 1, self.steps_per_year) {
-            self.normals
-                .close_month((self.months_done % MONTHS) as usize);
+            if self.leave_out {
+                // Nothing is held yet: the window started empty.
+                debug_assert!((0..MONTHS as usize).all(|m| self.normals.years(m) == 0));
+                self.normals.clear();
+                self.leave_out = false;
+            } else {
+                self.normals
+                    .close_month((self.months_done % MONTHS) as usize);
+            }
             self.months_done += 1;
         }
         Ok(())
@@ -180,6 +205,7 @@ impl RunNormals {
                 self.steps_per_year as f64,
                 self.clock as f64,
                 self.months_done as f64,
+                f64::from(u8::from(self.leave_out)),
             ],
         ));
         out
@@ -194,7 +220,9 @@ impl RunNormals {
     /// closed those that end by it. A file saved for another length of year
     /// is [`Restored::Adapted`] with the window empty. A clock that does not
     /// square, or normals that [`MonthlyNormals::load`] refuses, are errors,
-    /// with the window left empty.
+    /// with the window left empty. When the file's clock is taken, so is
+    /// whether the month in progress is left out; otherwise that stays as
+    /// [`RunNormals::new`] set it.
     ///
     /// # Panics
     /// If called after a sample: a programming error.
@@ -211,11 +239,18 @@ impl RunNormals {
             }
             return Ok(Restored::Empty);
         };
-        let [spy, step, done] = <[f64; 3]>::try_from(clock)
-            .map_err(|_| format!("{CLOCK} holds {} values, not 3", clock.len()))?
-            .map(as_count);
-        let (Some(spy), Some(step), Some(done)) = (spy, step, done) else {
-            return Err(format!("{CLOCK} holds {clock:?}, not three counts"));
+        // Three values, or four with the month left out.
+        let counts: Vec<Option<u64>> = clock.iter().map(|&x| as_count(x)).collect();
+        let (spy, step, done, leave_out) = match counts[..] {
+            [Some(spy), Some(step), Some(done)] => (spy, step, done, false),
+            [Some(spy), Some(step), Some(done), Some(flag @ (0 | 1))] => {
+                (spy, step, done, flag == 1)
+            }
+            _ => {
+                return Err(format!(
+                    "{CLOCK} holds {clock:?}, not three counts and a 0 or 1 after them"
+                ));
+            }
         };
         if spy != self.steps_per_year {
             return Ok(Restored::Adapted(format!(
@@ -253,8 +288,15 @@ impl RunNormals {
         if !every_field {
             return Ok(restored);
         }
+        if leave_out && (0..MONTHS as usize).any(|m| self.normals.years(m) > 0) {
+            self.normals.clear();
+            return Err(format!(
+                "{CLOCK} leaves out the month in progress, but the file holds years"
+            ));
+        }
         self.clock = step;
         self.months_done = done;
+        self.leave_out = leave_out;
         Ok(restored)
     }
 }
@@ -304,23 +346,32 @@ mod tests {
     }
 
     /// The CLI's rule, written out: sample, then close if the step reached
-    /// the open month's end. Returns, for each month closed, its number from
-    /// 0 and the steps of its samples.
-    fn reference(steps: &[u64], start: u64, spy: u64) -> Vec<(u64, Vec<u64>)> {
+    /// the open month's end; a start in the middle of a month leaves that
+    /// month out. Returns, for each month recorded, its number from 0 and the
+    /// steps of its samples, and the number of months closed.
+    fn reference(steps: &[u64], start: u64, spy: u64) -> (Vec<(u64, Vec<u64>)>, u64) {
+        let end = |m: u64| (m as f64 * spy as f64 / 12.0).round() as u64;
         let mut done = 0;
-        while ((done + 1) as f64 * spy as f64 / 12.0).round() as u64 <= start {
+        while end(done + 1) <= start {
             done += 1;
         }
+        let mut leave_out = end(done) != start;
         let mut out = Vec::new();
         let mut open = Vec::new();
+        let mut closed = 0;
         for &s in steps {
             open.push(s);
-            if s >= ((done + 1) as f64 * spy as f64 / 12.0).round() as u64 {
-                out.push((done, std::mem::take(&mut open)));
+            if s >= end(done + 1) {
+                let samples = std::mem::take(&mut open);
+                if !leave_out {
+                    out.push((done, samples));
+                }
+                leave_out = false;
                 done += 1;
+                closed += 1;
             }
         }
-        out
+        (out, closed)
     }
 
     /// Feed samples at `steps`, each valued by its step, and check each
@@ -330,11 +381,8 @@ mod tests {
         for &s in steps {
             n.sample(s, &fields(s as f64)).unwrap();
         }
-        let months = reference(steps, start, spy);
-        assert_eq!(
-            n.months_done(),
-            months_ended(start, spy) + months.len() as u64
-        );
+        let (months, closed) = reference(steps, start, spy);
+        assert_eq!(n.months_done(), months_ended(start, spy) + closed);
         for m in 0..12 {
             let held: Vec<&Vec<u64>> = months
                 .iter()
@@ -422,13 +470,76 @@ mod tests {
                 .collect();
             check_months(spy, start, &steps);
         }
-        // From step 300, the first month closed is month 8 (index 7).
+        // From step 300, the first month closed is month 8 (index 7): in
+        // progress at the start, it is left out; month 9 is recorded.
         let mut n = RunNormals::new(CELLS, 3, spy, 300);
         for s in (306..=324).step_by(6) {
             n.sample(s, &fields(2.0)).unwrap();
         }
-        assert_eq!(n.normals().years(7), 1);
+        assert_eq!(n.months_done(), 8);
+        assert_eq!((0..12).map(|m| n.normals().years(m)).sum::<usize>(), 0);
+        for s in (330..=360).step_by(6) {
+            n.sample(s, &fields(2.0)).unwrap();
+        }
+        assert_eq!(n.normals().years(8), 1);
         assert_eq!((0..12).map(|m| n.normals().years(m)).sum::<usize>(), 1);
+    }
+
+    #[test]
+    fn a_partial_first_month_is_not_a_year() {
+        let spy = 480;
+        // Starts on a month's end (step 0 among them) record their first
+        // month; a start in the middle of one does not.
+        for (start, leaves_out) in [(0, false), (280, false), (960, false), (300, true)] {
+            let n = RunNormals::new(CELLS, 2, spy, start);
+            assert_eq!(n.leaves_out_month(), leaves_out, "start {start}");
+        }
+        let mut n = RunNormals::new(CELLS, 2, spy, 300);
+        n.sample(306, &fields(1.0)).unwrap();
+        n.sample(322, &fields(1.0)).unwrap();
+        // Month 8 (index 7) closed, holding no year; the next holds one.
+        assert_eq!(n.normals().years(7), 0);
+        assert_eq!(n.normals().open_samples(), 0);
+        assert!(!n.leaves_out_month());
+        n.sample(340, &fields(3.0)).unwrap();
+        n.sample(360, &fields(5.0)).unwrap();
+        assert_eq!(n.normals().years(8), 1);
+        assert_eq!(n.normals().normal(0, 8).unwrap()[0], 4.0);
+        // A month left out survives a save: the second leg leaves it out too.
+        let mut first = RunNormals::new(CELLS, 2, spy, 300);
+        first.sample(306, &fields(1.0)).unwrap();
+        let saved = first.save();
+        let mut second = RunNormals::new(CELLS, 2, spy, 306);
+        assert_eq!(second.load(lookup(&saved)), Ok(Restored::Exact));
+        assert!(second.leaves_out_month());
+        second.sample(322, &fields(1.0)).unwrap();
+        assert_eq!(second.normals().years(7), 0);
+        // A clock of three values (from before the fourth) leaves nothing
+        // out; a fourth that is not 0 or 1 is an error.
+        let mut src = RunNormals::new(CELLS, 2, spy, 0);
+        src.sample(6, &fields(1.0)).unwrap();
+        let mut three = src.save();
+        three.iter_mut().find(|(k, _)| k == CLOCK).unwrap().1.pop();
+        let mut n = RunNormals::new(CELLS, 2, spy, 6);
+        assert_eq!(n.load(lookup(&three)), Ok(Restored::Exact));
+        assert!(!n.leaves_out_month());
+        let mut bad = src.save();
+        bad.iter_mut().find(|(k, _)| k == CLOCK).unwrap().1[3] = 2.0;
+        assert!(
+            RunNormals::new(CELLS, 2, spy, 6)
+                .load(lookup(&bad))
+                .is_err()
+        );
+        // A file leaving its month out while holding years is an error.
+        let mut full = RunNormals::new(CELLS, 2, spy, 0);
+        for s in (6..=60).step_by(6) {
+            full.sample(s, &fields(1.0)).unwrap();
+        }
+        let mut bad = full.save();
+        bad.iter_mut().find(|(k, _)| k == CLOCK).unwrap().1[3] = 1.0;
+        let mut n = RunNormals::new(CELLS, 2, spy, 60);
+        assert!(n.load(lookup(&bad)).is_err());
+        assert_eq!(bits(&n), bits(&RunNormals::new(CELLS, 2, spy, 60)));
     }
 
     #[test]

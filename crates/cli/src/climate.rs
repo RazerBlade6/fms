@@ -1171,15 +1171,19 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let (start_step, mut normals) = match &args.restart {
         Some(path) => {
             let (notes, file) = restart::load(path, &mut si, settings)?;
+            // The normals cross only an exact continuation: a warm start's
+            // file holds another climate's years.
             let mut normals = RunNormals::new(nc, window, per_year, si.steps());
-            let loaded = normals.load(|name| restart::array(&file, name));
-            if loaded.is_err() {
+            let loaded = notes
+                .is_empty()
+                .then(|| normals.load(|name| restart::array(&file, name)));
+            if matches!(loaded, Some(Err(_))) {
                 normals = RunNormals::new(nc, window, per_year, si.steps());
             }
             let report = format!(
                 "{}\n{}",
                 restart::report(path, &si, &notes, per_year, setup.day),
-                restart::normals_report(&loaded, &normals)
+                restart::normals_report(loaded.as_ref(), &normals)
             );
             eprintln!("climate: {report}");
             description.push('\n');

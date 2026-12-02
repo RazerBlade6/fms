@@ -160,11 +160,12 @@ pub fn array<'a>(restart: &'a Restart, name: &str) -> Option<&'a [f64]> {
 }
 
 /// The restart report's line on the monthly normals, from what loading them
-/// gave; `normals` is the state they were loaded into (empty on an error).
-pub fn normals_report(loaded: &Result<Restored, String>, normals: &RunNormals) -> String {
+/// gave (`None`: not loaded, the restart being a warm start); `normals` is the
+/// state they were loaded into (empty on an error).
+pub fn normals_report(loaded: Option<&Result<Restored, String>>, normals: &RunNormals) -> String {
     let n = normals.normals();
-    match loaded {
-        Ok(Restored::Exact) => {
+    let mut line = match loaded {
+        Some(Ok(Restored::Exact)) => {
             let held: Vec<usize> = (0..12).map(|m| n.years(m)).collect();
             format!(
                 "monthly normals: restored exactly, {} to {} years held per month (window {} years)",
@@ -173,10 +174,17 @@ pub fn normals_report(loaded: &Result<Restored, String>, normals: &RunNormals) -
                 n.window_years()
             )
         }
-        Ok(Restored::Empty) => "monthly normals: none in the file, the window starts empty".into(),
-        Ok(Restored::Adapted(text)) => format!("monthly normals: adapted: {text}"),
-        Err(e) => format!("monthly normals: not restored ({e}), the window starts empty"),
+        Some(Ok(Restored::Empty)) => {
+            "monthly normals: none in the file, the window starts empty".into()
+        }
+        Some(Ok(Restored::Adapted(text))) => format!("monthly normals: adapted: {text}"),
+        Some(Err(e)) => format!("monthly normals: not restored ({e}), the window starts empty"),
+        None => "monthly normals: not carried over a warm start, the window starts empty".into(),
+    };
+    if normals.leaves_out_month() {
+        line.push_str("; the month in progress is left out");
     }
+    line
 }
 
 /// What a restart from `path` is, for stderr and the run's description:
