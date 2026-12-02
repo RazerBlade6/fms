@@ -1,6 +1,6 @@
 [package]
 name = "fms-climatology"
-description = "Rolling climate statistics, Köppen, biomes and high-speed climate mode"
+description = "Downscaling, rolling monthly normals, Köppen classes and biomes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,8 @@ fms-grid.workspace = true
 fms-fields.workspace = true
 fms-sched.workspace = true
 fms-planet.workspace = true
+fms-math.workspace = true
+rayon.workspace = true
 
 [lints]
 workspace = true

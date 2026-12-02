@@ -1,0 +1,1 @@
+//! The Köppen–Geiger classification.
