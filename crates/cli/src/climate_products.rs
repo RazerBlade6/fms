@@ -1,7 +1,7 @@
 //! The terrain-grid climate's products, written once at the end of a climate
 //! run ([`write`]): maps of the annual mean temperature and precipitation and
-//! of the Köppen–Geiger classes, `koppen.csv`, `land_climate.csv` and the
-//! summary's lines comparing the two grids.
+//! of the Köppen–Geiger classes and the biomes, `koppen.csv`, `biomes.csv`,
+//! `land_climate.csv` and the summary's lines comparing the two grids.
 //!
 //! - `climate.temperature.png`, `climate.precipitation.png`: the published
 //!   fields through the run's own map code.
@@ -11,10 +11,18 @@
 //!   swatch beside its code; the sea's swatch ends the last row. The bitmap
 //!   font has no lower case, so the codes are printed in capitals ("BWH" is
 //!   BWh).
+//! - `climate.biome.png`: each land cell in its biome's colour
+//!   ([`Biome::color`]), the sea in [`SEA_COLOR`]. The legend has each
+//!   biome's swatch beside its name in capitals, in [`Biome::ALL`]'s order,
+//!   then the sea's, in columns as wide as the longest name, wrapping as the
+//!   width needs.
 //! - `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty
 //!   classes in [`Koppen::ALL`]'s order.
+//! - `biomes.csv`: `biome,key,name,land_share,area_km2`, the twelve biomes in
+//!   [`Biome::ALL`]'s order.
 //! - `land_climate.csv`: one row per land terrain cell ([`LAND_CLIMATE_HEADER`],
-//!   [`write_land_climate`]), annual means and the warmest and coldest month.
+//!   [`write_land_climate`]), annual means and the warmest and coldest month,
+//!   then the moisture index and the biome ([`LAND_CLIMATE_BIOME_COLUMNS`]).
 //!
 //! Numbers in the files have seven significant digits
 //! ([`significant`]).
@@ -24,6 +32,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
+use fms_climatology::biome::Biome;
 use fms_climatology::koppen::{Group, Koppen};
 use fms_climatology::monthly::MonthlyNormals;
 use fms_grid::coords::to_lat_lon;
@@ -38,12 +47,16 @@ use crate::font::{draw_text, text_width};
 use crate::layered_run::write_map;
 use crate::render::{CellRaster, write_png};
 
-/// The sea's colour on the Köppen map.
+/// The sea's colour on the Köppen and biome maps.
 pub const SEA_COLOR: [u8; 3] = [228, 232, 236];
 
 /// The header of `land_climate.csv`.
 pub const LAND_CLIMATE_HEADER: &str = "cell,latitude_deg,longitude_deg,area_km2,height_m,\
      temperature_k,precipitation_mm_day,warmest_month_k,coldest_month_k,koppen";
+
+/// The columns `land_climate.csv` adds after [`LAND_CLIMATE_HEADER`]'s when
+/// it has the biomes ([`BiomeColumns`]).
+pub const LAND_CLIMATE_BIOME_COLUMNS: &str = "moisture,biome";
 
 /// What the summary compares the terrain grid's climate against: annual
 /// means per climate cell, from the same normals.
@@ -99,11 +112,25 @@ pub struct LandClimateColumns<'a> {
     pub coldest_month_k: &'a [f64],
     /// The class.
     pub koppen: &'a [Koppen],
+    /// The moisture index and the biome, for a climate that has soil water
+    /// and snow; `None` leaves their two columns out.
+    pub biome: Option<BiomeColumns<'a>>,
 }
 
-/// Write `columns` as `land_climate.csv`: [`LAND_CLIMATE_HEADER`], then one
-/// row per entry, numbers with seven significant digits and the class by its
-/// code.
+/// The biome columns of `land_climate.csv`.
+#[derive(Clone, Copy)]
+pub struct BiomeColumns<'a> {
+    /// The moisture index; NaN where the cell has no growing month, written
+    /// as an empty field.
+    pub moisture: &'a [f64],
+    /// The biome, written by its key.
+    pub biome: &'a [Biome],
+}
+
+/// Write `columns` as `land_climate.csv`: [`LAND_CLIMATE_HEADER`] (and
+/// [`LAND_CLIMATE_BIOME_COLUMNS`] when `columns.biome` is given), then one
+/// row per entry, numbers with seven significant digits, the class by its
+/// code and the biome by its key.
 ///
 /// # Panics
 /// If the columns differ in length.
@@ -123,16 +150,33 @@ pub fn write_land_climate(
         columns.coldest_month_k,
     ];
     assert!(
-        numbers.iter().all(|c| c.len() == n) && columns.koppen.len() == n,
+        numbers.iter().all(|c| c.len() == n)
+            && columns.koppen.len() == n
+            && columns
+                .biome
+                .is_none_or(|b| b.moisture.len() == n && b.biome.len() == n),
         "every column of a land climate holds one value per row"
     );
-    writeln!(out, "{LAND_CLIMATE_HEADER}")?;
+    match columns.biome {
+        Some(_) => writeln!(out, "{LAND_CLIMATE_HEADER},{LAND_CLIMATE_BIOME_COLUMNS}")?,
+        None => writeln!(out, "{LAND_CLIMATE_HEADER}")?,
+    }
     for i in 0..n {
         write!(out, "{}", columns.cell[i])?;
         for column in numbers {
             write!(out, ",{}", significant(column[i]))?;
         }
-        writeln!(out, ",{}", columns.koppen[i].code())?;
+        write!(out, ",{}", columns.koppen[i].code())?;
+        if let Some(b) = columns.biome {
+            let m = b.moisture[i];
+            let m = if m.is_nan() {
+                String::new()
+            } else {
+                significant(m)
+            };
+            write!(out, ",{m},{}", b.biome[i].key())?;
+        }
+        writeln!(out)?;
     }
     Ok(())
 }
@@ -155,17 +199,25 @@ pub fn write(
     climate.publish(world, fields);
     write_map(world, fields.temperature.key(), None, dir, stamp, image)?;
     write_map(world, fields.precipitation.key(), None, dir, stamp, image)?;
-    write_koppen_map(&world.terrain, &climate.koppen, image.width, stamp, dir)?;
+    write_class_map(
+        &world.terrain,
+        &climate.koppen,
+        &ClassMap::Koppen,
+        image.width,
+        stamp,
+        dir,
+    )?;
+    write_class_map(
+        &world.terrain,
+        &climate.biome,
+        &ClassMap::Biome,
+        image.width,
+        stamp,
+        dir,
+    )?;
 
-    let r2 = world.planet.params().radius.powi(2);
-    let areas = &world.terrain.geometry.cell_areas;
     let shares = climate.koppen_shares(world);
-    let mut class_area = [0.0; 30];
-    for ((&k, &land), &a) in climate.koppen.iter().zip(&climate.land).zip(areas) {
-        if land && k > 0 {
-            class_area[usize::from(k) - 1] += a * r2 / 1e6;
-        }
-    }
+    let class_area = class_areas::<30>(world, climate, &climate.koppen);
     let mut csv = String::from("class,code,name,group,land_share,area_km2\n");
     for (&(k, share), &area) in shares.iter().zip(&class_area) {
         let _ = writeln!(
@@ -181,6 +233,22 @@ pub fn write(
     }
     write_file(&dir.join("koppen.csv"), csv.as_bytes())?;
 
+    let biome_shares = climate.biome_shares(world);
+    let biome_area = class_areas::<12>(world, climate, &climate.biome);
+    let mut csv = String::from("biome,key,name,land_share,area_km2\n");
+    for (&(b, share), &area) in biome_shares.iter().zip(&biome_area) {
+        let _ = writeln!(
+            csv,
+            "{},{},{},{},{}",
+            b.index(),
+            b.key(),
+            b.name(),
+            significant(share),
+            significant(area)
+        );
+    }
+    write_file(&dir.join("biomes.csv"), csv.as_bytes())?;
+
     let path = dir.join("land_climate.csv");
     let file = File::create(&path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     let mut out = BufWriter::new(file);
@@ -189,7 +257,30 @@ pub fn write(
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     println!("land climate -> {}", path.display());
 
-    Ok(summary(world, climate, climate_grid, &shares))
+    Ok(summary(
+        world,
+        climate,
+        climate_grid,
+        &shares,
+        &biome_shares,
+    ))
+}
+
+/// The land's area (km²) in each class `1..=N` of `classes`.
+fn class_areas<const N: usize>(
+    world: &World,
+    climate: &TerrainClimate,
+    classes: &[u8],
+) -> [f64; N] {
+    let r2 = world.planet.params().radius.powi(2);
+    let areas = &world.terrain.geometry.cell_areas;
+    let mut out = [0.0; N];
+    for ((&k, &land), &a) in classes.iter().zip(&climate.land).zip(areas) {
+        if land && (1..=N).contains(&usize::from(k)) {
+            out[usize::from(k) - 1] += a * r2 / 1e6;
+        }
+    }
+    out
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -217,6 +308,11 @@ fn write_land_rows(
         .iter()
         .map(|&c| Koppen::from_index(climate.koppen[c]).expect("a land cell has a class"))
         .collect();
+    let moisture = of(&|c| climate.moisture[c]);
+    let biome: Vec<Biome> = cells
+        .iter()
+        .map(|&c| Biome::from_index(climate.biome[c]).expect("a land cell has a biome"))
+        .collect();
     let latitude: Vec<f64> = lat_lon.iter().map(|p| p.0.to_degrees()).collect();
     let longitude: Vec<f64> = lat_lon.iter().map(|p| p.1.to_degrees()).collect();
     write_land_climate(
@@ -232,6 +328,10 @@ fn write_land_rows(
             warmest_month_k: &of(&|c| months(c).fold(f64::NEG_INFINITY, f64::max)),
             coldest_month_k: &of(&|c| months(c).fold(f64::INFINITY, f64::min)),
             koppen: &koppen,
+            biome: Some(BiomeColumns {
+                moisture: &moisture,
+                biome: &biome,
+            }),
         },
     )
 }
@@ -253,6 +353,7 @@ fn summary(
     climate: &TerrainClimate,
     climate_grid: &ClimateGridMeans,
     shares: &[(Koppen, f64)],
+    biome_shares: &[(Biome, f64)],
 ) -> String {
     let fine_areas = &world.terrain.geometry.cell_areas;
     let coarse_areas = &world.climate.geometry.cell_areas;
@@ -340,73 +441,186 @@ fn summary(
             .map(|(k, s)| format!("{} {:.1}%", k.code(), 100.0 * s))
             .collect();
         let _ = writeln!(out, "Largest Köppen classes: {}", top.join(", "));
+        let mut largest = biome_shares.to_vec();
+        largest.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let biomes: Vec<String> = largest
+            .iter()
+            .filter(|s| s.1 > 0.0)
+            .map(|(b, s)| format!("{} {:.1}%", b.name(), 100.0 * s))
+            .collect();
+        let _ = writeln!(out, "Biomes, share of the land: {}", biomes.join(", "));
+        let (mut sum, mut with, mut all) = (0.0, 0.0, 0.0);
+        for ((&m, &l), &a) in climate.moisture.iter().zip(&climate.land).zip(fine_areas) {
+            if l {
+                all += a;
+                if !m.is_nan() {
+                    sum += a * m;
+                    with += a;
+                }
+            }
+        }
+        let _ = if with > 0.0 {
+            writeln!(
+                out,
+                "Moisture index, area-weighted mean over the land cells with a growing month: \
+                 {:.3} ({:.1}% of the land's area has a growing month)",
+                sum / with,
+                100.0 * with / all
+            )
+        } else {
+            writeln!(out, "Moisture index: no land cell has a growing month")
+        };
     } else {
-        let _ = writeln!(out, "Köppen classes: no land");
+        let _ = writeln!(out, "Köppen classes and biomes: no land");
     }
     out
 }
 
-/// Pixel sizes of the Köppen legend.
+/// Pixel sizes of the class maps' legends.
 const MARGIN: usize = 8;
 const TEXT_SCALE: usize = 2;
 const LINE: usize = 5 * TEXT_SCALE;
 const SWATCH: usize = 12;
 const ROW: usize = SWATCH + 4;
-/// A swatch, a gap, three characters and a gap.
-const ENTRY: usize = SWATCH + 4 + 3 * 4 * TEXT_SCALE + 10;
 /// The first row's top below the map, under the title.
 const ROWS_TOP: usize = 4 + LINE + 6;
 
-/// The legend's entries (a class, or `None` for the sea) and their top-left
-/// corners below the map, and the legend's height, for an image `width`
-/// wide.
-fn legend_layout(width: usize) -> (Vec<(Option<Koppen>, usize, usize)>, usize) {
-    let columns = (width.saturating_sub(2 * MARGIN) / ENTRY).max(1);
-    let mut entries = Vec::new();
-    let mut row = 0;
-    for group in Group::ALL {
-        let mut items: Vec<Option<Koppen>> = Koppen::ALL
-            .iter()
-            .filter(|k| k.group() == group)
-            .map(|&k| Some(k))
-            .collect();
-        if group == Group::Polar {
-            items.push(None);
+/// A map of classes on the terrain grid, each class in its own colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClassMap {
+    /// The Köppen–Geiger classes, 1 to 30.
+    Koppen,
+    /// The biomes, 1 to 12.
+    Biome,
+}
+
+impl ClassMap {
+    /// The map's name, and its file's without `.png`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ClassMap::Koppen => "climate.koppen",
+            ClassMap::Biome => "climate.biome",
         }
-        for chunk in items.chunks(columns) {
-            for (i, &item) in chunk.iter().enumerate() {
-                entries.push((item, MARGIN + i * ENTRY, ROWS_TOP + row * ROW));
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            ClassMap::Koppen => "CLIMATE.KOPPEN, KOPPEN-GEIGER CLASS (PEEL ET AL. 2007)",
+            ClassMap::Biome => "CLIMATE.BIOME, BIOME OF THE MONTHLY CLIMATE",
+        }
+    }
+
+    /// The largest class.
+    fn last(self) -> u8 {
+        match self {
+            ClassMap::Koppen => 30,
+            ClassMap::Biome => 12,
+        }
+    }
+
+    /// The legend's rows before wrapping: each a list of (palette index,
+    /// label). The Köppen classes take a row per group, the biomes one; the
+    /// sea (index 0) ends the last.
+    fn legend(self) -> Vec<Vec<(u8, String)>> {
+        let mut rows: Vec<Vec<(u8, String)>> = match self {
+            ClassMap::Koppen => Group::ALL
+                .iter()
+                .map(|&g| {
+                    Koppen::ALL
+                        .iter()
+                        .filter(|k| k.group() == g)
+                        .map(|k| (k.index(), k.code().to_ascii_uppercase()))
+                        .collect()
+                })
+                .collect(),
+            ClassMap::Biome => vec![
+                Biome::ALL
+                    .iter()
+                    .map(|b| (b.index(), b.name().to_ascii_uppercase()))
+                    .collect(),
+            ],
+        };
+        if let Some(last) = rows.last_mut() {
+            last.push((0, "SEA".to_string()));
+        }
+        rows
+    }
+
+    /// The palette: 0 the sea, then the classes from 1.
+    fn palette(self) -> [[u8; 3]; 256] {
+        let mut palette = [[0u8; 3]; 256];
+        palette[0] = SEA_COLOR;
+        match self {
+            ClassMap::Koppen => {
+                for k in Koppen::ALL {
+                    palette[usize::from(k.index())] = k.color();
+                }
             }
-            row += 1;
+            ClassMap::Biome => {
+                for b in Biome::ALL {
+                    palette[usize::from(b.index())] = b.color();
+                }
+            }
+        }
+        palette[WHITE as usize] = [255, 255, 255];
+        palette[BLACK as usize] = [0, 0, 0];
+        palette
+    }
+}
+
+/// The legend's entries, each (palette index, label, top-left corner below
+/// the map), and the legend's height, for an image `width` wide. Entries are
+/// in columns as wide as the longest label; each of `rows` starts a new line
+/// and wraps where the width runs out.
+fn legend_layout(
+    rows: &[Vec<(u8, String)>],
+    width: usize,
+) -> (Vec<(u8, String, usize, usize)>, usize) {
+    let longest = rows
+        .iter()
+        .flatten()
+        .map(|(_, label)| text_width(label, TEXT_SCALE))
+        .max()
+        .unwrap_or(0);
+    let entry = SWATCH + 4 + longest + 10;
+    let columns = (width.saturating_sub(2 * MARGIN) / entry).max(1);
+    let mut entries = Vec::new();
+    let mut line = 0;
+    for items in rows {
+        for chunk in items.chunks(columns) {
+            for (i, (index, label)) in chunk.iter().enumerate() {
+                entries.push((
+                    *index,
+                    label.clone(),
+                    MARGIN + i * entry,
+                    ROWS_TOP + line * ROW,
+                ));
+            }
+            line += 1;
         }
     }
-    (entries, ROWS_TOP + row * ROW + 4)
+    (entries, ROWS_TOP + line * ROW + 4)
 }
 
-/// The Köppen map's palette: 0 the sea, 1 to 30 the classes.
-fn koppen_palette() -> [[u8; 3]; 256] {
-    let mut palette = [[0u8; 3]; 256];
-    palette[0] = SEA_COLOR;
-    for k in Koppen::ALL {
-        palette[usize::from(k.index())] = k.color();
-    }
-    palette[WHITE as usize] = [255, 255, 255];
-    palette[BLACK as usize] = [0, 0, 0];
-    palette
-}
-
-/// The Köppen map of `classes` (one per cell of `grid`, 0 for sea) as an
+/// The class map of `classes` (one per cell of `grid`, 0 for sea) as an
 /// indexed image `width` wide with its legend, and the image's height.
-pub fn koppen_image(grid: &Grid, classes: &[u8], width: usize, stamp: &str) -> (Vec<u8>, usize) {
+pub fn class_image(
+    grid: &Grid,
+    classes: &[u8],
+    map: ClassMap,
+    width: usize,
+    stamp: &str,
+) -> (Vec<u8>, usize) {
     let raster = CellRaster::new(grid, width, false);
     let (w, h) = (raster.width, raster.height);
-    let (entries, footer) = legend_layout(w);
+    let (entries, footer) = legend_layout(&map.legend(), w);
     let mut pixels = vec![WHITE; w * (h + footer)];
+    let last = map.last();
     pixels[..w * h]
         .par_iter_mut()
         .enumerate()
-        .for_each(|(i, p)| *p = classes[raster.main_cell(i) as usize].min(30));
-    let title = "CLIMATE.KOPPEN, KOPPEN-GEIGER CLASS (PEEL ET AL. 2007)";
+        .for_each(|(i, p)| *p = classes[raster.main_cell(i) as usize].min(last));
+    let title = map.title();
     draw_text(&mut pixels, w, MARGIN, h + 4, title, TEXT_SCALE, BLACK);
     let stamp_w = text_width(stamp, TEXT_SCALE);
     if text_width(title, TEXT_SCALE) + 2 * MARGIN + 16 + stamp_w < w {
@@ -420,11 +634,7 @@ pub fn koppen_image(grid: &Grid, classes: &[u8], width: usize, stamp: &str) -> (
             BLACK,
         );
     }
-    for (item, x, y) in entries {
-        let (index, label) = match item {
-            Some(k) => (k.index(), k.code().to_ascii_uppercase()),
-            None => (0, "SEA".to_string()),
-        };
+    for (index, label, x, y) in entries {
         let top = h + y;
         for dy in 0..SWATCH {
             for dx in 0..SWATCH {
@@ -449,19 +659,20 @@ pub fn koppen_image(grid: &Grid, classes: &[u8], width: usize, stamp: &str) -> (
     (pixels, h + footer)
 }
 
-/// Write `climate.koppen.png` into `dir`.
-fn write_koppen_map(
+/// Write `<map.name()>.png` into `dir`.
+fn write_class_map(
     grid: &Grid,
     classes: &[u8],
+    map: &ClassMap,
     width: usize,
     stamp: &str,
     dir: &Path,
 ) -> Result<(), String> {
-    let (pixels, height) = koppen_image(grid, classes, width, stamp);
-    let path = dir.join("climate.koppen.png");
-    write_png(&path, width, height, &pixels, &koppen_palette())
+    let (pixels, height) = class_image(grid, classes, *map, width, stamp);
+    let path = dir.join(format!("{}.png", map.name()));
+    write_png(&path, width, height, &pixels, &map.palette())
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    println!("climate.koppen -> {}", path.display());
+    println!("{} -> {}", map.name(), path.display());
     Ok(())
 }
 
@@ -549,10 +760,7 @@ mod tests {
             .fields
             .read(world.core.terrain.surface_height)
             .to_vec();
-        let settings = TerrainClimateSettings {
-            lapse_rate: LAPSE,
-            soil_capacity: 150.0,
-        };
+        let settings = TerrainClimateSettings::new(LAPSE, 150.0);
         let climate = TerrainClimate::new(&world, &normals, &seen, &settings).unwrap();
         let means = ClimateGridMeans::new(&normals).unwrap();
         (world, fields, climate, means)
@@ -584,11 +792,13 @@ mod tests {
                 (width as u32, map_h)
             );
         }
-        let koppen_h = width / 2 + legend_layout(width).1;
-        assert_eq!(
-            png_size(&dir.join("climate.koppen.png")),
-            (width as u32, koppen_h as u32)
-        );
+        for map in [ClassMap::Koppen, ClassMap::Biome] {
+            let h = width / 2 + legend_layout(&map.legend(), width).1;
+            assert_eq!(
+                png_size(&dir.join(format!("{}.png", map.name()))),
+                (width as u32, h as u32)
+            );
+        }
 
         // koppen.csv.
         let csv = std::fs::read_to_string(dir.join("koppen.csv")).unwrap();
@@ -605,19 +815,57 @@ mod tests {
         }
         assert!((total - 1.0).abs() < 1e-6, "{total}");
 
+        // biomes.csv.
+        let csv = std::fs::read_to_string(dir.join("biomes.csv")).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines[0], "biome,key,name,land_share,area_km2");
+        assert_eq!(lines.len(), 13);
+        let (mut total, mut area) = (0.0, 0.0);
+        for (line, b) in lines[1..].iter().zip(Biome::ALL) {
+            let cols: Vec<&str> = line.split(',').collect();
+            assert_eq!(cols.len(), 5, "{line}");
+            assert_eq!(cols[0], b.index().to_string());
+            assert_eq!(cols[1], b.key());
+            assert_eq!(cols[2], b.name());
+            total += cols[3].parse::<f64>().unwrap();
+            area += cols[4].parse::<f64>().unwrap();
+        }
+        assert!((total - 1.0).abs() < 1e-6, "{total}");
+        let r2 = world.planet.params().radius.powi(2);
+        let land_km2: f64 = (0..climate.land.len())
+            .filter(|&c| climate.land[c])
+            .map(|c| world.terrain.geometry.cell_areas[c] * r2 / 1e6)
+            .sum();
+        assert!((area / land_km2 - 1.0).abs() < 1e-5, "{area} {land_km2}");
+
         // land_climate.csv.
         let csv = std::fs::read_to_string(dir.join("land_climate.csv")).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines[0], LAND_CLIMATE_HEADER);
+        assert_eq!(
+            lines[0],
+            format!("{LAND_CLIMATE_HEADER},{LAND_CLIMATE_BIOME_COLUMNS}")
+        );
         let land = climate.land.iter().filter(|&&l| l).count();
         assert!(land > 0);
         assert_eq!(lines.len(), land + 1);
         let codes: Vec<&str> = Koppen::ALL.iter().map(|k| k.code()).collect();
+        let keys: Vec<&str> = Biome::ALL.iter().map(|b| b.key()).collect();
         for line in &lines[1..] {
             let cols: Vec<&str> = line.split(',').collect();
-            assert_eq!(cols.len(), 10, "{line}");
-            assert!(climate.land[cols[0].parse::<usize>().unwrap()]);
+            assert_eq!(cols.len(), 12, "{line}");
+            let c = cols[0].parse::<usize>().unwrap();
+            assert!(climate.land[c]);
             assert!(codes.contains(&cols[9]), "{line}");
+            match cols[10] {
+                "" => assert!(climate.moisture[c].is_nan()),
+                m => assert!((m.parse::<f64>().unwrap() / climate.moisture[c] - 1.0).abs() < 1e-6),
+            }
+            assert_eq!(
+                cols[11],
+                Biome::from_index(climate.biome[c]).unwrap().key(),
+                "{line}"
+            );
+            assert!(keys.contains(&cols[11]));
         }
 
         // The summary, two numbers recomputed here.
@@ -651,20 +899,51 @@ mod tests {
         let ratio = format!("ratio (terrain over climate) {:.6}", fine / coarse);
         assert!(summary.contains(&ratio), "{summary}\n{ratio}");
         assert!(summary.contains("Köppen groups, share of the land: A "));
+        let mut biomes = climate.biome_shares(&world);
+        biomes.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let (first, share) = biomes[0];
+        assert!(
+            summary.contains(&format!(
+                "Biomes, share of the land: {} {:.1}%",
+                first.name(),
+                100.0 * share
+            )),
+            "{summary}"
+        );
+        let (mut m, mut a) = (0.0, 0.0);
+        for (c, &area) in areas.iter().enumerate() {
+            if climate.land[c] && !climate.moisture[c].is_nan() {
+                m += area * climate.moisture[c];
+                a += area;
+            }
+        }
+        assert!(
+            summary.contains(&format!(
+                "over the land cells with a growing month: {:.3}",
+                m / a
+            )),
+            "{summary}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn the_koppen_legend_does_not_panic_at_narrow_widths() {
+    fn the_class_legends_do_not_panic_at_narrow_widths() {
         let grid = Grid::new(4);
         let classes: Vec<u8> = (0..grid.mesh.n_cells()).map(|i| (i % 31) as u8).collect();
-        for width in [2, 16, 40, 64, 200, 1024] {
-            let (pixels, height) = koppen_image(&grid, &classes, width, "YEAR 0 DAY 1");
-            assert_eq!(height, width / 2 + legend_layout(width).1);
-            assert_eq!(pixels.len(), width * height);
+        for map in [ClassMap::Koppen, ClassMap::Biome] {
+            for width in [2, 16, 40, 64, 200, 1024] {
+                let (pixels, height) = class_image(&grid, &classes, map, width, "YEAR 0 DAY 1");
+                assert_eq!(height, width / 2 + legend_layout(&map.legend(), width).1);
+                assert_eq!(pixels.len(), width * height);
+                assert!(pixels.iter().all(|&p| p <= map.last() || p >= WHITE));
+            }
         }
-        // At the default width every group fits on one row.
-        assert_eq!(legend_layout(1024).1, ROWS_TOP + 5 * ROW + 4);
+        // At the default width every Köppen group fits on one row, and the
+        // twelve biomes and the sea on four rows of four.
+        let rows = |map: ClassMap| legend_layout(&map.legend(), 1024).1;
+        assert_eq!(rows(ClassMap::Koppen), ROWS_TOP + 5 * ROW + 4);
+        assert_eq!(rows(ClassMap::Biome), ROWS_TOP + 4 * ROW + 4);
     }
 
     #[test]
@@ -683,6 +962,7 @@ mod tests {
                 warmest_month_k: &[301.0, 290.0],
                 coldest_month_k: &[297.0, 270.5],
                 koppen: &[Koppen::Af, Koppen::Cfb],
+                biome: None,
             },
         )
         .unwrap();
@@ -693,6 +973,40 @@ mod tests {
                 "{LAND_CLIMATE_HEADER}\n\
                  3,12.5,100,1234.568,0,299.1235,5.5,301,297,Af\n\
                  17,-40,-3.25,2,1500,280,0.25,290,270.5,Cfb\n"
+            )
+        );
+    }
+
+    #[test]
+    fn land_climate_rows_take_the_biome_columns_when_given() {
+        let mut out = Vec::new();
+        write_land_climate(
+            &mut out,
+            &LandClimateColumns {
+                cell: &[3, 17],
+                latitude_deg: &[12.5, -40.0],
+                longitude_deg: &[100.0, -3.25],
+                area_km2: &[1234.5678, 2.0],
+                height_m: &[0.0, 1500.0],
+                temperature_k: &[299.123456789, 250.0],
+                precipitation_mm_day: &[5.5, 0.25],
+                warmest_month_k: &[301.0, 260.0],
+                coldest_month_k: &[297.0, 240.5],
+                koppen: &[Koppen::Af, Koppen::EF],
+                biome: Some(BiomeColumns {
+                    moisture: &[0.987654321, f64::NAN],
+                    biome: &[Biome::TropicalRainforest, Biome::Tundra],
+                }),
+            },
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "{LAND_CLIMATE_HEADER},moisture,biome\n\
+                 3,12.5,100,1234.568,0,299.1235,5.5,301,297,Af,0.9876543,tropical_rainforest\n\
+                 17,-40,-3.25,2,1500,250,0.25,260,240.5,EF,,tundra\n"
             )
         );
     }
