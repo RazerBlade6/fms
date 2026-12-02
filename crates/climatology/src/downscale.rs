@@ -559,8 +559,8 @@ mod tests {
     #[test]
     fn swapping_the_hemispheres_mirrors_the_result() {
         // Downscaling the mirrored inputs gives the mirror of the result. The
-        // meshes repeat under z → −z only to about 3e-8 rad, so the stencils'
-        // weights differ slightly. Measured largest differences, with
+        // meshes repeat under z → −z to about 1e-12 rad, not exactly, so the
+        // stencils' weights differ slightly. Measured largest differences, with
         // tolerances about ten times them: temperature 2.0e-12 K on a 60 K
         // range (2e-11); Conserving 1.3e-17 on values up to 1e-4
         // (1.5e-16); land_tile 5.3e-13 on values up to 0.2 (5e-12). The cells

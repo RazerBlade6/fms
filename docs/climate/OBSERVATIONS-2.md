@@ -11,20 +11,26 @@ expectations until the step named in each has measured them.
 
 ## What the climate does to the maps
 
-### O-90: The Sahara and the Sahel are too wet for their Köppen classes
+### O-90: The model's Earth has half the observed arid land
 
-_Watching; step 3 measures it; a candidate for step 7's week. Fault 20._
+_Open; measured at step 3 at 10,242 cells on three-year normals; a candidate for step 7's
+week. Fault 20._
 
-- The Sahara gets 1.07 mm/day (about 390 mm a year) against 0.18 observed. Köppen's
-  desert limit at 25 °C is 250 to 390 mm a year, by the season the rain falls in (Peel et
-  al. 2007), so much of it would class as steppe.
-- The Sahel gets 3.05 mm/day (about 1,110 mm a year) against 1.59, and would class as
-  savanna where steppe is observed.
-- Tibet (2.46 mm/day against 1.33) and India (4.26 against 3.07) are too wet as well.
-- These are regional means at 10,242 cells with the sea prescribed
-  ([FAULTS.md](FAULTS.md)), not a classified map.
-- Cause, untested: one albedo for all land. Albedo by vegetation is the first slice of
-  the stretch item.
+- **Score.** The model's Köppen classes match ERA5's on 44 to 46% of the land with the
+  ocean coupled and 48 to 50% with the sea prescribed; the first letter on 75 to 77% and
+  79 to 80%. The climate grid's ceiling is 90% and 96% (ERA5 through the same grid).
+- **Arid land.** The arid group covers 11% of the land coupled and 14% prescribed, where
+  ERA5 has 26%. The Sahara is 56% desert, 33% steppe and 11% savanna (all desert in ERA5),
+  on 0.8 to 1.1 mm/day of rain against 0.09. The Sahel is 78% savanna on 2.3 to 3.0 mm/day
+  against 1.1.
+- **Inner Australia** is temperate (Cfa, Cwa, Csa) where desert is observed: 2.3 mm/day
+  against 0.76.
+- **Elsewhere.** Siberia is Dwc where Dfc is observed: its winters meet the dry-winter
+  rule. India and South-East Asia are partly temperate, their coldest month under 18 °C
+  in the coupled run (fault 1). Tibet is frozen (EF) coupled, 3 K too cold (fault 7).
+- These are the subtropics' rain (step 7) and the coupled ocean's faults, read as classes.
+- Cause of the wet deserts, untested: one albedo for all land. Albedo by vegetation is the
+  first slice of the stretch item.
 
 ### O-91: Rivers will carry about half the observed water
 
@@ -37,11 +43,15 @@ _Watching; step 5 measures it; a candidate for step 7's week. Faults 3 and 8._
 
 ### O-92: Earth with the sea prescribed is not what an imagined world gets
 
-_Open; step 2 decides which run is Earth's reference for M3._
+_Open; measured at step 3. Which run is Earth's reference for M3 is not decided._
 
 - With the sea prescribed Earth's land map is 2.87 K off. Coupled it is 4.10 K off, the
   tropics 1.3 to 1.7 K too cold, Tibet 5.8 K too cold and the Southern Ocean 8 K too warm
   (faults 1 and 7).
+- In Köppen classes the prescribed sea scores about four points more against ERA5 (48 to
+  50% against 44 to 46%), which is about twice the scatter between two three-year windows
+  of one run. The two runs agree with each other on 57 to 59% of the land, 86 to 87% by
+  first letter.
 - An imagined world can only run coupled. Agreement measured on the prescribed-sea run
   flatters what such a world gets.
 
@@ -234,6 +244,10 @@ _Watching._
   the turn keeps the terrain's areas.
 - The turn fixes the map's longitudes by the point's meridian: a spin about the new pole
   is not offered.
+- Its classes and biomes at step 4 read as a world's: rainforest classes round the
+  equatorial coasts of what was Antarctica, tundra on its plateau, ice only on the top of
+  what was Greenland, deserts in the subtropics, a boreal belt in the north. Polar land is
+  6% of it against Earth's 17%.
 
 ### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
@@ -304,14 +318,28 @@ _Watching; steps 5 and 6._
 
 ## Vegetation
 
-### O-104: Vegetation as an output can repeat Köppen
+### O-104: The biome rule's limits are provisional, and the model's tropics too dry for forest
 
-_Open; step 4._
+_Open; built at step 4. The list and the limits wait for the user and for the paper._
 
-- A biome read off the Köppen class adds no information. It earns its place by using what
-  Köppen does not: soil water, snow cover, the length of the growing season.
+- **The rule.** Twelve biomes, from Köppen's thermal limits and the model's own soil water
+  and snow over the growing months ([DESIGN.md](DESIGN.md)). It is not read off the Köppen
+  class, and it differs where the soil says more than the rain: the Sahara is 84% desert
+  by its soil where Köppen's rules make 44% of it steppe and savanna (O-90), and inner
+  Australia is shrubland and desert where Köppen makes it temperate.
+- **Provisional numbers.** The growing threshold (5 °C) and the five moisture limits (0.18,
+  0.33, 0.65, 0.80, 0.95) follow Prentice et al. (1992) as recalled. The paper is not
+  held, so none is checked. Its moisture measure is the year's actual over potential
+  evaporation, not the soil's share of free evaporation over the growing months.
+- **No rainforest.** With those limits the model's Earth has tropical rainforest on 0.7%
+  of its land. The Amazon's index is 0.76 and the Congo's 0.46 against the limit of 0.95:
+  the Amazon is savanna and seasonal forest, the Congo savanna. The limit, the measure or
+  the model's dry soils (faults 3 and 8) may each be at fault.
+- **Names.** A dry boreal place is "temperate grassland"; a warm place under snow all year
+  is ice.
 - The biome list is a contract with `fms-editor` and `fms-civ`
-  ([FMSMAP.md](../FMSMAP.md)). Changing it later touches three modules.
+  ([FMSMAP.md](../FMSMAP.md)), which does not hold it yet. Changing it later touches three
+  modules.
 - Without feedback land keeps one albedo, and O-90 stands.
 
 ## Process
