@@ -98,17 +98,27 @@ _Watching; step 2._
 
 ### O-97: Downscaling adds height, not weather
 
-_Watching; step 1._
+_Watching; measured at step 1.2 on ERA5 (`fms-climate observed`), land, at 10,242 cells._
 
 - **Temperature:** the correction is measured from the height the atmosphere sees
   (smoothed by ten passes and spread over coastal sea, O-30), not from the cell's mean
-  height. One lapse rate (6.5 K/km) is wrong under polar inversions (O-58) and in winter
-  valleys.
-- **Rain:** uniform inside a climate cell, about 240 km across at 10,242 cells. Rain
-  shadows and windward slopes narrower than that are absent (O-34), so mountain classes
-  and the sources of rivers are smeared. Finer orographic rain is under Later.
+  height, along the model's own 6.5 K/km (`surface_layer.air_lapse_rate`).
+  - It cuts the annual error from 1.37 K to 0.55 K. The best single rate, 5.75 K/km,
+    gives 0.52 K.
+  - The rate that fits is 4.9 to 5.7 K/km in the tropics, 6.2 to 6.5 in mid-latitudes and
+    5.1 to 5.2 at the poles, and lowest in northern winter (O-58).
+  - Where the heights differ by 500 m or more (4.5% of the land) the model's rate is 0.3 K
+    too cold. Antarctica keeps about 1 K.
+  - Where they differ by under 100 m the error is still 0.35 K: the interpolation's own.
+- **Rain:** interpolated, then scaled so each climate cell keeps its mean. Rain uniform
+  inside a climate cell would miss 10% of the variance of the land's annual rain (17% at
+  2,562 cells). Rain shadows and windward slopes narrower than a climate cell are absent
+  (O-34), so mountain classes and the sources of rivers are smeared. Finer orographic rain
+  is under Later.
 - **Coasts:** interpolating between climate cells carries maritime air inland and
-  continental air out to islands, by up to a cell.
+  continental air out to islands, by up to a cell. Coastal land errs 1.5 times the
+  interior. A climate cell's rain is shared among its land and sea children alike, so the
+  land's total is 0.6% low (1.0% at 2,562 cells) while the globe's is exact.
 
 ### O-98: Flat ground, terraces and grid directions in routing
 
@@ -157,6 +167,32 @@ _Watching; step 1 measures it._
   binary file that the scripts and the viewer both read (step 8).
 - A 1,024-pixel map has 39 km pixels at the equator. Rivers one cell wide need drawing as
   lines, or wider maps.
+
+### O-109: A terrain cell on a climate cell's boundary takes its parent by round-off
+
+_Watching; found at step 1.1._
+
+- Both grids are subdivided icosahedra, so some terrain centres lie exactly between two
+  climate centres: 1,062 of 256,002 at the default grids. Which climate cell owns them is
+  decided by round-off (`TwoLevelMap`).
+- A world mirrored through the equator therefore does not get mirrored parents. The
+  terrain statistics, the conserving spread and the land tile's quantities differ there
+  between a world and its mirror, by round-off-sized choices, not round-off-sized values.
+- A tie-break that respects the mesh's symmetries would mend it, and would move every
+  pinned terrain result.
+
+### O-110: A terrain-grid total counts each climate cell by its children's area
+
+_Watching; steps 5 and 6._
+
+- A terrain cell belongs wholly to one climate cell, so the area of a climate cell's
+  children is not the cell's own: between 8.0% less and 8.7% more at the default grids
+  (1.3% RMS).
+- Rates are kept: each climate cell's children hold its mean rain. Volumes are not: the
+  terrain grid's total water differs from the model's by the pattern of those areas. The
+  run's summary gives both totals.
+- Rivers carry volumes. Step 5 decides whether the terrain grid's rain is scaled to the
+  model's volume, cell by cell.
 
 ## Worlds
 
