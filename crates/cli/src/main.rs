@@ -30,6 +30,9 @@ mod chart;
 mod circulation;
 mod climate;
 mod climate_outputs;
+// Called by the run's end once it holds its normals (M3 steps 1.3 and 3.2).
+#[allow(dead_code)]
+mod climate_products;
 mod colormap;
 mod font;
 mod held_suarez;
