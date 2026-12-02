@@ -60,39 +60,53 @@ _Watching; step 2 sets the window, step 3 measures the noise._
 
 ### O-94: Model months are not calendar months
 
-_Watching; step 3._
+_Watching; measured at step 3.3 on ERA5._
 
 - A month is a twelfth of the year's days, counted from the March equinox: month 1 is 20
   March to 19 April on Earth, 12 days ahead of April. Köppen's rules and the reference
-  maps use calendar months, with April to September as the northern summer.
-- The effect on Earth's classes is measured by classifying the observed climate both ways.
+  maps use calendar months, with April to September as the northern summer. The model's
+  halves are months 1 to 6 and 7 to 12.
+- ERA5 classified both ways agrees on 93.9% of the land by class and 98.8% by first
+  letter. The loss is inside the cold group: the model's months give two points more Dfb
+  and 2.4 fewer Dfc, through the count of months above 10 °C.
+- The model is scored against ERA5 classified by the model's months, so this is not
+  charged to it. Against a calendar-month map such as Peel et al.'s it is.
 - On an eccentric orbit equal slices of time are not equal slices of season: months 1 to
   6 are not the half-year between the equinoxes.
 
 ### O-95: Köppen's rules are written in Earth's units
 
-_Open; step 3._
+_Watching; the choices of step 3.1 are Claude's, for review._
 
-- The thresholds are millimetres per Earth year and per calendar month. On a planet with
-  another year, totals must become rates scaled to an Earth year, or a long year reads as
-  wet and a short one as dry.
-- A year of 20 solar days makes a month 1.7 days long: its mean is weather. The averaging
-  period needs a floor in days.
-- "Summer" as the warmer half-year fails with no tilt (no seasons) and near the equator of
-  a tilted planet (two summers a year). The rules must give a class for every input.
+- The thresholds are millimetres per Earth year and per calendar month. Mean rates become
+  totals per twelfth of Earth's year on every planet (`koppen::monthly_totals`), so a long
+  year does not read as wet nor a short one as dry.
+- A year of 20 solar days makes a month 1.7 days long: its mean is weather. The window's
+  years (`--normal-years`) are the only averaging; a floor in days is not built.
+- Summer is the warmer of the two fixed halves, and a tie takes the first. With no tilt
+  the choice is noise; near the equator of a tilted planet there are two summers a year
+  and the halves stay fixed. Every finite input gets a class.
+- Where Peel et al. are silent: a hottest month of exactly 10 °C is polar, "70% of the
+  rain" is at least 70%, and a rainless year takes the threshold 2 MAT + 14, so a rainless
+  place is arid down to a mean of −7 °C.
 - Another surface pressure or CO₂ changes what a temperature threshold means for plants.
   Not attempted.
 
-### O-96: Statistics kept in the model must not change the run
+### O-96: Statistics kept beside the model must not change the run
 
-_Watching; step 2._
+_Watching; built at step 2.2. Runoff per cell waits for step 5._
 
-- The accumulators sit in the physics' loop and in restart files. A run with them must be
-  bit-identical in state to one without.
-- Restart files gain arrays. Files from before them must still load, with a window that
-  starts empty.
+- The monthly normals are kept outside the stepper (`fms_sim::RunNormals`), fed from the
+  run's samples. The model's state is the same to the bit whatever the window.
+- Restart files gain the `climatology.*` arrays: 6 fields × cells × (1 + 12 × the window's
+  years) × 8 bytes, 12 MB at 10,242 cells with the default window. A file from before them
+  loads with an empty window. A run split anywhere by a restart gives the same normals as
+  one that never stopped; they cross only an exact continuation.
+- The normals are means of about four samples a day, not of every step. Each month weighs
+  the same, so their annual mean differs from the final year's by about 0.001 K.
+- Air temperature and rain are the whole cell's, there being one column of air. Soil water
+  and snow are the land tile's.
 - Runoff per cell does not exist yet: the bucket's overflow is one global total.
-- A coastal cell's means mix land and sea unless the land tile's values are kept apart.
 
 ## The terrain grid
 
