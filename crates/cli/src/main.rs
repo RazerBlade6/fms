@@ -19,6 +19,7 @@
 //! fms-climate world --radius 3390 > small.world        # a world's settings, for --world
 //! fms-climate basins --heightmap earth.tif             # sea mask and ocean basins
 //! fms-climate radiation-check --columns data/reference/columns.csv  # radiation on observed columns
+//! fms-climate observed --climate-frequency 16          # the downscaling operator on ERA5's Earth
 //! ```
 
 mod arrows;
@@ -35,6 +36,7 @@ mod held_suarez;
 mod imprint;
 mod inversions;
 mod layered_run;
+mod observed;
 mod ocean_transport;
 mod overrides;
 mod patterns;
@@ -127,6 +129,12 @@ enum Command {
     /// by 10° band, by spectral interval and source, and the changes for
     /// doubled CO₂ and 1 K of warming. Takes `--set` and `--params` as `run`.
     RadiationCheck(radiation_check::RadiationCheckArgs),
+    /// Judge the downscaling operator on observed Earth: ERA5's climate on
+    /// the terrain grid (`scripts/build_observed_climate.py`) is averaged
+    /// onto the climate grid and brought back, temperature with a
+    /// lapse-rate correction and precipitation by each spread; write the
+    /// errors as a summary, CSV files and maps to `<out-dir>/observed/`.
+    Observed(observed::ObservedArgs),
 }
 
 #[derive(Args, Clone)]
@@ -406,6 +414,7 @@ fn main() -> ExitCode {
         Command::Params(args) => climate::print_params(*args),
         Command::Basins(args) => basins::run(args),
         Command::RadiationCheck(args) => radiation_check::run(args),
+        Command::Observed(args) => observed::run(args),
         Command::World(options) => print_world(&options),
     };
     match result {
