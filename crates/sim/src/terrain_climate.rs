@@ -1,0 +1,793 @@
+//! A run's climate on the terrain grid, from its monthly normals on the
+//! climate grid.
+//!
+//! [`TerrainClimate::new`] reads four fields of a [`MonthlyNormals`] held on
+//! the climate grid ([`TEMPERATURE`], [`PRECIPITATION`], [`SOIL_WATER`],
+//! [`SNOW`]) and puts each month on the terrain grid with
+//! [`fms_climatology::downscale`]:
+//!
+//! - Land and sea: a terrain cell is land where the world's sea mask says so
+//!   (`terrain.sea` is 0), land below sea level in a dry depression included.
+//! - Height: each terrain cell's temperature is at its elevation where it is
+//!   land, below sea level included, and at 0 where it is sea.
+//! - Temperature: [`downscale::temperature`] with one lapse rate
+//!   ([`TerrainClimateSettings::lapse_rate`]) for every climate cell, from the
+//!   height of the terrain the atmosphere sees in each climate cell to each
+//!   terrain cell's height.
+//! - Precipitation: [`Spread::Conserving`], so each climate cell's mean over
+//!   its children is its normal.
+//! - Soil water and snow: [`downscale::land_tile`] with the climate grid's
+//!   land fraction, per unit area of land. The soil's wetness is its water
+//!   over [`TerrainClimateSettings::soil_capacity`], clamped to 0..=1. Both
+//!   are 0 on sea cells.
+//! - Köppen: on land cells, [`classify`] of the twelve temperatures (°C) and
+//!   of the twelve precipitation rates as totals over Earth's months
+//!   ([`monthly_totals`]), with the halves months 0–5 and 6–11
+//!   (`half_start = 0`). Sea cells are 0.
+//!
+//! Every month and every quantity is computed per terrain cell, so the result
+//! does not depend on the thread count.
+//!
+//! [`register`] adds the fields a map or a viewer reads (the annual means and
+//! the classes) and [`TerrainClimate::publish`] writes them. They are
+//! registered by whoever runs a climate, not by [`World::new`].
+
+use fms_climatology::downscale::{self, Spread};
+use fms_climatology::koppen::{Koppen, classify, monthly_totals};
+use fms_climatology::monthly::MonthlyNormals;
+use fms_fields::{ColorScale, FieldError, FieldId, FieldRegistry, FieldSpec, Location};
+use rayon::prelude::*;
+
+use crate::World;
+
+/// Months in a year.
+const MONTHS: usize = 12;
+/// 0 °C in kelvin.
+const ZERO_CELSIUS: f64 = 273.15;
+
+/// The normals' surface air temperature (K).
+pub const TEMPERATURE: &str = "atm.surface_air_temperature";
+/// The normals' precipitation (mm per 86,400 s, whatever the planet's day).
+pub const PRECIPITATION: &str = "atm.precipitation";
+/// The normals' soil water of the land tile (kg m⁻², per unit area of the
+/// whole climate cell).
+pub const SOIL_WATER: &str = "land.soil_water";
+/// The normals' snow of the land tile (kg m⁻², per unit area of the whole
+/// climate cell).
+pub const SNOW: &str = "land.snow";
+
+/// The constants [`TerrainClimate::new`] takes from the run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TerrainClimateSettings {
+    /// Lapse rate of the temperature's height correction (K per metre,
+    /// positive = colder higher).
+    pub lapse_rate: f64,
+    /// Capacity of the soil's water (kg m⁻²): soil water over this is the
+    /// soil's wetness.
+    pub soil_capacity: f64,
+}
+
+/// A run's climate on the terrain grid, from its monthly normals.
+///
+/// Monthly arrays are indexed `[month][cell]`, month 0 beginning at the
+/// March equinox.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerrainClimate {
+    /// Per terrain cell: the world's sea mask says land.
+    pub land: Vec<bool>,
+    /// The height each terrain cell's temperature is at (m): its elevation on
+    /// land, 0 on sea.
+    pub height: Vec<f64>,
+    /// Surface air temperature at the terrain cell's height (K).
+    pub temperature: Vec<Vec<f64>>,
+    /// Precipitation (mm day⁻¹).
+    pub precipitation: Vec<Vec<f64>>,
+    /// The soil's wetness, 0..=1 on land, 0 on sea.
+    pub soil_wetness: Vec<Vec<f64>>,
+    /// Snow (kg m⁻² of land), 0 on sea.
+    pub snow: Vec<Vec<f64>>,
+    /// [`Koppen::index`] on land, 0 on sea.
+    pub koppen: Vec<u8>,
+}
+
+/// The twelve normals of a field, or a sentence naming what is wrong.
+fn twelve(normals: &MonthlyNormals, name: &str) -> Result<Vec<Vec<f64>>, String> {
+    let field = normals
+        .field(name)
+        .ok_or_else(|| format!("the monthly normals lack the field {name}"))?;
+    normals
+        .normals(field)
+        .ok_or_else(|| format!("the monthly normals of {name} are not complete"))
+}
+
+impl TerrainClimate {
+    /// The climate of `normals` (held on `world`'s climate grid) on the
+    /// terrain grid.
+    ///
+    /// `seen_height`: per climate cell, the height (m) of the terrain the
+    /// atmosphere sees there, which is the height its surface air temperature
+    /// belongs to.
+    ///
+    /// An error (a sentence) if the normals are not complete, lack a field or
+    /// are not on the climate grid, if `seen_height` is not one value per
+    /// climate cell, or if a setting is not finite or the soil's capacity not
+    /// positive.
+    pub fn new(
+        world: &World,
+        normals: &MonthlyNormals,
+        seen_height: &[f64],
+        settings: &TerrainClimateSettings,
+    ) -> Result<Self, String> {
+        let map = &world.two_level;
+        let (n_coarse, n_fine) = (map.n_coarse(), map.n_fine());
+        if !normals.is_complete() {
+            let missing = (0..MONTHS)
+                .filter(|&m| normals.years(m) == 0)
+                .map(|m| m.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(format!(
+                "the monthly normals are not complete: no year of month {missing}"
+            ));
+        }
+        if normals.cells() != n_coarse {
+            return Err(format!(
+                "the monthly normals hold {} cells, the climate grid {n_coarse}",
+                normals.cells()
+            ));
+        }
+        if seen_height.len() != n_coarse {
+            return Err(format!(
+                "the seen height holds {} cells, the climate grid {n_coarse}",
+                seen_height.len()
+            ));
+        }
+        if !settings.lapse_rate.is_finite() {
+            return Err(format!(
+                "the lapse rate {} is not finite",
+                settings.lapse_rate
+            ));
+        }
+        if !(settings.soil_capacity.is_finite() && settings.soil_capacity > 0.0) {
+            return Err(format!(
+                "the soil's capacity {} kg m-2 is not a positive number",
+                settings.soil_capacity
+            ));
+        }
+        let temperature_normals = twelve(normals, TEMPERATURE)?;
+        let precipitation_normals = twelve(normals, PRECIPITATION)?;
+        let soil_normals = twelve(normals, SOIL_WATER)?;
+        let snow_normals = twelve(normals, SNOW)?;
+
+        let terrain = world.core.terrain;
+        let land: Vec<bool> = world
+            .fields
+            .read(terrain.sea)
+            .iter()
+            .map(|&s| s == 0.0)
+            .collect();
+        let height: Vec<f64> = world
+            .fields
+            .read(terrain.elevation)
+            .iter()
+            .zip(&land)
+            .map(|(&z, &l)| if l { z } else { 0.0 })
+            .collect();
+        let land_fraction = world.fields.read(terrain.land_fraction).to_vec();
+        let lapse = vec![settings.lapse_rate; n_coarse];
+
+        let per_month = |f: &dyn Fn(&[f64], &mut [f64]), normals: &[Vec<f64>]| {
+            normals
+                .iter()
+                .map(|coarse| {
+                    let mut fine = vec![0.0; n_fine];
+                    f(coarse, &mut fine);
+                    fine
+                })
+                .collect::<Vec<_>>()
+        };
+        let temperature = per_month(
+            &|coarse, fine| downscale::temperature(map, coarse, &lapse, seen_height, &height, fine),
+            &temperature_normals,
+        );
+        let precipitation = per_month(
+            &|coarse, fine| downscale::spread(map, Spread::Conserving, coarse, fine),
+            &precipitation_normals,
+        );
+        let capacity = settings.soil_capacity;
+        let soil_wetness = per_month(
+            &|coarse, fine| {
+                downscale::land_tile(map, coarse, &land_fraction, fine);
+                fine.par_iter_mut().zip(&land).for_each(|(v, &l)| {
+                    *v = if l {
+                        (*v / capacity).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                });
+            },
+            &soil_normals,
+        );
+        let snow = per_month(
+            &|coarse, fine| {
+                downscale::land_tile(map, coarse, &land_fraction, fine);
+                fine.par_iter_mut()
+                    .zip(&land)
+                    .filter(|(_, l)| !**l)
+                    .for_each(|(v, _)| *v = 0.0);
+            },
+            &snow_normals,
+        );
+
+        let koppen = (0..n_fine)
+            .into_par_iter()
+            .map(|c| {
+                if !land[c] {
+                    return 0;
+                }
+                let t: [f64; MONTHS] = std::array::from_fn(|m| temperature[m][c] - ZERO_CELSIUS);
+                let rate: [f64; MONTHS] = std::array::from_fn(|m| precipitation[m][c]);
+                classify(&t, &monthly_totals(&rate), 0).index()
+            })
+            .collect();
+
+        Ok(Self {
+            land,
+            height,
+            temperature,
+            precipitation,
+            soil_wetness,
+            snow,
+            koppen,
+        })
+    }
+
+    /// The plain mean of twelve months, per cell: their sum, month 0 first,
+    /// over their number.
+    ///
+    /// # Panics
+    /// If `months` is empty or its months differ in length.
+    pub fn annual(months: &[Vec<f64>]) -> Vec<f64> {
+        assert!(!months.is_empty(), "a mean needs at least one month");
+        let n = months[0].len();
+        assert!(
+            months.iter().all(|m| m.len() == n),
+            "every month holds one value per cell"
+        );
+        let count = months.len() as f64;
+        (0..n)
+            .into_par_iter()
+            .map(|c| months.iter().map(|m| m[c]).sum::<f64>() / count)
+            .collect()
+    }
+
+    /// Each class's share of the land's area (terrain-cell areas), all thirty
+    /// in [`Koppen::ALL`]'s order. All zeros where there is no land.
+    pub fn koppen_shares(&self, world: &World) -> Vec<(Koppen, f64)> {
+        let areas = &world.terrain.geometry.cell_areas;
+        let mut sums = [0.0; 30];
+        let mut land = 0.0;
+        for ((&class, &is_land), &a) in self.koppen.iter().zip(&self.land).zip(areas) {
+            if is_land {
+                land += a;
+                if let Some(k) = Koppen::from_index(class) {
+                    sums[usize::from(k.index()) - 1] += a;
+                }
+            }
+        }
+        Koppen::ALL
+            .iter()
+            .zip(sums)
+            .map(|(&k, s)| (k, if land > 0.0 { s / land } else { 0.0 }))
+            .collect()
+    }
+
+    /// Write the annual means and the classes into the fields [`register`]
+    /// added to `world`'s registry.
+    pub fn publish(&self, world: &World, fields: &ClimateFields) {
+        world
+            .fields
+            .write(fields.temperature)
+            .copy_from_slice(&Self::annual(&self.temperature));
+        world
+            .fields
+            .write(fields.precipitation)
+            .copy_from_slice(&Self::annual(&self.precipitation));
+        for (out, &k) in world
+            .fields
+            .write(fields.koppen)
+            .iter_mut()
+            .zip(&self.koppen)
+        {
+            *out = f64::from(k);
+        }
+    }
+}
+
+/// Handles to the terrain-grid climate's fields.
+#[derive(Clone, Copy, Debug)]
+pub struct ClimateFields {
+    /// Annual mean surface air temperature at the terrain's height (K).
+    pub temperature: FieldId<f64>,
+    /// Annual mean precipitation (mm day⁻¹).
+    pub precipitation: FieldId<f64>,
+    /// Köppen–Geiger class ([`Koppen::index`]), 0 on sea.
+    pub koppen: FieldId<f64>,
+}
+
+/// Register the terrain-grid climate's fields: `climate.temperature`,
+/// `climate.precipitation` and `climate.koppen`, on terrain cells, not
+/// persistent. Called by whoever runs a climate.
+pub fn register(fields: &mut FieldRegistry) -> Result<ClimateFields, FieldError> {
+    let derived = |name, description, units| FieldSpec {
+        description,
+        persistent: false,
+        ..FieldSpec::new(name, units, Location::TERRAIN_CELLS)
+    };
+    Ok(ClimateFields {
+        temperature: fields.register(
+            FieldSpec {
+                valid_range: Some((0.0, 500.0)),
+                color_scale: ColorScale::Temperature,
+                ..derived(
+                    "climate.temperature",
+                    "Annual mean surface air temperature at the terrain's height",
+                    "K",
+                )
+            },
+            0.0,
+        )?,
+        precipitation: fields.register(
+            FieldSpec {
+                valid_range: Some((0.0, 1000.0)),
+                color_scale: ColorScale::Moisture,
+                ..derived(
+                    "climate.precipitation",
+                    "Annual mean precipitation",
+                    "mm day-1",
+                )
+            },
+            0.0,
+        )?,
+        koppen: fields.register(
+            FieldSpec {
+                valid_range: Some((0.0, 30.0)),
+                color_scale: ColorScale::Categorical,
+                ..derived(
+                    "climate.koppen",
+                    "Koppen-Geiger class (1 to 30, Peel et al. 2007); 0 on sea",
+                    "",
+                )
+            },
+            0.0,
+        )?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::WorldConfig;
+    use fms_grid::coords::to_lat_lon;
+    use std::collections::BTreeSet;
+
+    const LAPSE: f64 = 6.5e-3;
+    const SETTINGS: TerrainClimateSettings = TerrainClimateSettings {
+        lapse_rate: LAPSE,
+        soil_capacity: 150.0,
+    };
+
+    fn small_world() -> World {
+        World::new(WorldConfig {
+            terrain_frequency: 20,
+            climate_frequency: 8,
+            ..WorldConfig::default()
+        })
+    }
+
+    /// Latitude and longitude (radians) of each cell of a grid.
+    fn lat_lon(grid: &crate::Grid) -> Vec<(f64, f64)> {
+        grid.mesh
+            .cell_centers()
+            .iter()
+            .map(|&p| to_lat_lon(p))
+            .collect()
+    }
+
+    /// A terrain from a function of latitude and longitude (radians).
+    fn set_terrain(world: &mut World, f: impl Fn(f64, f64) -> f64) {
+        let elevation = lat_lon(&world.terrain)
+            .into_iter()
+            .map(|(lat, lon)| f(lat, lon))
+            .collect();
+        world.set_elevation(elevation);
+    }
+
+    /// The height the atmosphere sees: the climate cells' mean surface height.
+    fn seen(world: &World) -> Vec<f64> {
+        world
+            .fields
+            .read(world.core.terrain.surface_height)
+            .to_vec()
+    }
+
+    /// Per climate cell `c` and month `m`: temperature (K), precipitation
+    /// (mm/day), soil water and snow (kg m⁻² of the whole cell).
+    type Climate<'a> = &'a dyn Fn(usize, usize) -> [f64; 4];
+
+    /// Normals of one year whose every month is `climate`.
+    fn normals_of(world: &World, climate: Climate) -> MonthlyNormals {
+        let n = world.climate.mesh.n_cells();
+        let mut normals =
+            MonthlyNormals::new(&[TEMPERATURE, PRECIPITATION, SOIL_WATER, SNOW], n, 1);
+        for m in 0..MONTHS {
+            let values: Vec<[f64; 4]> = (0..n).map(|c| climate(c, m)).collect();
+            let columns: Vec<Vec<f64>> = (0..4)
+                .map(|k| values.iter().map(|v| v[k]).collect())
+                .collect();
+            let sample: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+            normals.add(&sample);
+            normals.close_month(m);
+        }
+        normals
+    }
+
+    /// The seasonal cycle: positive in months 0–5 (the north's summer half).
+    fn season(m: usize) -> f64 {
+        fms_math::sin(std::f64::consts::TAU * (m as f64 + 0.5) / 12.0)
+    }
+
+    /// A synthetic climate on `world`: a function of the climate cells'
+    /// latitude and the month, with the temperature at the seen height.
+    fn synthetic(world: &World) -> MonthlyNormals {
+        let ll = lat_lon(&world.climate);
+        let seen = seen(world);
+        let land = world.fields.read(world.core.terrain.land_fraction).to_vec();
+        normals_of(world, &|c, m| {
+            let (lat, _) = ll[c];
+            let s = fms_math::sin(lat);
+            let t = 300.0 - 45.0 * s * s + 12.0 * s * season(m) - LAPSE * seen[c];
+            let wet = 0.5
+                + 6.0 * fms_math::exp(-(lat / 0.25) * (lat / 0.25))
+                + 2.5 * fms_math::exp(-((lat.abs() - 0.85) / 0.2) * ((lat.abs() - 0.85) / 0.2));
+            let p = wet * (1.0 + 0.6 * s * season(m));
+            let soil = land[c] * (40.0 + 30.0 * wet);
+            let snow = land[c] * (20.0 * (s * s - 0.3) * (1.0 - season(m) * s.signum())).max(0.0);
+            [t, p, soil, snow]
+        })
+    }
+
+    fn hash(values: &[f64]) -> u64 {
+        values.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, v| {
+            (h ^ v.to_bits()).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    fn bits(values: &[Vec<f64>]) -> Vec<Vec<u64>> {
+        values
+            .iter()
+            .map(|v| v.iter().map(|x| x.to_bits()).collect())
+            .collect()
+    }
+
+    // 1.
+    #[test]
+    fn a_climate_linear_in_height_is_recovered_at_every_cells_height() {
+        let mut w = small_world();
+        set_terrain(&mut w, |lat, lon| {
+            if fms_math::cos(lon) > 0.1 {
+                50.0 + 6500.0 * (0.5 + 0.5 * fms_math::sin(4.0 * lon + 2.0 * lat))
+            } else {
+                -3000.0
+            }
+        });
+        let seen = seen(&w);
+        let t0 = |m: usize| 302.0 + 10.0 * season(m);
+        let rain = 3.0;
+        let normals = normals_of(&w, &|c, m| [t0(m) - LAPSE * seen[c], rain, 0.0, 0.0]);
+        let tc = TerrainClimate::new(&w, &normals, &seen, &SETTINGS).unwrap();
+        let mut largest: f64 = 0.0;
+        for m in 0..MONTHS {
+            for (c, &t) in tc.temperature[m].iter().enumerate() {
+                largest = largest.max((t - (t0(m) - LAPSE * tc.height[c])).abs());
+            }
+            for &p in &tc.precipitation[m] {
+                assert!((p - rain).abs() <= 1e-12 * rain, "{p}");
+            }
+        }
+        assert!(largest < 1e-9, "{largest:e}");
+        let mut classes = BTreeSet::new();
+        let mut land_cells = 0;
+        for c in 0..tc.land.len() {
+            if !tc.land[c] {
+                assert_eq!(tc.height[c], 0.0);
+                continue;
+            }
+            land_cells += 1;
+            let elevation = w.fields.read(w.core.terrain.elevation)[c];
+            assert_eq!(tc.height[c], elevation);
+            let t: [f64; 12] = std::array::from_fn(|m| t0(m) - LAPSE * tc.height[c] - ZERO_CELSIUS);
+            let expected = classify(&t, &monthly_totals(&[rain; 12]), 0);
+            assert_eq!(tc.koppen[c], expected.index(), "cell {c}");
+            classes.insert(expected.code());
+        }
+        eprintln!("{land_cells} land cells, classes {classes:?}");
+        assert!(classes.len() >= 5, "{classes:?}");
+    }
+
+    /// The cell each terrain cell becomes with the hemispheres swapped.
+    fn mirror(grid: &crate::Grid) -> Vec<usize> {
+        let perm: Vec<usize> = grid
+            .mesh
+            .cell_centers()
+            .iter()
+            .map(|&p| {
+                let mut q = p;
+                q.z = -q.z;
+                grid.locator.locate(&grid.mesh, q) as usize
+            })
+            .collect();
+        let mut seen = vec![false; perm.len()];
+        for &i in &perm {
+            assert!(!seen[i], "the mirror is not a permutation");
+            seen[i] = true;
+        }
+        perm
+    }
+
+    // 2.
+    #[test]
+    fn mirrored_seasons_give_the_same_class_at_mirrored_latitudes() {
+        // The terrain is a function of |latitude| and longitude, the
+        // temperature's seasonal cycle is opposite in the two hemispheres and
+        // the rain falls in summer. Terrain cells on a climate cell's boundary
+        // take their parent by round-off in `TwoLevelMap`, so the climate
+        // grid's surface height and the conserving spread do not mirror
+        // exactly. Measured when the stage was built (M3 steps 1.3 and 3.2):
+        // 12 terrain cells, 0.75% of the land's area, differ in class from
+        // their mirror, of 11 classes present; 1% is allowed. Each is on the
+        // arid boundary in a climate cell with a tie-moved child: there the
+        // conserving spread's factor is taken over another set of children,
+        // and the year's rain differs from the mirror's by 3 to 7%; the
+        // temperatures agree.
+        let mut w = small_world();
+        set_terrain(&mut w, |lat, lon| {
+            let a = lat.abs();
+            if fms_math::cos(lon) > 0.2 && a < 1.25 {
+                100.0
+                    + 2800.0
+                        * fms_math::sin(3.0 * lon)
+                        * fms_math::sin(3.0 * lon)
+                        * fms_math::cos(a)
+            } else {
+                -3000.0
+            }
+        });
+        let normals = synthetic(&w);
+        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+        let mf = mirror(&w.terrain);
+        let areas = &w.terrain.geometry.cell_areas;
+        let (mut land, mut differ, mut cells) = (0.0, 0.0, 0);
+        let mut classes = BTreeSet::new();
+        for g in 0..mf.len() {
+            if !(tc.land[g] || tc.land[mf[g]]) {
+                continue;
+            }
+            land += areas[g];
+            classes.insert(tc.koppen[g]);
+            if tc.koppen[g] != tc.koppen[mf[g]] {
+                differ += areas[g];
+                cells += 1;
+            }
+        }
+        let share = differ / land;
+        eprintln!(
+            "mirror: {cells} cells, {:.3}% of the land area, differ in class; classes {classes:?}",
+            100.0 * share
+        );
+        assert!(classes.len() >= 4, "{classes:?}");
+        assert!(share < 0.01, "{share}");
+    }
+
+    // 3.
+    #[test]
+    fn precipitation_keeps_each_climate_cells_normal() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let normals = synthetic(&w);
+        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+        let p = normals
+            .normals(normals.field(PRECIPITATION).unwrap())
+            .unwrap();
+        let mut largest: f64 = 0.0;
+        for (fine, normal) in tc.precipitation.iter().zip(&p) {
+            let mut mean = vec![0.0; w.two_level.n_coarse()];
+            w.two_level.restrict_mean(fine, &mut mean);
+            for (a, b) in mean.iter().zip(normal) {
+                largest = largest.max((a - b).abs() / b.abs());
+            }
+        }
+        assert!(largest < 1e-12, "{largest:e}");
+    }
+
+    // 4.
+    #[test]
+    fn sea_cells_are_empty_and_land_cells_classed_in_any_climate() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
+        let climates: [(f64, f64); 4] = [(290.0, 2.0), (150.0, 1.0), (340.0, 10.0), (300.0, 0.0)];
+        let mut seen_classes = BTreeSet::new();
+        for (t, p) in climates {
+            let normals = normals_of(&w, &|c, m| {
+                [t + 5.0 * season(m), p, 100.0 * land[c], 50.0 * land[c]]
+            });
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+            assert!(tc.land.iter().any(|&l| l) && tc.land.iter().any(|&l| !l));
+            for c in 0..tc.land.len() {
+                if tc.land[c] {
+                    assert!((1..=30).contains(&tc.koppen[c]), "{}", tc.koppen[c]);
+                    seen_classes.insert(Koppen::from_index(tc.koppen[c]).unwrap().code());
+                } else {
+                    assert_eq!(tc.koppen[c], 0);
+                    for m in 0..MONTHS {
+                        assert_eq!(tc.soil_wetness[m][c], 0.0);
+                        assert_eq!(tc.snow[m][c], 0.0);
+                    }
+                }
+            }
+        }
+        // The very cold climate is frost, the rainless one desert.
+        assert!(
+            seen_classes.contains("EF") && seen_classes.contains("BWh"),
+            "{seen_classes:?}"
+        );
+    }
+
+    // 5.
+    #[test]
+    fn uniform_soil_water_of_the_land_is_its_wetness_on_every_land_cell() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
+        for (per_land, wetness) in [(60.0, 0.4), (450.0, 1.0)] {
+            let normals = normals_of(&w, &|c, _| [288.0, 2.0, per_land * land[c], 0.0]);
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+            for m in 0..MONTHS {
+                for (c, &v) in tc.soil_wetness[m].iter().enumerate() {
+                    if tc.land[c] {
+                        assert!((v - wetness).abs() < 1e-12, "{v}");
+                        assert!(v <= 1.0);
+                    }
+                }
+            }
+        }
+    }
+
+    // 6.
+    #[test]
+    fn incomplete_normals_and_a_missing_field_are_errors() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let n = w.climate.mesh.n_cells();
+        let fields = [TEMPERATURE, PRECIPITATION, SOIL_WATER, SNOW];
+        let zeros = vec![0.0; n];
+        let mut incomplete = MonthlyNormals::new(&fields, n, 1);
+        for m in 0..11 {
+            incomplete.add(&[&zeros, &zeros, &zeros, &zeros]);
+            incomplete.close_month(m);
+        }
+        let e = TerrainClimate::new(&w, &incomplete, &seen(&w), &SETTINGS).unwrap_err();
+        assert!(e.contains("not complete") && e.contains("11"), "{e}");
+
+        let mut lacking = MonthlyNormals::new(&[TEMPERATURE, PRECIPITATION, SOIL_WATER], n, 1);
+        for m in 0..MONTHS {
+            lacking.add(&[&zeros, &zeros, &zeros]);
+            lacking.close_month(m);
+        }
+        let e = TerrainClimate::new(&w, &lacking, &seen(&w), &SETTINGS).unwrap_err();
+        assert!(e.contains("lack") && e.contains(SNOW), "{e}");
+    }
+
+    // 7.
+    #[test]
+    fn the_result_does_not_depend_on_the_thread_count() {
+        // A world is not `Sync`: each pool builds its own.
+        let run = || {
+            let mut w = small_world();
+            w.set_idealized_continent();
+            let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+            let mut out = Vec::new();
+            for months in [
+                &tc.temperature,
+                &tc.precipitation,
+                &tc.soil_wetness,
+                &tc.snow,
+            ] {
+                out.extend(bits(months));
+            }
+            out.push(tc.koppen.iter().map(|&k| u64::from(k)).collect());
+            out.push(
+                TerrainClimate::annual(&tc.temperature)
+                    .iter()
+                    .map(|x| x.to_bits())
+                    .collect(),
+            );
+            out
+        };
+        let pool = |n| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(n)
+                .build()
+                .unwrap()
+        };
+        assert_eq!(pool(1).install(run), pool(4).install(run));
+    }
+
+    // 8.
+    #[test]
+    fn the_pinned_result_is_unchanged() {
+        // The idealized continent on the small world with the synthetic
+        // climate; taken when the stage was built (M3 steps 1.3 and 3.2).
+        const PINNED: [u64; 2] = [0x8d06_0b09_70a6_8c6d, 0x85a1_540e_6fdf_7019];
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let classes: Vec<f64> = tc.koppen.iter().map(|&k| f64::from(k)).collect();
+        let now = [
+            hash(&classes),
+            hash(&TerrainClimate::annual(&tc.temperature)),
+        ];
+        let shares: Vec<_> = tc
+            .koppen_shares(&w)
+            .into_iter()
+            .filter(|&(_, s)| s > 0.0)
+            .map(|(k, s)| format!("{} {:.3}", k.code(), s))
+            .collect();
+        eprintln!("pinned: {now:#018x?}; classes {shares:?}");
+        assert_eq!(now, PINNED, "{now:#018x?}");
+    }
+
+    // 9.
+    #[test]
+    fn the_shares_sum_to_one_over_land_and_are_zero_without_it() {
+        let mut w = small_world();
+        let ocean = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        assert!(ocean.land.iter().all(|&l| !l));
+        let shares = ocean.koppen_shares(&w);
+        assert_eq!(shares.len(), 30);
+        assert!(shares.iter().all(|&(_, s)| s == 0.0));
+        w.set_idealized_continent();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let shares = tc.koppen_shares(&w);
+        assert_eq!(shares.iter().map(|s| s.0).collect::<Vec<_>>(), Koppen::ALL);
+        let total: f64 = shares.iter().map(|s| s.1).sum();
+        assert!((total - 1.0).abs() < 1e-12, "{total}");
+    }
+
+    #[test]
+    fn publish_writes_the_annual_means_and_classes() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let fields = register(&mut w.fields).unwrap();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        tc.publish(&w, &fields);
+        assert_eq!(
+            *w.fields.read(fields.temperature),
+            TerrainClimate::annual(&tc.temperature)[..]
+        );
+        assert_eq!(
+            *w.fields.read(fields.precipitation),
+            TerrainClimate::annual(&tc.precipitation)[..]
+        );
+        let k = w.fields.read(fields.koppen);
+        assert!(k.iter().zip(&tc.koppen).all(|(&a, &b)| a == f64::from(b)));
+        for key in [
+            fields.temperature.key(),
+            fields.precipitation.key(),
+            fields.koppen.key(),
+        ] {
+            assert_eq!(w.fields.first_invalid(key), None);
+        }
+    }
+}

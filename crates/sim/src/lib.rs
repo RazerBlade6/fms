@@ -14,6 +14,7 @@ mod insolation;
 pub mod normals;
 pub mod probe;
 mod terrain;
+pub mod terrain_climate;
 pub mod world_file;
 
 use std::time::Instant;
@@ -34,6 +35,7 @@ pub use terrain::{
     BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel,
     TerrainFields,
 };
+pub use terrain_climate::{ClimateFields, TerrainClimate, TerrainClimateSettings};
 pub use world_file::{GridOptions, Terrain, WorldSettings};
 
 /// One of the two grids, with its precomputed geometry and point locator.
