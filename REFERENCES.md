@@ -262,7 +262,16 @@ These are currently only for the `fms-climate` module.
   of the Köppen–Geiger climate classification. _Hydrol. Earth Syst. Sci._
   11, 1633–1644.
   [doi:10.5194/hess-11-1633-2007](https://doi.org/10.5194/hess-11-1633-2007)
-  — the Köppen–Geiger criteria and the Earth map to score against (M3).
+  — the Köppen–Geiger criteria and the Earth map to score against (M3). Used: the
+  criteria of its Table 1, its worked example and its land shares as checks. Its own map
+  is not held.
+- **Prentice, I. C., Cramer, W., Harrison, S. P., Leemans, R., Monserud, R. A. &
+  Solomon, A. M. (1992).** A global biome model based on plant physiology and dominance,
+  soil properties and climate. _J. Biogeogr._ 19(2), 117.
+  [doi:10.2307/2845499](https://doi.org/10.2307/2845499)
+  — the biome rule's growing threshold and moisture limits follow it provisionally. The
+  paper is not held and the values are not checked against it
+  ([OBSERVATIONS-2.md](docs/climate/OBSERVATIONS-2.md) O-104).
 
 ## Earth reference climatology
 
@@ -273,7 +282,9 @@ Kept in `reference/earth` (see its SOURCES.md) and compared against by
   reanalysis. _Q. J. R. Meteorol. Soc._ 146, 1999–2049.
   [doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803)
   — monthly skin and 2 m temperature, sea-level pressure, 10 m wind, terrain
-  and land mask, 1991–2020 (Copernicus Climate Data Store).
+  and land mask, 1991–2020 (Copernicus Climate Data Store). The observed climate
+  file (`scripts/build_observed_climate.py`) is built from its 2 m temperature,
+  precipitation, surface height and land mask.
 - **Loeb, N. G., Doelling, D. R., Wang, H., Su, W., et al. (2018).** Clouds
   and the Earth's Radiant Energy System (CERES) Energy Balanced and Filled
   (EBAF) top-of-atmosphere (TOA) Edition-4.0 data product. _J. Climate_ 31,

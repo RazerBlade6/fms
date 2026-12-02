@@ -39,7 +39,9 @@ Only insolation runs through the scheduler so far. The climate run steps
 - **Fine → coarse**: each fine cell belongs wholly to the coarse cell containing
   its centre, found by a greedy Delaunay walk and precomputed. Intensive fields
   take area-weighted means; extensive ones sum.
-- **Coarse → fine**: barycentric interpolation on the coarse Delaunay triangle.
+- **Coarse → fine**: barycentric interpolation on the coarse Delaunay triangle. Climate on
+  the terrain grid reads each terrain cell's parent and these three cells (see
+  [Climate on the terrain grid](#climate-on-the-terrain-grid-fms-climatology-fms-sim)).
 
 ## Planet (`fms-planet`)
 
@@ -513,7 +515,8 @@ beside the target and renames it.
   fluxes and moist physics, and the ocean at the start of a year being measured for a
   jump), the ocean under `ocean.` (which components it has, both layers' temperatures, the
   wind stress and its running mean, the gyres' streamfunction, the latest mass fluxes, the
-  transport totals and diagnostics) and the sea ice under `ice.`.
+  transport totals and diagnostics) and the sea ice under `ice.`. A climate run adds its
+  monthly normals under `climatology.` ([Monthly normals](#monthly-normals-fms-climatology-fms-sim)).
 - **What is saved**: everything that changes as the model runs or that its
   outputs read, never settings or what is built from them (reference state,
   options, geometry). Each save function names every field of its struct, so a
@@ -539,8 +542,252 @@ beside the target and renames it.
 - **In the CLI**: `--save-restart` writes the state, with a fingerprint of the
   settings that shape the computation (`run.settings`), when the run reaches
   its last step. `--restart` builds the run from its own command line, loads
-  the file over it and reports an exact continuation or a warm start. `--years`
-  counts from the restart; step, year and month numbers go on from the file's.
+  the file over it and reports an exact continuation or a warm start, and what became of
+  the monthly normals. `--years` counts from the restart; step, year and month numbers go
+  on from the file's.
+
+## Monthly normals (`fms-climatology`, `fms-sim`)
+
+A run keeps rolling monthly normals of six fields on the climate grid. They are read from
+the run's samples and never fed back, so they cannot change a run (O-96).
+
+- **Fields** (`NORMAL_FIELDS`): `atm.surface_air_temperature`, `atm.precipitation`,
+  `atm.snowfall`, `atm.evaporation`, `land.soil_water` and `land.snow`. The first, second,
+  fifth and sixth are what the terrain-grid climate reads.
+- **Sampling.** The run's sample loop (four samples a solar day, or as near as whole steps
+  allow, and the run's last step) adds one sample of the six fields to the month open. The
+  normals sit outside the stepper: a run is the same with or without them, on any window.
+- **Months.** A year is 12 equal months by steps, counted from the run's first step (the
+  March equinox): month `m` ends at step `round(m × steps_per_year / 12)`. This is the rule
+  of `monthly_zonal.csv`. A sample is added to the open month, then the month closes if the
+  sample's step has reached its end. The months are the model's own, not the calendar's
+  (O-94).
+- **Means.** A month's mean is the plain mean of its samples: their sum in arrival order
+  over their number. A normal is the plain mean of the year-means held, each year weighing
+  the same, summed oldest first. Every sum has a fixed order, so a normal does not depend
+  on the storage's layout or on where a run was split. A month closed with no samples
+  records nothing.
+- **Window.** `--normal-years N` (default 2): each month keeps its last `N` years' means,
+  and the oldest drops out once `N` are held. Each month counts its own years. A normal
+  exists once every month holds a year; `monthly_normals.csv` and the terrain-grid climate
+  are written only then (O-93).
+- **A partial month is not a year.** A window that starts empty in the middle of a month
+  leaves that month out: its samples up to the month's end are dropped and its close
+  records nothing. A start on a month's end, step 0 included, records its first month.
+
+**Restart files.** `--save-restart` saves the normals beside the state; `--restart` loads
+them into a run built with the same grid.
+
+- **Arrays.** `climatology.meta` (format version 1, cells, window, number of fields, the
+  open month's sample count, twelve year-counts); per field `climatology.<field>.open` (the
+  open month's sums) and `climatology.<field>.years` (the year-means, month by month,
+  oldest first, unused slots zero); `climatology.run_clock` (steps in the year, the step of
+  the last sample taken, months closed, and 1 if the month in progress is left out, else
+  0).
+- **Exact continuation only.** The normals are loaded only when the stepper loads with no
+  adaptation. A warm start begins an empty window, as does a file with no normals (an older
+  file).
+- **Bit for bit.** A run that saves and goes on gives the normals of one that never
+  stopped, wherever it was split.
+- **Where the save sits.** At the run's last step. If that step is a regular sample, the
+  state is saved after its sample; otherwise before it, so the file holds what a run going
+  on past that step would hold.
+- **Loading an exact continuation.**
+  - A file saved for another number of steps in the year, or lacking one of the six fields,
+    gives an empty window.
+  - A file with another window keeps, for every month, the newest years that fit. Extra
+    fields in the file are ignored.
+  - The clock must square with the run's start: the same steps in the year, a step at or
+    before the start by less than the shortest month, and the months closed those that end
+    by it. A clock that does not, a clock without its normals (or the reverse), another
+    format version or cell count, and an array of the wrong length are refused. The window
+    then starts empty.
+  - A clock of three values (an older file) leaves nothing out.
+
+**`monthly_normals.csv`**: `month,cell,years,<the six fields>`. `month` is 1 to 12 from the
+March equinox, `cell` a climate cell, `years` the years held of that month; each field's
+normal has 7 significant digits. Rows run by month, then cell.
+
+## Climate on the terrain grid (`fms-climatology`, `fms-sim`)
+
+Once the normals hold every month, `fms-climate run` puts them on the terrain grid, month
+by month, and reads off Köppen–Geiger classes and biomes. Every month and every quantity
+is computed per terrain cell, so nothing depends on the thread count. What it adds over
+the climate grid is in O-97, and the grid's cost in O-101.
+
+**Downscaling** (`downscale`, `terrain_climate`). Each terrain cell has a parent climate
+cell (the one holding its centre) and three climate cells around it with barycentric
+weights.
+
+- **Land** is where the world's sea mask says so (`terrain.sea` is 0), a dry depression
+  below sea level included.
+- **Temperature**: `T_f = Σ_k w_k (T_k + Γ (z_k − z_f))` over the three cells. `Γ` is the
+  lapse rate (K/m, positive where colder higher), `z_k` the height cell `k`'s temperature
+  belongs to (the terrain the atmosphere sees there, after `--terrain-smoothing` passes)
+  and `z_f` the terrain cell's own height: its elevation on land, below sea level
+  included, and 0 at sea. At `Γ = 0` this is plain interpolation bit for bit, and a
+  field linear in height comes back exactly.
+- **The run's lapse rate** is one rate for every climate cell: `surface_layer.air_lapse_rate`
+  (0.0065 K/m), the rate with which the model itself brings the bottom layer's air to the
+  surface. Where that is 0 (the dry adiabat) it is `g / c_p`, the planet's gravity over the
+  gas's heat capacity.
+- **Precipitation** is spread by `Spread::Conserving`: interpolation, then one factor per
+  climate cell on its children so that their area-weighted mean is the climate cell's
+  value. It keeps each climate cell's mean and so the global total (a climate cell counts
+  with its children's area, O-110), and a non-negative field stays so. Where a climate
+  cell's value is negative, or its interpolated children's mean is not positive, every
+  child takes the parent's value. Two other spreads, `Parent` (each child takes its
+  parent's value) and `Interpolated`, are used by `fms-climate observed`.
+- **Soil water and snow** are held per unit area of the whole climate cell. The land
+  tile's rule reads them per unit area of land: the barycentric mean of the quantity over
+  the barycentric mean of the land fraction. Where that mean is not positive, it is the
+  parent's quantity over its land fraction, and 0 where the parent has no land. Soil
+  wetness is soil water over the soil's capacity (`land.soil_water_capacity`), clamped to
+  0..1. Both are 0 on sea cells.
+- **Parent ties.** A terrain cell exactly between two climate cells takes its parent
+  by round-off (O-109).
+
+**Köppen–Geiger classes** (`koppen`). The criteria are Peel et al.'s (2007), Table 1,
+with precipitation in mm and temperature in °C. Land cells only; sea is 0.
+
+- **Terms.** MAP the year's precipitation, MAT the mean of the twelve months; `Thot` and
+  `Tcold` the warmest and coldest month; `Tmon10` the months above 10; `Pdry` the driest
+  month. `Psdry`, `Pswet`, `Pwdry` and `Pwwet` are the driest and wettest month of summer
+  and of winter. `Pth` is 2·MAT if 70% of MAP falls in winter, 2·MAT + 28 if 70% falls in
+  summer, else 2·MAT + 14.
+- **Order.** B first, then A, then E, then C and D.
+  - B: MAP < 10·`Pth`. W if MAP < 5·`Pth`, else S. h if MAT ≥ 18, else k.
+  - A: `Tcold` ≥ 18. f if `Pdry` ≥ 60; m if not f and `Pdry` ≥ 100 − MAP/25; else w.
+  - C: `Thot` > 10 and 0 < `Tcold` < 18. D: `Thot` > 10 and `Tcold` ≤ 0.
+  - C and D, second letter: s if `Psdry` < 40 and `Psdry` < `Pwwet`/3; w if `Pwdry` <
+    `Pswet`/10; else f. Where both hold, w if summer's precipitation exceeds winter's,
+    else s.
+  - C and D, third letter: a if `Thot` ≥ 22; b if not a and `Tmon10` ≥ 4; d (D only) if
+    neither and `Tcold` < −38; else c.
+  - E: `Thot` < 10. T if `Thot` > 0, else F.
+- **Halves.** Summer and winter are the warmer and the cooler of two fixed six-month
+  halves. The run's months count from the March equinox, so its halves are months 0–5 and
+  6–11. Summer is the half with the higher mean temperature; on an exact tie, the half
+  that starts first.
+- **Totals.** Monthly precipitation totals are taken over a twelfth of Earth's year
+  (365.2422 / 12 days) on any planet, because the thresholds are in mm per Earth month
+  (O-95). The model's months against calendar months: O-94.
+- **Decisions where the paper is silent.** "70% of MAP" is at least 70%. A year with no
+  precipitation takes the 2·MAT + 14 rule. `Thot` of exactly 10 is E. Negative
+  precipitation counts as 0.
+
+**Biomes** (`biome`). A biome is an output only, read off a year of monthly temperature,
+soil wetness and snow. There are twelve: ice, tundra, boreal forest, temperate forest,
+temperate grassland, Mediterranean, tropical rainforest, tropical seasonal forest,
+savanna, xeric shrubland, hot desert and cold desert; sea is 0.
+
+- **The rule, in order.**
+  1. Ice: `Thot` ≤ 0, or snow of at least `snow_cover` lies in every month.
+  2. Tundra: no growing month, or `Thot` ≤ `tree_line`. A growing month is at least
+     `growing_temperature` warm with less snow than `snow_cover`.
+  3. Hot desert or cold desert where the moisture index `M` < `desert`: hot where MAT ≥
+     `hot`.
+  4. Xeric shrubland where `M` < `shrubland`.
+  5. By thermal zone. Tropical where `Tcold` ≥ `tropical`; boreal where fewer than
+     `boreal_months` months are above `tree_line`; temperate otherwise.
+     - Tropical: rainforest from `rainforest`, seasonal forest from `seasonal_forest`,
+       else savanna.
+     - Temperate: forest from `forest`, else Mediterranean with a dry summer, else
+       grassland.
+     - Boreal: forest from `forest`, else grassland.
+- **Moisture index** `M`: the mean over the growing months of
+  `min(1, soil wetness / free_evaporation)`, the share of the atmosphere's demand the soil
+  can meet. It is NaN where a land cell has no growing month.
+- **Dry summer** is the Köppen class's second letter being `s` (Cs and Ds). The rule takes
+  from Köppen only that flag and the thermal limits.
+- **No half-years.** Rotating the twelve months leaves the biome and `M` unchanged,
+  exactly.
+- **Numbers.**
+  - From Köppen (Peel et al. 2007, Table 1): `tree_line` 10 °C, `tropical` and `hot`
+    18 °C, `boreal_months` 4.
+  - From the model's land: `free_evaporation` 0.75 (`land.critical_wetness`) and
+    `snow_cover` 10 kg/m² (`land.snow_covering`).
+  - Provisional, after Prentice et al. (1992): `growing_temperature` 5 °C, `desert` 0.18,
+    `shrubland` 0.33, `forest` 0.65, `seasonal_forest` 0.80, `rainforest` 0.95.
+  - A run passes the model's own `free_evaporation` and `snow_cover`. The provisional
+    numbers are not checked against the paper (O-104).
+
+**Fields, maps and tables** (`terrain_climate::register`, `climate_products`).
+
+- **Fields**, on terrain cells and not saved: `climate.temperature` (K, annual mean at the
+  terrain's height), `climate.precipitation` (mm/day, annual mean), `climate.koppen`
+  (1 to 30, 0 on sea) and `climate.biome` (1 to 12, 0 on sea).
+- **Maps**, written by default: `climate.temperature.png`, `climate.precipitation.png`,
+  `climate.koppen.png` and `climate.biome.png`. The class maps colour each land cell by
+  class and the sea pale blue. The Köppen legend has a row per group, A to E; the biome
+  legend one swatch and name per biome.
+- **`koppen.csv`**: `class,code,name,group,land_share,area_km2`, the thirty classes in
+  index order.
+- **`biomes.csv`**: `biome,key,name,land_share,area_km2`, the twelve biomes in index
+  order.
+- **`land_climate.csv`**: one row per land terrain cell:
+  `cell,latitude_deg,longitude_deg,area_km2,height_m,temperature_k,precipitation_mm_day,
+  warmest_month_k,coldest_month_k,koppen,moisture,biome`. The temperature and
+  precipitation are annual means; the class is its code and the biome its key; `moisture`
+  is empty where there is no growing month. Numbers have 7 significant digits and areas
+  use the planet's radius.
+- **Summary lines**: the terrain grid's cells and land share; the land's annual mean
+  surface air temperature on the climate grid (weighted by land fraction) and on the
+  terrain grid, and their difference; the global annual mean precipitation on each grid
+  with its own areas and their ratio; the five Köppen groups' land shares and the five
+  largest classes; the biomes' land shares; the moisture index's area-weighted mean and
+  the share of land with a growing month. Where there is no land, or the normals do not
+  hold every month, a line says so.
+
+## Observed climate (`observed`)
+
+`fms-climate observed` judges the downscaling operator on observed Earth, where the answer
+is known. It runs no model.
+
+- **The file.** `FMSOBS 1 <nlat> <nlon>` on one line, then little-endian `f32` arrays of
+  `nlat × nlon`, latitude south to north, then longitude from −180°: height (m), land
+  share (0–1), then 12 × temperature (K) and 12 × precipitation (mm/day) for the calendar
+  months (January first), then the same two blocks for the model's months. The grid is
+  regular and cell-centred; every value is finite, and temperatures outside 150 to 350 K
+  are refused.
+- **The script.** `scripts/build_observed_climate.py` builds it from ERA5's 1991–2020
+  monthly climatology at 0.25°: 2 m temperature, precipitation, the surface geopotential
+  (height is its value over 9.80665) and the land–sea mask. Each cell is the mean of its
+  four corner points. The model's months are the mean over each twelfth of the year from
+  the March equinox (day 79.0) of the daily series that keeps each calendar month's mean;
+  negative precipitation is set to 0.
+- **The truth.** Each terrain cell takes the area-weighted mean of the file's points
+  inside it; it is land if its land share is at least ½. The coarse climate is the truth's
+  area mean on the climate grid, which the operator brings back. Errors are downscaled
+  minus truth, weighted by area over land, and carry no model error.
+- **Temperature** is brought back at no rate, at `--lapse-rate` and at the best-fit rate:
+  the area-weighted least-squares slope through the origin of (truth − plain interpolation)
+  on (interpolated coarse height − own height), over land. The fit is also made by month
+  and by latitude band. Errors are the annual and monthly RMS and bias, for all land, six
+  latitude bands, three classes of the height difference (under 100 m, 100 to 500 m, over
+  500 m), and coast and interior.
+- **Precipitation** is brought back by each of the three spreads: the annual RMS, mean
+  absolute error and bias, the monthly RMS, and the relative error of the global and land
+  totals. The observed rain's spread over land is the scale for them.
+- **Classes.** The truth is classified by the model's months (halves from the March
+  equinox, totals over twelfths of Earth's year) and by the calendar months (summer half
+  April to September, totals over each month's days), as in O-94. The climate returned
+  from the climate grid, temperature at `--lapse-rate` and conserving rain, is classified
+  too: its agreement with the model months' classes is the ceiling of what the operator
+  can reach. Two other returns are scored beside it (no lapse rate, and the parent
+  spread). Agreement is the share of land with the same class and with the same first
+  letter. Peel et al.'s land shares are printed beside, never asserted.
+- **Outputs**, in `<out-dir>/observed/`: `summary.txt`; `temperature.csv`,
+  `lapse_rate_fit.csv`, `precipitation.csv`; `koppen_shares.csv`, `koppen_agreement.csv`,
+  `koppen_disagreements.csv`; four maps (observed annual temperature and precipitation,
+  the temperature error at the fixed rate and the conserving precipitation's error);
+  `koppen_observed.png` and `koppen_returned.png`; and three tables in `land_climate.csv`'s
+  format, without the biome columns: `land_climate.csv` (the model months' classes),
+  `land_climate_calendar.csv` (the calendar months' classes, the model months' annual
+  values) and `land_climate_returned.csv` (the returned climate's classes and its own
+  values).
+- **The reference.** `land_climate.csv` is what `scripts/koppen_agreement.py` scores a
+  run's `land_climate.csv` against, cell by cell and by area, on the same terrain grid.
 
 ## Climate run and spin-up (`fms-cli`)
 
