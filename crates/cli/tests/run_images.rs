@@ -1,7 +1,8 @@
 //! The images `fms-climate run` writes, run as the real binary on the
 //! smallest world (162 cells, a 20-day year, a year and a tenth in true
-//! time): four final-year mean maps by default, and with `--all-images` the
-//! GIF, the charts and the other maps as well.
+//! time): four final-year mean maps and the terrain-grid climate's three maps
+//! by default, and with `--all-images` the GIF, the charts and the other maps
+//! as well.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -89,6 +90,9 @@ fn a_default_run_writes_four_maps_and_all_images_writes_the_rest() {
         "atm.precipitation.png",
         "atm.evaporation.png",
         "land.ice_sheet.png",
+        "climate.temperature.png",
+        "climate.precipitation.png",
+        "climate.koppen.png",
     ]
     .into_iter()
     .map(String::from)

@@ -373,3 +373,122 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     let hash = fnv1a(&read(&normals_csv(&dir.join(&unsplit("5")))));
     assert_eq!(hash, PINNED, "monthly_normals.csv hashes to {hash:#018x}");
 }
+
+/// The share of the land in `summary.txt`'s terrain-grid line, in percent.
+fn land_percent(summary: &str) -> f64 {
+    let line = summary
+        .lines()
+        .find(|l| l.starts_with("Terrain grid: "))
+        .unwrap_or_else(|| panic!("no terrain-grid line: {summary}"));
+    let after = line.split("land ").nth(1).unwrap();
+    after.split('%').next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn the_run_writes_its_terrain_climate() {
+    let dir = TempDir::new("terrain");
+    let file = |name: &str| dir.join(&format!("{name}.fmsrst"));
+    let land = ["--continent"];
+    // A run of two and a half years with land, the same run split mid-month
+    // (step 504, in month 13), and one without land.
+    run_all(&[
+        (
+            dir.join("unsplit"),
+            with_file(
+                &[&land[..], &["--years", "2.5", "--save-restart"]].concat(),
+                &file("unsplit"),
+            ),
+        ),
+        (
+            dir.join("first"),
+            with_file(
+                &[&land[..], &["--years", "1.05", "--save-restart"]].concat(),
+                &file("first"),
+            ),
+        ),
+        (dir.join("sea"), vec!["--years".into(), "1.1".into()]),
+    ]);
+    let mut second = with_file(&[&land[..], &["--restart"]].concat(), &file("first"));
+    second.extend(["--years".to_owned(), "1.45".to_owned()]);
+    let report = run_all(&[(dir.join("second"), second)]).remove(0);
+    assert!(
+        report.contains("restart: an exact continuation"),
+        "{report}"
+    );
+
+    let climate = |run: &str, name: &str| dir.join(run).join("climate").join(name);
+    for png in [
+        "climate.temperature.png",
+        "climate.precipitation.png",
+        "climate.koppen.png",
+    ] {
+        for run in ["unsplit", "sea"] {
+            assert!(climate(run, png).exists(), "{run}: no {png}");
+        }
+    }
+
+    // koppen.csv: thirty classes whose shares of the land sum to 1.
+    let koppen = text(&climate("unsplit", "koppen.csv"));
+    let rows: Vec<&str> = koppen.lines().collect();
+    assert_eq!(rows[0], "class,code,name,group,land_share,area_km2");
+    assert_eq!(rows.len(), 31);
+    let share = |row: &str| -> f64 { row.split(',').nth(4).unwrap().parse().unwrap() };
+    let total: f64 = rows[1..].iter().map(|r| share(r)).sum();
+    assert!((total - 1.0).abs() < 1e-5, "the shares sum to {total}");
+
+    // land_climate.csv: one row per land terrain cell (of 642), distinct,
+    // their area the summary's share of the land.
+    let summary = text(&climate("unsplit", "summary.txt"));
+    let land_climate = text(&climate("unsplit", "land_climate.csv"));
+    let mut lines = land_climate.lines();
+    assert_eq!(
+        lines.next().unwrap(),
+        "cell,latitude_deg,longitude_deg,area_km2,height_m,temperature_k,\
+         precipitation_mm_day,warmest_month_k,coldest_month_k,koppen"
+    );
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
+    assert!(
+        !rows.is_empty() && rows.len() < 642,
+        "{} land rows",
+        rows.len()
+    );
+    let cells: std::collections::BTreeSet<usize> =
+        rows.iter().map(|r| r[0].parse().unwrap()).collect();
+    assert_eq!(cells.len(), rows.len());
+    assert!(cells.iter().all(|&c| c < 642));
+    let area: f64 = rows.iter().map(|r| r[3].parse::<f64>().unwrap()).sum();
+    let sphere = 4.0 * std::f64::consts::PI * 6371.0_f64.powi(2);
+    let percent = 100.0 * area / sphere;
+    assert!(
+        (percent - land_percent(&summary)).abs() <= 0.006,
+        "land rows cover {percent}% of the area: {summary}"
+    );
+    assert!(
+        summary.contains("Köppen groups, share of the land: A "),
+        "{summary}"
+    );
+
+    // A split run writes the same tables.
+    for name in ["koppen.csv", "land_climate.csv"] {
+        assert_same(&climate("unsplit", name), &climate("second", name));
+    }
+
+    // Without land: no land rows, and the summary says so.
+    let sea = text(&climate("sea", "land_climate.csv"));
+    assert_eq!(sea.lines().count(), 1, "{sea}");
+    let summary = text(&climate("sea", "summary.txt"));
+    assert!(
+        summary.contains("Land surface air temperature: no land")
+            && summary.contains("Köppen classes: no land"),
+        "{summary}"
+    );
+
+    // The pinned terrain-grid climate of the two-and-a-half-year run with
+    // land (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
+    // --ocean-jumps 0 --continent --years 2.5`, the default window of two
+    // years), taken when the stage was built (M3 steps 1.3 and 3.2).
+    // Re-pinned only when the model's physics or the downscaling changes.
+    const PINNED: u64 = 0xf08b_0463_7450_95c6;
+    let hash = fnv1a(&read(&climate("unsplit", "land_climate.csv")));
+    assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
+}

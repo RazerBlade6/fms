@@ -25,14 +25,18 @@
 use fms_atmos::CellField;
 use fms_climatology::monthly::{MonthlyNormals, Restored};
 
-/// The physics' cell fields whose monthly normals a run keeps, in order.
+use crate::terrain_climate;
+
+/// The physics' cell fields whose monthly normals a run keeps, in order: the
+/// four the terrain-grid climate reads ([`crate::terrain_climate`]'s names)
+/// and snowfall and evaporation.
 pub const NORMAL_FIELDS: [&str; 6] = [
-    "atm.surface_air_temperature",
-    "atm.precipitation",
+    terrain_climate::TEMPERATURE,
+    terrain_climate::PRECIPITATION,
     "atm.snowfall",
     "atm.evaporation",
-    "land.soil_water",
-    "land.snow",
+    terrain_climate::SOIL_WATER,
+    terrain_climate::SNOW,
 ];
 
 /// Name of the clock's array in a restart file.

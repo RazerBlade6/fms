@@ -4,7 +4,10 @@
 //! (orbit, CO₂, surface pressure). Spins up, then averages the final year: zonal means, a global
 //! summary with the planet's energy and water budgets, and four annual-mean
 //! maps ([`RUN_MAPS`]; with `--all-images`, every map, the charts and the
-//! GIF), in `output/climate/`. Every step it watches the inversions over the
+//! GIF), in `output/climate/`. It keeps monthly normals
+//! ([`fms_sim::normals`]) and, once they hold every month, writes the climate
+//! on the terrain grid from them: three maps, `koppen.csv` and
+//! `land_climate.csv` ([`crate::climate_products`]). Every step it watches the inversions over the
 //! bottom layer ([`crate::inversions`]). On request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
 //! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
@@ -34,7 +37,7 @@ use fms_grid::operators::{for_each_mut, for_each_mut2, splits};
 use fms_ocean::{
     EddyParams, EkmanParams, GyreParams, IceParams, JumpLayers, OceanParams, WET_OCEAN_FRACTION,
 };
-use fms_sim::{RunNormals, month_end_step};
+use fms_sim::{RunNormals, TerrainClimate, TerrainClimateSettings, month_end_step};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -571,7 +574,10 @@ const OCEAN_MAPS: [&str; 3] = [
 ];
 
 /// The maps `run` writes by default, without `--all-images`: these
-/// final-year means, by field name. Later steps of M3 add to it.
+/// final-year means, by field name. The terrain-grid climate's three maps
+/// (`climate.temperature`, `climate.precipitation`, `climate.koppen`), from
+/// the monthly normals, are written by default as well, outside this list
+/// ([`crate::climate_products::write()`]). Later steps of M3 add to it.
 const RUN_MAPS: [&str; 4] = [
     "rad.surface_temperature",
     "atm.precipitation",
@@ -887,6 +893,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             0.0,
         )
         .map_err(|e| e.to_string())?;
+    // The terrain-grid climate's fields, written at the end from the normals.
+    let climate_fields =
+        fms_sim::terrain_climate::register(&mut world.fields).map_err(|e| e.to_string())?;
     let world = world;
 
     // Start from the single column's equilibrium, at rest, with its
@@ -1828,6 +1837,41 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             final_year("atm.precipitation")[0],
         ],
     ));
+    // The climate on the terrain grid, from the normals: the bottom layer's
+    // air brought to each terrain cell's height along the lapse rate the
+    // model brings it to the surface with (0 there is the dry adiabat).
+    if normals.normals().is_complete() {
+        let started = Instant::now();
+        let rate = params.surface_layer.air_lapse_rate;
+        let lapse_rate = if rate == 0.0 {
+            planet_params.gravity / si.model().gas().heat_capacity
+        } else {
+            rate
+        };
+        let settings = TerrainClimateSettings {
+            lapse_rate,
+            soil_capacity: params.land.soil_water_capacity,
+        };
+        let terrain = TerrainClimate::new(&world, normals.normals(), &height, &settings)?;
+        let climate_grid = crate::climate_products::ClimateGridMeans::new(normals.normals())?;
+        summary.push_str(&crate::climate_products::write(
+            &world,
+            &climate_fields,
+            &terrain,
+            &climate_grid,
+            &out.dir,
+            &args.image,
+            "ANNUAL MEAN OF THE MONTHLY NORMALS",
+        )?);
+        println!(
+            "terrain climate: {:.1} s, its maps and tables included",
+            started.elapsed().as_secs_f64()
+        );
+    } else {
+        summary.push_str(
+            "Terrain-grid climate: not written, as the monthly normals do not hold every month\n",
+        );
+    }
     if let Some(line) = transport {
         summary.push_str(&line);
     }
