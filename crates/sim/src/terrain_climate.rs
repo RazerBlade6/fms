@@ -24,14 +24,21 @@
 //!   of the twelve precipitation rates as totals over Earth's months
 //!   ([`monthly_totals`]), with the halves months 0–5 and 6–11
 //!   (`half_start = 0`). Sea cells are 0.
+//! - Biome: on land cells, [`biome::classify`] of the twelve temperatures
+//!   (°C), soil wetnesses and snows above, with
+//!   [`TerrainClimateSettings::biome`]'s limits; the summer is dry exactly
+//!   when the cell's Köppen class has `s` as its second letter (Cs and Ds).
+//!   The moisture index is [`biome::moisture`]'s, NaN on a land cell with no
+//!   growing month. Sea cells are 0 in both.
 //!
 //! Every month and every quantity is computed per terrain cell, so the result
 //! does not depend on the thread count.
 //!
-//! [`register`] adds the fields a map or a viewer reads (the annual means and
-//! the classes) and [`TerrainClimate::publish`] writes them. They are
+//! [`register`] adds the fields a map or a viewer reads (the annual means,
+//! the Köppen classes and the biomes) and [`TerrainClimate::publish`] writes them. They are
 //! registered by whoever runs a climate, not by [`World::new`].
 
+use fms_climatology::biome::{self, Biome, BiomeParams};
 use fms_climatology::downscale::{self, Spread};
 use fms_climatology::koppen::{Koppen, classify, monthly_totals};
 use fms_climatology::monthly::MonthlyNormals;
@@ -65,6 +72,35 @@ pub struct TerrainClimateSettings {
     /// Capacity of the soil's water (kg m⁻²): soil water over this is the
     /// soil's wetness.
     pub soil_capacity: f64,
+    /// The limits of the biome rule.
+    pub biome: BiomeParams,
+}
+
+impl TerrainClimateSettings {
+    /// The settings with the biome rule's default limits
+    /// ([`BiomeParams::default`]).
+    pub fn new(lapse_rate: f64, soil_capacity: f64) -> Self {
+        Self {
+            lapse_rate,
+            soil_capacity,
+            biome: BiomeParams::default(),
+        }
+    }
+}
+
+/// Whether a Köppen class has a dry summer: `s` is its second letter (Csa,
+/// Csb, Csc, Dsa, Dsb, Dsc, Dsd).
+pub fn dry_summer(class: Koppen) -> bool {
+    matches!(
+        class,
+        Koppen::Csa
+            | Koppen::Csb
+            | Koppen::Csc
+            | Koppen::Dsa
+            | Koppen::Dsb
+            | Koppen::Dsc
+            | Koppen::Dsd
+    )
 }
 
 /// A run's climate on the terrain grid, from its monthly normals.
@@ -88,6 +124,11 @@ pub struct TerrainClimate {
     pub snow: Vec<Vec<f64>>,
     /// [`Koppen::index`] on land, 0 on sea.
     pub koppen: Vec<u8>,
+    /// [`Biome::index`] on land, 0 on sea.
+    pub biome: Vec<u8>,
+    /// The moisture index ([`biome::moisture`]) on land, NaN where a land
+    /// cell has no growing month; 0 on sea.
+    pub moisture: Vec<f64>,
 }
 
 /// The twelve normals of a field, or a sentence naming what is wrong.
@@ -219,17 +260,36 @@ impl TerrainClimate {
             &snow_normals,
         );
 
-        let koppen = (0..n_fine)
+        let params = settings.biome;
+        let classes: Vec<(u8, u8, f64)> = (0..n_fine)
             .into_par_iter()
             .map(|c| {
                 if !land[c] {
-                    return 0;
+                    return (0, 0, 0.0);
                 }
-                let t: [f64; MONTHS] = std::array::from_fn(|m| temperature[m][c] - ZERO_CELSIUS);
-                let rate: [f64; MONTHS] = std::array::from_fn(|m| precipitation[m][c]);
-                classify(&t, &monthly_totals(&rate), 0).index()
+                let of = |months: &[Vec<f64>]| -> [f64; MONTHS] {
+                    std::array::from_fn(|m| months[m][c])
+                };
+                let t = of(&temperature).map(|t| t - ZERO_CELSIUS);
+                let class = classify(&t, &monthly_totals(&of(&precipitation)), 0);
+                let (wetness, snow) = (of(&soil_wetness), of(&snow));
+                let year = biome::Climate {
+                    temperature: &t,
+                    soil_wetness: &wetness,
+                    snow: &snow,
+                    dry_summer: dry_summer(class),
+                };
+                let moisture = biome::moisture(&year, &params).unwrap_or(f64::NAN);
+                (
+                    class.index(),
+                    biome::classify(&year, &params).index(),
+                    moisture,
+                )
             })
             .collect();
+        let koppen = classes.iter().map(|c| c.0).collect();
+        let biome = classes.iter().map(|c| c.1).collect();
+        let moisture = classes.iter().map(|c| c.2).collect();
 
         Ok(Self {
             land,
@@ -239,6 +299,8 @@ impl TerrainClimate {
             soil_wetness,
             snow,
             koppen,
+            biome,
+            moisture,
         })
     }
 
@@ -282,8 +344,29 @@ impl TerrainClimate {
             .collect()
     }
 
-    /// Write the annual means and the classes into the fields [`register`]
-    /// added to `world`'s registry.
+    /// Each biome's share of the land's area (terrain-cell areas), all twelve
+    /// in [`Biome::ALL`]'s order. All zeros where there is no land.
+    pub fn biome_shares(&self, world: &World) -> Vec<(Biome, f64)> {
+        let areas = &world.terrain.geometry.cell_areas;
+        let mut sums = [0.0; 12];
+        let mut land = 0.0;
+        for ((&class, &is_land), &a) in self.biome.iter().zip(&self.land).zip(areas) {
+            if is_land {
+                land += a;
+                if let Some(b) = Biome::from_index(class) {
+                    sums[usize::from(b.index()) - 1] += a;
+                }
+            }
+        }
+        Biome::ALL
+            .iter()
+            .zip(sums)
+            .map(|(&b, s)| (b, if land > 0.0 { s / land } else { 0.0 }))
+            .collect()
+    }
+
+    /// Write the annual means, the Köppen classes and the biomes into the
+    /// fields [`register`] added to `world`'s registry.
     pub fn publish(&self, world: &World, fields: &ClimateFields) {
         world
             .fields
@@ -301,6 +384,9 @@ impl TerrainClimate {
         {
             *out = f64::from(k);
         }
+        for (out, &b) in world.fields.write(fields.biome).iter_mut().zip(&self.biome) {
+            *out = f64::from(b);
+        }
     }
 }
 
@@ -313,10 +399,13 @@ pub struct ClimateFields {
     pub precipitation: FieldId<f64>,
     /// Köppen–Geiger class ([`Koppen::index`]), 0 on sea.
     pub koppen: FieldId<f64>,
+    /// Biome ([`Biome::index`]), 0 on sea.
+    pub biome: FieldId<f64>,
 }
 
 /// Register the terrain-grid climate's fields: `climate.temperature`,
-/// `climate.precipitation` and `climate.koppen`, on terrain cells, not
+/// `climate.precipitation`, `climate.koppen` and `climate.biome`, on terrain
+/// cells, not
 /// persistent. Called by whoever runs a climate.
 pub fn register(fields: &mut FieldRegistry) -> Result<ClimateFields, FieldError> {
     let derived = |name, description, units| FieldSpec {
@@ -361,6 +450,14 @@ pub fn register(fields: &mut FieldRegistry) -> Result<ClimateFields, FieldError>
             },
             0.0,
         )?,
+        biome: fields.register(
+            FieldSpec {
+                valid_range: Some((0.0, 12.0)),
+                color_scale: ColorScale::Categorical,
+                ..derived("climate.biome", "Biome (1 to 12); 0 on sea", "")
+            },
+            0.0,
+        )?,
     })
 }
 
@@ -372,10 +469,11 @@ mod tests {
     use std::collections::BTreeSet;
 
     const LAPSE: f64 = 6.5e-3;
-    const SETTINGS: TerrainClimateSettings = TerrainClimateSettings {
-        lapse_rate: LAPSE,
-        soil_capacity: 150.0,
-    };
+    const CAPACITY: f64 = 150.0;
+
+    fn settings() -> TerrainClimateSettings {
+        TerrainClimateSettings::new(LAPSE, CAPACITY)
+    }
 
     fn small_world() -> World {
         World::new(WorldConfig {
@@ -463,6 +561,13 @@ mod tests {
         })
     }
 
+    /// FNV-1a over bytes.
+    fn hash_bytes(values: &[u8]) -> u64 {
+        values.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &v| {
+            (h ^ u64::from(v)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
     fn bits(values: &[Vec<f64>]) -> Vec<Vec<u64>> {
         values
             .iter()
@@ -485,7 +590,7 @@ mod tests {
         let t0 = |m: usize| 302.0 + 10.0 * season(m);
         let rain = 3.0;
         let normals = normals_of(&w, &|c, m| [t0(m) - LAPSE * seen[c], rain, 0.0, 0.0]);
-        let tc = TerrainClimate::new(&w, &normals, &seen, &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &normals, &seen, &settings()).unwrap();
         let mut largest: f64 = 0.0;
         for m in 0..MONTHS {
             for (c, &t) in tc.temperature[m].iter().enumerate() {
@@ -564,7 +669,7 @@ mod tests {
             }
         });
         let normals = synthetic(&w);
-        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
         let mf = mirror(&w.terrain);
         let areas = &w.terrain.geometry.cell_areas;
         let (mut land, mut differ, mut cells) = (0.0, 0.0, 0);
@@ -595,7 +700,7 @@ mod tests {
         let mut w = small_world();
         w.set_idealized_continent();
         let normals = synthetic(&w);
-        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
         let p = normals
             .normals(normals.field(PRECIPITATION).unwrap())
             .unwrap();
@@ -622,7 +727,7 @@ mod tests {
             let normals = normals_of(&w, &|c, m| {
                 [t + 5.0 * season(m), p, 100.0 * land[c], 50.0 * land[c]]
             });
-            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
             assert!(tc.land.iter().any(|&l| l) && tc.land.iter().any(|&l| !l));
             for c in 0..tc.land.len() {
                 if tc.land[c] {
@@ -652,7 +757,7 @@ mod tests {
         let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
         for (per_land, wetness) in [(60.0, 0.4), (450.0, 1.0)] {
             let normals = normals_of(&w, &|c, _| [288.0, 2.0, per_land * land[c], 0.0]);
-            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &SETTINGS).unwrap();
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
             for m in 0..MONTHS {
                 for (c, &v) in tc.soil_wetness[m].iter().enumerate() {
                     if tc.land[c] {
@@ -677,7 +782,7 @@ mod tests {
             incomplete.add(&[&zeros, &zeros, &zeros, &zeros]);
             incomplete.close_month(m);
         }
-        let e = TerrainClimate::new(&w, &incomplete, &seen(&w), &SETTINGS).unwrap_err();
+        let e = TerrainClimate::new(&w, &incomplete, &seen(&w), &settings()).unwrap_err();
         assert!(e.contains("not complete") && e.contains("11"), "{e}");
 
         let mut lacking = MonthlyNormals::new(&[TEMPERATURE, PRECIPITATION, SOIL_WATER], n, 1);
@@ -685,7 +790,7 @@ mod tests {
             lacking.add(&[&zeros, &zeros, &zeros]);
             lacking.close_month(m);
         }
-        let e = TerrainClimate::new(&w, &lacking, &seen(&w), &SETTINGS).unwrap_err();
+        let e = TerrainClimate::new(&w, &lacking, &seen(&w), &settings()).unwrap_err();
         assert!(e.contains("lack") && e.contains(SNOW), "{e}");
     }
 
@@ -696,7 +801,7 @@ mod tests {
         let run = || {
             let mut w = small_world();
             w.set_idealized_continent();
-            let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+            let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
             let mut out = Vec::new();
             for months in [
                 &tc.temperature,
@@ -707,6 +812,8 @@ mod tests {
                 out.extend(bits(months));
             }
             out.push(tc.koppen.iter().map(|&k| u64::from(k)).collect());
+            out.push(tc.biome.iter().map(|&b| u64::from(b)).collect());
+            out.push(tc.moisture.iter().map(|x| x.to_bits()).collect());
             out.push(
                 TerrainClimate::annual(&tc.temperature)
                     .iter()
@@ -728,15 +835,28 @@ mod tests {
     #[test]
     fn the_pinned_result_is_unchanged() {
         // The idealized continent on the small world with the synthetic
-        // climate; taken when the stage was built (M3 steps 1.3 and 3.2).
-        const PINNED: [u64; 2] = [0x8d06_0b09_70a6_8c6d, 0x85a1_540e_6fdf_7019];
+        // climate. The Köppen classes (as `f64`) and the annual temperature
+        // were taken when the stage was built (M3 steps 1.3 and 3.2); the
+        // biomes and the Köppen classes as bytes when the biomes were added
+        // (M3 step 4.2). The second hash of the classes exists because the
+        // first is of their values as `f64`, whose low 48 bits are zero for a
+        // small integer: only its top 16 bits depend on the classes. The
+        // byte hashes are FNV-1a over the indices.
+        const PINNED: [u64; 4] = [
+            0x8d06_0b09_70a6_8c6d,
+            0x85a1_540e_6fdf_7019,
+            0xd5d3_d71e_5405_2605,
+            0xa425_28c3_4375_cf00,
+        ];
         let mut w = small_world();
         w.set_idealized_continent();
-        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
         let classes: Vec<f64> = tc.koppen.iter().map(|&k| f64::from(k)).collect();
         let now = [
             hash(&classes),
             hash(&TerrainClimate::annual(&tc.temperature)),
+            hash_bytes(&tc.biome),
+            hash_bytes(&tc.koppen),
         ];
         let shares: Vec<_> = tc
             .koppen_shares(&w)
@@ -744,7 +864,13 @@ mod tests {
             .filter(|&(_, s)| s > 0.0)
             .map(|(k, s)| format!("{} {:.3}", k.code(), s))
             .collect();
-        eprintln!("pinned: {now:#018x?}; classes {shares:?}");
+        let biome_shares: Vec<_> = tc
+            .biome_shares(&w)
+            .into_iter()
+            .filter(|&(_, s)| s > 0.0)
+            .map(|(b, s)| format!("{} {:.3}", b.key(), s))
+            .collect();
+        eprintln!("pinned: {now:#018x?}; classes {shares:?}; biomes {biome_shares:?}");
         assert_eq!(now, PINNED, "{now:#018x?}");
     }
 
@@ -752,16 +878,23 @@ mod tests {
     #[test]
     fn the_shares_sum_to_one_over_land_and_are_zero_without_it() {
         let mut w = small_world();
-        let ocean = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let ocean = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
         assert!(ocean.land.iter().all(|&l| !l));
         let shares = ocean.koppen_shares(&w);
         assert_eq!(shares.len(), 30);
         assert!(shares.iter().all(|&(_, s)| s == 0.0));
+        let biomes = ocean.biome_shares(&w);
+        assert_eq!(biomes.len(), 12);
+        assert!(biomes.iter().all(|&(_, s)| s == 0.0));
         w.set_idealized_continent();
-        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
         let shares = tc.koppen_shares(&w);
         assert_eq!(shares.iter().map(|s| s.0).collect::<Vec<_>>(), Koppen::ALL);
         let total: f64 = shares.iter().map(|s| s.1).sum();
+        assert!((total - 1.0).abs() < 1e-12, "{total}");
+        let biomes = tc.biome_shares(&w);
+        assert_eq!(biomes.iter().map(|s| s.0).collect::<Vec<_>>(), Biome::ALL);
+        let total: f64 = biomes.iter().map(|s| s.1).sum();
         assert!((total - 1.0).abs() < 1e-12, "{total}");
     }
 
@@ -770,7 +903,7 @@ mod tests {
         let mut w = small_world();
         w.set_idealized_continent();
         let fields = register(&mut w.fields).unwrap();
-        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &SETTINGS).unwrap();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
         tc.publish(&w, &fields);
         assert_eq!(
             *w.fields.read(fields.temperature),
@@ -782,12 +915,127 @@ mod tests {
         );
         let k = w.fields.read(fields.koppen);
         assert!(k.iter().zip(&tc.koppen).all(|(&a, &b)| a == f64::from(b)));
+        let b = w.fields.read(fields.biome);
+        assert!(b.iter().zip(&tc.biome).all(|(&a, &b)| a == f64::from(b)));
         for key in [
             fields.temperature.key(),
             fields.precipitation.key(),
             fields.koppen.key(),
+            fields.biome.key(),
         ] {
             assert_eq!(w.fields.first_invalid(key), None);
         }
+    }
+
+    // 10.
+    #[test]
+    fn each_land_cells_biome_follows_the_rule_on_its_own_months() {
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let tc = TerrainClimate::new(&w, &synthetic(&w), &seen(&w), &settings()).unwrap();
+        let params = BiomeParams::default();
+        let mut found = BTreeSet::new();
+        for c in 0..tc.land.len() {
+            if !tc.land[c] {
+                assert_eq!((tc.biome[c], tc.moisture[c]), (0, 0.0));
+                continue;
+            }
+            let of = |months: &[Vec<f64>]| -> [f64; 12] { std::array::from_fn(|m| months[m][c]) };
+            let t = of(&tc.temperature).map(|t| t - ZERO_CELSIUS);
+            let (wetness, snow) = (of(&tc.soil_wetness), of(&tc.snow));
+            let class = Koppen::from_index(tc.koppen[c]).unwrap();
+            let year = biome::Climate {
+                temperature: &t,
+                soil_wetness: &wetness,
+                snow: &snow,
+                dry_summer: class.code().as_bytes()[1] == b's',
+            };
+            let expected = biome::classify(&year, &params);
+            assert_eq!(tc.biome[c], expected.index(), "cell {c}");
+            match biome::moisture(&year, &params) {
+                Some(m) => assert_eq!(tc.moisture[c].to_bits(), m.to_bits()),
+                None => assert!(tc.moisture[c].is_nan()),
+            }
+            found.insert(expected.key());
+        }
+        eprintln!("biomes {found:?}");
+        assert!(found.len() >= 4, "{found:?}");
+    }
+
+    /// Flat land at 100 m east of 72° W and west of 72° E, sea elsewhere.
+    fn flat_world() -> World {
+        let mut w = small_world();
+        set_terrain(&mut w, |_, lon| {
+            if fms_math::cos(lon) > 0.3 {
+                100.0
+            } else {
+                -3000.0
+            }
+        });
+        w
+    }
+
+    // 11.
+    #[test]
+    fn uniform_wet_and_rainless_climates_are_one_biome_each() {
+        let w = flat_world();
+        let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
+        for (rain, wetness, expected) in [
+            (8.0, 1.0, Biome::TropicalRainforest),
+            (0.0, 0.0, Biome::HotDesert),
+        ] {
+            let normals = normals_of(&w, &|c, _| [300.0, rain, wetness * CAPACITY * land[c], 0.0]);
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
+            assert!(tc.land.iter().filter(|&&l| l).count() > 100);
+            for c in 0..tc.land.len() {
+                let want = if tc.land[c] { expected.index() } else { 0 };
+                assert_eq!(tc.biome[c], want, "cell {c}");
+            }
+            let shares = tc.biome_shares(&w);
+            assert_eq!(shares[usize::from(expected.index()) - 1].1, 1.0);
+        }
+    }
+
+    // 12.
+    #[test]
+    fn a_dry_summer_is_koppens() {
+        // A summer half (months 0–5) 16 K warmer than the winter half, the
+        // soil at half the free-evaporation share (moisture 0.5, between the
+        // shrubland and forest limits). With winter rain and a dry summer the
+        // land is Csa and Mediterranean; with the same rain every month, Cfa
+        // and temperate grassland.
+        let w = flat_world();
+        let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
+        let wetness = 0.5 * BiomeParams::default().free_evaporation;
+        let summer_rain = |m: usize| if m < 6 { 0.2 } else { 3.0 };
+        let even_rain = |_: usize| 3.0;
+        type Rain<'a> = &'a dyn Fn(usize) -> f64;
+        let cases: [(Rain, Koppen, Biome); 2] = [
+            (&summer_rain, Koppen::Csa, Biome::Mediterranean),
+            (&even_rain, Koppen::Cfa, Biome::TemperateGrassland),
+        ];
+        for (rain, class, expected) in cases {
+            let normals = normals_of(&w, &|c, m| {
+                [
+                    288.0 + 8.0 * season(m),
+                    rain(m),
+                    wetness * CAPACITY * land[c],
+                    0.0,
+                ]
+            });
+            let tc = TerrainClimate::new(&w, &normals, &seen(&w), &settings()).unwrap();
+            for c in (0..tc.land.len()).filter(|&c| tc.land[c]) {
+                assert_eq!(tc.koppen[c], class.index(), "cell {c}");
+                assert_eq!(dry_summer(class), class == Koppen::Csa);
+                assert!((tc.moisture[c] - 0.5).abs() < 1e-12, "{}", tc.moisture[c]);
+                assert_eq!(tc.biome[c], expected.index(), "cell {c}");
+            }
+        }
+        let dry: Vec<&str> = Koppen::ALL
+            .iter()
+            .filter(|&&k| dry_summer(k))
+            .map(|k| k.code())
+            .collect();
+        assert_eq!(dry, ["Csa", "Csb", "Csc", "Dsa", "Dsb", "Dsc", "Dsd"]);
     }
 }
