@@ -188,16 +188,22 @@ _Watching; measured at step 1.3 on a busy machine._
 
 ### O-109: A terrain cell on a climate cell's boundary takes its parent by round-off
 
-_Watching; found at step 1.1._
+_Watching; found at step 1.1 and measured on a prototype (branch `m3-ties`, not merged)._
 
-- Both grids are subdivided icosahedra, so some terrain centres lie exactly between two
-  climate centres: 1,062 of 256,002 at the default grids. Which climate cell owns them is
-  decided by round-off (`TwoLevelMap`).
-- A world mirrored through the equator therefore does not get mirrored parents. The
-  terrain statistics, the conserving spread and the land tile's quantities differ there
-  between a world and its mirror, by round-off-sized choices, not round-off-sized values.
-- A tie-break that respects the mesh's symmetries would mend it, and would move every
-  pinned terrain result.
+- Both grids are subdivided icosahedra, alike under the mirror through the equator and the
+  half turn about the axis to 1e-12 rad. So some terrain centres lie exactly between two
+  climate centres: 1,920 of 256,002 at the default grids. Round-off decides which climate
+  cell owns them (`TwoLevelMap`).
+- A world mirrored through the equator therefore does not get mirrored parents: 1,062
+  terrain cells differ, under 890 climate cells. The terrain statistics, the conserving
+  spread and the land tile's quantities differ there between a world and its mirror, and
+  with them a few Köppen classes on the arid boundary.
+- A tie-break by the candidates' positions settles all but 128: terrain centres on the
+  equator, each tied between a climate cell and that cell's own mirror image. Those need a
+  terrain cell shared between two parents.
+- The tie-break moves six pinned results, the larger planet's global means among them
+  (277.36 to 277.38 K). On Earth 948 terrain cells change parent: the land fraction of 299
+  climate cells moves, by up to 0.08, and the mean height of 459, by up to 74 m.
 
 ### O-110: A terrain-grid total counts each climate cell by its children's area
 
