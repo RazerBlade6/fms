@@ -34,8 +34,11 @@
 //!   `half_start = 3` (April to September, as the paper's AMJJAS).
 //! - Summer is the half with the higher mean temperature; on an exact tie, the
 //!   half that begins at `half_start`.
-//! - "70% of MAP" is at least 70%. If both halves hold 70% (only when MAP is
-//!   0), the winter rule applies, the first in the paper's list.
+//! - "70% of MAP" is at least 70%.
+//! - A year with no precipitation takes the "otherwise" rule, 2·MAT + 14,
+//!   where the paper is silent: neither half holds 70% of no rain, and the
+//!   winter rule would class a rainless place with MAT between −7 and 0 as
+//!   without dry season instead of arid.
 //! - Thot exactly 10 falls in no class of the paper; it is E here.
 //! - Negative precipitation counts as 0. Inputs are expected finite; in
 //!   release, a non-finite one gives EF.
@@ -461,11 +464,13 @@ impl Stats {
         }
     }
 
-    /// Pthreshold (mm): "70%" is read as at least 70%, the winter rule first.
+    /// Pthreshold (mm): "70%" is at least 70%; no precipitation, the last rule.
     fn threshold(&self) -> f64 {
-        if 10.0 * self.p_winter >= 7.0 * self.map {
+        // With no precipitation, neither half holds 70% of it.
+        let rainy = self.map > 0.0;
+        if rainy && 10.0 * self.p_winter >= 7.0 * self.map {
             2.0 * self.mat
-        } else if 10.0 * self.p_summer >= 7.0 * self.map {
+        } else if rainy && 10.0 * self.p_summer >= 7.0 * self.map {
             2.0 * self.mat + 28.0
         } else {
             2.0 * self.mat + 14.0
@@ -811,12 +816,16 @@ mod tests {
     }
 
     #[test]
-    fn zero_precipitation_takes_the_winter_rule() {
-        let s = Stats::new(&halves(5.0, 3.0), &[0.0; 12], 0);
-        assert_eq!(s.threshold(), 2.0 * 4.0);
-        assert_eq!(class(halves(5.0, 3.0), [0.0; 12]), Koppen::BWk);
-        // MAT −4: Pthreshold −8, so not B.
-        assert_eq!(class(halves(5.0, -13.0), [0.0; 12]), Koppen::ET);
+    fn zero_precipitation_takes_the_otherwise_rule() {
+        // MAT −3, warm summer: Pthreshold 8, so B, and W.
+        let t = halves(12.0, -18.0);
+        let s = Stats::new(&t, &[0.0; 12], 0);
+        assert_eq!(s.threshold(), 2.0 * -3.0 + 14.0);
+        assert_eq!(class(t, [0.0; 12]), Koppen::BWk);
+        // MAT −10: Pthreshold −6, so not B.
+        let t = halves(15.0, -35.0);
+        assert_eq!(Stats::new(&t, &[0.0; 12], 0).threshold(), -6.0);
+        assert_eq!(class(t, [0.0; 12]), Koppen::Dfb);
     }
 
     #[test]
