@@ -34,6 +34,7 @@ use fms_grid::operators::{for_each_mut, for_each_mut2, splits};
 use fms_ocean::{
     EddyParams, EkmanParams, GyreParams, IceParams, JumpLayers, OceanParams, WET_OCEAN_FRACTION,
 };
+use fms_sim::{RunNormals, month_end_step};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -286,6 +287,10 @@ pub struct ClimateArgs {
     /// over each of the final 12 months.
     #[arg(long)]
     monthly_cells: bool,
+    /// The monthly normals (`monthly_normals.csv`) average each month over
+    /// the run's last N years of it; restart files carry them.
+    #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
+    normal_years: u32,
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files and four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
@@ -1162,18 +1167,28 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let mut si = stepper(model, state, dt, &args.dynamics);
     // Steps, days, years and months count on from a restart's.
     let mut description = description;
-    let start_step = match &args.restart {
+    let window = args.normal_years as usize;
+    let (start_step, mut normals) = match &args.restart {
         Some(path) => {
-            let notes = restart::load(path, &mut si, settings)?;
-            let report = restart::report(path, &si, &notes, per_year, setup.day);
+            let (notes, file) = restart::load(path, &mut si, settings)?;
+            let mut normals = RunNormals::new(nc, window, per_year, si.steps());
+            let loaded = normals.load(|name| restart::array(&file, name));
+            if loaded.is_err() {
+                normals = RunNormals::new(nc, window, per_year, si.steps());
+            }
+            let report = format!(
+                "{}\n{}",
+                restart::report(path, &si, &notes, per_year, setup.day),
+                restart::normals_report(&loaded, &normals)
+            );
             eprintln!("climate: {report}");
             description.push('\n');
             description.push_str(&report);
             let years_run = si.steps() as f64 / per_year as f64;
             check_end_year(years_run + years, &spin_up, saving)?;
-            si.steps()
+            (si.steps(), normals)
         }
-        None => 0,
+        None => (0, RunNormals::new(nc, window, per_year, 0)),
     };
     let total = start_step + (years * per_year as f64).round() as u64;
     let stats_from = total - per_year;
@@ -1288,7 +1303,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     };
     let mut month_sums: Vec<Vec<f64>> = vec![vec![0.0; nc]; monthly.len() + 2];
     let mut month_samples = 0.0;
-    let steps_in_month = |month: u64| (month as f64 * per_year as f64 / 12.0).round() as u64;
+    let steps_in_month = |month: u64| month_end_step(month, per_year);
     // Months already complete when a restart begins.
     let mut month_done = 0_u64;
     while steps_in_month(month_done + 1) <= start_step {
@@ -1320,12 +1335,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     // The final year's eddy statistics and heating by process.
     let mut eddies = fms_atmos::eddies::EddyStatistics::new();
     let mut heating = crate::climate_outputs::HeatingSums::default();
+    // The monthly normals' fields, found before the loop.
+    normals.resolve(&fields_now)?;
+    let mut normals_result = Ok(());
+    // The steps `integrate` samples, as it reckons them: every
+    // `sample_every`, and the run's last step whether or not it is one.
+    let every = sample_every((world.planet.solar_day() / dt).round() as u64);
     let on_sample = |si: &LayeredSemiImplicit| {
-        if si.steps() == total
-            && let Some(path) = &args.save_restart
-        {
-            saved = restart::save(path, si, settings);
-        }
         let forcing = si.model().forcing().expect("climate has forcing");
         // Every field this sample reads, built once: the physics', then the
         // dynamics'.
@@ -1334,6 +1350,26 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let dynamics =
             crate::climate_outputs::dynamics_fields(si.model(), &layers, si.state(), &fields);
         fields.extend(dynamics);
+        // The monthly normals, and the restart at the run's end. The normals
+        // saved hold the samples a run going on past this step takes up to
+        // it: this one if it is a regular sample, not the one taken only
+        // because the run ends here.
+        let step = si.steps();
+        let save_to = args.save_restart.as_ref().filter(|_| step == total);
+        let regular = step % every == 0;
+        if let Some(path) = save_to
+            && !regular
+        {
+            saved = restart::save(path, si, settings, &normals.save());
+        }
+        if normals_result.is_ok() {
+            normals_result = normals.sample(step, &fields);
+        }
+        if let Some(path) = save_to
+            && regular
+        {
+            saved = restart::save(path, si, settings, &normals.save());
+        }
         if cells_file.is_some() && month_done >= cells_from {
             add_fields(&mut cell_month_sums, &fields, &cells_index);
         }
@@ -1482,6 +1518,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         return Ok(());
     }
     saved?;
+    normals_result?;
     monthly_result.map_err(|e| format!("cannot write the monthly means: {e}"))?;
     rain_result.map_err(|e| format!("cannot write the monthly rain belt: {e}"))?;
     if let Some((_, result, path)) = cells_file {
@@ -1516,6 +1553,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         geometry,
         &land,
     )?;
+    let path = out.dir.join("monthly_normals.csv");
+    if crate::climate_outputs::write_monthly_normals(&path, normals.normals())? {
+        println!("monthly normals -> {}", path.display());
+    }
     heating.write(
         &out.dir.join("heating_zonal.csv"),
         &lat_bands,
@@ -1768,6 +1809,21 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         g("atm.sensible_heat_flux"),
     );
     summary.push_str(&crate::climate_outputs::summary_line(g));
+    let final_year = |name: &str| {
+        let k = names.iter().position(|n| *n == name).expect("known field");
+        crate::climate_outputs::global_land_sea(&geometry.cell_areas, &land, &means[k])
+    };
+    let [temperature, land_temperature, _] = final_year("atm.surface_air_temperature");
+    summary.push_str(&crate::climate_outputs::normals_summary(
+        normals.normals(),
+        &geometry.cell_areas,
+        &land,
+        [
+            temperature,
+            land_temperature,
+            final_year("atm.precipitation")[0],
+        ],
+    ));
     if let Some(line) = transport {
         summary.push_str(&line);
     }

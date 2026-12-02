@@ -23,6 +23,9 @@ rayon.workspace = true
 fms-sim.workspace = true
 fms-worldgen.workspace = true
 
+[dev-dependencies]
+fms-restart.workspace = true
+
 [lints]
 workspace = true
 

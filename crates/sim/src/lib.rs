@@ -11,6 +11,7 @@
 //! See `docs/climate/PLAN.md` §3 for the design.
 
 mod insolation;
+pub mod normals;
 pub mod probe;
 mod terrain;
 pub mod world_file;
@@ -27,6 +28,7 @@ use fms_planet::{Adjustment, Planet, PlanetParams};
 use fms_sched::{Calendar, Scheduler, StepReport};
 
 pub use insolation::{DailyInsolation, Insolation};
+pub use normals::{NORMAL_FIELDS, RunNormals, month_end_step};
 pub use probe::{Probe, ProbeError};
 pub use terrain::{
     BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel,
