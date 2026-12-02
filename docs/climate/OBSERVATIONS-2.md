@@ -55,16 +55,25 @@ _Open; measured at step 3. Which run is Earth's reference for M3 is not decided.
 - An imagined world can only run coupled. Agreement measured on the prescribed-sea run
   flatters what such a world gets.
 
-### O-93: Class boundaries move with the year sampled
+### O-93: Class boundaries move with the years in the window
 
-_Watching; step 2 sets the window, step 3 measures the noise._
+_Open; measured at steps 2.3 and 3. The window's default (two years) is not decided._
 
-- A default run has two true-time years after its last ocean jump (years 8 and 9). Earlier
-  years hold the jumps' adjustment.
-- One-year means differ between two runs of one model (O-84; about 0.2 K on the coupled
-  land map at 10,242 cells), and a cell near a threshold changes class.
-- The agreement with a reference map therefore has a noise floor. It is measured on two
-  realisations before a change is read as a gain. A longer window costs run time.
+- A default run has two true-time years after its last ocean jump (years 8 and 9), which
+  the default window, `--normal-years 2`, holds. Year 8 is not set apart by the jump before
+  it: monthly zonal means differ between any two adjacent years from 5 to 9 by 0.5 to
+  0.8 K and 0.3 to 0.4 mm/day, years 8 and 9 among them.
+- That scatter moves cells across thresholds. Two independent windows of one coupled Earth
+  at 2,562 cells give the same Köppen class on 65% of the land at one year, 72% at three
+  and 86% at fifteen; the same first letter on 92%, 94% and 97%; the same biome on 75%,
+  81% and 90%. At 10,242 cells two three-year windows agree on 76% (94%) and on 82% by
+  biome, on the turned Earth as on Earth.
+- The score against ERA5 rises with the window: 37% of the land at one year, 44% at
+  three, 46 to 47% at fifteen and thirty. The first letter's score does not move (75 to
+  76%).
+- So a default run's class map is good to its first letter. Its full classes need about
+  fifteen years of normals, which a default run does not hold, and a change in the score
+  under about two points is not a gain.
 
 ## Statistics and classification
 
