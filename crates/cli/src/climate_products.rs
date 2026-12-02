@@ -547,7 +547,7 @@ impl ClassMap {
     }
 
     /// The palette: 0 the sea, then the classes from 1.
-    fn palette(self) -> [[u8; 3]; 256] {
+    pub fn palette(self) -> [[u8; 3]; 256] {
         let mut palette = [[0u8; 3]; 256];
         palette[0] = SEA_COLOR;
         match self {
