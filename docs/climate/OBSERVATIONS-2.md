@@ -173,11 +173,15 @@ _Open; step 6._
 
 ### O-101: The terrain grid's cost
 
-_Watching; step 1 measures it._
+_Watching; measured at step 1.3 on a busy machine._
 
 - The default terrain grid has 256,002 cells, about 48 km apart on Earth. The plan's 1.6
-  million (19 km) multiplies every M3 array and the grid's build time by six.
-- Twelve months of a field per terrain cell do not fit a CSV. Terrain-grid results need a
+  million (19 km) builds in 37 s where the default takes 7 s.
+- The terrain-grid climate holds 48 monthly values a cell: 101 MB at the default and
+  630 MB at 1.6 million, where the whole process peaks at 3.7 GB. Building it takes 0.03 s
+  and 0.13 s; with its maps and tables, half a second of a run.
+- Twelve months of a field per terrain cell do not fit a CSV. `land_climate.csv` holds the
+  land cells' annual values and classes (6 MB at the default grid). The months need a
   binary file that the scripts and the viewer both read (step 8).
 - A 1,024-pixel map has 39 km pixels at the equator. Rivers one cell wide need drawing as
   lines, or wider maps.
@@ -327,6 +331,19 @@ _Watching; step 7._
   for the chain's refit.
 - The week needs its subject, its measure and its end fixed before it starts. What is not
   mended is listed, as at M2.16's close.
+
+### O-111: The pinned hash sees whole numbers only in its top bits
+
+_Watching; found at step 4.2._
+
+- The tests' pin folds each value's 64 bits into the hash and multiplies. A product's low
+  bits depend only on its factors' low bits, and a whole number held as an `f64` has its
+  low 48 bits zero.
+- So a pin of classes, masks or other whole numbers changes only in its top 16 bits when
+  they change: about one change in 65,000 would pass unseen. Pins of values with full
+  mantissas (land fractions, temperatures) are not affected.
+- The Köppen classes and the biomes are pinned by bytes as well. Earlier pins are as they
+  were.
 
 ### O-107: The run's move into `fms-sim` comes last
 
