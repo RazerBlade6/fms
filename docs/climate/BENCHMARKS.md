@@ -2,9 +2,9 @@
 
 Timings of the climate run, how to take them, and how a trade of accuracy for speed is
 judged. The performance pass (M2.15, 2026-11-17 to 22) is the reference for every later
-timing. Every timing here was taken on four layers. The default run has six layers since
-2026-11-24 and was not re-measured; in the test suite the six-layer runs took about 1.4
-times as long (77 s against 55 s, a shared machine, not a benchmark).
+timing. Every timing here was taken on four layers, but for the six-layer row of
+2026-12-03 under "Where the model stands". The default run has six layers since
+2026-11-24.
 
 ## Conditions
 
@@ -73,6 +73,7 @@ second, 697 s step) is 124.
 | Close-out (15.9, `38f884e`), 2026-11-19  | 346         | not measured | 71.0, 71.7   |
 | The 15.9 model again, 2026-11-22         | 350.6       | 132.0, 131.7 | 77.4         |
 | The trades' close-out (15.17, `5ccc3c7`) | 395.0       | 178.1        | 109.3        |
+| Six layers (M3 step 4, `6757cea`)        | 280         | 128          | not measured |
 
 - The baseline at 2,562 cells is on 15 threads (189 at best, on 8 to 10): 0.60 of speed 2.
   The 15.9 close-out is 1.18 of speed 2. At 20,252 cells: 0.30, 0.57 and 0.88 of speed 1.
@@ -88,6 +89,16 @@ second, 697 s step) is 124.
   second; the dynamics there has only its layers to share out, O-55).
 - Added since: the bound on the boundary layer's top (16.1) costs about 0.15 ms a step at
   10,242 cells (about 3%, a busy machine).
+- The six default layers, 2026-12-03, the median of three runs each (279 to 280 at 2,562
+  cells, 127 to 130 at 10,242): 0.71 and 0.72 of the four-layer close-out, a step costing
+  1.4 times as much (3.57 and 7.71 ms). That is 0.95 of speed 2 at 2,562 cells and, with 87
+  steps to the day, 1.47 of speed 1 at 10,242. CG iterations a solve: 6.1 and 5.4.
+  - The run also keeps the monthly normals and writes the terrain-grid climate at its end
+    (0.2 s, outside the time loop).
+  - Conditions: AC power, High Power mode, 99% idle at the start with nothing else
+    running; forty minutes idle after three and a half hours of all-core load, no thermal
+    warning. `output/m3-bench/` holds the runs and the machine's state before and after
+    each.
 
 Wall time by phase at the trades' close-out, ms a step, the run's own threads (the
 physics, the dynamics tendency and the hyperdiffusion run side by side as "tendencies"):

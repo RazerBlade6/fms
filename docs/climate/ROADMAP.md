@@ -116,7 +116,7 @@ View only; the viewer code is shared with `fms-geo`.
   - [ ] The no-tilt, 12-hour and 48-hour aquaplanets and the coupled warming for doubled
     CO₂ rerun at 10,242 cells on the final defaults (O-52, O-53, O-89)
   - [ ] The yardstick's members rerun on the final defaults (O-59)
-  - [ ] Timings on the six default layers (O-55)
+  - [x] Timings on the six default layers at 2,562 and 10,242 cells (O-55)
   - [ ] The scorecard as a test
 - [ ] For the `fms` family:
   - [ ] `.fmsmap` v0 ([FMSMAP.md](../FMSMAP.md)): `fms-climate` runs from an
