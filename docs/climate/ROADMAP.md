@@ -61,7 +61,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
 - [ ] 1. Downscaling onto the fine grid with a lapse-rate correction
   - [x] 1.1 The operator on synthetic worlds: temperature with a lapse rate, rain
     with each climate cell's total kept
-  - [ ] 1.2 Observed Earth on the model's grids (`fms-climate observed`): the
+  - [x] 1.2 Observed Earth on the model's grids (`fms-climate observed`): the
     lapse rate and the rain's form measured against ERA5
   - [ ] 1.3 In the run: temperature and rain on the terrain grid, as maps; the
     terrain grid's cost measured (O-101)
