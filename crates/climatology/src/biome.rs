@@ -146,7 +146,7 @@ impl Biome {
     /// The biome's colour on maps (sRGB).
     pub fn color(self) -> [u8; 3] {
         match self {
-            Biome::Ice => [236, 240, 250],
+            Biome::Ice => [255, 255, 255],
             Biome::Tundra => [160, 185, 170],
             Biome::BorealForest => [30, 95, 75],
             Biome::TemperateForest => [70, 150, 65],

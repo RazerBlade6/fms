@@ -835,16 +835,18 @@ mod tests {
     #[test]
     fn the_pinned_result_is_unchanged() {
         // The idealized continent on the small world with the synthetic
-        // climate. The Köppen classes and the annual temperature were taken
-        // when the stage was built (M3 steps 1.3 and 3.2), the biomes when
-        // they were added (M3 step 4.2). The classes' hash is of their values
-        // as `f64`, whose low 48 bits are zero for a small integer, so only
-        // its top 16 bits depend on the classes; the biomes' is FNV-1a over
-        // their bytes.
-        const PINNED: [u64; 3] = [
+        // climate. The Köppen classes (as `f64`) and the annual temperature
+        // were taken when the stage was built (M3 steps 1.3 and 3.2); the
+        // biomes and the Köppen classes as bytes when the biomes were added
+        // (M3 step 4.2). The second hash of the classes exists because the
+        // first is of their values as `f64`, whose low 48 bits are zero for a
+        // small integer: only its top 16 bits depend on the classes. The
+        // byte hashes are FNV-1a over the indices.
+        const PINNED: [u64; 4] = [
             0x8d06_0b09_70a6_8c6d,
             0x85a1_540e_6fdf_7019,
             0xd5d3_d71e_5405_2605,
+            0xa425_28c3_4375_cf00,
         ];
         let mut w = small_world();
         w.set_idealized_continent();
@@ -854,6 +856,7 @@ mod tests {
             hash(&classes),
             hash(&TerrainClimate::annual(&tc.temperature)),
             hash_bytes(&tc.biome),
+            hash_bytes(&tc.koppen),
         ];
         let shares: Vec<_> = tc
             .koppen_shares(&w)

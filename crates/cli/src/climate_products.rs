@@ -48,7 +48,7 @@ use crate::layered_run::write_map;
 use crate::render::{CellRaster, write_png};
 
 /// The sea's colour on the Köppen and biome maps.
-pub const SEA_COLOR: [u8; 3] = [228, 232, 236];
+pub const SEA_COLOR: [u8; 3] = [205, 220, 235];
 
 /// The header of `land_climate.csv`.
 pub const LAND_CLIMATE_HEADER: &str = "cell,latitude_deg,longitude_deg,area_km2,height_m,\
