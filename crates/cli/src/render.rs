@@ -63,6 +63,16 @@ impl CellRaster {
     }
 }
 
+impl CellRaster {
+    /// The cell pixel `pixel` (row-major over the map) shows most: the one of
+    /// largest weight, which is its only cell when the raster is not smooth.
+    pub fn main_cell(&self, pixel: usize) -> u32 {
+        let (cells, weights) = &self.stencils[pixel];
+        let k = (1..3).fold(0, |k, j| if weights[j] > weights[k] { j } else { k });
+        cells[k]
+    }
+}
+
 /// Labels drawn in the legend.
 pub struct Legend<'a> {
     /// Title, left-aligned on the first line (e.g. field name and units).
