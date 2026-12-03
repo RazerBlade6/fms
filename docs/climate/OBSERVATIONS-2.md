@@ -367,28 +367,41 @@ _Watching; steps 5 and 6._
 - Rivers carry volumes. Step 5 decides whether the terrain grid's rain is scaled to the
   model's volume, cell by cell.
 
-### O-116: Earth's largest rivers reach the wrong mouths on cell-mean heights
+### O-116: One height per cell puts some of Earth's rivers at the wrong mouths
 
-_Open; measured at step 5.2 (`fms-climate drainage`, `scripts/river_basins.py`). The
-routing height is not decided._
+_Open; measured at steps 5.2 and 5.2.1 (`fms-climate drainage`,
+`scripts/river_basins.py`). The routing reads each cell's lowest point (the user's
+decision, 2026-12-03)._
 
-- The routing reads each terrain cell's mean height. A gorge narrower than a cell is
-  buried in the mean: the basin behind it is a hollow, and it overflows at the lowest mean
-  pass, which can be elsewhere.
-- **Against Dai & Trenberth's (2002) 50 largest rivers**, the drainage area at the station
-  is within 20% for 22 and within 50% for 31 at 256,002 terrain cells (48 km), and for 29
-  and 36 at 1.6 million (19 km).
-- **Wrong at both grids:** the Congo leaves through Gabon (its central basin fills to
-  463 m; Kinshasa sees 41,000 km² of 3.5 million), the lower Lena overflows west, the Amur
-  ends on the Sea of Japan, Lake Chad and Saharan hollows spill into the Niger, the Rhine
-  and the Xijiang lose their upper basins.
-- **Wrong at 48 km only:** the Yenisey joins the Ob, the upper Missouri reaches Hudson
-  Bay, the upper São Francisco turns north.
-- With every hollow full, 10.5% of the land lies below its filled level, in 2,071 pits.
-  The closed basins (the Tarim, Lake Eyre, the Aral) are among them and are step 6's.
-- An 8-bit copy of Earth, in steps of 67 m, scores 22 and 34: terraces are not the cause.
+- A cell's mean height buries a gorge narrower than the cell: the basin behind it is a
+  hollow, and it overflows at the lowest mean pass, which can be elsewhere. A cell's lowest
+  point follows the valley floor, and loses a ridge or a pass that lies inside one cell.
+- **Against Dai & Trenberth's (2002) 50 largest rivers**, the drainage area within 20% and
+  within 50%:
+  - At the station, 256,002 terrain cells (48 km): 33 and 41 on the lows, 22 and 31 on the
+    mean. At 1.6 million (19 km): 38 and 45, against 29 and 36.
+  - At the mouth: 23 and 34 against 19 and 29, and 35 and 41 against 24 and 39.
+- **Mended by the lows at 48 km:** the Congo, Lena, Yenisey, Ob, Rhine, Niger, Ogooué,
+  Fraser, Nelson, Kolyma and Uruguay; the Amur and the Xijiang reach their own mouths.
+- **Wrong on the lows:**
+  - The upper Great Lakes spill at Chicago into the Mississippi, and the St. Lawrence has
+    half its basin. ETOPO holds the lakes' beds, and the pass lies inside one cell.
+  - The Mekong loses its upper basin to the Irrawaddy, which also holds the Salween. The
+    upper São Francisco turns north, the upper Missouri reaches Hudson Bay, and the
+    Fraser's mouth is the wrong inlet.
+  - Lake Chad, the Tarim and the Aral overflow, into the Niger and the Caspian: closed
+    basins are step 6's.
+- With every hollow full, 4.0% of the land lies below its filled level, in 680 pits; on
+  the mean, 10.5% and 2,071.
+- **Coarse heightmaps.** An 8-bit copy of Earth at 10 km pixels holds no gorges. Its lows
+  score 25 and 35 at the station against its mean's 22 and 34: some rivers mend and six
+  others break (the Yukon, the Danube).
+- 6,683 land cells have a low below sea level: they hold some sea, or a fjord.
+- The lows are read from the heightmap a second time: 3.8 s on Earth.
 - Ice sheets route as land: the surfaces of Antarctica and Greenland carry drainage
   lines.
+- **Parked:** routing the heightmap's own pixels and tracing each cell's main river from
+  that, as river models do, would mend what one height per cell cannot. About three days.
 
 ## Worlds
 

@@ -72,8 +72,8 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     pits and where each overflows
   - [x] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
     largest basins and mouths reported against Dai & Trenberth (2002)
-  - [ ] 5.2.1 Each cell's lowest point as the routing height, behind an option, scored on
-    Earth's rivers beside the mean
+  - [x] 5.2.1 Each cell's lowest point as the routing height, scored on Earth's rivers
+    beside the mean; the routing reads it by default
   - [x] 5.3 Runoff per cell in the model, as a seventh monthly normal
   - [ ] 5.4 Runoff on the terrain grid, and discharge by year and by month
   - [ ] 5.5 Rivers extracted: the discharge field, the river map, the table of mouths
