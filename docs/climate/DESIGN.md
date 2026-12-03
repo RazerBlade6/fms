@@ -604,8 +604,8 @@ them into a run built with the same grid.
   value a cell).
 - **Exact continuation only.** The normals are loaded only when the stepper loads with no
   adaptation. A warm start begins an empty window, as does a file with no normals (an older
-  file). Without a restart, the total at the clock's step is taken from the fields at the
-  run's start, after any restart is loaded.
+  file). Where the window starts empty, the runoff's total at the clock's step is taken
+  from the fields at the run's start, after any restart is loaded.
 - **Bit for bit.** A run that saves and goes on gives the normals of one that never
   stopped, wherever it was split.
 - **Where the save sits.** At the run's last step. If that step is a regular sample, the

@@ -235,8 +235,8 @@ _Watching; built at step 2.2. Runoff per cell is built at step 5.3._
 - The monthly normals are kept outside the stepper (`fms_sim::RunNormals`), fed from the
   run's samples. The model's state is the same to the bit whatever the window.
 - Restart files gain the `climatology.*` arrays: 7 fields × cells × (1 + 12 × the window's
-  years) × 8 bytes, 35 MB at 10,242 cells with the default window (5 years; 7 × 10,242 × 61
-  × 8 bytes = 34,986,672, plus 82 kB for the runoff's total). A file from before them
+  years) × 8 bytes, 35 MB at 10,242 cells with the default window of five years. A file
+  from before them
   loads with an empty window. A run split anywhere by a restart gives the same normals as
   one that never stopped; they cross only an exact continuation.
 - The normals are means of about four samples a day, not of every step. Each month weighs
