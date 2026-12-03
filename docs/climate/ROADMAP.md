@@ -71,6 +71,13 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   discharge and rivers as a map and tables; Earth's rivers reported against Dai &
   Trenberth (2002) (`fms-climate drainage`, `scripts/river_basins.py`)
 - [ ] 6. Lakes and basins on the map
+  - [ ] 6.1 What open water evaporates, in the model, as an eighth monthly normal
+  - [ ] 6.2 Hollows that join (`fms-routing`), on terrain alone: how they fill, spill and
+    merge for a given inflow and loss
+  - [ ] 6.3 Lakes from the climate: open lakes, closed lakes and dry pans; the discharge
+    below them; closed basins
+  - [ ] 6.4 Lakes on the river map, a basins map, the lakes' table
+  - [ ] 6.5 Shown on Earth and the turned Earth
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
   the Köppen classes and the biomes read it; the run's physics does not
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
