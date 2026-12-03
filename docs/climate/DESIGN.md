@@ -281,6 +281,32 @@ the layer above (`W` the dynamics' mass flux across the interface, `P_L` the bot
 layer's Exner function), so energy is conserved. Where the bound does not bind (a jump
 under about 20 to 24 K, all of the tropics) the heat is zero. See O-58.
 
+**The 2 m air temperature** (`screen_temperature`, `screen_share`). A diagnostic for the
+maps: nothing in the physics reads it. A tile's is
+
+`T_2m = T_skin + G (T_air − T_skin) − (g/c_p) 2 m`
+
+- **`T_air`** is the surface air the bulk formulas see, already at the surface's height.
+  The last term brings it from the surface to 2 m along the dry adiabat.
+- **`G`** is the share of the difference between the surface and the 10 m air that lies
+  below 2 m, from Geleyn (1988), eq. 14 in stable air (`b_H ≥ b_NH`) and eq. 20 in
+  unstable air, with `r = 2/10`.
+- **`b_NH = κ √C_DN / C_HN`**, from the neutral coefficients, is `ln(10/z₀ₕ)`: the heat's
+  own roughness length (a tenth of the momentum's over a fixed roughness, following the
+  wind over open water) in place of Geleyn's single one and his `b_N`.
+- **`b_H = κ √C_D / C_H`** is taken from the coefficients with stability, the ones the
+  tile's fluxes used (`Exchange::heat_profile`).
+- **Limits.** In neutral air `G` is the log profile over `z₀ₕ`. It is 1 at 10 m, falls to
+  0 at the surface and tends to `r = 2/10` in the most stable air, and with no heat
+  exchange (`b_H` infinite) it is `r`.
+- **Tests.**
+  - `G` has Geleyn's values and limits, to 1e-12 at three exchanges and 1e-6 against
+    their numbers.
+  - In neutral air, over open water and each fixed roughness, at winds of 1 to 15 m/s,
+    the temperature is the log profile's, to 1e-9 K.
+  - Stable air keeps the 2 m air nearer the skin than the neutral profile does and
+    unstable air nearer the air.
+
 ## Surface tiles and land (`column_physics`)
 
 Each cell has ocean, sea-ice and land tiles, weighted by land fraction and ice
@@ -337,6 +363,29 @@ land. A diagnostic, for lakes: nothing in the model reads it.
     term with a factor of two or more to spare plus the skin tolerance's flux.
   - With Penman's exchange at the air's temperature the two differ by the stability of
     the air; the test prints that gap and does not assert it.
+
+**2 m air temperature** (`with_temperature_2m`). A diagnostic for the maps, off by
+default: the run, its fields and its restart files are as without it, bit for bit.
+
+- **Tiles.** On every surface-flux step each present tile (open water, sea ice, land)
+  takes `screen_temperature` from its skin, the surface air and the exchange its fluxes
+  used.
+- **Two values a cell.** The tiles' mean, blended as the fluxes are (the sea's open water
+  and ice by the ice cover, then the sea and the land by the land fraction), and the land
+  tile's, which is the cell's mean where the cell has no land. They are held between
+  surface-flux steps and published as `atm.temperature_2m` and `land.temperature_2m`
+  (K), only with the switch.
+- **State.** `physics.temperature_2m` and `physics.land_temperature_2m` (`n` each), only
+  with the switch. A file without them loads with the surface air's temperature until the
+  next surface-flux step; so does a run before its first one.
+- **Tests.**
+  - The cell's mean and the land's follow the blend: land only, sea only, ice, mixed
+    cells, and a tile without area is not read.
+  - Both values lie between the skin and the air, and swap with the hemispheres.
+  - With and without the switch, the run's fields and model arrays are bit for bit the
+    same, and the fields gain only those two.
+  - A run resumes bit for bit from a held step through a restart file; a file without
+    the arrays loads with the surface air's temperature; one thread and four agree.
 
 ## Ocean (`fms-ocean`)
 
@@ -595,6 +644,11 @@ beside the target and renames it.
 A run keeps rolling monthly normals of eight fields on the climate grid. They are read from
 the run's samples and never fed back, so they cannot change a run (O-96).
 
+- **A ninth normal** on request (`RunNormals::with_extra`): with
+  `run --climate-temperature 2m` the normals also keep `land.temperature_2m`
+  (`TEMPERATURE_2M`), the land's 2 m air temperature, after the eight and sampled as they
+  are. Without it there are eight.
+
 - **Fields** (`NORMAL_FIELDS`): `atm.surface_air_temperature`, `atm.precipitation`,
   `atm.snowfall`, `atm.evaporation`, `land.soil_water`, `land.snow`, `land.runoff` and
   `land.open_water_evaporation`. The runoff is in mm/day per unit area of the whole climate
@@ -664,9 +718,12 @@ them into a run built with the same grid.
     or cell count, and an array of the wrong length are refused. The window
     then starts empty.
   - A clock of three values (an older file) leaves nothing out.
+  - A file without a further field the run keeps (`land.temperature_2m`) gives an empty
+    window, reported as adapted, as does a file lacking one of the eight. A file with one
+    the run does not keep restores the run's, reported as adapted too.
 
-**`monthly_normals.csv`**: `month,cell,years,<the eight fields>`. `month` is 1 to 12 from the
-March equinox, `cell` a climate cell, `years` the years held of that month; each field's
+**`monthly_normals.csv`**: `month,cell,years,<the eight fields>`, then `land.temperature_2m`
+(K) with the ninth normal. `month` is 1 to 12 from the March equinox, `cell` a climate cell, `years` the years held of that month; each field's
 normal has 7 significant digits. Rows run by month, then cell.
 
 ## Climate on the terrain grid (`fms-climatology`, `fms-sim`)
@@ -688,6 +745,14 @@ weights.
   and `z_f` the terrain cell's own height: its elevation on land, below sea level
   included, and 0 at sea. At `Γ = 0` this is plain interpolation bit for bit, and a
   field linear in height comes back exactly.
+- **Which temperature** `T_k` is: `TerrainClimateSettings::temperature` names the normal
+  the climate reads. By default `atm.surface_air_temperature`. With
+  `--climate-temperature 2m`, `land.temperature_2m`, the land's 2 m air temperature (the
+  climate cell's where it has no land), which the lapse correction then brings to the
+  terrain cell's height as it does the surface air. The Köppen classes, the biomes,
+  `climate.temperature`, `land_climate.csv` and the summary's land temperature lines all
+  follow it. The downscaling, the precipitation, soil water and snow are unchanged. With
+  the 2 m normal as the surface air's, the climate is bit for bit the default's.
 - **The run's lapse rate** is one rate for every climate cell: `surface_layer.air_lapse_rate`
   (0.0065 K/m), the rate with which the model itself brings the bottom layer's air to the
   surface. Where that is 0 (the dry adiabat) it is `g / c_p`, the planet's gravity over the
@@ -804,6 +869,15 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
   largest classes; the biomes' land shares; the moisture index's area-weighted mean and
   the share of land with a growing month. Where there is no land, or the normals do not
   hold every month, a line says so.
+- **With `2m`**: the land's temperature lines and the normals' line name
+  `land.temperature_2m`, a line says that the climate reads it, and the final year's
+  area-weighted 2 m temperature less the skin temperature follows over the land, the sea
+  and the ice sheets (`ScreenGaps`, from each sample of the final year).
+- **Test.** The climate of normals whose 2 m air is below freezing under a tropical surface
+  air is polar when it reads the 2 m temperature, and is bit for bit the climate of
+  normals whose surface air is that 2 m air. A run of the binary on the smallest world with
+  a continent gives the same fields with and without the option, a pinned terrain-grid
+  climate with it, and resumes bit for bit across legs and thread counts.
 
 ## Flow routing (`fms-routing`)
 

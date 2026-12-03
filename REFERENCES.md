@@ -196,6 +196,12 @@ These are currently only for the `fms-climate` module.
 
 ## Surface and boundary layer
 
+- **Geleyn, J.-F. (1988).** Interpolation of wind, temperature and humidity values from
+  model levels to the height of measurement. _Tellus A_ 40(4), 347–351.
+  [doi:10.3402/tellusa.v40i4.11805](https://doi.org/10.3402/tellusa.v40i4.11805)
+  — the 2 m temperature's share of the difference between the skin and the 10 m air, its
+  eqs. 14 and 20, with the heat's own roughness length in place of its single one
+  (`fms-atmos`).
 - **Lott, F. & Miller, M. J. (1997).** A new subgrid-scale orographic drag
   parametrization: Its formulation and testing. _Quart. J. Roy. Meteor.
   Soc._ 123, 101–127.
