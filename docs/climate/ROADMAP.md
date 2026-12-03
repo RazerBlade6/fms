@@ -71,7 +71,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
 - [ ] 6. Lakes and basins on the map
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
   and with Peel et al.'s map measured and reported, with no threshold; rivers and basins
-  plausible; one week, time-boxed, on the subtropics' rain
+  plausible; one week, time-boxed, the land's excess rain first
 - [ ] 8. The climate run as a library in `fms-sim`, with the climate results
   as fields the viewer reads
 - Stretch, not blocking:

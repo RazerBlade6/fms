@@ -36,13 +36,14 @@ mechanisms stay off by default until adopted.
 - **1. Southern Ocean 8 K too warm, almost no ice.** Accepted as a limit; the ocean's
   stage.
 - **2. Arctic winter too cold.** Inside the rule's 6 K, at its edge.
-- **3. Too much rain.** 3.21 mm/day against 2.69. Open; the sea's evaporation.
+- **3. Too much rain.** 3.21 mm/day against 2.69. Open; the sea's evaporation. The first
+  subject of M3 step 7's week.
 - **4. Hadley cells weak and narrow.** The strength is accepted as a limit.
 - **5. Northern jet 7° to 10° too far north.** Open; the speeds are right.
 - **6. Arctic summer ice too little, winter ice too much.** 1.7 to 15.0 M km² against 4.3
   to 13.3. Open.
 - **7. Land's regional pattern.** Inside the rule; Tibet, India and the Sahel cold when
-  coupled.
+  coupled; high ground cold.
 - **8. Land gives too little sensible heat, too much latent.** Open; its mend waits on
   faults 19 and 14.
 - **9. Layer 4 is 2.5 K too warm.** Open, without a cause.
@@ -56,9 +57,14 @@ mechanisms stay off by default until adopted.
 - **18. A planet with a 12-hour day freezes its poles.** A known fault, not investigated.
 - **19. Beyond 30° the surface absorbs too much sunlight, the tropical sea too little.**
   Its mend freezes the coupled north until fault 14 is mended.
-- **20. Deserts too wet: one albedo for all land.** A question for M3's vegetation.
+- **20. Deserts too wet: one albedo for all land.** A question for M3's vegetation. Arid
+  classes on a third of the observed arid land.
 - **21. Downward longwave at the surface: all-sky 5 W/m² over its aim, clear-sky under.**
   Outside the exit rule; the references disagree.
+- **22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia.** Open,
+  without a cause.
+- **23. Mid-latitude winters 2 to 4 K too warm on low ground.** Open, without a cause.
+- **24. Tibet carries an ice sheet.** Seeded at the start; traced, not tested.
 
 ## The faults
 
@@ -113,8 +119,14 @@ mechanisms stay off by default until adopted.
     mm/day).
 - **What moved it:** the surface air's humidity (O-86) took it from 3.34 to 2.98; the
   calm-air wind of 4 m/s over the sea (O-88) brought back 0.2.
+- **Over land (coupled, three-year normals, against ERA5's 1991 to 2020):** North America
+  3.0 mm/day against 2.2, Europe 2.6 against 2.1, the Middle East and Arabia 1.7 against
+  0.7, Africa 2.6 against 1.9, Asia 2.8 against 2.4, Australia 2.9 against 1.2; South
+  America 4.4 against 4.8. At 30° to 60° the land at 1,000 to 2,000 m gets 1.8 times the
+  observed.
+- **Priority:** the first subject of M3 step 7's week (the user's decision, 2026-12-03).
 - **State:** open.
-- **Entries:** O-22, O-24, O-85, O-86, O-88, O-91.
+- **Entries:** O-22, O-24, O-85, O-86, O-88, O-91, O-112.
 
 ### 4. Hadley cells weak and narrow
 
@@ -180,9 +192,12 @@ mechanisms stay off by default until adopted.
   2,562 cells Tibet is +5.5 K.
 - **Where (coupled):** Tibet −5.8 K, India −3.9, the Sahel −3.5, South-East Asia −2.2.
   30° S to 30° N is 1.3 to 1.7 K too cold in every month.
+- **High ground (three-year normals, against ERA5 on the terrain grid):** between 30° S
+  and 30° N the land over 3,000 m is 4.8 K too cold coupled and 2.8 K with the sea
+  prescribed. Of that, 1.3 K is the downscaling's rate (O-97). Tibet is fault 24.
 - **Cause:** the coupled tropics' cold; one albedo for all land (fault 20).
 - **State:** inside the rule.
-- **Entries:** O-61, O-88.
+- **Entries:** O-61, O-88, O-112.
 
 ### 8. Land gives too little sensible heat and too much latent
 
@@ -344,10 +359,14 @@ Not Earth: the reference aquaplanet with its day halved.
   dries): the Sahara's rain falls 1.78 to 1.10 mm/day, so the lever is real. The soil's
   wetness of the moment is the wrong carrier: the forests stay bright, India loses its
   monsoon and the land map's error rises from 3.3 to 3.8 K. On an unmerged branch.
+- **In classes (coupled, against Peel et al.'s map):** arid classes cover 11% of the land
+  against 30%. Australia has them on 5% of its land against 78%, North America on 0.1%
+  against 15%, South America on 0.8% against 15%, Asia on 8% against 24%, Africa on 31%
+  against 57%. Hot desert is found on a third of its area and cold desert on 1%.
 - **Cause (reading, untested):** land's albedo follows its vegetation, a slow state. M3
   plans vegetation as an output; this says its albedo should feed back.
 - **State:** recorded; a question for M3.
-- **Entries:** O-88, O-90.
+- **Entries:** O-88, O-90, O-112.
 
 ### 21. Downward longwave at the surface: all-sky over its aim, clear-sky under
 
@@ -414,3 +433,37 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
    EARTH.md as a known fault, and mechanisms not adopted stay off. _Applied at the close:
    faults 21 and 10 are listed; `radiation.sun_angle`, `moisture.clouds.inversion_cover`,
    `radiation.water_rotation` and `radiation.top_interface_profile` stay off._
+
+### 22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia
+
+- **Now (coupled, three-year normals, against Peel et al.'s map):** dry-summer classes
+  (Cs, Ds) cover 11% of the land against 3% and are right on 1 to 11% of it. Europe has
+  them on 14% of its land, where cold and humid Dfb is observed.
+- **Siberia:** dry-winter Dwc covers 4.7% of the land and is right on 18%. The winter's
+  rain there is half the observed (O-90).
+- **Cause:** not traced. The classes compare the driest and wettest months of the two
+  halves of the year, so an excess in one season makes the other read as dry.
+- **State:** open.
+- **Entries:** O-90, O-112.
+
+### 23. Mid-latitude winters too mild on low ground
+
+- **Now (three-year normals, against ERA5; land at 30° to 60° under 1,000 m):** the
+  coldest month is 1.8 to 4.0 K too warm coupled and 1.3 to 3.1 K with the sea prescribed.
+  The warmest month is 0.2 to 1.7 K too cold coupled.
+- **In classes:** temperate where cold is observed. Cfb for Dfb on 8% of Europe, Cfa and
+  Cfb for Dfa in North America; cold classes cover 48% of Europe against 69%.
+- **Cause:** not traced.
+- **State:** open.
+- **Entries:** O-112.
+
+### 24. Tibet carries an ice sheet
+
+- **Now:** 24 of the plateau's 48 climate cells over 3,000 m are ice sheets coupled, 10
+  with the sea prescribed. The warmest month is 7.3 K too cold coupled and 2.4 K
+  prescribed (against ERA5, over 3,000 m). The plateau's albedo is 0.60 and 0.48.
+- **Cause (traced, not tested):** land that starts below 267 K starts as a sheet (O-39),
+  and the start temperature falls with height. The two cells so seeded at 2,562 cells
+  melt; at 10,242 cells they stay.
+- **State:** open. A run without the seed on the plateau has not been made.
+- **Entries:** O-39, O-113.

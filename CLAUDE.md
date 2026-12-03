@@ -201,7 +201,7 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
 - Earth's reference run is the coupled one. Its Köppen agreement is reported against both
   ERA5's classes and Peel et al.'s map.
 - The time-boxed week of step 7 has its subject, its measure and its end fixed before it
-  starts.
+  starts. Its first priority is the land's excess rain (fault 3).
 
 ## Claude's readings, not confirmed by the user
 

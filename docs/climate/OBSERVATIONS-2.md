@@ -79,6 +79,55 @@ the window is five (the user's decision, 2026-12-03)._
   years 10 to 39 at 2,562 cells, with 0.05 K of scatter about that (O-44). Two windows
   fifteen years apart differ by 0.16 K in the global mean beside their scatter.
 
+### O-112: Where the classes miss: the dry belts, the seasons of the rain, the high ground
+
+_Open; measured after step 3.4 on the coupled run's three-year normals at 10,242 cells,
+against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
+
+- **By region** (the same class, the same first letter). ERA5 scores 59 to 82% and 82 to
+  95% on the same regions.
+  - Antarctica 92% and 100%; Greenland 84% and 98%.
+  - North America 43% and 65%; Africa 43% and 66%; South America 39% and 72%.
+  - Europe 33% and 70%; Asia 26% and 67%; the Middle East and Arabia 24% and 71%.
+  - Australia 18% and 27%.
+- **Arid land** is the largest loss in every region: North America 0.1% of its land
+  against 15%, South America 0.8% against 15%, Asia 8% against 24%, Africa 31% against
+  57%, the Middle East 58% against 83%, Australia 5% against 78%.
+  - Hot desert is found on a third of its area, the steppes on a tenth, cold desert on 1%.
+  - Where the run does say hot desert, it is right on 99%.
+- **The seasons of the rain.** Dry-summer classes (Cs, Ds) cover 11% of the land against
+  3% and are right on 1 to 11% of it. Dry-winter Dwc covers 4.7% and is right on 18%
+  (Siberia). Fault 22.
+- **Winters.** Temperate classes stand where cold ones are observed: Cfb for Dfb on 8% of
+  Europe, Cfa and Cfb for Dfa in North America. Fault 23.
+- **Tropics.** The first letter is right on 89 to 94% of tropical land. Rainforest (Af)
+  keeps its class on 39%; the rest is monsoon and savanna.
+- **Height.** The same class on 41% of the land under 500 m, 17% at 1,000 to 2,000 m and
+  3% over 3,000 m. The map is part of that (O-105): against ERA5 the run scores 42%, 27%
+  and 35% on those heights. Tibet is O-113.
+- **Latitude.** The weakest belts are 30° to 45° N (17% and 43%) and 15° to 30° S (20%
+  and 34%), each with two thirds more rain than observed.
+
+### O-113: Tibet carries an ice sheet at 10,242 cells
+
+_Open; traced on 2026-12-03 in the runs of steps 1 to 4, not tested by a run without it.
+Fault 24._
+
+- Land that starts below 267 K starts as an ice sheet (O-39). The start temperature falls
+  with height, so the rule seeds the Tibetan plateau. At 2,562 cells it seeds two cells,
+  which melt; at 10,242 cells the plateau stands higher and the sheets stay.
+- Coupled, 24 of the plateau's 48 climate cells over 3,000 m are sheets in the final year,
+  under 900 to 3,300 kg/m² of snow; with the sea prescribed, 10. No other land outside
+  Antarctica and Greenland has one.
+- The plateau's albedo is 0.60 coupled and 0.48 prescribed. Its warmest month is 7.3 K too
+  cold coupled (+0.8 °C against ERA5's +8.1 °C) and 2.4 K prescribed. Coupled, half of it
+  is frost climate (EF) where ERA5 has tundra (ET) on 73%.
+- The plateau's classes match ERA5's on 28% of its area coupled and 73% prescribed.
+- Not tested: what the plateau's missing summer heat does to the monsoon (India is 3.9 K
+  too cold coupled, fault 7).
+- A seed that asked for the cold to outlast the summer, not for a cold start, would leave
+  Tibet bare. That is a change to the model's physics.
+
 ## Statistics and classification
 
 ### O-94: Model months are not calendar months
@@ -149,6 +198,9 @@ _Watching; measured at step 1.2 on ERA5 (`fms-climate observed`), land, at 10,24
   - Where the heights differ by 500 m or more (4.5% of the land) the model's rate is 0.3 K
     too cold. Antarctica keeps about 1 K.
   - Where they differ by under 100 m the error is still 0.35 K: the interpolation's own.
+  - On the tropics' high ground the model's rate is too steep. ERA5 comes back 1.3 K too
+    cold over 3,000 m between 30° S and 30° N and 1.6 K in the high Andes, where tundra
+    then covers 52% against 38%. Outside the tropics it comes back within 0.2 K.
 - **Rain:** interpolated, then scaled so each climate cell keeps its mean. Rain uniform
   inside a climate cell would miss 10% of the variance of the land's annual rain (17% at
   2,562 cells). Rain shadows and windward slopes narrower than a climate cell are absent
@@ -384,6 +436,10 @@ _Open for steps 5 to 7; the Köppen map measured at step 3.4._
   Dfd) and at the deserts' margins. ERA5 has 26.6% arid land on the land both hold, where
   Peel et al. have 30.1%.
 - The terrain grid is no limit here: one class per cell holds 96% of the 0.1° map's area.
+- **On high ground Peel et al.'s map is the weaker of the two.** It interpolates stations
+  without their heights. Over 3,000 m ERA5 agrees with it on 13% of the land by class and
+  26% by first letter. On Tibet it has no tundra where ERA5 has 73%: no run can score
+  there.
 
 ### O-106: The time-boxed week can reopen the tuning loop
 
