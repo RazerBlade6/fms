@@ -78,8 +78,10 @@
 //! - Each month's flow is the runoff plus the open lakes' outflows at the
 //!   cells they enter, passed down the receivers alone. An open lake whose
 //!   outflow enters the sea also adds it to its exit sill, the last land
-//!   cell its water crosses ([`fms_routing::Hollows::exit_sill`]). The year's
-//!   flow is the fill's, with the same additions.
+//!   cell its water crosses ([`fms_routing::Hollows::exit_sill`]): the sill
+//!   of the lowest-index pit under the lake whose spill height is the top it
+//!   overflows at and whose target is the outlet. The year's flow is the
+//!   fill's, with the same additions.
 //! - A land cell's water ends ([`End`]) in the sea by a mouth (down the
 //!   receivers, the land cell whose receiver is an outlet), in a closed lake,
 //!   or in a dry pan. Through an open lake it goes on where the lake's
@@ -89,7 +91,11 @@
 //!   [`lake_river_mouths`] are [`river_mouths`] on the lakes' flows and
 //!   basins.
 //! - With no pits, the flows, mouths and basins are [`Discharge`]'s and
-//!   [`Drainage`]'s bit for bit.
+//!   [`Drainage`]'s bit for bit. With no loss anywhere, every hollow is full
+//!   and overflows where its pit's water goes, so the flows at the outlets
+//!   and at the cells no lake covers, the ends, the basins and the mouths
+//!   are theirs; under a lake the flows differ, as step 5 passes a pit's
+//!   water along its own path.
 
 pub use fms_routing::{Lake, NONE, Pit, Routing};
 

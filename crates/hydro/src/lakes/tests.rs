@@ -1438,3 +1438,100 @@ fn values_at_outlets_are_never_read() {
     }
     assert_eq!(w.lakes(&q, &open), base);
 }
+
+// ---------------------------------------------------------------------------
+// 5. With no loss anywhere.
+
+#[test]
+fn with_no_loss_the_lakes_pass_everything_on_as_step_five_does() {
+    let mut cases = 0;
+    let mut wet_cells = 0;
+    for round in 0..3u64 {
+        let mut seed = 2001 + 1000 * round;
+        for f in [6, 10, 16, 24] {
+            let mesh = SphereMesh::geodesic(f);
+            let areas = mesh.cell_areas();
+            for o in [Outlets::Patches, Outlets::OneCell, Outlets::None] {
+                for k in [Heights::SmoothAndNoise, Heights::Noise, Heights::Quantised] {
+                    seed += 1;
+                    let h = heights(&mesh, k, seed);
+                    let w = World::new(mesh.clone(), h, &outlets(&mesh, o), areas.clone());
+                    let outlet = w.outlet().to_vec();
+                    let n = outlet.len();
+                    // Runoff on every land cell every month; the open
+                    // water's balance its negative, so no cell loses
+                    // anything.
+                    let mut rng = SplitMix(seed);
+                    let runoff: Vec<Vec<f64>> = (0..MONTHS)
+                        .map(|_| {
+                            (0..n)
+                                .map(|c| if outlet[c] { 0.0 } else { 0.1 + rng.unit() })
+                                .collect()
+                        })
+                        .collect();
+                    let open: Vec<Vec<f64>> = runoff
+                        .iter()
+                        .map(|m| m.iter().map(|&x| -x).collect())
+                        .collect();
+                    let (q, l, _) = w.checked(runoff, &open);
+                    assert!(l.loss.iter().all(|&x| x == 0.0));
+                    assert!(l.fill.pools.iter().all(|p| p.full && p.loss == 0.0));
+                    assert!(l.dry.is_empty());
+                    wet_cells += l.fill.wet.iter().filter(|&&x| x > 0.0).count();
+                    no_loss_is_step_five(&w, &q, &l, &format!("seed {seed}: f {f}, {o:?}, {k:?}"));
+                    cases += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 108);
+    assert!(wet_cells > 0);
+}
+
+/// The lakes' flows at outlets and at the cells no lake covers, their ends,
+/// basins and river mouths are the drainage's. Flows under a lake differ by
+/// design: step 5 passes a pit's water along its own overflow path.
+fn no_loss_is_step_five(w: &World, q: &Discharge, l: &Lakes, what: &str) {
+    let d = &w.d;
+    let n = d.routing.outlet.len();
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs());
+    for c in (0..n).filter(|&c| d.routing.outlet[c] || l.fill.wet[c] == 0.0) {
+        assert!(
+            close(l.annual_flow[c], q.annual_flow[c]),
+            "{what}: cell {c}: the year's flow {} against step 5's {}",
+            l.annual_flow[c],
+            q.annual_flow[c]
+        );
+        for m in 0..MONTHS {
+            assert!(
+                close(l.flow[m][c], q.flow[m][c]),
+                "{what}: cell {c}, month {m}: {} against {}",
+                l.flow[m][c],
+                q.flow[m][c]
+            );
+        }
+    }
+    for c in (0..n).filter(|&c| !d.routing.outlet[c]) {
+        assert_eq!(l.end[c], Some(End::Sea(d.mouth[c])), "{what}: cell {c}");
+    }
+    assert_eq!(l.basins.len(), d.basins.len(), "{what}");
+    for b in &d.basins {
+        let a = l
+            .basins
+            .iter()
+            .find(|a| a.end == End::Sea(b.mouth))
+            .unwrap();
+        assert_eq!(a.cells, b.cells, "{what}");
+        assert!(close(a.area, b.area), "{what}");
+    }
+    let mouths = |v: Vec<crate::RiverMouth>| {
+        let mut m: Vec<CellId> = v.iter().map(|r| r.mouth).collect();
+        m.sort_unstable();
+        m
+    };
+    assert_eq!(
+        mouths(lake_river_mouths(l, f64::MIN_POSITIVE)),
+        mouths(river_mouths(d, q, f64::MIN_POSITIVE)),
+        "{what}"
+    );
+}
