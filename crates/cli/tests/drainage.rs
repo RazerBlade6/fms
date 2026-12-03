@@ -157,7 +157,7 @@ fn drainage_on_the_continent_writes_every_file() {
 /// Earth's drainage at the default grids; needs `scripts/fetch-etopo.sh`.
 /// Its numbers are reported, never asserted.
 #[test]
-#[ignore = "needs data/ETOPO_2022_v1_60s_N90W180_surface.tif; run with --ignored (~1 minute)"]
+#[ignore = "needs data/ETOPO_2022_v1_60s_N90W180_surface.tif; run with --ignored (~10 s)"]
 fn drainage_on_earth_writes_its_files() {
     let tmp = TempDir::new("earth");
     let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds/earth.world");
