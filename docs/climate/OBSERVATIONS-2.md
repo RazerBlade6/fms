@@ -459,8 +459,13 @@ _Open; built at step 6.1. Earth's figures are from the reference run continued t
     evaporation on 3.6% of them.
   - Chad's cell gives 2.3 m a year, Victoria's 1.5, Eyre's 2.1; Superior's 1.05, Baikal's
     0.86, with 5 to 6 mm/day in their summer.
-- Against figures recalled for those lakes, the warm ones are near and the cold ones 1.5
-  to 2 times too high. The figures are not yet from a source: step 6.5 brings the table.
+- Against the lakes' measured evaporation the warm ones are near and the cold ones 1.8 to
+  1.9 times too high:
+  - Chad 2.07 to 2.27 m a year (Bouchez et al. 2016), Victoria 1.54 (Vanderkelen et al.
+    2018);
+  - Superior 0.56 (Do et al. 2020, its monthly medians of 1950 to 2019 summed), Baikal
+    0.47 (Fedotov et al. 2021, 14.7 km³ a year over 31,500 km²).
+  - No source is held for Eyre.
 - The solve costs 2.4% of a 2,562-cell run's loop, and nothing measurable at 10,242 cells.
 
 ### O-120: What the lakes leave out, and what Earth's show
@@ -469,7 +474,8 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
 (10,242 cells, one year of normals), with lakes and with `--no-lakes`._
 
 - **A lake floods whole terrain cells.** A narrow lake comes out too large: Baikal's
-  holds 69,200 km², against 31,500 recalled for the lake. An open lake's loss is too high
+  holds 69,200 km², against the lake's 31,500 (Herdendorf 1984). An open lake's loss is
+  too high
   by as much. A closed lake's area is its inflow over its loss rate, so only its place
   is affected.
 - **Many hollows are no lakes.** A shallow hollow of one cell on a floodplain fills and
@@ -491,15 +497,16 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
   - 387 open lakes on 2.57 million km² lose 36,000 m³/s; 106 closed lakes on 0.54 million
     km² lose 22,200; 138 dry pans. The sea receives 988,500 m³/s of 1,046,600 of runoff,
     5.6% less.
-  - Closed basins are 17.7% of the land. About a fifth is recalled for Earth, not yet
-    from a source.
+  - Closed basins are 17.7% of the land. Earth's cover a fifth of its land (Wang et al.
+    2018).
   - The land's excess rain (fault 3) shows as lakes. The hollow of Turpan and the eastern
     Tarim fills to 282,000 km² and overflows. Chad stands closed at 216,000 km², on 10,400
     m³/s. The Makgadikgadi pans are an open lake of 62,500 km².
-  - The Great Lakes are one open lake of 303,000 km² (244,000 recalled). It loses 2,560
-    m³/s, 0.27 m a year, where the real lakes' rain and evaporation nearly balance: the
-    cold lakes' excess of O-119. Its outflow leaves by the Mississippi (O-116), which
-    loses 23% of its flow.
+  - The Great Lakes are one open lake of 303,000 km², against the five lakes' 244,000
+    (Herdendorf 1984). It loses 2,560 m³/s, 0.27 m a year, where the real lakes gain 0.23
+    m a year of rain over evaporation (Do et al. 2020): the cold lakes' excess of O-119.
+    Its outflow leaves by the Mississippi (O-116), which loses 23% of its flow.
+  - Baikal passes on 1,690 m³/s, against the Angara's 1,870 (Fedotov et al. 2021).
   - The Niger's mouth falls from 34,300 to 21,800 m³/s as Chad's basin leaves it (6,100
     in Dai & Trenberth). The Zambeze, Indus and Amur lose 13 to 22%.
   - The Nile never reaches the sea. The routing turns it west out of its valley into the

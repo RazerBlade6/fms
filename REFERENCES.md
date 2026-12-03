@@ -276,6 +276,39 @@ These are currently only for the `fms-climate` module.
   (DOI from Crossref; the paper doesn't print it.)
   — the world's 50 largest rivers, its Table 2: drainage areas and flows at the mouth and
   at the farthest-downstream station (`reference/earth/rivers_dai_trenberth_2002.csv`).
+- **Herdendorf, C. E. (1984).** Inventory of the morphometric and limnologic
+  characteristics of the large lakes of the world. Ohio State University Sea Grant
+  Technical Bulletin OHSU-TB-17, 78 pp.
+  [NOAA repository](https://repository.library.noaa.gov/view/noaa/40412) (no DOI)
+  — its Table 4: the areas of Baikal and the five Great Lakes that the model's lakes are
+  set against ([OBSERVATIONS-2.md](docs/climate/OBSERVATIONS-2.md) O-120).
+- **Wang, J., Song, C., Reager, J. T., Yao, F., Famiglietti, J. S., Sheng, Y., MacDonald,
+  G. M., Brun, F., Müller Schmied, H., Marston, R. A. & Wada, Y. (2018).** Recent global
+  decline in endorheic basin water storages. _Nat. Geosci._ 11, 926–932.
+  [doi:10.1038/s41561-018-0265-7](https://doi.org/10.1038/s41561-018-0265-7)
+  — closed basins cover a fifth of Earth's land (O-120).
+- **Do, H. X., Smith, J. P., Fry, L. M. & Gronewold, A. D. (2020).** Seventy-year long
+  record of monthly water balance estimates for Earth's largest lake system. _Sci. Data_
+  7, 276.
+  [doi:10.1038/s41597-020-00613-z](https://doi.org/10.1038/s41597-020-00613-z)
+  — the Great Lakes' rain and evaporation over the lakes, its Tables 3 to 6 (O-119,
+  O-120).
+- **Fedotov, A., Gnatovsky, R., Blinov, V., Sakirko, M., Domysheva, V. & Stepanova, O.
+  (2021).** The current oxygen and hydrogen isotopic status of Lake Baikal. _Water_
+  13(23), 3476.
+  [doi:10.3390/w13233476](https://doi.org/10.3390/w13233476)
+  — Baikal's evaporation and the Angara's outflow, its Table 1 (O-119, O-120).
+- **Vanderkelen, I., van Lipzig, N. P. M. & Thiery, W. (2018).** Modelling the water
+  balance of Lake Victoria (East Africa) – Part 1: Observational analysis. _Hydrol. Earth
+  Syst. Sci._ 22, 5509–5525.
+  [doi:10.5194/hess-22-5509-2018](https://doi.org/10.5194/hess-22-5509-2018)
+  — Victoria's evaporation, its Table 1 (O-119).
+- **Bouchez, C., Goncalves, J., Deschamps, P., Vallet-Coulomb, C., Hamelin, B., Doumnang,
+  J.-C. & Sylvestre, F. (2016).** Hydrological, chemical, and isotopic budgets of Lake
+  Chad: a quantitative assessment of evaporation, transpiration and infiltration fluxes.
+  _Hydrol. Earth Syst. Sci._ 20, 1599–1619.
+  [doi:10.5194/hess-20-1599-2016](https://doi.org/10.5194/hess-20-1599-2016)
+  — Lake Chad's evaporation (O-119).
 - **Penman, H. L. (1948).** Natural evaporation from open water, bare soil and grass.
   _Proc. R. Soc. Lond. A_ 193(1032), 120–145.
   [doi:10.1098/rspa.1948.0037](https://doi.org/10.1098/rspa.1948.0037)
