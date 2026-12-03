@@ -1,8 +1,8 @@
 //! The images `fms-climate run` writes, run as the real binary on the
 //! smallest world (162 cells, a 20-day year, a year and a tenth in true
-//! time): four final-year mean maps and the terrain-grid climate's four maps
-//! by default, and with `--all-images` the GIF, the charts and the other maps
-//! as well.
+//! time): four final-year mean maps, the terrain-grid climate's four maps and
+//! the rivers' map by default, and with `--all-images` the GIF, the charts
+//! and the other maps (the four `hydro.*` fields' among them) as well.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -94,6 +94,7 @@ fn a_default_run_writes_four_maps_and_all_images_writes_the_rest() {
         "climate.precipitation.png",
         "climate.koppen.png",
         "climate.biome.png",
+        "hydro.rivers.png",
     ]
     .into_iter()
     .map(String::from)
@@ -113,6 +114,10 @@ fn a_default_run_writes_four_maps_and_all_images_writes_the_rest() {
         "ocean.gyre_streamfunction.png",
         "ocean.gyre_heating.png",
         "atm.cloud_cover.png",
+        "hydro.drainage_area.png",
+        "hydro.fill_depth.png",
+        "hydro.runoff.png",
+        "hydro.discharge.png",
     ]) {
         assert!(all.contains(name), "--all-images wrote no {name}: {all:?}");
     }

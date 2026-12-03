@@ -1,6 +1,6 @@
 use fms_grid::{CellId, MeshGeometry, SphereMesh};
 
-use super::{Discharge, Drainage, NONE, spread_over_land};
+use super::{Discharge, Drainage, NONE, river_mouths, spread_over_land};
 use fms_grid::TwoLevelMap;
 
 /// SplitMix64: a small seeded generator, the same on every platform.
@@ -466,4 +466,65 @@ fn runoff_in_one_climate_cell_flows_only_down_its_childrens_basins() {
         total += flow;
     }
     assert!(relative(total, value) <= 1e-12, "{total} against {value}");
+}
+
+#[test]
+fn river_mouths_are_the_mouths_at_or_above_the_threshold_largest_first() {
+    let (coarse, fine, a, map) = two_grids(4, 16);
+    let sea = patches(&fine);
+    let land: Vec<bool> = sea.iter().map(|&s| !s).collect();
+    let d = Drainage::new(&fine, &rough(&fine, 300.0, 21), &sea, &a);
+    let mut runoff = months(coarse.n_cells(), 22);
+    for month in &mut runoff {
+        for (c, v) in month.iter_mut().enumerate() {
+            if map.children(c as u32).iter().all(|&f| sea[f as usize]) {
+                *v = 0.0;
+            }
+        }
+    }
+    let q = Discharge::new(&d, &map, &land, &a, &runoff);
+    let flow_at = |m: u32| q.annual_flow[m as usize];
+
+    // At the smallest positive threshold every mouth with flow is a river,
+    // and together they carry all the runoff.
+    let all = river_mouths(&d, &q, f64::MIN_POSITIVE);
+    let total: f64 = q.annual_runoff.iter().sum();
+    let carried: f64 = all.iter().map(|r| r.flow).sum();
+    assert!(
+        relative(carried, total) <= 1e-12,
+        "{carried} against {total}"
+    );
+    let with_flow = d.basins.iter().filter(|b| flow_at(b.mouth) > 0.0).count();
+    assert_eq!(all.len(), with_flow);
+    assert!(all.len() > 10, "{}", all.len());
+    for w in all.windows(2) {
+        assert!(w[0].flow > w[1].flow || (w[0].flow == w[1].flow && w[0].mouth < w[1].mouth));
+    }
+    for r in &all {
+        assert_eq!(r.flow, flow_at(r.mouth));
+        let basin = d.basins.iter().find(|b| b.mouth == r.mouth).unwrap();
+        assert_eq!(r.basin_area, basin.area);
+        for m in 0..12 {
+            assert_eq!(r.monthly[m], q.flow[m][r.mouth as usize]);
+        }
+    }
+
+    // A threshold equal to a mouth's flow keeps it; the next one up leaves
+    // it out, with every mouth below it.
+    let k = all.len() / 2;
+    let threshold = all[k].flow;
+    let kept = river_mouths(&d, &q, threshold);
+    assert!(kept.iter().any(|r| r.mouth == all[k].mouth));
+    assert!(kept.iter().all(|r| r.flow >= threshold));
+    assert_eq!(
+        kept.len(),
+        all.iter().filter(|r| r.flow >= threshold).count()
+    );
+    let above = river_mouths(&d, &q, threshold.next_up());
+    assert!(above.iter().all(|r| r.mouth != all[k].mouth));
+    for r in &kept {
+        let flowing = r.monthly.iter().filter(|&&f| f >= threshold).count();
+        assert_eq!(r.months_flowing as usize, flowing);
+    }
+    assert!(kept.iter().any(|r| r.months_flowing < 12) || kept.len() < 3);
 }

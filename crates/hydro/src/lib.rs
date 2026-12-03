@@ -260,5 +260,47 @@ impl Discharge {
     }
 }
 
+/// A mouth whose river carries at least a threshold of flow: the year's
+/// flow at the mouth ([`Discharge::annual_flow`]) is at least it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RiverMouth {
+    /// The mouth: a land cell next to the sea.
+    pub mouth: CellId,
+    /// Its basin's area (m²).
+    pub basin_area: f64,
+    /// The year's flow at the mouth (m³/s).
+    pub flow: f64,
+    /// The mouth's flow each month (m³/s), month 0 beginning at the March
+    /// equinox.
+    pub monthly: [f64; 12],
+    /// The months whose flow at the mouth is at least the threshold.
+    pub months_flowing: u8,
+}
+
+/// Every mouth of `drainage` whose year's flow in `discharge` is at least
+/// `threshold` (m³/s), the largest flow first (equal flows by the lower
+/// mouth cell). A land cell is a river where its year's flow is at least
+/// the threshold; a pit whose flow is, overflows along its path as a river.
+pub fn river_mouths(drainage: &Drainage, discharge: &Discharge, threshold: f64) -> Vec<RiverMouth> {
+    let mut mouths: Vec<RiverMouth> = drainage
+        .basins
+        .iter()
+        .filter(|b| discharge.annual_flow[b.mouth as usize] >= threshold)
+        .map(|b| {
+            let m = b.mouth as usize;
+            let monthly: [f64; MONTHS] = std::array::from_fn(|k| discharge.flow[k][m]);
+            RiverMouth {
+                mouth: b.mouth,
+                basin_area: b.area,
+                flow: discharge.annual_flow[m],
+                monthly,
+                months_flowing: monthly.iter().filter(|&&q| q >= threshold).count() as u8,
+            }
+        })
+        .collect();
+    mouths.sort_by(|a, b| b.flow.total_cmp(&a.flow).then(a.mouth.cmp(&b.mouth)));
+    mouths
+}
+
 #[cfg(test)]
 mod tests;

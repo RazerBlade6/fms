@@ -1,10 +1,12 @@
 """Earth's largest river basins in a drainage network, against Dai & Trenberth (2002).
 
-Reads a `drainage.csv` (written by `fms-climate drainage`: one row per land
-terrain cell, with `cell`, `latitude_deg`, `longitude_deg`,
-`drainage_area_km2` and `mouth`) and the paper's table of the 50 largest rivers
+Reads a `drainage.csv` (written by `fms-climate drainage`) or a
+`land_rivers.csv` (written by `fms-climate run`): one row per land terrain
+cell, with `cell`, `latitude_deg`, `longitude_deg`, `drainage_area_km2` and
+`mouth`; and the paper's table of the 50 largest rivers
 (`reference/earth/rivers_dai_trenberth_2002.csv`). From the repository root:
     python3 -I scripts/river_basins.py OUT/drainage/drainage.csv
+    python3 -I scripts/river_basins.py OUT/climate/land_rivers.csv
     python3 -I scripts/river_basins.py OUT/drainage/drainage.csv --radius 100
     python3 -I scripts/river_basins.py --self-test
 
@@ -23,7 +25,16 @@ For each river:
 Areas are in 1000 km2, as the paper gives them. Distances are on a sphere of
 6371 km. Ends with the counts of station ratios, and of mouth ratios, within
 20% (0.833 to 1.2) and within 50% (0.667 to 1.5). Nothing here is a threshold
-the model must meet."""
+the model must meet.
+
+Where the file has `discharge_m3s` (a run's `land_rivers.csv`), a second table
+compares flows, in m3/s: the model's flow out of the station cell chosen above
+beside the paper's flow at the station, and the model's flow at that cell's
+mouth beside the paper's at the river's mouth (their km3 a year over a year of
+365.25 days), with the ratios; then the counts of station and mouth flow
+ratios within 20% and within 50%, and the rivers' summed mouth flow, the
+model's beside the paper's (the model's also over its distinct mouths, as
+rivers that share a model mouth count it once each in the first sum)."""
 import argparse
 import csv
 import math
@@ -37,21 +48,26 @@ DEFAULT_REFERENCE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "reference", "earth", "rivers_dai_trenberth_2002.csv"
 )
 OFF = (0.67, 1.5)
+# m3/s in one km3 a year.
+M3S_PER_KM3_YEAR = 1e9 / (365.25 * 86400)
 
 
 def read_cells(path):
-    """`{cell: (lat, lon, area_km2, mouth)}` of a `drainage.csv`."""
+    """`{cell: (lat, lon, area_km2, mouth, discharge_m3s or None)}` of a
+    `drainage.csv` or `land_rivers.csv`."""
     with open(path, newline="") as f:
         rows = csv.DictReader(f)
         for needed in ("cell", "latitude_deg", "longitude_deg", "drainage_area_km2", "mouth"):
             if needed not in rows.fieldnames:
                 sys.exit(f"{path} has no column `{needed}`")
+        flows = "discharge_m3s" in rows.fieldnames
         return {
             int(r["cell"]): (
                 float(r["latitude_deg"]),
                 float(r["longitude_deg"]),
                 float(r["drainage_area_km2"]),
                 int(r["mouth"]),
+                float(r["discharge_m3s"]) if flows else None,
             )
             for r in rows
         }
@@ -82,7 +98,7 @@ class Index:
     def __init__(self, cells):
         self.cells = cells
         self.bins = defaultdict(list)
-        for c, (lat, lon, _, _) in cells.items():
+        for c, (lat, lon, *_) in cells.items():
             self.bins[(math.floor(lat), math.floor(lon) % 360)].append(c)
 
     def within(self, lat, lon, radius_km):
@@ -127,6 +143,13 @@ def compare(cells, rivers, radius_km):
                 mouth_lat=cells[mouth][0],
                 mouth_lon=cells[mouth][1],
                 basin=cells[mouth][2],
+            )
+            if cells[best][4] is not None:
+                result.update(model_flow=cells[best][4], mouth_flow=cells[mouth][4])
+        if "station_volume" in r and "mouth_volume" in r:
+            result.update(
+                paper_station_flow=float(r["station_volume"]) * M3S_PER_KM3_YEAR,
+                paper_mouth_flow=float(r["mouth_volume"]) * M3S_PER_KM3_YEAR,
             )
         results.append(result)
     by_mouth = defaultdict(list)
@@ -190,6 +213,55 @@ def report(results, by_mouth, radius_km, out=sys.stdout):
     return n20, n50, m20, m50
 
 
+def report_flows(results, out=sys.stdout):
+    """The second table, of flows; returns the four counts and the sums."""
+    print("\nFlows in m3/s; ratios model / paper. Station: the cell chosen above; mouth: its mouth.", file=out)
+    print(
+        f"{'no':>2} {'river':<15} {'station':>9} {'paper':>9} {'ratio':>6} "
+        f"{'mouth':>9} {'paper':>9} {'ratio':>6}  flags",
+        file=out,
+    )
+    station_ratios, mouth_ratios = [], []
+    model_sum = paper_sum = 0.0
+    distinct = {}
+    for res in results:
+        paper_station = res.get("paper_station_flow")
+        paper_mouth = res.get("paper_mouth_flow")
+        if paper_mouth is not None:
+            paper_sum += paper_mouth
+        if "model_flow" not in res or paper_station is None:
+            print(f"{res['no']:>2} {res['name'][:15]:<15} no flow to compare", file=out)
+            station_ratios.append(None)
+            mouth_ratios.append(None)
+            continue
+        ratio = res["model_flow"] / paper_station if paper_station > 0 else None
+        mouth_ratio = res["mouth_flow"] / paper_mouth if paper_mouth > 0 else None
+        station_ratios.append(ratio)
+        mouth_ratios.append(mouth_ratio)
+        model_sum += res["mouth_flow"]
+        distinct[res["mouth"]] = res["mouth_flow"]
+        show = lambda r: f"{r:6.2f}" if r is not None else f"{'-':>6}"  # noqa: E731
+        flags = "shared " + ",".join(map(str, res["shared"])) if res["shared"] else ""
+        print(
+            f"{res['no']:>2} {res['name'][:15]:<15} {res['model_flow']:9.0f} {paper_station:9.0f} "
+            f"{show(ratio)} {res['mouth_flow']:9.0f} {paper_mouth:9.0f} {show(mouth_ratio)}  {flags}",
+            file=out,
+        )
+    n = len(results)
+    counts = tuple(sum(within(r, f) for r in rs) for rs in (station_ratios, mouth_ratios) for f in (1.2, 1.5))
+    print(
+        f"\nStation flow ratios within 20%: {counts[0]} of {n}; within 50%: {counts[1]} of {n}.",
+        file=out,
+    )
+    print(f"Mouth flow ratios within 20%: {counts[2]} of {n}; within 50%: {counts[3]} of {n}.", file=out)
+    print(
+        f"Summed mouth flow: model {model_sum:.0f} m3/s ({sum(distinct.values()):.0f} over its "
+        f"{len(distinct)} distinct mouths), paper {paper_sum:.0f} m3/s.",
+        file=out,
+    )
+    return counts, model_sum, sum(distinct.values()), paper_sum
+
+
 def self_test():
     """A hand-made network: two basins, three rivers, one with no cell near."""
     rows = [
@@ -247,12 +319,56 @@ def self_test():
     assert "shared 3" in text and "no land cell within the radius" in text, text
     assert "mouth 2 at 0.0, 1.0: Alpha, Gamma" in text, text
     assert max(len(line) for line in text.splitlines()) <= 110
+    assert "Flows in m3/s" not in text
+
+    # The same network as a land_rivers.csv, with flows: out of cells 0 to 4,
+    # 10, 20, 50, 3 and 9 m3/s; the paper's flows chosen as round m3/s.
+    flows = [10.0, 20.0, 50.0, 3.0, 9.0]
+    paper = {  # no: (station, mouth) in m3/s
+        1: (20.0, 40.0),
+        2: (3.0, 10.0),
+        3: (5.0, 50.0),
+        4: (7.0, 70.0),
+    }
+    with tempfile.TemporaryDirectory() as root:
+        path = os.path.join(root, "land_rivers.csv")
+        with open(path, "w") as f:
+            f.write(
+                "cell,latitude_deg,longitude_deg,area_km2,downstream,mouth,drainage_area_km2,"
+                "runoff_mm_day,discharge_m3s,river\n"
+            )
+            for (c, lat, lon, area, mouth), q in zip(rows, flows):
+                f.write(f"{c},{lat},{lon},1,0,{mouth},{area},1,{q},1\n")
+        ref = os.path.join(root, "rivers.csv")
+        with open(ref, "w") as f:
+            f.write("no,name,mouth_area,station_area,station_lon,station_lat,station_volume,mouth_volume\n")
+            for row in rivers:
+                st, mo = paper[row[0]]
+                f.write(",".join(map(str, row)) + f",{st / M3S_PER_KM3_YEAR!r},{mo / M3S_PER_KM3_YEAR!r}\n")
+        cells, table = read_cells(path), read_rivers(ref)
+    results, by_mouth = compare(cells, table, 150.0)
+    lines.clear()
+    report(results, by_mouth, 150.0, out=Out())
+    counts, model, model_distinct, paper_sum = report_flows(results, out=Out())
+    text = "".join(lines)
+    # Station flows: Alpha (cell 1) 20 against 20, Beta (cell 3) 3 against 3,
+    # Gamma (cell 0) 10 against 5. Mouths: Alpha 50 against 40, Beta 9
+    # against 10, Gamma 50 against 50.
+    assert counts == (2, 2, 2, 3), counts
+    assert abs(model - 109.0) < 1e-9 and abs(model_distinct - 59.0) < 1e-9, (model, model_distinct)
+    assert abs(paper_sum - 170.0) < 1e-9, paper_sum
+    assert "Mouth flow ratios within 20%: 2 of 4; within 50%: 3 of 4." in text, text
+    assert "model 109 m3/s (59 over its 2 distinct mouths), paper 170 m3/s" in text, text
+    assert " 4 Nowhere         no flow to compare" in text, text
+    assert max(len(line) for line in text.splitlines()) <= 110
     print("river_basins.py: self-test passed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("drainage", nargs="?", help="a drainage.csv from fms-climate drainage")
+    parser.add_argument(
+        "drainage", nargs="?", help="a drainage.csv from fms-climate drainage, or a run's land_rivers.csv"
+    )
     parser.add_argument("reference", nargs="?", default=DEFAULT_REFERENCE, help="the rivers' table")
     parser.add_argument("--radius", type=float, default=150.0, metavar="KM", help="search radius (km)")
     parser.add_argument("--self-test", action="store_true", help="check the script on a hand-made network")
@@ -267,6 +383,8 @@ def main():
     cells = read_cells(args.drainage)
     results, by_mouth = compare(cells, read_rivers(args.reference), args.radius)
     report(results, by_mouth, args.radius)
+    if any("model_flow" in res for res in results):
+        report_flows(results)
 
 
 if __name__ == "__main__":

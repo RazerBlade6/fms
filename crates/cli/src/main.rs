@@ -49,6 +49,7 @@ mod prescribed_sea;
 mod radiation_check;
 mod render;
 mod restart;
+mod rivers;
 mod run_log;
 mod timing;
 mod view;
@@ -1055,6 +1056,13 @@ mod tests {
                     .is_err()
             );
         }
+        for flow in ["0", "-1", "inf", "NaN", "many"] {
+            assert!(
+                Cli::try_parse_from(["fms-climate", "run", "--river-flow", flow]).is_err(),
+                "{flow}"
+            );
+        }
+        assert!(Cli::try_parse_from(["fms-climate", "run", "--river-flow", "2.5"]).is_ok());
         let Command::Run(args) = Cli::try_parse_from(["fms-climate", "run"]).unwrap().command
         else {
             panic!("not run");

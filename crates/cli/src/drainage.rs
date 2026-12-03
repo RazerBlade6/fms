@@ -308,13 +308,15 @@ pub fn routing_heights(world: &World, height: RoutingHeight) -> Result<RoutedHei
 /// the monthly normals, on the climate grid (m³/s, and mm/day over the
 /// model's land area: each climate cell's land fraction of its area) and on
 /// the terrain grid (m³/s), their ratio, the stranded runoff and what reaches
-/// the sea; the five largest mouths by annual discharge; the routing height
-/// (`routing`, a [`RoutedHeights::description`]).
+/// the sea; the rivers at `threshold` (m³/s): the river cells and their share
+/// of the land's area, the river mouths and the five largest of them; the
+/// routing height (`routing`, a [`RoutedHeights::description`]).
 pub fn rivers_summary(
     world: &World,
     drainage: &Drainage,
     discharge: &fms_hydro::Discharge,
     normals: &fms_climatology::monthly::MonthlyNormals,
+    threshold: f64,
     routing: &str,
 ) -> Result<String, String> {
     let field = normals
@@ -372,23 +374,39 @@ pub fn rivers_summary(
         significant(stranded),
         significant(to_sea)
     );
-    let mut mouths: Vec<_> = drainage
-        .basins
-        .iter()
-        .map(|b| (discharge.annual_flow[b.mouth as usize], b))
-        .collect();
-    mouths.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.mouth.cmp(&b.1.mouth)));
+    let cell_areas = &world.terrain.geometry.cell_areas;
+    let (mut river_cells, mut river_area, mut land_cells_area) = (0, 0.0, 0.0);
+    for c in (0..outlet.len()).filter(|&c| !outlet[c]) {
+        land_cells_area += cell_areas[c];
+        if discharge.annual_flow[c] >= threshold {
+            river_cells += 1;
+            river_area += cell_areas[c];
+        }
+    }
+    let mouths = fms_hydro::river_mouths(drainage, discharge, threshold);
+    let _ = writeln!(
+        s,
+        "Rivers, a yearly mean flow of at least {} m³/s: {river_cells} land cells, {:.2}% of the \
+         land's area; {} river mouths",
+        significant(threshold),
+        if land_cells_area > 0.0 {
+            100.0 * river_area / land_cells_area
+        } else {
+            0.0
+        },
+        mouths.len()
+    );
     let _ = writeln!(
         s,
         "Largest river mouths by annual discharge (latitude, longitude: m³/s, basin km²):"
     );
-    for (q, b) in mouths.iter().take(5) {
-        let (lat, lon) = lat_lon(world, b.mouth);
+    for r in mouths.iter().take(5) {
+        let (lat, lon) = lat_lon(world, r.mouth);
         let _ = writeln!(
             s,
             "  {lat:.2}, {lon:.2}: {} m³/s, {} km²",
-            significant(*q),
-            significant(b.area / 1e6)
+            significant(r.flow),
+            significant(r.basin_area / 1e6)
         );
     }
     let _ = writeln!(s, "River routing height: {routing}");
@@ -612,14 +630,6 @@ fn area_image(
         });
 
     // Rivers, the smallest first so the largest lie on top.
-    let centres = world.terrain.mesh.cell_centers();
-    let at = |c: u32| -> (f64, f64) {
-        let (lat, lon) = to_lat_lon(centres[c as usize]);
-        (
-            (lon + PI) / TAU * w as f64,
-            (FRAC_PI_2 - lat) / PI * h as f64,
-        )
-    };
     let mut rivers: Vec<u32> = (0..areas.len() as u32)
         .filter(|&c| !r.outlet[c as usize] && drainage.area[c as usize] >= river)
         .collect();
@@ -633,31 +643,25 @@ fn area_image(
     } else {
         0.0
     };
-    for &c in &rivers {
-        let t = if reach > 0.0 {
-            fms_math::ln(drainage.area[c as usize] / river) / reach
-        } else {
-            0.0
-        };
-        let width = 1 + (3.0 * t.clamp(0.0, 1.0)).round() as i64;
-        let pit = r.pit_at[c as usize];
-        if pit == NONE {
-            let next = r.downstream(c).expect("a land cell has a next cell");
-            segment(&mut pixels[..w * h], w, h, at(c), at(next), width, RIVER);
-        } else {
-            for pair in r.pits[pit as usize].path.windows(2) {
-                segment(
-                    &mut pixels[..w * h],
-                    w,
-                    h,
-                    at(pair[0]),
-                    at(pair[1]),
-                    width,
-                    OVERFLOW,
-                );
-            }
-        }
-    }
+    let reaches: Vec<(u32, i64)> = rivers
+        .iter()
+        .map(|&c| {
+            let t = if reach > 0.0 {
+                fms_math::ln(drainage.area[c as usize] / river) / reach
+            } else {
+                0.0
+            };
+            (c, 1 + (3.0 * t.clamp(0.0, 1.0)).round() as i64)
+        })
+        .collect();
+    draw_reaches(
+        &mut pixels[..w * h],
+        (w, h),
+        world,
+        r,
+        &reaches,
+        (RIVER, OVERFLOW),
+    );
 
     // The legend: the title, then the ramp between the smallest and largest
     // land cell's drainage area.
@@ -696,6 +700,41 @@ fn area_image(
         BLACK,
     );
     (pixels, h + FOOTER)
+}
+
+/// Draw river reaches over a `w × h` equirectangular map of `world`'s
+/// terrain grid, in the order given, each `(cell, width)` with a square brush
+/// `width` pixels wide: a land cell's segment from its centre to its
+/// downstream cell's centre in `colors.0`; a pit's overflow along its path
+/// (the pit, up the flood's parents to the sill, then its target) in
+/// `colors.1`.
+pub fn draw_reaches(
+    pixels: &mut [u8],
+    (w, h): (usize, usize),
+    world: &World,
+    routing: &fms_hydro::Routing,
+    reaches: &[(u32, i64)],
+    (river, overflow): (u8, u8),
+) {
+    let centres = world.terrain.mesh.cell_centers();
+    let at = |c: u32| -> (f64, f64) {
+        let (lat, lon) = to_lat_lon(centres[c as usize]);
+        (
+            (lon + PI) / TAU * w as f64,
+            (FRAC_PI_2 - lat) / PI * h as f64,
+        )
+    };
+    for &(c, width) in reaches {
+        let pit = routing.pit_at[c as usize];
+        if pit == NONE {
+            let next = routing.downstream(c).expect("a land cell has a next cell");
+            segment(pixels, w, h, at(c), at(next), width, river);
+        } else {
+            for pair in routing.pits[pit as usize].path.windows(2) {
+                segment(pixels, w, h, at(pair[0]), at(pair[1]), width, overflow);
+            }
+        }
+    }
 }
 
 /// A segment between two map points (pixels, x east from 180° W, y south

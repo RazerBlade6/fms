@@ -384,6 +384,84 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     );
 }
 
+/// The rivers of the continent's run at 1000 m³/s: `rivers.csv` and
+/// `land_rivers.csv` beside it, against each other and the summary, and the
+/// map's size.
+fn check_rivers(summary: &str, rivers: &Path) {
+    const THRESHOLD: f64 = 1000.0;
+    let dir = rivers.parent().unwrap();
+    let rivers_csv = text(rivers);
+    let land_rivers = text(&dir.join("land_rivers.csv"));
+    let mut rows = rivers_csv.lines();
+    assert_eq!(
+        rows.next().unwrap(),
+        "river,mouth,latitude_deg,longitude_deg,basin_area_km2,discharge_m3s,months_flowing,\
+         m01,m02,m03,m04,m05,m06,m07,m08,m09,m10,m11,m12"
+    );
+    let rows: Vec<Vec<&str>> = rows.map(|l| l.split(',').collect()).collect();
+    assert!(!rows.is_empty());
+    let flow = |r: &Vec<&str>| r[5].parse::<f64>().unwrap();
+    for (k, r) in rows.iter().enumerate() {
+        assert_eq!(r.len(), 19);
+        assert_eq!(r[0], (k + 1).to_string());
+        assert!(flow(r) >= THRESHOLD, "{r:?}");
+        let months: usize = r[6].parse().unwrap();
+        let flowing = r[7..]
+            .iter()
+            .filter(|q| q.parse::<f64>().unwrap() >= THRESHOLD)
+            .count();
+        // Seven digits can round a month across the threshold.
+        assert!(months.abs_diff(flowing) <= 1, "{r:?}");
+    }
+    assert!(rows.windows(2).all(|w| flow(&w[0]) >= flow(&w[1])));
+
+    // land_rivers.csv: one row per land terrain cell, and its mouths that
+    // are rivers are rivers.csv's.
+    let mut lines = land_rivers.lines();
+    assert_eq!(
+        lines.next().unwrap(),
+        "cell,latitude_deg,longitude_deg,area_km2,downstream,mouth,drainage_area_km2,\
+         runoff_mm_day,discharge_m3s,river"
+    );
+    let cells: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
+    let land_climate = text(&dir.join("land_climate.csv"));
+    assert_eq!(cells.len(), land_climate.lines().count() - 1);
+    let mut mouths: Vec<&str> = cells
+        .iter()
+        .filter(|c| c[0] == c[5] && c[9] == "1")
+        .map(|c| c[0])
+        .collect();
+    mouths.sort_unstable();
+    let mut listed: Vec<&str> = rows.iter().map(|r| r[1]).collect();
+    listed.sort_unstable();
+    assert_eq!(mouths, listed);
+    for c in &cells {
+        let q: f64 = c[8].parse().unwrap();
+        assert_eq!(c[9] == "1", q >= THRESHOLD, "{c:?}");
+    }
+    let river_cells = cells.iter().filter(|c| c[9] == "1").count();
+    assert!(
+        summary.contains(&format!(
+            "Rivers, a yearly mean flow of at least 1000 m³/s: {river_cells} land cells, "
+        )) && summary.contains(&format!("; {} river mouths\n", rows.len())),
+        "{summary}"
+    );
+
+    // The map: the run's width (32), half of it high, and the legend.
+    let file = std::fs::File::open(dir.join("hydro.rivers.png")).unwrap();
+    let reader = png::Decoder::new(std::io::BufReader::new(file))
+        .read_info()
+        .unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (32, 16 + 64));
+
+    // The pinned rivers of this run, taken when the rivers were extracted
+    // (M3 step 5.5). Re-pinned only when the model's physics, the routing,
+    // the discharge or the rivers' rule change.
+    const PINNED: u64 = 0x8894_35a8_b71c_98e1;
+    let hash = fnv1a(rivers_csv.as_bytes());
+    assert_eq!(hash, PINNED, "rivers.csv hashes to {hash:#018x}");
+}
+
 /// Half a unit in the last digit of a number as printed.
 fn half_unit(printed: &str) -> f64 {
     let mut parts = printed.split(['e', 'E']);
@@ -409,7 +487,8 @@ fn the_run_writes_its_terrain_climate() {
     let file = |name: &str| dir.join(&format!("{name}.fmsrst"));
     // The window is the two years the table pinned below was taken with (the
     // default then).
-    let land = ["--continent", "--normal-years", "2"];
+    // Rivers from 1000 m³/s, which this coarse world's land reaches.
+    let land = ["--continent", "--normal-years", "2", "--river-flow", "1000"];
     // A run of two and a half years with land, the same run split mid-month
     // (step 504, in month 13), and one without land.
     run_all(&[
@@ -537,12 +616,15 @@ fn the_run_writes_its_terrain_climate() {
         ),
         "{summary}"
     );
+    check_rivers(&summary, &climate("unsplit", "rivers.csv"));
 
     // A split run writes the same tables, and the same normals.
     for name in [
         "koppen.csv",
         "biomes.csv",
         "land_climate.csv",
+        "rivers.csv",
+        "land_rivers.csv",
         "monthly_normals.csv",
     ] {
         assert_same(&climate("unsplit", name), &climate("second", name));

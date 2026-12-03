@@ -303,6 +303,11 @@ pub struct ClimateArgs {
     /// mean.
     #[arg(long, value_enum, value_name = "HEIGHT", default_value_t = RoutingHeight::Low)]
     routing_height: RoutingHeight,
+    /// A land cell is river where its yearly mean flow is at least this
+    /// (m³/s, positive): the same on every world. The rivers are drawn on
+    /// `hydro.rivers.png` and listed in `rivers.csv` and `land_rivers.csv`.
+    #[arg(long, value_name = "M3S", default_value_t = 100.0, value_parser = crate::rivers::parse_flow)]
+    river_flow: f64,
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files, four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
@@ -1941,8 +1946,36 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &drainage,
             &discharge,
             normals.normals(),
+            args.river_flow,
             &routed.description(),
         )?);
+        let runoff = world.fields.read(discharge_fields.runoff).to_vec();
+        crate::rivers::write(
+            &world,
+            &drainage,
+            &discharge,
+            &runoff,
+            args.river_flow,
+            &out.dir,
+            &args.image,
+        )?;
+        if args.all_images {
+            for key in [
+                drainage_fields.area.key(),
+                drainage_fields.fill_depth.key(),
+                discharge_fields.runoff.key(),
+                discharge_fields.discharge.key(),
+            ] {
+                write_map(
+                    &world,
+                    key,
+                    None,
+                    &out.dir,
+                    "ANNUAL MEAN OF THE MONTHLY NORMALS",
+                    &args.image,
+                )?;
+            }
+        }
         println!(
             "rivers: {:.1} s, the lows' reading ({:.1} s) included",
             started.elapsed().as_secs_f64(),
