@@ -10,9 +10,10 @@
 //! `land_climate.csv` ([`crate::climate_products`]), the rivers of the
 //! normals' runoff below the lakes their year keeps in the hollows
 //! ([`fms_sim::lakes`], [`crate::rivers`]; with `--no-lakes` every hollow is
-//! taken as full and overflowing), and the lakes' table ([`crate::lakes`];
-//! not with `--no-lakes`). Every step it watches the inversions over the
-//! bottom layer ([`crate::inversions`]). On request, the sea temperatures
+//! taken as full and overflowing), and the basins' map and the lakes' table
+//! ([`crate::lakes`]; the table not with `--no-lakes`). Every step it
+//! watches the inversions over the bottom layer ([`crate::inversions`]). On
+//! request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
 //! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
 //! the bottom layer's heat budget is written for the cells round a point
@@ -313,11 +314,13 @@ pub struct ClimateArgs {
     #[arg(long, value_name = "M3S", default_value_t = 100.0, value_parser = crate::rivers::parse_flow)]
     river_flow: f64,
     /// Work out no lakes: every hollow is taken as full and overflowing, as
-    /// without lakes, and the rivers carry all the runoff to the sea.
-    /// Without it, the lakes the normals' year keeps in the hollows hold
-    /// back what they lose; the rivers, their tables and map and
-    /// `hydro.discharge` follow the flow below them; the lakes are drawn on
-    /// `hydro.rivers.png` and listed in `lakes.csv`.
+    /// without lakes, the rivers carry all the runoff to the sea, and
+    /// `hydro.basins.png` shows the basins by the terrain's mouths. Without
+    /// it, the lakes the normals' year keeps in the hollows hold back what
+    /// they lose; the rivers, their tables and map and `hydro.discharge`
+    /// follow the flow below them; the basins are by where the water ends;
+    /// the lakes are drawn on `hydro.rivers.png` and `hydro.basins.png` and
+    /// listed in `lakes.csv`.
     #[arg(long)]
     no_lakes: bool,
     /// Also write the charts, the other maps and the GIF: without it `run`
@@ -2038,7 +2041,14 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &out.dir,
             &args.image,
         )?;
-        crate::lakes::write(&world, &drainage, lakes.as_ref(), &routed.heights, &out.dir)?;
+        crate::lakes::write(
+            &world,
+            &drainage,
+            lakes.as_ref(),
+            &routed.heights,
+            &out.dir,
+            &args.image,
+        )?;
         if args.all_images {
             for key in [
                 drainage_fields.area.key(),

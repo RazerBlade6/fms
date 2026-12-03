@@ -1,14 +1,25 @@
-//! A run's lakes ([`fms_hydro::Lakes`]) in a table and on its maps:
+//! A run's lakes ([`fms_hydro::Lakes`]) on its maps and in a table, written
+//! beside the river map ([`crate::rivers`]):
 //!
+//! - `hydro.basins.png` ([`basins_image`], written by default): every land
+//!   cell in its basin's colour, the basins by where their water ends
+//!   ([`Lakes::end`]); with `--no-lakes`, by the terrain's mouths
+//!   ([`fms_hydro::Drainage::mouth`]). Basins that end in the sea take one
+//!   of eight cool or neutral pastels ([`SEA_BASIN_COLORS`]), closed basins
+//!   (ending in a lake or a dry pan) one of four warm ones
+//!   ([`CLOSED_BASIN_COLORS`]), each as [`basin_colors`] chooses so that
+//!   neighbouring basins of a family differ. The drawn lakes lie on top
+//!   ([`paint_lakes`]); no rivers and no pans are drawn. The legend: what the
+//!   colours mean, then the number of basins, of closed ones and the closed
+//!   basins' share of the land, and a key to the lakes the map holds.
 //! - `lakes.csv` ([`lakes_csv`], with the lakes only): one row per lake, the
 //!   largest by area first, then one per dry pan, by its basin's area
 //!   ([`LAKES_HEADER`]).
 //!
-//! The river map ([`crate::rivers`]) draws the lakes: the cells drawn as
-//! lake ([`Lakes::drawn`], [`drawn_kinds`]), open in [`OPEN_LAKE_COLOR`] and
-//! closed in [`CLOSED_LAKE_COLOR`], painted over everything else
-//! ([`paint_lakes`]) and keyed only when the map holds them
-//! ([`draw_lake_keys`]).
+//! The river map shares the lakes' drawing: the cells drawn as lake
+//! ([`Lakes::drawn`], [`drawn_kinds`]), open in [`OPEN_LAKE_COLOR`] and closed
+//! in [`CLOSED_LAKE_COLOR`], painted over everything else ([`paint_lakes`]),
+//! and keyed only when the map holds them ([`draw_lake_keys`]).
 //!
 //! Numbers in the table have seven significant digits ([`significant`]).
 
@@ -17,26 +28,61 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use fms_grid::coords::to_lat_lon;
-use fms_hydro::{Drainage, End, LakeKind, Lakes};
+use fms_hydro::{Drainage, End, LakeKind, Lakes, NONE};
 use fms_sim::World;
 use rayon::prelude::*;
 
+use crate::ImageArgs;
 use crate::climate_outputs::significant;
-use crate::colormap::BLACK;
+use crate::climate_products::SEA_COLOR;
+use crate::colormap::{BLACK, MISSING, WHITE};
 use crate::font::{draw_text, text_width};
-use crate::render::CellRaster;
+use crate::render::{CellRaster, write_png};
 
 /// The colour of an open lake, on the river and basins maps.
 pub const OPEN_LAKE_COLOR: [u8; 3] = [0, 190, 210];
 /// The colour of a closed lake, on the river and basins maps.
 pub const CLOSED_LAKE_COLOR: [u8; 3] = [40, 140, 120];
+/// The colours of basins that end in the sea: cool or neutral pastels.
+pub const SEA_BASIN_COLORS: [[u8; 3]; 8] = [
+    [141, 211, 199],
+    [190, 186, 218],
+    [179, 222, 105],
+    [204, 235, 197],
+    [217, 217, 217],
+    [188, 128, 189],
+    [255, 255, 179],
+    [102, 194, 165],
+];
+/// The colours of closed basins, ending in a lake or a dry pan: warm ones.
+pub const CLOSED_BASIN_COLORS: [[u8; 3]; 4] = [
+    [253, 180, 98],
+    [251, 128, 114],
+    [252, 205, 229],
+    [229, 196, 148],
+];
+
 /// The header of `lakes.csv`.
 pub const LAKES_HEADER: &str = "lake,kind,cell,latitude_deg,longitude_deg,cells,area_km2,\
      level_m,depth_m,volume_km3,inflow_m3s,loss_m3s,outflow_m3s,months_spilling,exit,into,end,\
      end_cell,basin_area_km2,in01,in02,in03,in04,in05,in06,in07,in08,in09,in10,in11,in12,out01,\
      out02,out03,out04,out05,out06,out07,out08,out09,out10,out11,out12";
 
+/// The basins map's palette index of the first basin ending in the sea.
+const SEA_BASINS: u8 = 0;
+/// The basins map's palette index of the first closed basin.
+const CLOSED_BASINS: u8 = SEA_BASINS + SEA_BASIN_COLORS.len() as u8;
+/// The basins map's palette index of an open lake.
+const OPEN_LAKE: u8 = CLOSED_BASINS + CLOSED_BASIN_COLORS.len() as u8;
+/// The basins map's palette index of a closed lake.
+const CLOSED_LAKE: u8 = OPEN_LAKE + 1;
+/// Height of the legend below the map (pixels), as the other maps'.
+pub const FOOTER: usize = 44;
 const TEXT_SCALE: usize = 2;
+/// The basins map's first line of legend.
+const BASINS_TITLE: &str =
+    "BASINS BY WHERE THEIR WATER ENDS: THE SEA IN COOL COLOURS, A LAKE OR A DRY PAN IN WARM";
+
 /// The kind of lake each terrain cell is drawn as ([`Lakes::drawn`]);
 /// `None` where no lake is drawn.
 pub fn drawn_kinds(lakes: &Lakes) -> Vec<Option<LakeKind>> {
@@ -99,6 +145,222 @@ pub fn draw_lake_keys(
         x += text_width(label, TEXT_SCALE) + 16;
     }
     x
+}
+
+/// Whether a basin ending at `end` is closed: it ends in a lake or a dry
+/// pan, not the sea.
+pub fn is_closed(end: End) -> bool {
+    !matches!(end, End::Sea(_))
+}
+
+/// The basins of a map and their colours.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BasinColors {
+    /// Each basin's end and area (m²), the largest first (equal areas by
+    /// [`End`]'s order).
+    pub basins: Vec<(End, f64)>,
+    /// Each terrain cell's basin, an index into `basins`; [`NONE`] at
+    /// outlets.
+    pub basin_of: Vec<u32>,
+    /// Each basin's palette index on the basins map: its family's first
+    /// index plus its colour's place in the family.
+    pub index: Vec<u8>,
+    /// The basins that took a colour an already coloured neighbour of their
+    /// family holds, as every colour of the family was held.
+    pub fallbacks: usize,
+}
+
+/// The basins by where their water ends, with `lakes` ([`Lakes::basins`],
+/// [`Lakes::end`]), else by the terrain's mouths ([`Drainage::basins`],
+/// [`Drainage::mouth`]), and a colour for each, greedily:
+///
+/// - basins in decreasing area, equal areas by their [`End`]'s order;
+/// - two basins are neighbours when a land cell of one touches a land cell
+///   of the other on the terrain mesh;
+/// - a basin takes the first colour of its family ([`SEA_BASIN_COLORS`] or
+///   [`CLOSED_BASIN_COLORS`]) that no already coloured neighbour of its
+///   family holds; if all are held, the first held by the fewest of them.
+///
+/// # Panics
+/// If `drainage` or `lakes` are not on `world`'s terrain grid.
+pub fn basin_colors(world: &World, drainage: &Drainage, lakes: Option<&Lakes>) -> BasinColors {
+    let outlet = &drainage.routing.outlet;
+    let n = outlet.len();
+    let basins: Vec<(End, f64)> = match lakes {
+        Some(l) => l.basins.iter().map(|b| (b.end, b.area)).collect(),
+        None => drainage
+            .basins
+            .iter()
+            .map(|b| (End::Sea(b.mouth), b.area))
+            .collect(),
+    };
+    let by_end: BTreeMap<End, u32> = basins
+        .iter()
+        .enumerate()
+        .map(|(k, &(e, _))| (e, k as u32))
+        .collect();
+    let basin_of: Vec<u32> = (0..n)
+        .map(|c| {
+            if outlet[c] {
+                return NONE;
+            }
+            let end = match lakes {
+                Some(l) => l.end[c].expect("a land cell has an end"),
+                None => End::Sea(drainage.mouth[c]),
+            };
+            by_end[&end]
+        })
+        .collect();
+
+    let mesh = &world.terrain.mesh;
+    let mut neighbours: Vec<Vec<u32>> = vec![Vec::new(); basins.len()];
+    for a in 0..n as u32 {
+        let ba = basin_of[a as usize];
+        if ba == NONE {
+            continue;
+        }
+        for &b in mesh.cell_neighbors(a) {
+            let bb = basin_of[b as usize];
+            if bb != NONE && bb != ba {
+                neighbours[ba as usize].push(bb);
+            }
+        }
+    }
+    for v in &mut neighbours {
+        v.sort_unstable();
+        v.dedup();
+    }
+
+    let mut index = vec![u8::MAX; basins.len()];
+    let mut fallbacks = 0;
+    for k in 0..basins.len() {
+        let closed = is_closed(basins[k].0);
+        let (first, size) = if closed {
+            (CLOSED_BASINS, CLOSED_BASIN_COLORS.len())
+        } else {
+            (SEA_BASINS, SEA_BASIN_COLORS.len())
+        };
+        let mut held = vec![0usize; size];
+        for &j in &neighbours[k] {
+            let j = j as usize;
+            if index[j] != u8::MAX && is_closed(basins[j].0) == closed {
+                held[(index[j] - first) as usize] += 1;
+            }
+        }
+        let pick = match held.iter().position(|&h| h == 0) {
+            Some(i) => i,
+            None => {
+                fallbacks += 1;
+                (0..size)
+                    .min_by_key(|&i| (held[i], i))
+                    .expect("a family has a colour")
+            }
+        };
+        index[k] = first + pick as u8;
+    }
+    BasinColors {
+        basins,
+        basin_of,
+        index,
+        fallbacks,
+    }
+}
+
+/// The basins map's palette.
+fn basins_palette() -> [[u8; 3]; 256] {
+    let mut p = [[0u8; 3]; 256];
+    for (k, &c) in SEA_BASIN_COLORS.iter().enumerate() {
+        p[SEA_BASINS as usize + k] = c;
+    }
+    for (k, &c) in CLOSED_BASIN_COLORS.iter().enumerate() {
+        p[CLOSED_BASINS as usize + k] = c;
+    }
+    p[OPEN_LAKE as usize] = OPEN_LAKE_COLOR;
+    p[CLOSED_LAKE as usize] = CLOSED_LAKE_COLOR;
+    p[MISSING as usize] = SEA_COLOR;
+    p[WHITE as usize] = [255, 255, 255];
+    p[BLACK as usize] = [0, 0, 0];
+    p
+}
+
+/// The basins map, `image.width` wide, and its height and palette: every
+/// land cell in its basin's colour ([`basin_colors`]), the sea in
+/// [`SEA_COLOR`], the drawn lakes of `lakes` on top; with no `lakes`, the
+/// basins by the terrain's mouths. Under it the legend: the colours'
+/// meaning; the number of basins and of closed ones, and the closed basins'
+/// share of the land's area (as the summary's lakes line gives it); and a
+/// key to the lakes the map holds ([`draw_lake_keys`]).
+pub fn basins_image(
+    world: &World,
+    drainage: &Drainage,
+    lakes: Option<&Lakes>,
+    image: &ImageArgs,
+) -> (Vec<u8>, usize, [[u8; 3]; 256]) {
+    let colors = basin_colors(world, drainage, lakes);
+    let raster = CellRaster::new(&world.terrain, image.width, false);
+    let (w, h) = (raster.width, raster.height);
+    let mut pixels = vec![WHITE; w * (h + FOOTER)];
+    pixels[..w * h]
+        .par_iter_mut()
+        .enumerate()
+        .for_each(|(i, p)| {
+            let b = colors.basin_of[raster.main_cell(i) as usize];
+            *p = if b == NONE {
+                MISSING
+            } else {
+                colors.index[b as usize]
+            };
+        });
+    let shown = match lakes {
+        Some(l) => paint_lakes(
+            &mut pixels,
+            &raster,
+            &drawn_kinds(l),
+            (OPEN_LAKE, CLOSED_LAKE),
+        ),
+        None => (false, false),
+    };
+
+    // The legend.
+    let closed: Vec<f64> = colors
+        .basins
+        .iter()
+        .filter(|b| is_closed(b.0))
+        .map(|b| b.1)
+        .collect();
+    let closed_area = closed.iter().sum::<f64>() + 0.0;
+    let r2 = world.planet.params().radius.powi(2);
+    let outlet = &drainage.routing.outlet;
+    let land_area: f64 = (0..outlet.len())
+        .filter(|&c| !outlet[c])
+        .map(|c| world.terrain.geometry.cell_areas[c] * r2)
+        .sum();
+    let percent = if land_area > 0.0 {
+        100.0 * closed_area / land_area
+    } else {
+        0.0
+    };
+    let margin = 8;
+    let line = 5 * TEXT_SCALE;
+    draw_text(
+        &mut pixels,
+        w,
+        margin,
+        h + 4,
+        BASINS_TITLE,
+        TEXT_SCALE,
+        BLACK,
+    );
+    let counts = format!(
+        "{} BASINS, {} CLOSED ON {percent:.2} PERCENT OF THE LAND",
+        colors.basins.len(),
+        closed.len()
+    );
+    let key_y = h + 4 + line + 8;
+    draw_text(&mut pixels, w, margin, key_y, &counts, TEXT_SCALE, BLACK);
+    let x = margin + text_width(&counts, TEXT_SCALE) + 16;
+    draw_lake_keys(&mut pixels, w, (x, key_y), shown, (OPEN_LAKE, CLOSED_LAKE));
+    (pixels, h + FOOTER, basins_palette())
 }
 
 /// Latitude and longitude of a terrain cell's centre, in degrees.
@@ -230,15 +492,21 @@ pub fn lakes_csv(world: &World, drainage: &Drainage, lakes: &Lakes, heights: &[f
     csv
 }
 
-/// Write `lakes.csv` into `dir` ([`lakes_csv`]) with `lakes`, and nothing
-/// without; `heights` are those `drainage` was routed on.
+/// Write `hydro.basins.png` into `dir` ([`basins_image`]), and with `lakes`
+/// `lakes.csv` ([`lakes_csv`]); `heights` are those `drainage` was routed on.
 pub fn write(
     world: &World,
     drainage: &Drainage,
     lakes: Option<&Lakes>,
     heights: &[f64],
     dir: &Path,
+    image: &ImageArgs,
 ) -> Result<(), String> {
+    let (pixels, height, palette) = basins_image(world, drainage, lakes, image);
+    let path = dir.join("hydro.basins.png");
+    write_png(&path, image.width, height, &pixels, &palette)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    println!("basins -> {}", path.display());
     if let Some(l) = lakes {
         let path = dir.join("lakes.csv");
         std::fs::write(&path, lakes_csv(world, drainage, l, heights))
@@ -565,8 +833,7 @@ pub mod test_worlds {
 mod tests {
     use super::test_worlds::{LakeWorld, RUNOFF, Spot, lake_world, random_world};
     use super::*;
-    use crate::ImageArgs;
-    use fms_hydro::NONE;
+    use fms_hydro::LakeKind;
     use fms_sim::WorldConfig;
 
     fn image_args(width: usize) -> ImageArgs {
@@ -802,6 +1069,152 @@ mod tests {
         assert_eq!(hash, PINNED, "lakes.csv hashes to {hash:#018x}\n{csv}");
     }
 
+    #[test]
+    fn the_palettes_keep_the_lakes_basins_and_sea_apart() {
+        let p = basins_palette();
+        let mut all: Vec<[u8; 3]> = SEA_BASIN_COLORS
+            .iter()
+            .chain(&CLOSED_BASIN_COLORS)
+            .copied()
+            .collect();
+        all.extend([OPEN_LAKE_COLOR, CLOSED_LAKE_COLOR, SEA_COLOR]);
+        let mut distinct = all.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        assert_eq!(distinct.len(), all.len());
+        let far = |a: [u8; 3], b: [u8; 3]| {
+            let d: i32 = (0..3)
+                .map(|k| (i32::from(a[k]) - i32::from(b[k])).pow(2))
+                .sum();
+            d >= 60 * 60
+        };
+        for lake in [OPEN_LAKE_COLOR, CLOSED_LAKE_COLOR] {
+            for &c in all.iter().filter(|&&c| c != lake) {
+                assert!(far(lake, c), "{lake:?} and {c:?}");
+            }
+        }
+        for (k, &c) in SEA_BASIN_COLORS.iter().enumerate() {
+            assert_eq!(p[SEA_BASINS as usize + k], c);
+        }
+        for (k, &c) in CLOSED_BASIN_COLORS.iter().enumerate() {
+            assert_eq!(p[CLOSED_BASINS as usize + k], c);
+        }
+        assert_eq!(p[OPEN_LAKE as usize], OPEN_LAKE_COLOR);
+        assert_eq!(p[CLOSED_LAKE as usize], CLOSED_LAKE_COLOR);
+        assert_eq!(p[MISSING as usize], SEA_COLOR);
+    }
+
+    /// Every pixel of a basins map against its rule: the sea's, a drawn
+    /// lake's, else its cell's basin's colour.
+    fn check_basins_map(
+        w: &World,
+        lakes: Option<&Lakes>,
+        colors: &BasinColors,
+        pixels: &[u8],
+        width: usize,
+    ) {
+        let raster = CellRaster::new(&w.terrain, width, false);
+        let kinds = lakes.map(drawn_kinds);
+        for (i, &px) in pixels[..raster.width * raster.height].iter().enumerate() {
+            let c = raster.main_cell(i) as usize;
+            let b = colors.basin_of[c];
+            let want = match kinds.as_ref().and_then(|k| k[c]) {
+                _ if b == NONE => MISSING,
+                Some(LakeKind::Open) => OPEN_LAKE,
+                Some(LakeKind::Closed) => CLOSED_LAKE,
+                None => colors.index[b as usize],
+            };
+            assert_eq!(px, want, "pixel {i}, cell {c}");
+        }
+    }
+
+    #[test]
+    fn the_basins_map_colours_each_basin_by_where_its_water_ends() {
+        let lw = every_kind();
+        let (w, d, l) = (&lw.world, &lw.drainage, &lw.lakes);
+        let outlet = &d.routing.outlet;
+        let colors = basin_colors(w, d, Some(l));
+        let ends: Vec<(End, f64)> = l.basins.iter().map(|b| (b.end, b.area)).collect();
+        assert_eq!(colors.basins, ends);
+        assert_eq!(colors.fallbacks, 0);
+        let closed: usize = ends.iter().filter(|e| is_closed(e.0)).count();
+        assert_eq!(closed, 3);
+        let mesh = &w.terrain.mesh;
+        let mut pairs = 0;
+        for (a, &sea) in outlet.iter().enumerate() {
+            if sea {
+                assert_eq!(colors.basin_of[a], NONE);
+                continue;
+            }
+            let ba = colors.basin_of[a] as usize;
+            assert_eq!(colors.basins[ba].0, l.end[a].unwrap());
+            let index = colors.index[ba];
+            if is_closed(colors.basins[ba].0) {
+                assert!((CLOSED_BASINS..OPEN_LAKE).contains(&index));
+            } else {
+                assert!(index < CLOSED_BASINS);
+            }
+            for &b in mesh.cell_neighbors(a as u32) {
+                let bb = colors.basin_of[b as usize];
+                if bb == NONE || bb as usize == ba {
+                    continue;
+                }
+                if is_closed(colors.basins[bb as usize].0) == is_closed(colors.basins[ba].0) {
+                    pairs += 1;
+                    assert_ne!(colors.index[bb as usize], index, "cells {a} and {b}");
+                }
+            }
+        }
+        assert!(pairs > 0);
+
+        // The map, the same on one thread and on four (the world made in
+        // each pool, as it is not shared between threads); its legend keys
+        // both lakes.
+        let image = image_args(1024);
+        let on = |threads: usize, with_lakes: bool| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap()
+                .install(|| {
+                    let lw = every_kind();
+                    let lakes = with_lakes.then_some(&lw.lakes);
+                    basins_image(&lw.world, &lw.drainage, lakes, &image)
+                })
+        };
+        let (pixels, height, palette) = on(1, true);
+        assert_eq!(
+            (pixels.len(), height),
+            (1024 * (512 + FOOTER), 512 + FOOTER)
+        );
+        assert_eq!(palette, basins_palette());
+        assert!(on(4, true) == (pixels.clone(), height, palette));
+        assert!(basins_image(w, d, Some(l), &image).0 == pixels);
+        check_basins_map(w, Some(l), &colors, &pixels, 1024);
+        let legend = &pixels[1024 * 512..];
+        assert!(legend.contains(&OPEN_LAKE) && legend.contains(&CLOSED_LAKE));
+
+        // With no lakes: the terrain's mouths, every basin the sea's, and no
+        // lake drawn or keyed.
+        let none = basin_colors(w, d, None);
+        for c in (0..outlet.len()).filter(|&c| !outlet[c]) {
+            let b = none.basin_of[c] as usize;
+            assert_eq!(none.basins[b].0, End::Sea(d.mouth[c]));
+        }
+        assert_eq!(none.basins.len(), d.basins.len());
+        assert!(none.index.iter().all(|&k| k < CLOSED_BASINS));
+        let (pixels, _, _) = on(1, false);
+        assert!(on(4, false).0 == pixels);
+        check_basins_map(w, None, &none, &pixels, 1024);
+        assert!(!pixels.contains(&OPEN_LAKE) && !pixels.contains(&CLOSED_LAKE));
+
+        // A world of open lakes alone keys no closed one.
+        let open = lake_world(&[Spot::Open], true);
+        let (pixels, _, _) = basins_image(&open.world, &open.drainage, Some(&open.lakes), &image);
+        let legend = &pixels[1024 * 512..];
+        assert!(legend.contains(&OPEN_LAKE) && !pixels.contains(&CLOSED_LAKE));
+    }
+
     /// The pseudo-random worlds: seed, noise (m), open water's scale.
     const RANDOM: [(u64, f64, f64); 5] = [
         (11, 300.0, 1.0),
@@ -869,5 +1282,27 @@ mod tests {
         let [open, closed, pans] = total;
         eprintln!("open {open}, closed {closed}, pans {pans}");
         assert!(open > 0 && closed > 0 && pans > 0);
+    }
+
+    #[test]
+    fn every_pseudo_random_world_gives_its_basins_maps_the_same_on_any_thread_count() {
+        let image = image_args(256);
+        // The basins maps with and without lakes, each checked pixel by
+        // pixel; and the colouring's fallbacks.
+        let outputs = |w: &World, d: &Drainage, _: &[f64], _: &fms_hydro::Discharge, l: &Lakes| {
+            let with = basins_image(w, d, Some(l), &image);
+            let without = basins_image(w, d, None, &image);
+            let (a, b) = (basin_colors(w, d, Some(l)), basin_colors(w, d, None));
+            check_basins_map(w, Some(l), &a, &with.0, 256);
+            check_basins_map(w, None, &b, &without.0, 256);
+            (with, without, a.fallbacks + b.fallbacks)
+        };
+        let mut fallbacks = 0;
+        for world in RANDOM {
+            let one = in_pool(1, world, outputs);
+            assert!(one == in_pool(4, world, outputs), "{world:?}");
+            fallbacks += one.2;
+        }
+        eprintln!("fallbacks {fallbacks}");
     }
 }

@@ -1001,3 +1001,23 @@ fn with_the_lakes_the_run_writes_their_table() {
     );
     assert!(!climate("none", "lakes.csv").exists());
 }
+
+#[test]
+fn the_run_writes_its_basins_map_with_the_lakes_or_without() {
+    // On the continent, which has no hollow: the same basins map with the
+    // lakes and with `--no-lakes`, at the run's width.
+    let dir = TempDir::new("basins");
+    lakes_and_none(&dir);
+    let climate = |run: &str, name: &str| dir.join(run).join("climate").join(name);
+    for run in ["lakes", "none"] {
+        let file = std::fs::File::open(climate(run, "hydro.basins.png")).unwrap();
+        let reader = png::Decoder::new(std::io::BufReader::new(file))
+            .read_info()
+            .unwrap();
+        assert_eq!((reader.info().width, reader.info().height), (32, 16 + 44));
+    }
+    assert_same(
+        &climate("lakes", "hydro.basins.png"),
+        &climate("none", "hydro.basins.png"),
+    );
+}
