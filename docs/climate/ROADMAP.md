@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 5.
+**Next:** M3 step 6.
 
 ## M1 — Foundations
 
@@ -66,18 +66,10 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   Peel et al.'s own map (`scripts/koppen_agreement.py`, `scripts/build_peel_koppen.py`)
 - [x] 4. Vegetation from the climate, as an output: twelve biomes from the growing season,
   soil water and snow, as a map and tables
-- [ ] 5. Flow routing, depression filling, river extraction (routing in the
-  crate shared with `fms-geo`)
-  - [x] 5.1 The routing crate (`fms-routing`), on terrain alone: descent, depressions,
-    pits and where each overflows
-  - [x] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
-    largest basins and mouths reported against Dai & Trenberth (2002)
-  - [x] 5.2.1 Each cell's lowest point as the routing height, scored on Earth's rivers
-    beside the mean; the routing reads it by default
-  - [x] 5.3 Runoff per cell in the model, as a seventh monthly normal
-  - [x] 5.4 Runoff on the terrain grid, and discharge by year and by month
-  - [x] 5.5 Rivers extracted: the discharge field, the river map, the table of mouths
-  - [ ] 5.6 Shown on Earth and the turned Earth
+- [x] 5. Flow routing, depression filling and river extraction (`fms-routing`, shared with
+  `fms-geo`): drainage on each cell's lowest point, runoff as a seventh monthly normal,
+  discharge and rivers as a map and tables; Earth's rivers reported against Dai &
+  Trenberth (2002) (`fms-climate drainage`, `scripts/river_basins.py`)
 - [ ] 6. Lakes and basins on the map
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
   the Köppen classes and the biomes read it; the run's physics does not

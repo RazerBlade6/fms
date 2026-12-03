@@ -42,25 +42,27 @@ the regions' figures and the prescribed sea's are from three-year normals._
 
 ### O-91: Rivers carry less water than observed, and the Amazon a third
 
-_Open; measured at steps 5.4 and 5.5 on one year of normals after the reference run
-(10,242 cells, coupled); a candidate for step 7's week. Faults 3 and 8._
+_Open; measured at step 5.6 on the reference run's five-year normals (10,242 cells,
+coupled); a candidate for step 7's week. Faults 3 and 8._
 
-- The land's runoff is 0.60 mm/day, 32,500 km³ a year: 22% of the land's rain. Dai &
+- The land's runoff is 0.59 mm/day, 31,900 km³ a year: 21% of the land's rain. Dai &
   Trenberth (2002) give 37,288 km³ a year reaching the sea, 35% of the land's rain. The
   land's rain is too high and too much of it evaporates.
 - By river, against their flows at the mouth:
-  - The Amazon carries 63,000 m³/s of 210,000, on a basin of the right area.
-  - The Changjiang carries 1.4 times its flow and the Plata 1.06.
-  - The Mississippi carries 1.3 times, with the upper Great Lakes (O-116).
-  - The Niger carries four times, with Lake Chad's overflow and the Sahel's excess rain.
-- Of their 50 largest rivers, 6 have a mouth flow within 20% and 13 within 50%
-  (`scripts/river_basins.py`). The 50 sum to 415,000 m³/s over the model's 46 mouths
+  - The Amazon carries 64,000 m³/s of 210,000, on a basin of the right area.
+  - The Changjiang carries 1.4 times its flow and the Plata 1.08.
+  - The Mississippi carries 1.04 times, with the upper Great Lakes (O-116).
+  - The Niger carries 3.3 times, with Lake Chad's overflow and the Sahel's excess rain.
+- Of their 50 largest rivers, 9 have a mouth flow within 20% and 15 within 50%
+  (`scripts/river_basins.py`). The 50 sum to 408,000 m³/s over the model's 46 mouths
   against 670,000.
-  - Starved: the humid tropics and the north's wet rivers. The Congo carries 0.16 of its
-    flow, the Orinoco 0.30, the Yenisey 0.35, the Mekong 0.37.
-  - Too full: the Indus 2.8 times, the Zambezi 2.2, the Mackenzie 2.0, the Amur 1.9, the
-    Yukon 1.6.
-- At 100 m³/s, rivers cover 17% of the land's area and reach the sea at 1,099 mouths.
+  - Starved: the humid tropics and the north's wet rivers. The Congo carries 0.17 of its
+    flow, the Orinoco 0.24, the Yenisey 0.37, the Mekong 0.49.
+  - Too full: the Indus 2.5 times, the Zambezi 2.4, the Nelson 2.4, the Mackenzie 2.0,
+    the Amur 1.8, the Yukon 1.4.
+- At 100 m³/s, rivers cover 17% of the land's area and reach the sea at 1,070 mouths.
+- One year's normals differ from the five years': the Mississippi's ratio by 0.3, the
+  mouths within 20% by three.
 - A river threshold or a lake rule fitted to the model's Earth would hide this and be
   wrong on every other world. Thresholds come from outside the model's runoff.
 
@@ -417,26 +419,26 @@ decision, 2026-12-03)._
 
 _Open; seen at step 5.4. Ice sheets are under Later._
 
-- Snow on land grows by 3,060 km³ a year in the reference run's continuation
-  (97,000 m³/s). It falls on the ice sheets and never becomes runoff: there is no ice
-  flow, calving or melt at the base.
+- Snow on land grows by 2,790 km³ in the reference run's final year (88,000 m³/s). It
+  falls on the ice sheets and never becomes runoff: there is no ice flow, calving or melt
+  at the base.
 - Tibet's seeded ice sheet (fault 24) holds its snow the same way.
-- The ice sheets' edges do run off, as rain and melt: 129 river mouths south of 60° S
-  carry 38,900 m³/s, 1,230 km³ a year, where Antarctica's observed runoff is near zero.
+- The ice sheets' edges do run off, as rain and melt: 138 river mouths south of 60° S
+  carry 37,300 m³/s, 1,180 km³ a year, where Antarctica's observed runoff is near zero.
   The coupled Southern Ocean is 8 K too warm (fault 1), and a climate cell's runoff is
   spread evenly over its land, ice included.
 
 ### O-118: What the discharge leaves out
 
-_Open; built at step 5.4, measured at 5.5._
+_Open; built at step 5.4, measured at 5.6 on five-year normals._
 
 - A month's runoff is that month's flow at the mouth: nothing is delayed. A long river's
   monthly peak comes weeks to months early.
 - Runoff is the soil bucket's overflow and nothing else: there is no groundwater to feed
   a river through its dry season. With no delay either, rivers stop:
-  - 1,047 of Earth's 1,099 river mouths fall below 100 m³/s in at least one month, and 80
-    of the 122 above 1,000 m³/s.
-  - The Mississippi's months run from 105,000 m³/s down to 28; the Niger is dry for four.
+  - 972 of Earth's 1,070 river mouths fall below 100 m³/s in at least one month, and 63
+    of the 117 above 1,000 m³/s. On the turned Earth, 960 of 1,189 and 70 of 176.
+  - The Mississippi's months run from 61,000 m³/s down to 620; the Niger is dry for four.
   - `rivers.csv`'s `months_flowing` reports this as it is. The yearly means are not
     affected.
 - Every hollow overflows until step 6 (O-116).
@@ -465,6 +467,15 @@ _Watching._
   equatorial coasts of what was Antarctica, tundra on its plateau, ice only on the top of
   what was Greenland, deserts in the subtropics, a boreal belt in the north. Polar land is
   6% of it against Earth's 17%.
+- Its rivers at step 5.6 read as a world's:
+  - Runoff is 0.72 mm/day, 23% of its land's rain (Earth: 0.59 and 21%). Rivers cover 22%
+    of the land and reach the sea at 1,189 mouths, none south of 60° S.
+  - The largest carries 45,000 m³/s to the equator at 113° E. Six of the eight largest
+    reach the sea within 14° of the equator; two of them stop for two to four months of
+    their dry season.
+  - The largest basin, 4.9 million km², drains to 82° N and carries 180,000 m³/s in its
+    melt month, seven times its yearly mean.
+  - What was Antarctica drains outward down the ice surface on every side.
 
 ### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
