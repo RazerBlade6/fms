@@ -268,10 +268,10 @@ These are currently only for the `fms-climate` module.
   is not in the repository.
 - **Prentice, I. C., Cramer, W., Harrison, S. P., Leemans, R., Monserud, R. A. &
   Solomon, A. M. (1992).** A global biome model based on plant physiology and dominance,
-  soil properties and climate. _J. Biogeogr._ 19(2), 117.
+  soil properties and climate. _J. Biogeogr._ 19(2), 117–134.
   [doi:10.2307/2845499](https://doi.org/10.2307/2845499)
-  — the biome rule's growing threshold and moisture limits follow it provisionally. The
-  paper is not held and the values are not checked against it
+  — the biome rule's growing threshold and five moisture limits are values of its Table 1;
+  the rule's measure of moisture and its arrangement of the biomes are the model's own
   ([OBSERVATIONS-2.md](docs/climate/OBSERVATIONS-2.md) O-104).
 
 ## Earth reference climatology

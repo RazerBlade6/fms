@@ -50,39 +50,31 @@ _Watching; step 5 measures it; a candidate for step 7's week. Faults 3 and 8._
 
 ### O-92: Earth with the sea prescribed is not what an imagined world gets
 
-_Open; measured at step 3. Which run is Earth's reference for M3 is not decided._
-
-- With the sea prescribed Earth's land map is 2.87 K off. Coupled it is 4.10 K off, the
-  tropics 1.3 to 1.7 K too cold, Tibet 5.8 K too cold and the Southern Ocean 8 K too warm
-  (faults 1 and 7).
-- In Köppen classes the prescribed sea scores about four points more against ERA5 (48 to
-  50% against 44 to 46%), which is about twice the scatter between two three-year windows
-  of one run. Against Peel et al.'s map it gains one point by class and four by first
-  letter. The two runs agree with each other on 57 to 59% of the land, 86 to 87% by
-  first letter.
-- An imagined world can only run coupled. Agreement measured on the prescribed-sea run
-  flatters what such a world gets.
+_Resolved 2026-12-03: Earth's reference run for M3 is the coupled one (the user's
+decision). The prescribed sea's scores are in O-90._
 
 ### O-93: Class boundaries move with the years in the window
 
-_Open; measured at steps 2.3 and 3. The window's default (two years) is not decided._
+_Watching; measured at steps 2.3 and 3. The default run ends with five true-time years and
+the window is five (the user's decision, 2026-12-03)._
 
-- A default run has two true-time years after its last ocean jump (years 8 and 9), which
-  the default window, `--normal-years 2`, holds. Year 8 is not set apart by the jump before
-  it: monthly zonal means differ between any two adjacent years from 5 to 9 by 0.5 to
-  0.8 K and 0.3 to 0.4 mm/day, years 8 and 9 among them.
-- That scatter moves cells across thresholds. Two independent windows of one coupled Earth
-  at 2,562 cells give the same Köppen class on 65% of the land at one year, 72% at three
-  and 86% at fifteen; the same first letter on 92%, 94% and 97%; the same biome on 75%,
-  81% and 90%. At 10,242 cells two three-year windows agree on 76% (94%) and on 82% by
-  biome, on the turned Earth as on Earth.
+- A default run has five true-time years after its last ocean jump (years 8 to 12 with
+  currents), which the default window, `--normal-years 5`, holds. A window that reaches
+  back before the jump is warned of. The first year after a jump is not set apart: in a
+  nine-year run monthly zonal means differ between any two adjacent years from 5 to 9 by
+  0.5 to 0.8 K and 0.3 to 0.4 mm/day, years 8 and 9 among them.
+- That scatter moves cells across thresholds. Two adjacent windows of one coupled Earth at
+  2,562 cells give the same Köppen class on 65% of the land at one year, 72% at three, 82%
+  at five and 86% at fifteen; the same first letter on 92%, 94%, 97% and 97%; the same
+  biome on 75%, 81%, 88% and 90%. At 10,242 cells two three-year windows agree on 76%
+  (94%) and on 82% by biome, on the turned Earth as on Earth.
 - The score against ERA5 rises with the window: 37% of the land at one year, 44% at
-  three, 46 to 47% at fifteen and thirty. The first letter's score does not move (75 to
-  76%). Against Peel et al.'s map the same: 34%, 39%, and 40 to 41%, the first letter 70%
-  throughout.
-- So a default run's class map is good to its first letter. Its full classes need about
-  fifteen years of normals, which a default run does not hold, and a change in the score
-  under about two points is not a gain.
+  three, 45% at five, 46 to 47% at fifteen and thirty. The first letter's score does not
+  move (75 to 76%). Against Peel et al.'s map the same: 34%, 39%, 40%, and 40 to 41%, the
+  first letter 70% throughout.
+- So five years settle the first letter and the biome to within a few points of what
+  fifteen do, and leave about a fifth of the land's full classes to chance. A change in
+  the score under about two points is not a gain.
 - The coupled run also drifts in true time: its surface air warms by 0.12 K a decade over
   years 10 to 39 at 2,562 cells, with 0.05 K of scatter about that (O-44). Two windows
   fifteen years apart differ by 0.16 K in the global mean beside their scatter.
@@ -341,23 +333,31 @@ _Watching; steps 5 and 6._
 
 ## Vegetation
 
-### O-104: The biome rule's limits are provisional, and the model's tropics too dry for forest
+### O-104: The biome rule borrows its limits for another measure, and the model's tropics are too dry for forest
 
-_Open; built at step 4. The list and the limits wait for the user and for the paper._
+_Open; built at step 4, its numbers checked against the paper on 2026-12-03. The list
+waits for the user._
 
 - **The rule.** Twelve biomes, from Köppen's thermal limits and the model's own soil water
   and snow over the growing months ([DESIGN.md](DESIGN.md)). It is not read off the Köppen
   class, and it differs where the soil says more than the rain: the Sahara is 84% desert
   by its soil where Köppen's rules make 44% of it steppe and savanna (O-90), and inner
   Australia is shrubland and desert where Köppen makes it temperate.
-- **Provisional numbers.** The growing threshold (5 °C) and the five moisture limits (0.18,
-  0.33, 0.65, 0.80, 0.95) follow Prentice et al. (1992) as recalled. The paper is not
-  held, so none is checked. Its moisture measure is the year's actual over potential
-  evaporation, not the soil's share of free evaporation over the growing months.
-- **No rainforest.** With those limits the model's Earth has tropical rainforest on 0.7%
-  of its land. The Amazon's index is 0.76 and the Congo's 0.46 against the limit of 0.95:
-  the Amazon is savanna and seasonal forest, the Congo savanna. The limit, the measure or
-  the model's dry soils (faults 3 and 8) may each be at fault.
+- **The numbers are the paper's.** The growing threshold (5 °C) and the five moisture
+  limits (0.18, 0.33, 0.65, 0.80, 0.95) are values of Prentice et al. (1992), Table 1.
+- **Their use is not.**
+  - The paper's moisture is the year's actual over equilibrium evaporation, from its own
+    soil bucket. The rule's is the soil's share of free evaporation over the growing
+    months.
+  - 5 °C is the base of the paper's degree-day sums, not a threshold for a month.
+  - The paper has limits the rule leaves out: scrub and dry woods from 0.28, tropical
+    raingreen trees from 0.45, boreal conifers from 0.75. Its warm grassland lies below
+    its scrub (0.18 to 0.28), and a cool place under 0.33 is semi-desert.
+- **No rainforest.** The model's Earth has tropical rainforest on 0.7% of its land. The
+  Amazon's index is 0.76 and the Congo's 0.46 against the limit of 0.95: the Amazon is
+  savanna and seasonal forest, the Congo savanna. The limit is the paper's (rain forest
+  where rain meets over 95% of demand), so the measure or the model's dry soils (faults 3
+  and 8) are at fault.
 - **Names.** A dry boreal place is "temperate grassland"; a warm place under snow all year
   is ice.
 - The biome list is a contract with `fms-editor` and `fms-civ`

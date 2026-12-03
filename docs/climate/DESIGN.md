@@ -567,8 +567,9 @@ the run's samples and never fed back, so they cannot change a run (O-96).
   the same, summed oldest first. Every sum has a fixed order, so a normal does not depend
   on the storage's layout or on where a run was split. A month closed with no samples
   records nothing.
-- **Window.** `--normal-years N` (default 2): each month keeps its last `N` years' means,
-  and the oldest drops out once `N` are held. Each month counts its own years. A normal
+- **Window.** `--normal-years N` (default 5, the true-time years a default run ends
+  with): each month keeps its last `N` years' means, and the oldest drops out once `N` are
+  held. A window that reaches back before the last ocean jump is warned of. Each month counts its own years. A normal
   exists once every month holds a year; `monthly_normals.csv` and the terrain-grid climate
   are written only then (O-93).
 - **A partial month is not a year.** A window that starts empty in the middle of a month
@@ -707,10 +708,15 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
     18 °C, `boreal_months` 4.
   - From the model's land: `free_evaporation` 0.75 (`land.critical_wetness`) and
     `snow_cover` 10 kg/m² (`land.snow_covering`).
-  - Provisional, after Prentice et al. (1992): `growing_temperature` 5 °C, `desert` 0.18,
-    `shrubland` 0.33, `forest` 0.65, `seasonal_forest` 0.80, `rainforest` 0.95.
-  - A run passes the model's own `free_evaporation` and `snow_cover`. The provisional
-    numbers are not checked against the paper (O-104).
+  - From Prentice et al. (1992), Table 1: `growing_temperature` 5 °C is the base of its
+    degree-days; `desert` 0.18 and `shrubland` 0.33 are the least moisture of its warm and
+    its cool grasses and shrubs; `forest` 0.65 that of its trees outside the tropics;
+    `seasonal_forest` 0.80 that of its tropical evergreen trees; `rainforest` 0.95 the most
+    its tropical raingreen trees bear.
+  - The paper's moisture is the year's actual over equilibrium evaporation from its own
+    soil bucket. The rule applies the same numbers to `M`, and leaves out the paper's
+    degree-day sums and three of its limits (O-104).
+  - A run passes the model's own `free_evaporation` and `snow_cover`.
 
 **Fields, maps and tables** (`terrain_climate::register`, `climate_products`).
 
@@ -813,9 +819,10 @@ hydrostatic balance with the terrain.
 The ocean starts shaped by the year's
 sunlight. By default the ocean is **jumped** ahead. With currents the deep layer alone
 jumps, at the ends of years 4 and 7: each repeats that year's change for twenty
-more, moving no temperature over 3 K, and two true-time years follow (O-44).
+more, moving no temperature over 3 K (O-44).
 Without currents both layers jump at the ends of years 2–4, by three years each
-(O-37). Pinned tests turn jumps off. `--ocean-jumps 0` is the true-time check.
+(O-37). Five true-time years follow the last jump: a default run is twelve years with
+currents and nine without. Pinned tests turn jumps off. `--ocean-jumps 0` is the true-time check.
 
 **Parameter overrides.** Every physics constant is reachable by a dotted name through
 the parameter structs (`radiation.co2_width`, `moisture.clouds.albedo`, `co2`). A

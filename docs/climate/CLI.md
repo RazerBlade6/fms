@@ -402,14 +402,14 @@ experiments.
 
 **Ocean jumps.** The ocean takes decades to settle, so by default the run jumps it ahead.
 With currents, the deep layer alone jumps: at the ends of years 4 and 7 its change over
-that year is repeated for 20 more years, moving no temperature over 3 K, and two true-time
+that year is repeated for 20 more years, moving no temperature over 3 K, and five true-time
 years follow. Without currents both layers jump at the ends of years 2, 3 and 4, by three
-years each. `--ocean-jumps 0 --years 40` is the true-time check (O-44). The first line of
-`summary.txt` records the schedule.
+years each, and five true-time years follow. `--ocean-jumps 0 --years 40` is the true-time
+check (O-44). The first line of `summary.txt` records the schedule.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--years Y` | 9; 6 without currents | Simulated years; statistics from the last one |
+| `--years Y` | 12; 9 without currents | Simulated years; statistics from the last one, monthly normals from the last `--normal-years` |
 | `--ocean-jumps N` | 2; 3 without currents | Years that end with an ocean jump; 0 for true time |
 | `--jump-years Y` | 20; 3 without currents | Years of the ocean's change added by each jump |
 | `--jump-limit K` | 3 | Most any ocean temperature may change in one jump (K) |
@@ -418,7 +418,9 @@ years each. `--ocean-jumps 0 --years 40` is the true-time check (O-44). The firs
 | `--jump-every N` | 3; 1 without currents | Years from one jump to the next |
 
 At least two true-time years must follow the last jump (a warning, not an error, with
-`--save-restart`). "Without currents" means `--no-ocean-ekman`, `--no-ocean-eddies` and
+`--save-restart`). A run whose monthly normals reach back before the last jump
+(`--normal-years` more than the true-time years that follow it) warns. "Without currents"
+means `--no-ocean-ekman`, `--no-ocean-eddies` and
 `--no-ocean-gyres` together.
 
 **Ocean.**
@@ -485,7 +487,7 @@ At least two true-time years must follow the last jump (a warning, not an error,
 | `--imprint-spinup D` | 200 | Days from the start left out of the imprint check |
 | `--bottom-budget LAT,LON,RADIUS` | none | Write the bottom layer's heat budget every step for cells within RADIUS degrees |
 | `--monthly-cells` | off | Also write `monthly_cells.csv` |
-| `--normal-years N` | 2 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them |
+| `--normal-years N` | 5 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them. A run of the default length has five true-time years after its last jump |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
@@ -992,7 +994,7 @@ fms-climate run --world worlds/larger-planet.world --climate-frequency 16
 # Every physics parameter and its default, as a --params file
 fms-climate params > my.params
 
-# A doubled-CO₂ aquaplanet at 2.5k cells (9 years)
+# A doubled-CO₂ aquaplanet at 2.5k cells (12 years)
 fms-climate run --terrain-frequency 32 --climate-frequency 16 --co2 840
 
 # A run that saves its state, then one more year from it

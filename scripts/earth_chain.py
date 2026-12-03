@@ -25,7 +25,7 @@ run: the steps, in this order (--steps picks a subset; --from starts at one):
               are added to the control's climate/global_means.csv as tune.forcing_2xco2 and
               tune.cess_feedback
   fine        at --fine-frequency: 3 years from a cold start saving a restart, then one trio
-  coupled     the ocean coupled (no --prescribed-sea, the default nine-year preset): at
+  coupled     the ocean coupled (no --prescribed-sea, the default twelve-year preset): at
               --climate-frequency the present and --co2 840 side by side, then at
               --fine-frequency with --monthly-cells
   then        DIR/report.txt (the report below over every finished run in DIR), printed
@@ -970,7 +970,7 @@ class Chain:
         a = self.a
         params = self.latest_params("coupled")
         c, f = cells_of(a.climate_frequency), cells_of(a.fine_frequency)
-        self.say(f"coupled: params {params}; the nine-year preset, no prescribed sea")
+        self.say(f"coupled: params {params}; the twelve-year preset, no prescribed sea")
         pair = [(f"coupled-{c}", []), (f"coupled-{c}-2xco2", ["--co2", str(CO2_DOUBLED)])]
         jobs = [(lab, self.launch(lab, self.options(a.climate_frequency, params, None, a.threads + 2) + extra,
                                   self.p(lab)),

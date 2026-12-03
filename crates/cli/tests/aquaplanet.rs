@@ -1,6 +1,6 @@
 //! The reference aquaplanet: `fms-climate run` on a blank world (all
 //! ocean, with the coupled ocean), run as shipped as the real binary at 642
-//! cells for nine years, has an Earth-like general circulation and a rain
+//! cells for twelve years, has an Earth-like general circulation and a rain
 //! belt that follows the sun. Without tilt, on a circular orbit, it has no
 //! seasons, mirrored hemispheres and its rain belt on the equator. With a
 //! day twice as long, its Hadley cells are wider and stronger, its jets
@@ -137,7 +137,7 @@ fn reference() -> &'static HashMap<String, Option<f64>> {
 }
 
 #[test]
-#[ignore = "slow: nine model years at 642 cells (3–7 minutes); run with --ignored"]
+#[ignore = "slow: twelve model years at 642 cells (4–9 minutes); run with --ignored"]
 fn the_aquaplanet_has_an_earth_like_circulation_and_rain_belt() {
     let m = reference();
     let get = |name: &str| get(m, name);
@@ -227,7 +227,7 @@ fn the_aquaplanet_has_an_earth_like_circulation_and_rain_belt() {
 }
 
 #[test]
-#[ignore = "slow: nine model years at 642 cells (3–7 minutes); run with --ignored"]
+#[ignore = "slow: twelve model years at 642 cells (4–9 minutes); run with --ignored"]
 fn without_tilt_the_aquaplanet_has_no_seasons_and_mirrored_hemispheres() {
     let (dir, m) = run_aquaplanet("no-tilt", &["--obliquity", "0", "--eccentricity", "0"]);
     let get = |name: &str| get(&m, name);
@@ -330,7 +330,7 @@ fn without_tilt_the_aquaplanet_has_no_seasons_and_mirrored_hemispheres() {
 }
 
 #[test]
-#[ignore = "slow: nine model years at 642 cells, and the reference run if no other test here has made it (3–14 minutes); run with --ignored"]
+#[ignore = "slow: twelve model years at 642 cells, and the reference run if no other test here has made it (4–18 minutes); run with --ignored"]
 fn a_longer_day_widens_the_hadley_cells_and_moves_the_jets_poleward() {
     // A 48-hour day in a year of the same length in seconds.
     let (_dir, slow) = run_aquaplanet("slow", &["--solar-day", "48", "--year-days", "182.6211"]);
@@ -444,7 +444,7 @@ fn with_the_sea_fixed_a_shorter_day_narrows_and_weakens_the_hadley_cells() {
 }
 
 #[test]
-#[ignore = "slow: two runs of nine model years at 2,562 cells, together (20–60 minutes); run with --ignored"]
+#[ignore = "slow: two runs of twelve model years at 2,562 cells, together (27–80 minutes); run with --ignored"]
 fn a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies() {
     // A 12-hour day in a year of the same length in seconds, and the
     // reference on the same grid. 642 cells don't resolve the storms of the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The yardstick for a change to the model (M2.15.11): default Earth climate
-# runs (`fms-climate run`, nine years from rest) that differ only by a
+# runs (`fms-climate run`, twelve years from rest) that differ only by a
 # negligible change, and the comparison of any other run against them.
 # Everything goes under output/m2.15/yardstick/ (or $OUT), one folder per run,
 # every command in RUNS.txt there.

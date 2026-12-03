@@ -388,7 +388,9 @@ fn land_percent(summary: &str) -> f64 {
 fn the_run_writes_its_terrain_climate() {
     let dir = TempDir::new("terrain");
     let file = |name: &str| dir.join(&format!("{name}.fmsrst"));
-    let land = ["--continent"];
+    // The window is the two years the table pinned below was taken with (the
+    // default then).
+    let land = ["--continent", "--normal-years", "2"];
     // A run of two and a half years with land, the same run split mid-month
     // (step 504, in month 13), and one without land.
     run_all(&[

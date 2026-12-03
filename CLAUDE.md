@@ -198,6 +198,8 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
 - Its observations, issues and watched pitfalls go in OBSERVATIONS-2.md.
 - The maps `run` writes by default: surface temperature, precipitation, evaporation and
   ice sheets. Each step adds its own.
+- Earth's reference run is the coupled one. Its Köppen agreement is reported against both
+  ERA5's classes and Peel et al.'s map.
 - The time-boxed week of step 7 has its subject, its measure and its end fixed before it
   starts.
 

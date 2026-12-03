@@ -234,11 +234,15 @@ fn a_run_resumed_before_an_ocean_jump_continues_exactly() {
     // Land and coasts, and a jump at the end of year 2: saved half way
     // through year 2, which is being measured for it.
     let dir = TempDir::new("jump");
+    // The window of two years fits the two true-time years that follow the
+    // jump (the default of five would reach back before it, with a warning).
     let schedule = [
         "--continent",
         "--ocean-jumps",
         "1",
         "--jump-first-year",
+        "2",
+        "--normal-years",
         "2",
     ];
     let saved = |name: &str| dir.join(&format!("{name}.fmsrst"));

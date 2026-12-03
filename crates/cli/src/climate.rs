@@ -69,8 +69,9 @@ pub struct ClimateArgs {
     world: WorldArgs,
     // The spin-up options' defaults depend on whether the ocean has
     // currents (`preset`), so clap leaves them unset.
-    /// Simulated years; statistics come from the last one [default: 9 with
-    /// currents, 6 without].
+    /// Simulated years; statistics come from the last one, and the monthly
+    /// normals from the last `--normal-years` [default: 12 with currents, 9
+    /// without, which is five years in true time after the last ocean jump].
     #[arg(long)]
     years: Option<f64>,
     /// Years that end with the ocean jumping forward, from
@@ -291,8 +292,10 @@ pub struct ClimateArgs {
     #[arg(long)]
     monthly_cells: bool,
     /// The monthly normals (`monthly_normals.csv`) average each month over
-    /// the run's last N years of it; restart files carry them.
-    #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
+    /// the run's last N years of it; restart files carry them. A run of the
+    /// default length has that many years in true time after its last ocean
+    /// jump.
+    #[arg(long, value_name = "N", default_value_t = 5, value_parser = clap::value_parser!(u32).range(1..))]
     normal_years: u32,
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files, four final-year mean maps
@@ -357,12 +360,13 @@ fn describe_interfaces(params: &PhysicsParams) -> String {
 }
 
 /// The default spin-up and run length (years) for an ocean with or without
-/// currents.
+/// currents: five years in true time follow the last jump, which the default
+/// window of the monthly normals (`--normal-years`) holds.
 fn preset(currents: bool) -> (OceanSpinUp, f64) {
     if currents {
-        (OceanSpinUp::with_currents(), 9.0)
+        (OceanSpinUp::with_currents(), 12.0)
     } else {
-        (OceanSpinUp::still(), 6.0)
+        (OceanSpinUp::still(), 9.0)
     }
 }
 
@@ -521,6 +525,23 @@ fn check_end_year(years: f64, spin_up: &OceanSpinUp, saving: bool) -> Result<(),
     }
 }
 
+/// A warning if the monthly normals of a run that ends at year `end` reach
+/// back before the end of the `spin_up`'s last jump, into years of an ocean
+/// the jump has since moved on. The normals hold the last `window` years,
+/// and none before year `from`, where their window started empty. Years
+/// count from the spin-up's start.
+fn window_warning(from: f64, end: f64, window: u32, spin_up: &OceanSpinUp) -> Option<String> {
+    let last = f64::from(spin_up.last_jump_year()?);
+    let begins = (end - f64::from(window)).max(from);
+    (end > last && begins < last).then(|| {
+        format!(
+            "--normal-years {window}: the monthly normals reach back before the last ocean jump, \
+             which ends year {last}; {} of the run's years follow it in true time",
+            end - last
+        )
+    })
+}
+
 /// Writes the final year's mean of each field for every cell, with the
 /// height of the terrain the atmosphere sees (m), to compare runs over a part
 /// of the map such as an ice sheet. Fields from `significant_from` on have 7
@@ -666,6 +687,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             return Err("--years must be more than 1 (the last year is averaged)".into());
         }
         check_end_year(years, &spin_up, saving)?;
+        if let Some(warning) = window_warning(0.0, years, args.normal_years, &spin_up) {
+            eprintln!("warning: {warning}");
+        }
     }
     // Before anything uses the thread pool.
     let frequency = args.world.climate_frequency as usize;
@@ -1202,6 +1226,15 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             description.push_str(&report);
             let years_run = si.steps() as f64 / per_year as f64;
             check_end_year(years_run + years, &spin_up, saving)?;
+            // The normals carried hold at most this many years before the
+            // restart; a window that starts empty holds none.
+            let held = (0..12).map(|m| normals.normals().years(m)).max();
+            let from = (years_run - held.unwrap_or(0) as f64).max(0.0);
+            if let Some(warning) =
+                window_warning(from, years_run + years, args.normal_years, &spin_up)
+            {
+                eprintln!("warning: {warning}");
+            }
             (si.steps(), normals)
         }
         None => (0, RunNormals::new(nc, window, per_year, 0)),
@@ -2277,6 +2310,42 @@ mod tests {
         assert!(check_years(2.0, &spin_up(0, 2, 1)).is_ok());
     }
 
+    #[test]
+    fn a_window_that_reaches_back_before_the_last_jump_is_warned_of() {
+        let currents = OceanSpinUp::with_currents();
+        let still = OceanSpinUp::still();
+        // The default runs hold their default window in true time.
+        for (spin_up, currents) in [(&currents, true), (&still, false)] {
+            let (preset, years) = preset(currents);
+            assert_eq!(&preset, spin_up);
+            assert_eq!(years, f64::from(spin_up.last_jump_year().unwrap()) + 5.0);
+            assert_eq!(window_warning(0.0, years, 5, spin_up), None);
+            // A year less, or a window a year longer, does not.
+            assert!(window_warning(0.0, years - 1.0, 5, spin_up).is_some());
+            assert!(window_warning(0.0, years, 6, spin_up).is_some());
+        }
+        // Nine years with currents: the last jump ends year 7, two follow.
+        let warning = window_warning(0.0, 9.0, 5, &currents).unwrap();
+        assert!(warning.contains("--normal-years 5"), "{warning}");
+        assert!(warning.contains("ends year 7"), "{warning}");
+        assert!(warning.contains("; 2 of the run's years"), "{warning}");
+        assert_eq!(window_warning(0.0, 9.0, 2, &currents), None);
+        // A window that started empty after the last jump cannot reach back;
+        // one carried from before it can.
+        assert_eq!(window_warning(9.0, 10.0, 5, &currents), None);
+        assert_eq!(window_warning(7.0, 10.0, 5, &currents), None);
+        assert!(window_warning(6.0, 10.0, 5, &currents).is_some());
+        // A run that stops at or before the last jump is to be continued.
+        assert_eq!(window_warning(0.0, 7.0, 5, &currents), None);
+        assert_eq!(window_warning(0.0, 5.0, 5, &currents), None);
+        // No jumps, nothing to reach back to.
+        let none = OceanSpinUp {
+            jumps: 0,
+            ..OceanSpinUp::with_currents()
+        };
+        assert_eq!(window_warning(0.0, 3.0, 5, &none), None);
+    }
+
     /// The climate options parsed from `options`.
     fn try_parse(options: &[&str]) -> Result<ClimateArgs, clap::Error> {
         use clap::Parser;
@@ -2412,8 +2481,8 @@ mod tests {
     #[test]
     fn the_spin_up_defaults_to_the_preset_for_the_ocean() {
         let none = parse(&[]);
-        assert_eq!(none.spin_up(true), (OceanSpinUp::with_currents(), 9.0));
-        assert_eq!(none.spin_up(false), (OceanSpinUp::still(), 6.0));
+        assert_eq!(none.spin_up(true), (OceanSpinUp::with_currents(), 12.0));
+        assert_eq!(none.spin_up(false), (OceanSpinUp::still(), 9.0));
         // The presets themselves.
         let currents = OceanSpinUp::with_currents();
         assert_eq!(
@@ -2435,7 +2504,7 @@ mod tests {
                 ..OceanSpinUp::with_currents()
             }
         );
-        assert_eq!(years, 9.0);
+        assert_eq!(years, 12.0);
         let (spin_up, years) = every.spin_up(false);
         assert_eq!(
             spin_up,
@@ -2444,8 +2513,8 @@ mod tests {
                 ..OceanSpinUp::still()
             }
         );
-        assert_eq!(years, 6.0);
-        let both = parse(&["--jump-layers", "both", "--years", "12"]);
+        assert_eq!(years, 9.0);
+        let both = parse(&["--jump-layers", "both", "--years", "15"]);
         assert_eq!(
             both.spin_up(true),
             (
@@ -2453,7 +2522,7 @@ mod tests {
                     layers: JumpLayers::Both,
                     ..OceanSpinUp::with_currents()
                 },
-                12.0
+                15.0
             )
         );
         let rest = parse(&[
@@ -2493,16 +2562,23 @@ mod tests {
     }
 
     #[test]
-    fn both_presets_leave_two_true_time_years() {
+    fn both_presets_leave_five_true_time_years() {
         for currents in [true, false] {
             let (spin_up, years) = preset(currents);
             assert!(check_years(years, &spin_up).is_ok());
-            assert!(check_years(years - 1.0, &spin_up).is_err());
+            // Two are the least a run may have; the presets have five.
+            assert!(check_years(years - 3.0, &spin_up).is_ok());
+            assert!(check_years(years - 4.0, &spin_up).is_err());
         }
-        // The currents' preset with a third jump, at year 10, needs 12.
-        let (spin_up, years) = parse(&["--ocean-jumps", "3"]).spin_up(true);
-        let error = check_years(years, &spin_up).unwrap_err();
+        // The currents' preset with a third jump, at year 10, needs 12: the
+        // default length, which then leaves the default window reaching back.
+        let args = parse(&["--ocean-jumps", "3"]);
+        let (spin_up, years) = args.spin_up(true);
+        assert!(check_years(years, &spin_up).is_ok());
+        let error = check_years(years - 1.0, &spin_up).unwrap_err();
         assert!(error.contains("at least 12"), "{error}");
+        let warning = window_warning(0.0, years, args.normal_years, &spin_up).unwrap();
+        assert!(warning.contains("ends year 10"), "{warning}");
     }
 
     #[test]

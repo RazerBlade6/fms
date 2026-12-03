@@ -43,9 +43,14 @@
 //! - `free_evaporation` and `snow_cover` are the model's land's: its soil
 //!   evaporates freely above 75 % of its capacity, and 10 kg m⁻² of snow
 //!   covers it fully. A run passes its own values.
-//! - The growing threshold and the five moisture limits are provisional,
-//!   after Prentice et al. (1992), and not yet checked against that paper
-//!   (observation O-104).
+//! - The growing threshold and the five moisture limits are values of
+//!   Prentice et al. (1992), Table 1: degree-days are counted over a 5 °C
+//!   base; warm grasses and shrubs need a moisture of 0.18 and cool ones 0.33,
+//!   trees outside the tropics 0.65 and tropical evergreen trees 0.80, and
+//!   tropical raingreen trees bear no more than 0.95. Their use here is this
+//!   rule's own: the paper's moisture is the year's actual over equilibrium
+//!   evaporation, and it has degree-day sums and further limits that the rule
+//!   leaves out (observation O-104).
 
 /// The twelve biomes, numbered 1..=12 in this order (0 is kept for "none",
 /// e.g. sea).
