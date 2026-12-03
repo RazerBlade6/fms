@@ -262,6 +262,17 @@ _Watching; built at step 2.2. Runoff per cell is built at step 5.3._
   and snow are the land tile's.
 - Runoff per cell is the seventh normal, summed over every step; rain, snowfall and
   evaporation are still means of about four samples a day.
+- **What the four samples cost, measured on Earth (2026-12-04):** on an all-land cell
+  with no snow, rain less evaporation less runoff should vanish over whole years.
+  - On five-year normals it is 0.17 mm/day rms: 3.4% of a cell's rain at the median, 8.7%
+    at the 90th percentile, 0.65 mm/day at the worst cell. The soil can hold 0.08 of it.
+  - On one-year normals it is 0.41 mm/day rms, 2.4 times more, as the square root of the
+    years gives.
+  - The land as a whole balances to 0.001 mm/day: the error is each cell's, not the
+    land's.
+  - Rain and evaporation made from totals, as the runoff is, would balance cell by cell.
+    The Köppen classes, the biomes and the lakes read the sampled rain; part of O-93's
+    scatter between windows is this.
 - A month ends on the first sample at or after its end, so months cover unequal spans and
   the yearly mean weighs the twelve equally. Yearly runoff from the normals is therefore
   not exactly the budget's:
