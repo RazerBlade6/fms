@@ -62,10 +62,15 @@ pub const LAND_CLIMATE_BIOME_COLUMNS: &str = "moisture,biome";
 /// means per climate cell, from the same normals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClimateGridMeans {
-    /// Annual mean surface air temperature (K).
+    /// Annual mean surface air temperature (K), or the normals' other
+    /// temperature the terrain-grid climate reads
+    /// ([`ClimateGridMeans::with_temperature`]).
     pub temperature: Vec<f64>,
     /// Annual mean precipitation (mm day⁻¹).
     pub precipitation: Vec<f64>,
+    /// What the summary calls the temperature over the land: "Land surface
+    /// air temperature", or the other temperature's name.
+    pub temperature_label: &'static str,
 }
 
 impl ClimateGridMeans {
@@ -73,6 +78,17 @@ impl ClimateGridMeans {
     /// precipitation; an error (a sentence) if they lack either or are not
     /// complete.
     pub fn new(normals: &MonthlyNormals) -> Result<Self, String> {
+        Self::with_temperature(normals, TEMPERATURE, "Land surface air temperature")
+    }
+
+    /// As [`ClimateGridMeans::new`] with the normals' temperature `field`
+    /// (the one the terrain-grid climate reads), which the summary calls
+    /// `label` over the land.
+    pub fn with_temperature(
+        normals: &MonthlyNormals,
+        field: &str,
+        label: &'static str,
+    ) -> Result<Self, String> {
         let annual = |name: &str| {
             let field = normals
                 .field(name)
@@ -83,8 +99,9 @@ impl ClimateGridMeans {
                 .ok_or_else(|| format!("the monthly normals of {name} are not complete"))
         };
         Ok(Self {
-            temperature: annual(TEMPERATURE)?,
+            temperature: annual(field)?,
             precipitation: annual(PRECIPITATION)?,
+            temperature_label: label,
         })
     }
 }
@@ -392,12 +409,13 @@ fn summary(
     let _ = match (coarse_land, fine_land) {
         (Some(c), Some(f)) => writeln!(
             out,
-            "Land surface air temperature, annual mean: {c:.2} K on the climate grid (weighted by \
+            "{}, annual mean: {c:.2} K on the climate grid (weighted by \
              land fraction), {f:.2} K on the terrain grid's land cells at their own height, \
              difference (terrain minus climate) {:+.2} K",
+            climate_grid.temperature_label,
             f - c
         ),
-        _ => writeln!(out, "Land surface air temperature: no land"),
+        _ => writeln!(out, "{}: no land", climate_grid.temperature_label),
     };
 
     let coarse_p =

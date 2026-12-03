@@ -33,6 +33,12 @@
 //! [`RunNormals::resolve`] takes it from the fields at the run's start, or
 //! [`RunNormals::load`] from a restart file (`climatology.runoff_before`,
 //! `climatology.open_water_before`) with the clock.
+//!
+//! A run may keep normals of further fields after [`NORMAL_FIELDS`]
+//! ([`RunNormals::with_extra`]), each sampled as the first are from the
+//! field of its name: with `fms-climate run --climate-temperature 2m`, the
+//! land's 2 m air temperature ([`TEMPERATURE_2M`]), which the terrain-grid
+//! climate then reads.
 
 use fms_atmos::CellField;
 use fms_climatology::monthly::{MonthlyNormals, Restored};
@@ -62,6 +68,12 @@ pub const RUNOFF: &str = "land.runoff";
 /// The physics' cell field the runoff's samples are made from: the runoff
 /// since the run's start, per unit area of the whole cell (kg m⁻²).
 pub const RUNOFF_TOTAL: &str = "land.runoff_total";
+
+/// The normal of the 2 m air temperature over the land (K; the climate
+/// cell's where it has no land), from the physics' cell field of that name:
+/// kept on request ([`RunNormals::with_extra`]) for the terrain-grid climate
+/// to read in place of the surface air's ([`terrain_climate::TEMPERATURE`]).
+pub const TEMPERATURE_2M: &str = "land.temperature_2m";
 
 /// The normal of open water's evaporation at the land: what open water with
 /// no heat store would evaporate at each cell with land (mm day⁻¹ per unit
@@ -152,8 +164,8 @@ fn as_count(x: f64) -> Option<u64> {
     (x.is_finite() && x >= 0.0 && x.fract() == 0.0 && x <= MAX_EXACT).then_some(x as u64)
 }
 
-/// The monthly normals of [`NORMAL_FIELDS`] over a run, with the run's month
-/// clock.
+/// The monthly normals of [`NORMAL_FIELDS`], and of any further fields
+/// ([`RunNormals::with_extra`]), over a run, with the run's month clock.
 #[derive(Debug, Clone)]
 pub struct RunNormals {
     normals: MonthlyNormals,
@@ -169,6 +181,10 @@ pub struct RunNormals {
     /// Where each of [`SOURCES`] sits in the fields given to
     /// [`RunNormals::sample`], once found.
     positions: Option<[usize; SOURCES.len()]>,
+    /// The further fields sampled after [`NORMAL_FIELDS`], each from the
+    /// field of its name, and where they sit, once found.
+    extra: Vec<&'static str>,
+    extra_positions: Option<Vec<usize>>,
     /// Each cell's total of each of [`TOTALS`] at the clock's step, once
     /// known.
     before: Option<Before>,
@@ -195,19 +211,48 @@ impl RunNormals {
         start_step: u64,
         step_seconds: f64,
     ) -> Self {
+        Self::with_extra(
+            cells,
+            window_years,
+            steps_per_year,
+            start_step,
+            step_seconds,
+            &[],
+        )
+    }
+
+    /// As [`RunNormals::new`], with normals of the fields `extra` too, after
+    /// [`NORMAL_FIELDS`] and in their order: each sampled, as the first of
+    /// [`NORMAL_FIELDS`] are, from the field of its name. A restart file
+    /// restores them by the rules of [`RunNormals::load`].
+    ///
+    /// # Panics
+    /// If `step_seconds` is not a positive finite number, or a field is named
+    /// twice.
+    pub fn with_extra(
+        cells: usize,
+        window_years: usize,
+        steps_per_year: u64,
+        start_step: u64,
+        step_seconds: f64,
+        extra: &[&'static str],
+    ) -> Self {
         assert!(
             step_seconds.is_finite() && step_seconds > 0.0,
             "a step of {step_seconds} s"
         );
         let months_done = months_ended(start_step, steps_per_year);
+        let names: Vec<&str> = NORMAL_FIELDS.iter().chain(extra).copied().collect();
         Self {
-            normals: MonthlyNormals::new(&NORMAL_FIELDS, cells, window_years),
+            normals: MonthlyNormals::new(&names, cells, window_years),
             steps_per_year,
             step_seconds,
             start_step,
             clock: start_step,
             months_done,
             positions: None,
+            extra: extra.to_vec(),
+            extra_positions: None,
             before: None,
             taken: 0,
             leave_out: month_end_step(months_done, steps_per_year) != start_step,
@@ -254,6 +299,7 @@ impl RunNormals {
     /// is changed then.
     pub fn resolve(&mut self, fields: &[CellField]) -> Result<(), String> {
         let positions = find(fields)?;
+        let extra_positions = find_extra(&self.extra, fields)?;
         if self.before.is_none() {
             let cells = self.normals.cells();
             for (&p, name) in positions[SAMPLED..].iter().zip(&SOURCES[SAMPLED..]) {
@@ -269,6 +315,7 @@ impl RunNormals {
             }));
         }
         self.positions = Some(positions);
+        self.extra_positions = Some(extra_positions);
         Ok(())
     }
 
@@ -304,8 +351,21 @@ impl RunNormals {
             Some(p) if fits(&p) => p,
             _ => find(fields)?,
         };
+        let extra_fits = |p: &[usize]| {
+            p.iter()
+                .zip(&self.extra)
+                .all(|(&k, &name)| fields.get(k).is_some_and(|f| f.name == name))
+        };
+        let extra_positions = match self.extra_positions.take() {
+            Some(p) if extra_fits(&p) => p,
+            _ => find_extra(&self.extra, fields)?,
+        };
         let cells = self.normals.cells();
-        for (&k, name) in positions.iter().zip(SOURCES) {
+        let named = positions
+            .iter()
+            .zip(SOURCES)
+            .chain(extra_positions.iter().zip(self.extra.iter().copied()));
+        for (&k, name) in named {
             let values = fields[k].values.len();
             if values != cells {
                 return Err(format!(
@@ -329,8 +389,10 @@ impl RunNormals {
             .map(|&k| fields[k].values.as_slice())
             .collect();
         sample.extend(rates.iter().map(Vec::as_slice));
+        sample.extend(extra_positions.iter().map(|&k| fields[k].values.as_slice()));
         self.normals.add(&sample);
         self.positions = Some(positions);
+        self.extra_positions = Some(extra_positions);
         let before = self.before.as_mut().expect("known");
         for (k, to) in before.iter_mut().enumerate() {
             to.copy_from_slice(&fields[positions[SAMPLED + k]].values);
@@ -383,8 +445,11 @@ impl RunNormals {
     /// before the start by less than the shortest month, with the months
     /// closed those that end by it. A file saved for another length of year
     /// is [`Restored::Adapted`] with the window empty, as is a file without
-    /// one of [`NORMAL_FIELDS`] (one written before the runoff's normal, or
-    /// open water's, existed). A clock that does not square, or normals that
+    /// one of this run's fields (one written before the runoff's normal, or
+    /// open water's, existed, or without a further field this run keeps,
+    /// [`RunNormals::with_extra`]); a file with a field this run does not
+    /// keep restores this run's, [`Restored::Adapted`] too
+    /// ([`MonthlyNormals::load`]). A clock that does not square, or normals that
     /// [`MonthlyNormals::load`] refuses, are errors, with the window left
     /// empty. The file's clock is taken only with every field; with it are
     /// taken whether the month in progress is left out and each of
@@ -452,7 +517,9 @@ impl RunNormals {
         // A file without one of this run's fields restores nothing
         // (`MonthlyNormals::load`): the clock stays at the run's start, as with
         // no file.
-        let every_field = NORMAL_FIELDS
+        let every_field = self
+            .normals
+            .fields()
             .iter()
             .all(|f| get(&format!("climatology.{f}.open")).is_some());
         if !every_field {
@@ -488,6 +555,20 @@ impl RunNormals {
         self.before = Some(before.try_into().expect("one per total"));
         Ok(restored)
     }
+}
+
+/// Where each of `names` sits in `fields`, by name: an error naming the
+/// first missing.
+fn find_extra(names: &[&str], fields: &[CellField]) -> Result<Vec<usize>, String> {
+    names
+        .iter()
+        .map(|&name| {
+            fields
+                .iter()
+                .position(|f| f.name == name)
+                .ok_or_else(|| format!("the monthly normals need the field {name}"))
+        })
+        .collect()
 }
 
 /// Where each of [`SOURCES`] sits in `fields`, by name: an error naming the
@@ -1080,5 +1161,116 @@ mod tests {
                 assert_eq!(n.clock_step(), 130, "{name} {what}");
             }
         }
+    }
+
+    /// [`fields`]`(base)` with the 2 m temperature, each cell's value
+    /// `base + 9000 + cell`.
+    fn with_2m(base: f64) -> Vec<CellField> {
+        let mut out = fields(base);
+        out.insert(
+            2,
+            CellField {
+                name: TEMPERATURE_2M,
+                description: "",
+                units: "",
+                values: (0..CELLS).map(|i| base + 9000.0 + i as f64).collect(),
+            },
+        );
+        out
+    }
+
+    fn started_2m(spy: u64, start: u64) -> RunNormals {
+        let mut n = RunNormals::with_extra(CELLS, 2, spy, start, DT, &[TEMPERATURE_2M]);
+        n.resolve(&with_2m(start as f64)).unwrap();
+        n
+    }
+
+    #[test]
+    fn a_further_field_is_sampled_after_the_others_and_crosses_a_restart() {
+        let spy = 480;
+        let steps: Vec<u64> = (6..=600).step_by(6).collect();
+        let mut n = started_2m(spy, 0);
+        let mut plain = started(2, spy, 0);
+        assert_eq!(n.normals().fields().len(), NORMAL_FIELDS.len() + 1);
+        assert_eq!(n.normals().fields()[NORMAL_FIELDS.len()], TEMPERATURE_2M);
+        for &s in &steps {
+            n.sample(s, &with_2m(s as f64)).unwrap();
+            plain.sample(s, &fields(s as f64)).unwrap();
+        }
+        // The first eight normals are those of a run without it, bit for bit;
+        // the ninth, its field's samples: the temperature's (each sample's
+        // `step + cell`) plus 9000.
+        for m in 0..12 {
+            for k in 0..NORMAL_FIELDS.len() {
+                assert_eq!(n.normals().normal(k, m), plain.normals().normal(k, m));
+            }
+            let t = plain.normals().normal(0, m).unwrap();
+            let t2m = n.normals().normal(NORMAL_FIELDS.len(), m).unwrap();
+            for (a, b) in t.iter().zip(&t2m) {
+                assert!((b - a - 9000.0).abs() < 1e-9, "month {m}: {a} {b}");
+            }
+        }
+        // Split anywhere, saved and loaded, it goes on bit for bit.
+        for split in [126, 240, 252] {
+            let mut first = started_2m(spy, 0);
+            for &s in steps.iter().filter(|&&s| s <= split) {
+                first.sample(s, &with_2m(s as f64)).unwrap();
+            }
+            let saved = first.save();
+            let mut second = RunNormals::with_extra(CELLS, 2, spy, split, DT, &[TEMPERATURE_2M]);
+            assert_eq!(second.load(lookup(&saved)), Ok(Restored::Exact));
+            second.resolve(&with_2m(split as f64)).unwrap();
+            for &s in steps.iter().filter(|&&s| s > split) {
+                second.sample(s, &with_2m(s as f64)).unwrap();
+            }
+            assert_eq!(bits(&second), bits(&n), "split at {split}");
+        }
+        // Without its field, nothing is sampled.
+        let mut n = started_2m(spy, 0);
+        let e = n.sample(6, &fields(6.0)).unwrap_err();
+        assert!(e.contains(TEMPERATURE_2M), "{e}");
+        assert_eq!(n.normals().open_samples(), 0);
+        let mut fresh = RunNormals::with_extra(CELLS, 2, spy, 0, DT, &[TEMPERATURE_2M]);
+        assert!(
+            fresh
+                .resolve(&fields(0.0))
+                .unwrap_err()
+                .contains(TEMPERATURE_2M)
+        );
+    }
+
+    #[test]
+    fn a_file_without_the_further_field_starts_empty_and_one_with_it_restores_the_rest() {
+        let spy = 480;
+        let (mut with, mut without) = (started_2m(spy, 0), started(2, spy, 0));
+        for s in (6..=126).step_by(6) {
+            with.sample(s, &with_2m(s as f64)).unwrap();
+            without.sample(s, &fields(s as f64)).unwrap();
+        }
+        // A file of eight fields, loaded with the ninth: adapted, naming it,
+        // the window empty and the clock at the run's start.
+        let fresh_2m = || RunNormals::with_extra(CELLS, 2, spy, 130, DT, &[TEMPERATURE_2M]);
+        let mut n = fresh_2m();
+        let Ok(Restored::Adapted(note)) = n.load(lookup(&without.save())) else {
+            panic!("a file without the 2 m temperature is adapted");
+        };
+        assert!(
+            note.contains(TEMPERATURE_2M) && note.contains("start empty"),
+            "{note}"
+        );
+        assert_eq!(bits(&n), bits(&fresh_2m()));
+        assert_eq!((n.clock_step(), n.months_done()), (130, 3));
+        // A file of nine, loaded without the ninth: adapted, the eight
+        // restored with the clock, as the file of eight restores them.
+        let fresh = || RunNormals::new(CELLS, 2, spy, 130, DT);
+        let mut n = fresh();
+        let Ok(Restored::Adapted(note)) = n.load(lookup(&with.save())) else {
+            panic!("a file with a field this run lacks is adapted");
+        };
+        assert!(note.contains("only this run's are restored"), "{note}");
+        let mut exact = fresh();
+        assert_eq!(exact.load(lookup(&without.save())), Ok(Restored::Exact));
+        assert_eq!(bits(&n), bits(&exact));
+        assert_eq!(n.clock_step(), 126);
     }
 }

@@ -410,6 +410,25 @@ pub fn normals_summary(
     land: &[f64],
     final_year: [Option<f64>; 3],
 ) -> String {
+    normals_summary_of(
+        normals,
+        areas,
+        land,
+        final_year,
+        ("atm.surface_air_temperature", "surface air temperature"),
+    )
+}
+
+/// [`normals_summary`] with another of the normals' temperatures: the field
+/// `temperature.0`, named `temperature.1` in the line (`final_year`'s first
+/// two its final year's means, global and over land).
+pub fn normals_summary_of(
+    normals: &MonthlyNormals,
+    areas: &[f64],
+    land: &[f64],
+    final_year: [Option<f64>; 3],
+    (temperature_field, temperature_name): (&str, &str),
+) -> String {
     let held: Vec<usize> = (0..12).map(|m| normals.years(m)).collect();
     let (fewest, most) = (
         held.iter().copied().min().unwrap_or(0),
@@ -425,7 +444,7 @@ pub fn normals_summary(
             .unwrap_or_else(|| panic!("the normals hold {name}"))
     };
     if normals.is_complete() {
-        let temperature = annual_normal(normals, field("atm.surface_air_temperature"));
+        let temperature = annual_normal(normals, field(temperature_field));
         let precipitation = annual_normal(normals, field("atm.precipitation"));
         let [t, t_land, _] = global_land_sea(areas, land, &temperature);
         let [p, _, _] = global_land_sea(areas, land, &precipitation);
@@ -433,7 +452,7 @@ pub fn normals_summary(
         let mm = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:.3} mm/day"));
         let _ = write!(
             line,
-            "; their annual means: surface air temperature {} (land {}), precipitation {} \
+            "; their annual means: {temperature_name} {} (land {}), precipitation {} \
              (the final year's samples: {} (land {}), {})",
             k(t),
             k(t_land),
@@ -451,6 +470,87 @@ pub fn normals_summary(
     }
     line.push('\n');
     line
+}
+
+/// The fields [`ScreenGaps::add`] reads, in order.
+pub const SCREEN_GAP_FIELDS: [&str; 7] = [
+    "atm.temperature_2m",
+    "land.temperature_2m",
+    "rad.surface_temperature",
+    "ocean.mixed_temperature",
+    "ocean.ice_fraction",
+    "ocean.ice_temperature",
+    "land.ice_sheet",
+];
+
+/// The 2 m air temperature less the skin temperature over the land, the sea
+/// and the ice sheets, summed over samples and cells, each with its weight:
+/// the area-weighted mean over the samples taken, to compare with ERA5's
+/// `t2m − skt`.
+///
+/// With `f` a cell's land fraction and `s` its share of ice sheet
+/// (`land.ice_sheet`, `f` or 0), the sea's skin `T_sea` (the mixed layer's
+/// temperature, or with ice cover `c` `(1 − c) T_mixed + c T_ice`) and the
+/// cell's skin `T_s` (`rad.surface_temperature`, `(1 − f) T_sea + f T_land`),
+/// a sample adds over the land `a (f T_2m,land − T_s + (1 − f) T_sea)`
+/// (which is `a f (T_2m,land − T_land)`) with weight `a f`, over the ice
+/// sheets the same with weight `a s`, and over the sea
+/// `a (T_2m − f T_2m,land − (1 − f) T_sea)` (which is
+/// `a (1 − f) (T_2m,sea − T_sea)`, the cell's 2 m temperature being the
+/// tiles' mean) with weight `a (1 − f)`; `a` is the cell's area.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScreenGaps {
+    /// Land, sea and ice sheets: the sums and their weights.
+    sums: [f64; 3],
+    weights: [f64; 3],
+}
+
+impl ScreenGaps {
+    /// Add one sample: `fields` are those of [`SCREEN_GAP_FIELDS`] in order,
+    /// one value a cell, over cells of `areas` and land fractions `land`.
+    pub fn add(&mut self, fields: [&[f64]; 7], areas: &[f64], land: &[f64]) {
+        let [cell, on_land, skin, mixed, cover, ice, sheet] = fields;
+        for i in 0..areas.len() {
+            let (a, f) = (areas[i], land[i]);
+            let sea = match cover[i] {
+                0.0 => mixed[i],
+                c => (1.0 - c) * mixed[i] + c * ice[i],
+            };
+            let land_gap = f * on_land[i] - skin[i] + (1.0 - f) * sea;
+            let sea_gap = cell[i] - f * on_land[i] - (1.0 - f) * sea;
+            let sheet_share = if sheet[i] > 0.0 { 1.0 } else { 0.0 };
+            for (j, (sum, weight)) in [
+                (a * land_gap, a * f),
+                (a * sea_gap, a * (1.0 - f)),
+                (a * sheet_share * land_gap, a * sheet[i]),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                self.sums[j] += sum;
+                self.weights[j] += weight;
+            }
+        }
+    }
+
+    /// The means over the land, the sea and the ice sheets (K); `None`
+    /// where nothing weighs.
+    pub fn means(&self) -> [Option<f64>; 3] {
+        std::array::from_fn(|j| (self.weights[j] > 0.0).then(|| self.sums[j] / self.weights[j]))
+    }
+
+    /// The summary's line.
+    pub fn summary(&self) -> String {
+        let k = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{v:+.2} K"));
+        let [land, sea, sheets] = self.means();
+        format!(
+            "2 m air temperature less the skin temperature, final-year mean (area-weighted): \
+             land {}, sea {}, ice sheets {}\n",
+            k(land),
+            k(sea),
+            k(sheets)
+        )
+    }
 }
 
 /// The summary's line on open water's evaporation at the land
@@ -656,5 +756,91 @@ mod tests {
             open_water_summary(&n, &areas, &[0.0; 3]),
             "Open-water evaporation at land cells: no land\n"
         );
+    }
+
+    #[test]
+    fn the_screen_gaps_split_each_cell_between_its_land_and_its_sea() {
+        // Three cells of areas 1, 2 and 4: all sea (2 m 280 K over a 281 K
+        // sea), all land on an ice sheet (2 m 270 K over a 272 K skin), and
+        // half land (2 m 289 K over 290 K) and half sea, half of it under ice
+        // (open water 275 K, ice 265 K, so a 270 K skin, its 2 m 268 K).
+        let areas = [1.0, 2.0, 4.0];
+        let land = [0.0, 1.0, 0.5];
+        let cell = [280.0, 270.0, 0.5 * 268.0 + 0.5 * 289.0];
+        let on_land = [280.0, 270.0, 289.0];
+        let skin = [281.0, 272.0, 0.5 * 270.0 + 0.5 * 290.0];
+        let mixed = [281.0, 281.0, 275.0];
+        let cover = [0.0, 0.0, 0.5];
+        let ice = [271.35, 271.35, 265.0];
+        let sheet = [0.0, 1.0, 0.0];
+        let mut gaps = ScreenGaps::default();
+        assert_eq!(gaps.means(), [None; 3]);
+        gaps.add(
+            [&cell, &on_land, &skin, &mixed, &cover, &ice, &sheet],
+            &areas,
+            &land,
+        );
+        let [l, s, i] = gaps.means().map(Option::unwrap);
+        // Land: (2·(−2) + 2·(−1)) / 4; sea: (1·(−1) + 2·(−2)) / 3; the
+        // ice sheet's −2.
+        assert!((l + 1.5).abs() < 1e-12, "{l}");
+        assert!((s + 5.0 / 3.0).abs() < 1e-12, "{s}");
+        assert!((i + 2.0).abs() < 1e-12, "{i}");
+        assert_eq!(
+            gaps.summary(),
+            "2 m air temperature less the skin temperature, final-year mean (area-weighted): \
+             land -1.50 K, sea -1.67 K, ice sheets -2.00 K\n"
+        );
+        // A second sample weighs as much as the first; no ice sheet, none.
+        let mut twice = gaps.clone();
+        twice.add(
+            [&cell, &on_land, &skin, &mixed, &cover, &ice, &sheet],
+            &areas,
+            &land,
+        );
+        for (a, b) in twice.means().iter().zip(gaps.means()) {
+            assert!((a.unwrap() - b.unwrap()).abs() < 1e-12);
+        }
+        let mut bare = ScreenGaps::default();
+        bare.add(
+            [&cell, &on_land, &skin, &mixed, &cover, &ice, &[0.0; 3]],
+            &areas,
+            &land,
+        );
+        assert!(
+            bare.summary().ends_with("ice sheets -\n"),
+            "{}",
+            bare.summary()
+        );
+    }
+
+    #[test]
+    fn the_normals_line_names_the_temperature_it_reads() {
+        let (areas, land) = ([1.0, 3.0], [0.0, 0.5]);
+        let full = normals(13);
+        let final_year = [Some(281.0), Some(282.0), Some(2.5)];
+        let default = normals_summary(&full, &areas, &land, final_year);
+        assert_eq!(
+            normals_summary_of(
+                &full,
+                &areas,
+                &land,
+                final_year,
+                ("atm.surface_air_temperature", "surface air temperature")
+            ),
+            default
+        );
+        let other = normals_summary_of(
+            &full,
+            &areas,
+            &land,
+            final_year,
+            ("atm.precipitation", "land.temperature_2m"),
+        );
+        assert!(
+            other.contains("their annual means: land.temperature_2m "),
+            "{other}"
+        );
+        assert_ne!(other, default);
     }
 }

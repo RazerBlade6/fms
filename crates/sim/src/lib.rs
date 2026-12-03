@@ -33,7 +33,8 @@ use fms_sched::{Calendar, Scheduler, StepReport};
 
 pub use insolation::{DailyInsolation, Insolation};
 pub use normals::{
-    NORMAL_FIELDS, OPEN_WATER, OPEN_WATER_TOTAL, RUNOFF, RUNOFF_TOTAL, RunNormals, month_end_step,
+    NORMAL_FIELDS, OPEN_WATER, OPEN_WATER_TOTAL, RUNOFF, RUNOFF_TOTAL, RunNormals, TEMPERATURE_2M,
+    month_end_step,
 };
 pub use probe::{Probe, ProbeError};
 pub use terrain::{

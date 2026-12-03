@@ -1073,6 +1073,29 @@ mod tests {
     }
 
     #[test]
+    fn the_climate_temperature_parses_on_run_and_defaults_to_the_surface_air() {
+        let parsed = |value: Option<&str>| {
+            let mut argv = vec!["fms-climate", "run"];
+            argv.extend(
+                value
+                    .map(|v| ["--climate-temperature", v])
+                    .into_iter()
+                    .flatten(),
+            );
+            Cli::try_parse_from(argv).map(|cli| match cli.command {
+                Command::Run(args) => args.reads_2m_temperature(),
+                _ => panic!("not run"),
+            })
+        };
+        assert!(!parsed(None).unwrap());
+        assert!(!parsed(Some("surface-air")).unwrap());
+        assert!(parsed(Some("2m")).unwrap());
+        for other in ["2", "skin", "2M", ""] {
+            assert!(parsed(Some(other)).is_err(), "{other}");
+        }
+    }
+
+    #[test]
     fn cli_definition_is_valid() {
         use clap::CommandFactory;
         Cli::command().debug_assert();

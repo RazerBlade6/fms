@@ -2,8 +2,10 @@
 //! climate grid.
 //!
 //! [`TerrainClimate::new`] reads four fields of a [`MonthlyNormals`] held on
-//! the climate grid ([`TEMPERATURE`], [`PRECIPITATION`], [`SOIL_WATER`],
-//! [`SNOW`]) and puts each month on the terrain grid with
+//! the climate grid (a temperature, [`TerrainClimateSettings::temperature`]:
+//! [`TEMPERATURE`] by default, or the land's 2 m air temperature
+//! [`crate::normals::TEMPERATURE_2M`]; and [`PRECIPITATION`],
+//! [`SOIL_WATER`], [`SNOW`]) and puts each month on the terrain grid with
 //! [`fms_climatology::downscale`]:
 //!
 //! - Land and sea: a terrain cell is land where the world's sea mask says so
@@ -74,16 +76,23 @@ pub struct TerrainClimateSettings {
     pub soil_capacity: f64,
     /// The limits of the biome rule.
     pub biome: BiomeParams,
+    /// The normals' temperature the climate reads (K): [`TEMPERATURE`], the
+    /// surface air's, by default, or the land's 2 m air temperature
+    /// ([`crate::normals::TEMPERATURE_2M`]). Brought to each terrain cell's
+    /// height along [`lapse_rate`](Self::lapse_rate) either way.
+    pub temperature: &'static str,
 }
 
 impl TerrainClimateSettings {
     /// The settings with the biome rule's default limits
-    /// ([`BiomeParams::default`]).
+    /// ([`BiomeParams::default`]), reading the surface air temperature
+    /// ([`TEMPERATURE`]).
     pub fn new(lapse_rate: f64, soil_capacity: f64) -> Self {
         Self {
             lapse_rate,
             soil_capacity,
             biome: BiomeParams::default(),
+            temperature: TEMPERATURE,
         }
     }
 }
@@ -114,7 +123,8 @@ pub struct TerrainClimate {
     /// The height each terrain cell's temperature is at (m): its elevation on
     /// land, 0 on sea.
     pub height: Vec<f64>,
-    /// Surface air temperature at the terrain cell's height (K).
+    /// The normals' temperature ([`TerrainClimateSettings::temperature`]) at
+    /// the terrain cell's height (K).
     pub temperature: Vec<Vec<f64>>,
     /// Precipitation (mm day⁻¹).
     pub precipitation: Vec<Vec<f64>>,
@@ -195,7 +205,7 @@ impl TerrainClimate {
                 settings.soil_capacity
             ));
         }
-        let temperature_normals = twelve(normals, TEMPERATURE)?;
+        let temperature_normals = twelve(normals, settings.temperature)?;
         let precipitation_normals = twelve(normals, PRECIPITATION)?;
         let soil_normals = twelve(normals, SOIL_WATER)?;
         let snow_normals = twelve(normals, SNOW)?;
@@ -465,6 +475,7 @@ pub fn register(fields: &mut FieldRegistry) -> Result<ClimateFields, FieldError>
 mod tests {
     use super::*;
     use crate::WorldConfig;
+    use crate::normals::TEMPERATURE_2M;
     use fms_grid::coords::to_lat_lon;
     use std::collections::BTreeSet;
 
@@ -1037,5 +1048,74 @@ mod tests {
             .map(|k| k.code())
             .collect();
         assert_eq!(dry, ["Csa", "Csb", "Csc", "Dsa", "Dsb", "Dsc", "Dsd"]);
+    }
+
+    #[test]
+    fn the_climate_reads_the_temperature_its_settings_name() {
+        // The surface air tropical and the 2 m air below freezing, under the
+        // same rain: the classes follow the temperature chosen, and reading
+        // the 2 m temperature is the climate of normals whose surface air
+        // temperature is it.
+        let mut w = small_world();
+        w.set_idealized_continent();
+        let n = w.climate.mesh.n_cells();
+        let seen = seen(&w);
+        let fields = [TEMPERATURE, PRECIPITATION, SOIL_WATER, SNOW, TEMPERATURE_2M];
+        let air = |c: usize| 300.0 - LAPSE * seen[c];
+        let cold = |c: usize| 250.0 - LAPSE * seen[c];
+        let both = |surface_air: &dyn Fn(usize) -> f64, extra: bool| {
+            let mut normals = MonthlyNormals::new(&fields[..if extra { 5 } else { 4 }], n, 1);
+            let columns: Vec<Vec<f64>> = vec![
+                (0..n).map(surface_air).collect(),
+                vec![8.0; n],
+                vec![100.0; n],
+                vec![0.0; n],
+                (0..n).map(cold).collect(),
+            ];
+            let sample: Vec<&[f64]> = columns
+                .iter()
+                .take(normals.fields().len())
+                .map(Vec::as_slice)
+                .collect();
+            for m in 0..MONTHS {
+                normals.add(&sample);
+                normals.close_month(m);
+            }
+            normals
+        };
+        let normals = both(&air, true);
+        let surface_air = TerrainClimate::new(&w, &normals, &seen, &settings()).unwrap();
+        let two_metres = TerrainClimateSettings {
+            temperature: TEMPERATURE_2M,
+            ..settings()
+        };
+        let screen = TerrainClimate::new(&w, &normals, &seen, &two_metres).unwrap();
+        let land: Vec<usize> = (0..surface_air.land.len())
+            .filter(|&c| surface_air.land[c])
+            .collect();
+        assert!(!land.is_empty());
+        // Tropical but on the highest ground; ice cap everywhere.
+        let tropical = land
+            .iter()
+            .filter(|&&c| surface_air.koppen[c] == Koppen::Af.index())
+            .count();
+        assert!(2 * tropical > land.len(), "{tropical} of {}", land.len());
+        for &c in &land {
+            assert_eq!(screen.koppen[c], Koppen::EF.index(), "{c}");
+        }
+        let as_surface_air =
+            TerrainClimate::new(&w, &both(&cold, false), &seen, &settings()).unwrap();
+        // Bit for bit (the moisture index is NaN where nothing grows).
+        let b = as_surface_air;
+        assert_eq!(bits(&screen.temperature), bits(&b.temperature));
+        assert_eq!(bits(&screen.precipitation), bits(&b.precipitation));
+        assert_eq!((&screen.koppen, &screen.biome), (&b.koppen, &b.biome));
+        assert_eq!(
+            bits(std::slice::from_ref(&screen.moisture)),
+            bits(std::slice::from_ref(&b.moisture))
+        );
+        // Without the field it reads, an error naming it.
+        let e = TerrainClimate::new(&w, &both(&air, false), &seen, &two_metres).unwrap_err();
+        assert!(e.contains(TEMPERATURE_2M), "{e}");
     }
 }

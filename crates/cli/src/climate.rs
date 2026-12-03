@@ -11,7 +11,11 @@
 //! normals' runoff below the lakes their year keeps in the hollows
 //! ([`fms_sim::lakes`], [`crate::rivers`]; with `--no-lakes` every hollow is
 //! taken as full and overflowing), and the basins' map and the lakes' table
-//! ([`crate::lakes`]; the table not with `--no-lakes`). Every step it
+//! ([`crate::lakes`]; the table not with `--no-lakes`). The terrain-grid
+//! climate reads the normals' surface air temperature, or with
+//! `--climate-temperature 2m` the land's 2 m air temperature, which the
+//! physics then diagnoses for the maps alone
+//! ([`ColumnPhysics::with_temperature_2m`]). Every step it
 //! watches the inversions over the bottom layer ([`crate::inversions`]). On
 //! request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
@@ -332,10 +336,32 @@ pub struct ClimateArgs {
     /// basins' map (`hydro.basins`).
     #[arg(long)]
     all_images: bool,
+    /// The temperature the climate on the terrain grid reads from the
+    /// monthly normals (and with it the Köppen classes, the biomes,
+    /// `climate.temperature.png` and `land_climate.csv`): `surface-air`, the
+    /// bottom layer's air brought down to the surface, or `2m`, the air 2 m
+    /// above the land, diagnosed on every surface-flux step from each tile's
+    /// skin and the surface air along the surface layer's profile (Geleyn
+    /// 1988), which changes nothing in the run. With `2m` the normals keep
+    /// `land.temperature_2m` too, `--all-images` draws
+    /// `atm.temperature_2m.png`, and the summary gives the 2 m temperature
+    /// less the skin temperature over the land, the sea and the ice sheets.
+    #[arg(long, value_enum, value_name = "TEMPERATURE", default_value_t = ClimateTemperature::SurfaceAir)]
+    climate_temperature: ClimateTemperature,
     #[command(flatten)]
     dynamics: DynamicsArgs,
     #[command(flatten)]
     image: ImageArgs,
+}
+
+/// `--climate-temperature`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum ClimateTemperature {
+    /// The surface air temperature (`atm.surface_air_temperature`).
+    SurfaceAir,
+    /// The 2 m air temperature over the land (`land.temperature_2m`).
+    #[value(name = "2m")]
+    TwoMetres,
 }
 
 /// `--jump-layers`.
@@ -398,6 +424,12 @@ fn preset(currents: bool) -> (OceanSpinUp, f64) {
 }
 
 impl ClimateArgs {
+    /// Whether the terrain-grid climate reads the 2 m air temperature
+    /// (`--climate-temperature 2m`).
+    pub(crate) fn reads_2m_temperature(&self) -> bool {
+        self.climate_temperature == ClimateTemperature::TwoMetres
+    }
+
     /// The routing height the rivers are made on.
     #[cfg(test)]
     pub(crate) fn routing_height(&self) -> RoutingHeight {
@@ -758,9 +790,11 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     if prescribed_sea.is_some() && params.ocean.ice.is_none() {
         return Err("--prescribed-sea needs sea ice (ocean.ice)".into());
     }
+    // The 2 m air temperature, diagnosed for the terrain-grid climate.
+    let screen = args.reads_2m_temperature();
     // Annual-mean maps of these of the physics' cell fields
     // (`ColumnPhysics::cell_fields`).
-    let maps = [
+    let mut maps = vec![
         (
             "rad.surface_temperature",
             "Surface temperature",
@@ -882,8 +916,16 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             ColorScale::Sequential,
         ),
     ];
+    if screen {
+        maps.push((
+            "atm.temperature_2m",
+            "Air temperature 2 m above the surface",
+            "K",
+            ColorScale::Temperature,
+        ));
+    }
     // Further global means for the summary.
-    let extra = [
+    let mut extra = vec![
         "atm.convective_precipitation",
         "atm.snowfall",
         "atm.latent_heat_flux",
@@ -898,6 +940,9 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         "atm.surface_stress_east",
         "ocean.mixed_temperature",
     ];
+    if screen {
+        extra.push(fms_sim::TEMPERATURE_2M);
+    }
     let mut names: Vec<&str> = maps.iter().map(|m| m.0).chain(extra).collect();
     // Monthly zonal means over the whole run, for the seasons and the drift.
     let monthly = [
@@ -1060,6 +1105,11 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         land.clone(),
     )
     .with_relief(relief, &surface_height);
+    let physics = if screen {
+        physics.with_temperature_2m()
+    } else {
+        physics
+    };
     // Kept to check the sea the run held against the file's at its end.
     let sea_check = sea.clone();
     let physics = if ape {
@@ -1145,6 +1195,23 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 .ok_or_else(|| format!("the physics has no field {n}"))
         })
         .collect::<Result<_, _>>()?;
+    // With the 2 m temperature, the fields its gap from the skin is made
+    // of, over the final year.
+    let mut screen_gaps = if screen {
+        let index = crate::climate_outputs::SCREEN_GAP_FIELDS.map(|n| {
+            fields_now
+                .iter()
+                .position(|f| f.name == n)
+                .ok_or_else(|| format!("the physics has no field {n}"))
+        });
+        let mut found = [0; 7];
+        for (to, k) in found.iter_mut().zip(index) {
+            *to = k?;
+        }
+        Some((crate::climate_outputs::ScreenGaps::default(), found))
+    } else {
+        None
+    };
     let basins = fields_now
         .iter()
         .find(|f| f.name == "ocean.basin")
@@ -1256,17 +1323,25 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     // Steps, days, years and months count on from a restart's.
     let mut description = description;
     let window = args.normal_years as usize;
+    // With the 2 m temperature, its normal over the land too.
+    let extra_normals: &[&'static str] = if screen {
+        &[fms_sim::TEMPERATURE_2M]
+    } else {
+        &[]
+    };
+    let new_normals =
+        |start: u64| RunNormals::with_extra(nc, window, per_year, start, dt, extra_normals);
     let (start_step, mut normals) = match &args.restart {
         Some(path) => {
             let (notes, file) = restart::load(path, &mut si, settings)?;
             // The normals cross only an exact continuation: a warm start's
             // file holds another climate's years.
-            let mut normals = RunNormals::new(nc, window, per_year, si.steps(), dt);
+            let mut normals = new_normals(si.steps());
             let loaded = notes
                 .is_empty()
                 .then(|| normals.load(|name| restart::array(&file, name)));
             if matches!(loaded, Some(Err(_))) {
-                normals = RunNormals::new(nc, window, per_year, si.steps(), dt);
+                normals = new_normals(si.steps());
             }
             let report = format!(
                 "{}\n{}",
@@ -1289,7 +1364,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             }
             (si.steps(), normals)
         }
-        None => (0, RunNormals::new(nc, window, per_year, 0, dt)),
+        None => (0, new_normals(0)),
     };
     let total = start_step + (years * per_year as f64).round() as u64;
     let stats_from = total - per_year;
@@ -1586,6 +1661,13 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             eddies.add(&layers);
             if let Some(h) = forcing.layer_heating(si.state()) {
                 heating.add(&h);
+            }
+            if let Some((gaps, index)) = &mut screen_gaps {
+                gaps.add(
+                    index.map(|k| fields[k].values.as_slice()),
+                    &geometry.cell_areas,
+                    &land,
+                );
             }
         }
     };
@@ -1922,17 +2004,37 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let k = names.iter().position(|n| *n == name).expect("known field");
         crate::climate_outputs::global_land_sea(&geometry.cell_areas, &land, &means[k])
     };
-    let [temperature, land_temperature, _] = final_year("atm.surface_air_temperature");
-    summary.push_str(&crate::climate_outputs::normals_summary(
-        normals.normals(),
-        &geometry.cell_areas,
-        &land,
-        [
-            temperature,
-            land_temperature,
-            final_year("atm.precipitation")[0],
-        ],
-    ));
+    // The normals' temperature the terrain-grid climate reads.
+    let (temperature_field, temperature_name) = if screen {
+        (fms_sim::TEMPERATURE_2M, "land.temperature_2m")
+    } else {
+        (fms_sim::terrain_climate::TEMPERATURE, "")
+    };
+    let [temperature, land_temperature, _] = final_year(temperature_field);
+    let final_means = [
+        temperature,
+        land_temperature,
+        final_year("atm.precipitation")[0],
+    ];
+    summary.push_str(&if screen {
+        crate::climate_outputs::normals_summary_of(
+            normals.normals(),
+            &geometry.cell_areas,
+            &land,
+            final_means,
+            (temperature_field, temperature_name),
+        )
+    } else {
+        crate::climate_outputs::normals_summary(
+            normals.normals(),
+            &geometry.cell_areas,
+            &land,
+            final_means,
+        )
+    });
+    if let Some((gaps, _)) = &screen_gaps {
+        summary.push_str(&gaps.summary());
+    }
     // The climate on the terrain grid, from the normals: the bottom layer's
     // air brought to each terrain cell's height along the lapse rate the
     // model brings it to the surface with (0 there is the dry adiabat).
@@ -1949,8 +2051,21 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let mut settings = TerrainClimateSettings::new(lapse_rate, params.land.soil_water_capacity);
         settings.biome.free_evaporation = params.land.critical_wetness;
         settings.biome.snow_cover = params.land.snow_covering;
+        settings.temperature = temperature_field;
         let terrain = TerrainClimate::new(&world, normals.normals(), &height, &settings)?;
-        let climate_grid = crate::climate_products::ClimateGridMeans::new(normals.normals())?;
+        let climate_grid = if screen {
+            summary.push_str(
+                "Terrain-grid climate: it reads the normals' land.temperature_2m, the air 2 m \
+                 above the land (--climate-temperature 2m)\n",
+            );
+            crate::climate_products::ClimateGridMeans::with_temperature(
+                normals.normals(),
+                temperature_field,
+                "Land 2 m air temperature",
+            )?
+        } else {
+            crate::climate_products::ClimateGridMeans::new(normals.normals())?
+        };
         summary.push_str(&crate::climate_products::write(
             &world,
             &climate_fields,
