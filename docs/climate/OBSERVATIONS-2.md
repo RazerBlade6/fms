@@ -211,24 +211,20 @@ _Watching; measured at step 1.3 on a busy machine._
 - A 1,024-pixel map has 39 km pixels at the equator. Rivers one cell wide need drawing as
   lines, or wider maps.
 
-### O-109: A terrain cell on a climate cell's boundary takes its parent by round-off
+### O-109: A mirrored world differs from its mirror at 128 terrain cells on the equator
 
-_Watching; found at step 1.1 and measured on a prototype (branch `m3-ties`, not merged)._
+_Watching; the tie-break was adopted on 2026-12-03 (the user's decision), and six pinned
+tests were re-taken._
 
-- Both grids are subdivided icosahedra, alike under the mirror through the equator and the
-  half turn about the axis to 1e-12 rad. So some terrain centres lie exactly between two
-  climate centres: 1,920 of 256,002 at the default grids. Round-off decides which climate
-  cell owns them (`TwoLevelMap`).
-- A world mirrored through the equator therefore does not get mirrored parents: 1,062
-  terrain cells differ, under 890 climate cells. The terrain statistics, the conserving
-  spread and the land tile's quantities differ there between a world and its mirror, and
-  with them a few Köppen classes on the arid boundary.
-- A tie-break by the candidates' positions settles all but 128: terrain centres on the
-  equator, each tied between a climate cell and that cell's own mirror image. Those need a
-  terrain cell shared between two parents.
-- The tie-break moves six pinned results, the larger planet's global means among them
-  (277.36 to 277.38 K). On Earth 948 terrain cells change parent: the land fraction of 299
-  climate cells moves, by up to 0.08, and the mean height of 459, by up to 74 m.
+- A terrain centre exactly between climate centres takes its parent by the candidates'
+  positions ([DESIGN.md](DESIGN.md), Grids), so a mirrored or turned world gets mirrored
+  or turned parents. Before, round-off chose, and 1,062 of 256,002 terrain cells differed
+  between a world and its mirror.
+- Left: 128 terrain centres on the equator at the default grids, each tied between a
+  climate cell and that cell's own mirror image. They go to the lower index. A terrain
+  cell shared between two parents would settle them; it is not built.
+- Runs made before the change hold other terrain statistics: on Earth the land fraction of
+  299 climate cells differs by up to 0.08 and the mean height of 459 by up to 74 m.
 
 ### O-110: A terrain-grid total counts each climate cell by its children's area
 

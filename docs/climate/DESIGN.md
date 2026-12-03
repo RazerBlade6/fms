@@ -39,6 +39,14 @@ Only insolation runs through the scheduler so far. The climate run steps
 - **Fine → coarse**: each fine cell belongs wholly to the coarse cell containing
   its centre, found by a greedy Delaunay walk and precomputed. Intensive fields
   take area-weighted means; extensive ones sum.
+  - **Ties.** Both grids are subdivided icosahedra, so some fine centres lie exactly
+    between coarse centres. Coarse centres within 1e-9 rad of the nearest are tied, and
+    the tie goes by their positions: the smaller |z|, then the larger x·y, the larger |x|
+    and the larger (p × c)·ẑ, each to 1e-9.
+  - These keys are unchanged under the mirror through the equator and the half turn about
+    the axis, so a mirrored or turned world gets mirrored or turned parents.
+  - One case has no such answer: a fine centre on the equator tied between a coarse cell
+    and that cell's own mirror image. It goes to the lower index (O-109).
 - **Coarse → fine**: barycentric interpolation on the coarse Delaunay triangle. Climate on
   the terrain grid reads each terrain cell's parent and these three cells (see
   [Climate on the terrain grid](#climate-on-the-terrain-grid-fms-climatology-fms-sim)).
@@ -569,9 +577,9 @@ the run's samples and never fed back, so they cannot change a run (O-96).
   records nothing.
 - **Window.** `--normal-years N` (default 5, the true-time years a default run ends
   with): each month keeps its last `N` years' means, and the oldest drops out once `N` are
-  held. A window that reaches back before the last ocean jump is warned of. Each month counts its own years. A normal
-  exists once every month holds a year; `monthly_normals.csv` and the terrain-grid climate
-  are written only then (O-93).
+  held. A window that reaches back before the last ocean jump is warned of. Each month
+  counts its own years. A normal exists once every month holds a year;
+  `monthly_normals.csv` and the terrain-grid climate are written only then (O-93).
 - **A partial month is not a year.** A window that starts empty in the middle of a month
   leaves that month out: its samples up to the month's end are dropped and its close
   records nothing. A start on a month's end, step 0 included, records its first month.
@@ -645,8 +653,8 @@ weights.
   parent's quantity over its land fraction, and 0 where the parent has no land. Soil
   wetness is soil water over the soil's capacity (`land.soil_water_capacity`), clamped to
   0..1. Both are 0 on sea cells.
-- **Parent ties.** A terrain cell exactly between two climate cells takes its parent
-  by round-off (O-109).
+- **Parent ties.** A terrain cell exactly between two climate cells takes its parent by
+  the tie-break of [Grids](#grids-fms-grid).
 
 **Köppen–Geiger classes** (`koppen`). The criteria are Peel et al.'s (2007), Table 1,
 with precipitation in mm and temperature in °C. Land cells only; sea is 0.
@@ -711,8 +719,8 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
   - From Prentice et al. (1992), Table 1: `growing_temperature` 5 °C is the base of its
     degree-days; `desert` 0.18 and `shrubland` 0.33 are the least moisture of its warm and
     its cool grasses and shrubs; `forest` 0.65 that of its trees outside the tropics;
-    `seasonal_forest` 0.80 that of its tropical evergreen trees; `rainforest` 0.95 the most
-    its tropical raingreen trees bear.
+    `seasonal_forest` 0.80 that of its tropical evergreen trees; `rainforest` 0.95 the
+    most its tropical raingreen trees bear.
   - The paper's moisture is the year's actual over equilibrium evaporation from its own
     soil bucket. The rule applies the same numbers to `M`, and leaves out the paper's
     degree-day sums and three of its limits (O-104).
@@ -822,7 +830,8 @@ jumps, at the ends of years 4 and 7: each repeats that year's change for twenty
 more, moving no temperature over 3 K (O-44).
 Without currents both layers jump at the ends of years 2–4, by three years each
 (O-37). Five true-time years follow the last jump: a default run is twelve years with
-currents and nine without. Pinned tests turn jumps off. `--ocean-jumps 0` is the true-time check.
+currents and nine without. Pinned tests turn jumps off. `--ocean-jumps 0` is the
+true-time check.
 
 **Parameter overrides.** Every physics constant is reachable by a dotted name through
 the parameter structs (`radiation.co2_width`, `moisture.clouds.albedo`, `co2`). A

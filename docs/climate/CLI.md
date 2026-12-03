@@ -402,10 +402,10 @@ experiments.
 
 **Ocean jumps.** The ocean takes decades to settle, so by default the run jumps it ahead.
 With currents, the deep layer alone jumps: at the ends of years 4 and 7 its change over
-that year is repeated for 20 more years, moving no temperature over 3 K, and five true-time
-years follow. Without currents both layers jump at the ends of years 2, 3 and 4, by three
-years each, and five true-time years follow. `--ocean-jumps 0 --years 40` is the true-time
-check (O-44). The first line of `summary.txt` records the schedule.
+that year is repeated for 20 more years, moving no temperature over 3 K. Without currents
+both layers jump at the ends of years 2, 3 and 4, by three years each. Five true-time
+years follow the last jump. `--ocean-jumps 0 --years 40` is the true-time check (O-44).
+The first line of `summary.txt` records the schedule.
 
 | Option | Default | Meaning |
 |---|---|---|
