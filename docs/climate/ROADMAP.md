@@ -70,7 +70,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   crate shared with `fms-geo`)
   - [x] 5.1 The routing crate (`fms-routing`), on terrain alone: descent, depressions,
     pits and where each overflows
-  - [ ] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
+  - [x] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
     largest basins and mouths reported against Dai & Trenberth (2002)
   - [x] 5.3 Runoff per cell in the model, as a seventh monthly normal
   - [ ] 5.4 Runoff on the terrain grid, and discharge by year and by month

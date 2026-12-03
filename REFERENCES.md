@@ -257,7 +257,14 @@ These are currently only for the `fms-climate` module.
   depression-filling and watershed-labeling algorithm for digital elevation
   models. _Comput. Geosci._ 62, 117–127.
   [doi:10.1016/j.cageo.2013.04.024](https://doi.org/10.1016/j.cageo.2013.04.024)
-  — depression filling for rivers and lakes (M3).
+  — the flood of the flow routing, its Algorithm 4 with the total order of its §4
+  (`fms-routing`).
+- **Dai, A. & Trenberth, K. E. (2002).** Estimates of freshwater discharge from
+  continents: Latitudinal and seasonal variations. _J. Hydrometeorol._ 3(6), 660–687.
+  [doi:10.1175/1525-7541(2002)003<0660:EOFDFC>2.0.CO;2](<https://doi.org/10.1175/1525-7541(2002)003%3C0660:EOFDFC%3E2.0.CO;2>)
+  (DOI from Crossref; the paper doesn't print it.)
+  — the world's 50 largest rivers, its Table 2: drainage areas and flows at the mouth and
+  at the farthest-downstream station (`reference/earth/rivers_dai_trenberth_2002.csv`).
 - **Peel, M. C., Finlayson, B. L. & McMahon, T. A. (2007).** Updated world map
   of the Köppen–Geiger climate classification. _Hydrol. Earth Syst. Sci._
   11, 1633–1644.

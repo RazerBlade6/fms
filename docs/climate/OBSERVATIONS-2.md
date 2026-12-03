@@ -285,16 +285,18 @@ _Watching; measured at step 1.2 on ERA5 (`fms-climate observed`), land, at 10,24
 
 ### O-98: Flat ground, terraces and grid directions in routing
 
-_Watching; step 5._
+_Watching; flats settled at step 5.1._
 
-- Steepest descent has no direction on a flat: filled depressions, real plains, and the
-  terraces of an 8-bit heightmap, whose steps are (max − min)/255, tens of metres.
+- Steepest descent has no direction on a flat: real plains, and the terraces of an 8-bit
+  heightmap, whose steps are (max − min)/255, tens of metres. A flat drains across itself
+  to its lower edge, and a flat with none is a floor with one pit
+  ([DESIGN.md](DESIGN.md), Flow routing).
 - A river can leave a cell in six directions only, five at the twelve pentagons. Long
   straight reaches along grid lines and parallel rivers on uniform slopes are the
   hydrology's grid imprint, as O-1 is the dynamics'.
 - Cell areas vary by up to 1.76× (O-2): flow is accumulated as volume, not as a count of
   cells.
-- Depression filling erases real closed basins unless they are recognised first (O-100).
+- Every hollow is taken as full until step 6: real closed basins overflow (O-100, O-116).
 
 ### O-99: The sea mask and the routing must agree
 
@@ -326,6 +328,8 @@ _Watching; measured at step 1.3 on a busy machine._
 
 - The default terrain grid has 256,002 cells, about 48 km apart on Earth. The plan's 1.6
   million (19 km) builds in 37 s where the default takes 7 s.
+- Routing the default grid takes 0.013 s and 1.6 million cells 0.09 s. `fms-climate
+  drainage` at 1.6 million cells takes 18 s and peaks at 2.7 GB.
 - The terrain-grid climate holds 48 monthly values a cell: 101 MB at the default and
   630 MB at 1.6 million, where the whole process peaks at 3.7 GB. Building it takes 0.03 s
   and 0.13 s; with its maps and tables, half a second of a run.
@@ -362,6 +366,29 @@ _Watching; steps 5 and 6._
   run's summary gives both totals.
 - Rivers carry volumes. Step 5 decides whether the terrain grid's rain is scaled to the
   model's volume, cell by cell.
+
+### O-116: Earth's largest rivers reach the wrong mouths on cell-mean heights
+
+_Open; measured at step 5.2 (`fms-climate drainage`, `scripts/river_basins.py`). The
+routing height is not decided._
+
+- The routing reads each terrain cell's mean height. A gorge narrower than a cell is
+  buried in the mean: the basin behind it is a hollow, and it overflows at the lowest mean
+  pass, which can be elsewhere.
+- **Against Dai & Trenberth's (2002) 50 largest rivers**, the drainage area at the station
+  is within 20% for 22 and within 50% for 31 at 256,002 terrain cells (48 km), and for 29
+  and 36 at 1.6 million (19 km).
+- **Wrong at both grids:** the Congo leaves through Gabon (its central basin fills to
+  463 m; Kinshasa sees 41,000 km² of 3.5 million), the lower Lena overflows west, the Amur
+  ends on the Sea of Japan, Lake Chad and Saharan hollows spill into the Niger, the Rhine
+  and the Xijiang lose their upper basins.
+- **Wrong at 48 km only:** the Yenisey joins the Ob, the upper Missouri reaches Hudson
+  Bay, the upper São Francisco turns north.
+- With every hollow full, 10.5% of the land lies below its filled level, in 2,071 pits.
+  The closed basins (the Tarim, Lake Eyre, the Aral) are among them and are step 6's.
+- An 8-bit copy of Earth, in steps of 67 m, scores 22 and 34: terraces are not the cause.
+- Ice sheets route as land: the surfaces of Antarctica and Greenland carry drainage
+  lines.
 
 ## Worlds
 
