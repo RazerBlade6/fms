@@ -1535,3 +1535,149 @@ fn no_loss_is_step_five(w: &World, q: &Discharge, l: &Lakes, what: &str) {
         "{what}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// 12. What a map draws of the lakes: the drawn cells, the exits, the ends.
+
+/// The drawn cells, exits and ends of `l` against their rules; the cases
+/// met: (one-cell drawn lakes under half wet, exits into the sea, exits into
+/// land, exits over a join's saddle).
+fn check_drawn_exits_and_ends(w: &World, l: &Lakes) -> (usize, usize, usize, usize) {
+    let r = &w.d.routing;
+    let n = r.outlet.len();
+    let (mut tiny, mut sea, mut land, mut join) = (0, 0, 0, 0);
+    let mut drawn = vec![0usize; l.fill.pools.len()];
+    for c in 0..n as CellId {
+        let p = l.fill.pool_at[c as usize];
+        match l.drawn(c) {
+            Some(q) => {
+                assert_eq!(q, p, "cell {c}");
+                drawn[q as usize] += 1;
+            }
+            None => assert!(p == NONE || l.fill.wet[c as usize] < 0.5, "cell {c}"),
+        }
+    }
+    for (p, pool) in l.fill.pools.iter().enumerate() {
+        // Every lake shows at least one cell.
+        assert!(drawn[p] >= 1, "lake {p}");
+        if pool.cells.len() == 1 && l.fill.wet[pool.cells[0] as usize] < 0.5 {
+            tiny += 1;
+        }
+        let end = l.lake_end(r, p);
+        if !pool.full {
+            assert_eq!(l.exit(r, p), None, "lake {p}");
+            assert_eq!(end, End::Lake(p as u32), "lake {p}");
+        } else {
+            let e = l
+                .exit(r, p)
+                .unwrap_or_else(|| panic!("open lake {p} has no exit"));
+            assert!(!r.outlet[e as usize], "lake {p}: exit {e} is an outlet");
+            assert!(
+                w.mesh.cell_neighbors(e).contains(&pool.into),
+                "lake {p}: exit {e} is no neighbour of {}",
+                pool.into
+            );
+            if r.outlet[pool.into as usize] {
+                sea += 1;
+                assert_eq!(end, End::Sea(e), "lake {p}");
+                assert_eq!(
+                    l.hollows.exit_sill(r, pool.hollow, pool.into),
+                    Some(e),
+                    "lake {p}"
+                );
+            } else {
+                land += 1;
+                assert_eq!(Some(end), l.end[pool.into as usize], "lake {p}");
+            }
+            let own = &l.hollows.hollows[pool.hollow as usize];
+            if own.entry == pool.into && own.way == fms_routing::Way::Join {
+                join += 1;
+                assert_eq!(e, own.saddle[0], "lake {p}");
+            }
+        }
+        // The cells draining into a lake end where its water ends.
+        for (i, pit) in r.pits.iter().enumerate() {
+            if l.pit_pool[i] == p as u32 {
+                assert_eq!(l.end[pit.cell as usize], Some(end), "lake {p}, pit {i}");
+            }
+        }
+    }
+    (tiny, sea, land, join)
+}
+
+#[test]
+fn every_lake_is_drawn_and_an_open_one_leaves_by_its_exit_on_pseudo_random_worlds() {
+    let (mut tiny, mut sea, mut land, mut join) = (0, 0, 0, 0);
+    let mut seed = 9001;
+    for f in [6, 10, 16] {
+        let mesh = SphereMesh::geodesic(f);
+        let areas = mesh.cell_areas();
+        for o in [Outlets::Patches, Outlets::OneCell, Outlets::None] {
+            for k in [Heights::SmoothAndNoise, Heights::Noise, Heights::Quantised] {
+                let h = heights(&mesh, k, seed);
+                let w = World::new(mesh.clone(), h, &outlets(&mesh, o), areas.clone());
+                for scale in [0.0, 0.3, 1.0, 4.0, 40.0] {
+                    seed += 1;
+                    let (runoff, open) = climate(w.outlet(), seed, scale);
+                    let q = discharge_of(&w.d, runoff);
+                    let l = w.lakes(&q, &open);
+                    let seen = check_drawn_exits_and_ends(&w, &l);
+                    tiny += seen.0;
+                    sea += seen.1;
+                    land += seen.2;
+                    join += seen.3;
+                }
+            }
+        }
+    }
+    eprintln!(
+        "one-cell lakes under half wet {tiny}, exits into the sea {sea}, into land {land}, \
+         over a join's saddle {join}"
+    );
+    assert!(tiny > 0 && sea > 0 && land > 0 && join > 0);
+}
+
+#[test]
+fn a_bowls_lake_is_drawn_from_its_pit_and_spills_by_its_sill() {
+    // One bowl: a closed lake whose only wet cell is a sliver is drawn at
+    // its pit; an open one spills by the pit's sill into the sea.
+    let (w, pit, _) = one_bowl();
+    let r = &w.d.routing;
+    let n = r.outlet.len();
+    let i = r.pit_at[pit as usize] as usize;
+    let inflow = |scale: f64| {
+        let v: Vec<f64> = (0..n)
+            .map(|c| if r.outlet[c] { 0.0 } else { scale })
+            .collect();
+        discharge_of(&w.d, year_of(v))
+    };
+    // Little inflow against a huge loss: under a tenth of the pit wet.
+    let q = inflow(1e-6);
+    let open = year_of(
+        (0..n)
+            .map(|c| if r.outlet[c] { 0.0 } else { 1.0 })
+            .collect(),
+    );
+    let l = w.lakes(&q, &open);
+    assert_eq!(l.fill.pools.len(), 1);
+    assert_eq!(l.fill.pools[0].cells, vec![pit]);
+    assert!(l.fill.wet[pit as usize] < 0.1);
+    assert_eq!(l.drawn(pit), Some(0));
+    assert_eq!(l.exit(r, 0), None);
+    assert_eq!(l.lake_end(r, 0), End::Lake(0));
+    // No loss: the bowl is full and spills by its pit's sill.
+    let q = inflow(1.0);
+    let l = w.lakes(&q, &vec![vec![-1.0; n]; MONTHS]);
+    assert_eq!(l.fill.pools.len(), 1);
+    assert!(l.fill.pools[0].full);
+    let sill = r.pits[i].sill;
+    assert_eq!(l.exit(r, 0), Some(sill));
+    let into = l.fill.pools[0].into;
+    assert_eq!(into, r.pits[i].target);
+    assert!(!r.outlet[into as usize]);
+    assert_eq!(Some(l.lake_end(r, 0)), l.end[into as usize]);
+    assert_eq!(l.lake_end(r, 0), End::Sea(w.d.mouth[into as usize]));
+    for &c in &l.fill.pools[0].cells {
+        assert_eq!(l.drawn(c), Some(0));
+    }
+}

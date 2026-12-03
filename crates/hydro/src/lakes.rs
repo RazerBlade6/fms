@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use fms_grid::{CellId, SphereMesh};
-use fms_routing::{Fill, Hollows, NONE};
+use fms_routing::{Fill, Hollows, NONE, Routing, Way};
 
 use crate::{Discharge, Drainage, MONTHS, RiverMouth};
 
@@ -412,6 +412,91 @@ impl Lakes {
             LakeKind::Open
         } else {
             LakeKind::Closed
+        }
+    }
+
+    /// The lake a map draws at `cell`, if any: the pool the cell lies in
+    /// ([`Fill::pool_at`]) when the cell is at least half wet or is its
+    /// pool's only wet cell. So every lake shows at least one whole cell,
+    /// and a closed lake's marginal cell is rounded to the nearest cell.
+    ///
+    /// # Panics
+    /// If `cell` is out of range.
+    pub fn drawn(&self, cell: CellId) -> Option<u32> {
+        let p = self.fill.pool_at[cell as usize];
+        if p == NONE {
+            return None;
+        }
+        let only = self.fill.pools[p as usize].cells.len() == 1;
+        (self.fill.wet[cell as usize] >= 0.5 || only).then_some(p)
+    }
+
+    /// Where open lake number `pool` passes its outflow on: its exit cell,
+    /// the last cell its water crosses before [`Pool::into`]
+    /// (fms_routing's), a neighbour of it. `None` for a closed lake.
+    ///
+    /// - The hollow the outflow leaves by is the first one up from the
+    ///   pool's (itself included) whose entry is the pool's `into`: the
+    ///   pool's own, or a degenerate join's above it.
+    /// - When that hollow overflows by a pit's sill ([`Way::Sill`], a root),
+    ///   the exit is the sill [`Hollows::exit_sill`] gives, the cell
+    ///   [`Lakes::new`] adds an outflow into the sea to.
+    /// - When it overflows across a saddle ([`Way::Join`] into a sibling's
+    ///   ground, or a root's [`Way::Saddle`]), the exit is the saddle's cell
+    ///   on its own side.
+    ///
+    /// Also `None` if no hollow up from the pool enters its `into`, which a
+    /// pool of [`Hollows::fill`] never does.
+    ///
+    /// # Panics
+    /// If `pool` is out of range, or `routing` is not the one the lakes were
+    /// made on.
+    ///
+    /// [`Pool::into`]: fms_routing::Pool::into
+    pub fn exit(&self, routing: &Routing, pool: usize) -> Option<CellId> {
+        let p = &self.fill.pools[pool];
+        if !p.full {
+            return None;
+        }
+        let hs = &self.hollows.hollows;
+        let mut x = p.hollow;
+        while hs[x as usize].entry != p.into {
+            x = hs[x as usize].parent;
+            if x == NONE {
+                return None;
+            }
+        }
+        let hx = &hs[x as usize];
+        Some(match hx.way {
+            Way::Sill => self
+                .hollows
+                .exit_sill(routing, p.hollow, p.into)
+                .unwrap_or(hx.saddle[0]),
+            Way::Join | Way::Saddle => hx.saddle[0],
+        })
+    }
+
+    /// Where the water of lake number `pool` ends: a closed lake's in
+    /// itself ([`End::Lake`] of `pool`); an open lake's where its outflow
+    /// ends, as [`Lakes::end`] gives for the cells draining into it: into
+    /// the sea, [`End::Sea`] of its exit sill ([`Lakes::exit`]); into land,
+    /// that cell's end.
+    ///
+    /// # Panics
+    /// If `pool` is out of range, or `routing` is not the one the lakes were
+    /// made on.
+    pub fn lake_end(&self, routing: &Routing, pool: usize) -> End {
+        let p = &self.fill.pools[pool];
+        if !p.full {
+            return End::Lake(pool as u32);
+        }
+        if routing.outlet[p.into as usize] {
+            let exit = self
+                .exit(routing, pool)
+                .expect("an open lake has an exit cell");
+            End::Sea(exit)
+        } else {
+            self.end[p.into as usize].expect("a land cell has an end")
         }
     }
 }
