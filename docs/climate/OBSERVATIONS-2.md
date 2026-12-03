@@ -230,19 +230,29 @@ _Watching; the choices of step 3.1 are Claude's, for review._
 
 ### O-96: Statistics kept beside the model must not change the run
 
-_Watching; built at step 2.2. Runoff per cell waits for step 5._
+_Watching; built at step 2.2. Runoff per cell is built at step 5.3._
 
 - The monthly normals are kept outside the stepper (`fms_sim::RunNormals`), fed from the
   run's samples. The model's state is the same to the bit whatever the window.
-- Restart files gain the `climatology.*` arrays: 6 fields × cells × (1 + 12 × the window's
-  years) × 8 bytes, 12 MB at 10,242 cells with the default window. A file from before them
+- Restart files gain the `climatology.*` arrays: 7 fields × cells × (1 + 12 × the window's
+  years) × 8 bytes, 35 MB at 10,242 cells with the default window (5 years; 7 × 10,242 × 61
+  × 8 bytes = 34,986,672, plus 82 kB for the runoff's total). A file from before them
   loads with an empty window. A run split anywhere by a restart gives the same normals as
   one that never stopped; they cross only an exact continuation.
 - The normals are means of about four samples a day, not of every step. Each month weighs
   the same, so their annual mean differs from the final year's by about 0.001 K.
 - Air temperature and rain are the whole cell's, there being one column of air. Soil water
   and snow are the land tile's.
-- Runoff per cell does not exist yet: the bucket's overflow is one global total.
+- Runoff per cell is the seventh normal, summed over every step; rain, snowfall and
+  evaporation are still means of about four samples a day.
+- A month ends on the first sample at or after its end, so months cover unequal spans and
+  the yearly mean weighs the twelve equally. Yearly runoff from the normals is therefore
+  not exactly the budget's:
+  - 1.1% high on a test world with a 20-day year at 162 cells, where a month is 40 steps
+    and samples are 6 steps apart. Weighted by each month's span the two agree to 1 part
+    in a billion.
+  - On Earth at 10,242 cells a month holds about 126 samples; the error is estimated under
+    0.2%, not measured.
 
 ## The terrain grid
 

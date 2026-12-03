@@ -519,7 +519,8 @@ beside the target and renames it.
   water budgets, the solver totals, the time step, the step count), then its forcing's
   state. The column physics saves under `physics.` (its clock and counters, the radiation,
   physics and ocean-transport intervals, the surface pressure the moist physics last ran
-  at, budget totals, land temperatures, soil water, snow, the last radiation call, surface
+  at, budget totals, land temperatures, soil water, snow, each cell's runoff since the run's
+  start, the last radiation call, surface
   fluxes and moist physics, and the ocean at the start of a year being measured for a
   jump), the ocean under `ocean.` (which components it has, both layers' temperatures, the
   wind stress and its running mean, the gyres' streamfunction, the latest mass fluxes, the
@@ -556,15 +557,22 @@ beside the target and renames it.
 
 ## Monthly normals (`fms-climatology`, `fms-sim`)
 
-A run keeps rolling monthly normals of six fields on the climate grid. They are read from
+A run keeps rolling monthly normals of seven fields on the climate grid. They are read from
 the run's samples and never fed back, so they cannot change a run (O-96).
 
 - **Fields** (`NORMAL_FIELDS`): `atm.surface_air_temperature`, `atm.precipitation`,
-  `atm.snowfall`, `atm.evaporation`, `land.soil_water` and `land.snow`. The first, second,
-  fifth and sixth are what the terrain-grid climate reads.
+  `atm.snowfall`, `atm.evaporation`, `land.soil_water`, `land.snow` and `land.runoff`
+  (mm/day, per unit area of the whole climate cell). The first, second, fifth and sixth
+  are what the terrain-grid climate reads.
 - **Sampling.** The run's sample loop (four samples a solar day, or as near as whole steps
-  allow, and the run's last step) adds one sample of the six fields to the month open. The
+  allow, and the run's last step) adds one sample of the seven fields to the month open. The
   normals sit outside the stepper: a run is the same with or without them, on any window.
+- **Runoff** is not sampled from an instantaneous field: the soil bucket overflows in
+  bursts. The physics sums each cell's runoff (overflow × land fraction) over every step
+  since the run's start, published as the cell field `land.runoff_total` (kg m⁻²); the
+  physics never reads it. A sample's value is the mean rate since the sample before:
+  (total − total at the last sample) / the seconds between, in mm/day. Every step's runoff
+  is counted, while rain, snowfall and evaporation stay means of the samples.
 - **Months.** A year is 12 equal months by steps, counted from the run's first step (the
   March equinox): month `m` ends at step `round(m × steps_per_year / 12)`. This is the rule
   of `monthly_zonal.csv`. A sample is added to the open month, then the month closes if the
@@ -592,28 +600,31 @@ them into a run built with the same grid.
   open month's sums) and `climatology.<field>.years` (the year-means, month by month,
   oldest first, unused slots zero); `climatology.run_clock` (steps in the year, the step of
   the last sample taken, months closed, and 1 if the month in progress is left out, else
-  0).
+  0); `climatology.runoff_before` (the runoff since the start at the clock's step, one
+  value a cell).
 - **Exact continuation only.** The normals are loaded only when the stepper loads with no
   adaptation. A warm start begins an empty window, as does a file with no normals (an older
-  file).
+  file). Without a restart, the total at the clock's step is taken from the fields at the
+  run's start, after any restart is loaded.
 - **Bit for bit.** A run that saves and goes on gives the normals of one that never
   stopped, wherever it was split.
 - **Where the save sits.** At the run's last step. If that step is a regular sample, the
   state is saved after its sample; otherwise before it, so the file holds what a run going
   on past that step would hold.
 - **Loading an exact continuation.**
-  - A file saved for another number of steps in the year, or lacking one of the six fields,
-    gives an empty window.
+  - A file saved for another number of steps in the year, or lacking one of the seven fields
+    (a file from before the runoff's normal), gives an empty window, reported as adapted.
   - A file with another window keeps, for every month, the newest years that fit. Extra
     fields in the file are ignored.
   - The clock must square with the run's start: the same steps in the year, a step at or
     before the start by less than the shortest month, and the months closed those that end
-    by it. A clock that does not, a clock without its normals (or the reverse), another
-    format version or cell count, and an array of the wrong length are refused. The window
+    by it. A clock that does not, a clock without its normals (or the reverse), a file
+    holding all seven fields without `climatology.runoff_before`, another format version
+    or cell count, and an array of the wrong length are refused. The window
     then starts empty.
   - A clock of three values (an older file) leaves nothing out.
 
-**`monthly_normals.csv`**: `month,cell,years,<the six fields>`. `month` is 1 to 12 from the
+**`monthly_normals.csv`**: `month,cell,years,<the seven fields>`. `month` is 1 to 12 from the
 March equinox, `cell` a climate cell, `years` the years held of that month; each field's
 normal has 7 significant digits. Rows run by month, then cell.
 

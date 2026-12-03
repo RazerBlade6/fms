@@ -540,7 +540,9 @@ in legs or a changed setting can start from a spun-up climate.
   - `restored exactly, A to B years held per month (window W years)`
   - `none in the file, the window starts empty` (a file from before the normals)
   - `adapted: TEXT` (another window keeps the newest years that fit; a file for another
-    number of steps in the year or lacking a field starts empty)
+    number of steps in the year or lacking a field, as a file from before the runoff's normal
+    does, starts empty; a file with every field but no `climatology.runoff_before` is
+    refused and starts empty)
   - `not restored (REASON), the window starts empty`
   - `not carried over a warm start, the window starts empty`
 
@@ -680,9 +682,10 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   `rad.clear_absorbed_shortwave`, `rad.shortwave_cloud_effect`,
   `rad.longwave_cloud_effect`, `atm.surface_net_heat`, `land.snow`, `land.soil_water` and
   `ocean.ice_fraction`; `cell` is the index in the order of `annual_cells.csv`;
-- `monthly_normals.csv`: `month,cell,years`, then each of the six normals' fields
+- `monthly_normals.csv`: `month,cell,years`, then each of the seven normals' fields
   (`atm.surface_air_temperature` in K, `atm.precipitation` and `atm.evaporation` in
-  mm/day, `atm.snowfall`, `land.soil_water` and `land.snow`); `month` is 1 to 12 from the
+  mm/day, `atm.snowfall`, `land.soil_water`, `land.snow` and `land.runoff` in mm/day per
+  unit area of the whole cell); `month` is 1 to 12 from the
   March equinox, `cell` a climate cell and `years` the years held of that month; rows by
   month, then cell; written only when every month holds a year;
 - `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty Köppen–Geiger
