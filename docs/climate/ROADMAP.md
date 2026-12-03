@@ -68,6 +68,14 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   soil water and snow, as a map and tables
 - [ ] 5. Flow routing, depression filling, river extraction (routing in the
   crate shared with `fms-geo`)
+  - [ ] 5.1 The routing crate (`fms-routing`), on terrain alone: descent, depressions,
+    pits and where each overflows
+  - [ ] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
+    largest basins and mouths reported against Dai & Trenberth (2002)
+  - [ ] 5.3 Runoff per cell in the model, as a seventh monthly normal
+  - [ ] 5.4 Runoff on the terrain grid, and discharge by year and by month
+  - [ ] 5.5 Rivers extracted: the discharge field, the river map, the table of mouths
+  - [ ] 5.6 Shown on Earth and the turned Earth
 - [ ] 6. Lakes and basins on the map
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
   the Köppen classes and the biomes read it; the run's physics does not

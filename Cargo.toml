@@ -27,6 +27,7 @@ fms-worldgen = { path = "crates/worldgen" }
 fms-atmos = { path = "crates/atmos" }
 fms-ocean = { path = "crates/ocean" }
 fms-hydro = { path = "crates/hydro" }
+fms-routing = { path = "crates/routing" }
 fms-climatology = { path = "crates/climatology" }
 fms-sim = { path = "crates/sim" }
 fms-restart = { path = "crates/restart" }
