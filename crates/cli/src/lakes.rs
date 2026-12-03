@@ -46,11 +46,11 @@ pub const CLOSED_LAKE_COLOR: [u8; 3] = [40, 140, 120];
 /// The colours of basins that end in the sea: cool or neutral pastels.
 pub const SEA_BASIN_COLORS: [[u8; 3]; 8] = [
     [141, 211, 199],
-    [190, 186, 218],
+    [172, 160, 214],
     [179, 222, 105],
-    [204, 235, 197],
-    [217, 217, 217],
-    [188, 128, 189],
+    [190, 225, 160],
+    [160, 170, 160],
+    [196, 120, 170],
     [255, 255, 179],
     [102, 194, 165],
 ];
@@ -58,7 +58,7 @@ pub const SEA_BASIN_COLORS: [[u8; 3]; 8] = [
 pub const CLOSED_BASIN_COLORS: [[u8; 3]; 4] = [
     [253, 180, 98],
     [251, 128, 114],
-    [252, 205, 229],
+    [245, 170, 200],
     [229, 196, 148],
 ];
 
@@ -1091,6 +1091,25 @@ mod tests {
         for lake in [OPEN_LAKE_COLOR, CLOSED_LAKE_COLOR] {
             for &c in all.iter().filter(|&&c| c != lake) {
                 assert!(far(lake, c), "{lake:?} and {c:?}");
+            }
+        }
+        // Every basin's colour stands clear of the sea's, which every coast
+        // meets, and of each other.
+        let apart = |a: [u8; 3], b: [u8; 3]| {
+            let d: i32 = (0..3)
+                .map(|k| (i32::from(a[k]) - i32::from(b[k])).pow(2))
+                .sum();
+            d >= 40 * 40
+        };
+        let basins: Vec<[u8; 3]> = SEA_BASIN_COLORS
+            .iter()
+            .chain(&CLOSED_BASIN_COLORS)
+            .copied()
+            .collect();
+        for (i, &a) in basins.iter().enumerate() {
+            assert!(far(a, SEA_COLOR), "{a:?} and the sea");
+            for &b in &basins[i + 1..] {
+                assert!(apart(a, b), "{a:?} and {b:?}");
             }
         }
         for (k, &c) in SEA_BASIN_COLORS.iter().enumerate() {

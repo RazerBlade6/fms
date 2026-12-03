@@ -113,7 +113,8 @@ enum Command {
     /// the final year and write zonal means, a summary with the energy and
     /// water budgets, four annual-mean maps and, from the monthly normals,
     /// the climate on the terrain grid (four maps and tables of its
-    /// Köppen–Geiger classes and biomes) to `output/climate/` (with
+    /// Köppen–Geiger classes and biomes) and its rivers, lakes and basins
+    /// (two maps and their tables) to `output/climate/` (with
     /// `--all-images`, every map, the charts and a GIF).
     Run(Box<climate::ClimateArgs>),
     /// Print every physics parameter that `run --set NAME=VALUE` and

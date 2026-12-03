@@ -326,9 +326,10 @@ pub struct ClimateArgs {
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files, four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
-    /// and `land.ice_sheet`) and the terrain-grid climate's four maps
+    /// and `land.ice_sheet`), the terrain-grid climate's four maps
     /// (`climate.temperature`, `climate.precipitation`, `climate.koppen`
-    /// and `climate.biome`).
+    /// and `climate.biome`), the rivers' map (`hydro.rivers`) and the
+    /// basins' map (`hydro.basins`).
     #[arg(long)]
     all_images: bool,
     #[command(flatten)]

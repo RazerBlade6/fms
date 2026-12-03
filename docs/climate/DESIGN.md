@@ -1178,8 +1178,9 @@ every month, the same condition as the terrain-grid climate, after it.
 
 - **Routing height**: `--routing-height`, `low` by default, as for `drainage`.
 - **Fields**: the run publishes `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff`
-  and `hydro.discharge`. It draws `hydro.rivers.png` and `hydro.basins.png` and
-  writes `rivers.csv`, `land_rivers.csv` and, with lakes, `lakes.csv`; `--all-images` also draws the four fields' ordinary maps.
+  and `hydro.discharge`. It draws `hydro.rivers.png` and `hydro.basins.png` and writes
+  `rivers.csv`, `land_rivers.csv` and, with lakes, `lakes.csv`; `--all-images` also draws
+  the four fields' ordinary maps.
 - **Summary**, three groups of lines:
   - the land's annual mean runoff on the climate grid (m³/s, and mm/day over the model's
     land), on the terrain grid, their ratio, the stranded runoff and what reaches the sea;
@@ -1327,9 +1328,22 @@ drainage network's hollows ([Hollows](#flow-routing-fms-routing)) from a climate
   sea; values at outlets are never read; each bad input panics.
 - In `fms-sim`: the open-water balance by hand, each error sentence, and the published
   flow zero at sea.
-- In `fms-cli`: the summary's lakes lines against the lakes, a closed lake taking its
-  basin out of its mouth's flow, the red overflow rule, and `run` with and without
-  `--no-lakes` writing the same rivers on the continent, whose lakes' line finds none.
+- In `fms-hydro`, for the maps: on pseudo-random worlds every lake has a drawn cell, an
+  open lake's exit is a land cell beside the cell it enters and the sill its outflow into
+  the sea is added at, and a lake's end is that of the cells draining into it.
+- In `fms-cli`:
+  - the summary's lakes lines against the lakes, and a closed lake taking its basin out
+    of its mouth's flow;
+  - the river map: the lakes over every line, an open lake's outflow from its exit only
+    at the threshold, no red with lakes; without lakes the map pinned as it was; with no
+    pit both the same bytes;
+  - the basins map: each family's colours, neighbours of a family differing, the sea and
+    the lakes, and the terrain's mouths without lakes;
+  - `lakes.csv` against the lakes and the summary on a world with each kind of lake, and
+    pinned;
+  - maps and table on pseudo-random worlds, the same on one thread and four;
+  - `run` with and without `--no-lakes`: the same rivers on the continent, whose lakes'
+    line finds none; the basins map either way, the table only with lakes.
 
 **Lakes cost.** On 40,962 cells with noise heights and one outlet (the test
 `a_deep_world_needs_no_recursion`), `Lakes::new` took 11.9 ms in the dev profile.
