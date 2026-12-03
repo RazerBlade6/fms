@@ -164,14 +164,20 @@ fn check_hollows(mesh: &SphereMesh, h: &[f64], r: &Routing, hol: &Hollows) -> us
                     let by: Vec<usize> = (0..np)
                         .filter(|&i| {
                             let p = &r.pits[i];
-                            lv.contains(&(i as u32))
-                                && (p.sill == own || p.sill == other)
-                                && hh(p.sill) == hx.top
-                                && earlier(p.target, x)
+                            lv.contains(&(i as u32)) && hh(p.sill) == hx.top && earlier(p.target, x)
                         })
                         .collect();
                     assert!(!by.is_empty(), "{x}");
                     assert_eq!(hx.entry, r.pits[by[0]].target, "{x}");
+                    // The saddle: the first pair of that pit's path that
+                    // leaves the root's ground.
+                    let inside = |c: CellId| lv.contains(&lab(c));
+                    let crossing = r.pits[by[0]]
+                        .path
+                        .windows(2)
+                        .find(|w| inside(w[0]) && !inside(w[1]))
+                        .unwrap();
+                    assert_eq!([own, other], [crossing[0], crossing[1]], "{x}");
                 }
             }
             assert!(earlier(hx.entry, x), "{x}: its exit");
@@ -1127,9 +1133,7 @@ fn the_hierarchy_holds_by_brute_force_on_pseudo_random_worlds() {
                     hol.hollows.len(),
                     hol.roots.len()
                 );
-                if !matches!(k, Heights::Quantised) {
-                    assert_eq!(fallback, 0, "f {f}, {o:?}, {k:?}");
-                }
+                assert_eq!(fallback, 0, "f {f}, {o:?}, {k:?}");
             }
         }
     }
@@ -1652,4 +1656,38 @@ fn values_at_outlets_are_never_read() {
         &poison(&loss),
     );
     assert_eq!(a, b);
+}
+
+#[test]
+fn every_root_is_made_by_its_pits_exit_never_by_a_saddle() {
+    let (mut worlds, mut roots, mut degenerate, mut waited) = (0, 0, 0, 0);
+    for seed in [11u64, 12, 13] {
+        for f in [4, 8, 12, 16, 24, 32] {
+            let mesh = SphereMesh::geodesic(f);
+            for o in [Outlets::Patches, Outlets::OneCell, Outlets::None] {
+                for k in [Heights::SmoothAndNoise, Heights::Noise, Heights::Quantised] {
+                    let h = heights(&mesh, k, 1000 * seed + u64::from(f));
+                    let r = Routing::new(&mesh, &h, &outlets(&mesh, o));
+                    let (hol, counts) = Hollows::build(&mesh, &r, &h);
+                    let what = format!("seed {seed}, f {f}, {o:?}, {k:?}");
+                    assert_eq!(counts.by_saddle, 0, "{what}");
+                    assert_eq!(counts.forced, 0, "{what}");
+                    waited += counts.waited;
+                    for &x in &hol.roots {
+                        let hx = &hol.hollows[x as usize];
+                        assert_eq!(hx.way, Way::Sill, "{what}: root {x}");
+                        assert!(!hx.is_degenerate(), "{what}: root {x}");
+                    }
+                    worlds += 1;
+                    roots += hol.roots.len();
+                    degenerate += hol.hollows.iter().filter(|x| x.is_degenerate()).count();
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{worlds} worlds, {roots} roots ({waited} made after waiting for another), \
+         {degenerate} degenerate joins below roots"
+    );
+    assert!(degenerate > 0);
 }

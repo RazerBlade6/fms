@@ -83,8 +83,9 @@
 //! one body of water when the level rises over the saddle between them.
 //!
 //! - Leaves are the pits. Saddles join the grounds draining to different pits
-//!   (or to the sea) in increasing height; a hollow joined to the sea's
-//!   ground is a root.
+//!   in increasing height. At each height, before its saddles, a hollow
+//!   whose pit overflows there into ground linked to the sea becomes a root,
+//!   by that pit's sill: a lake overflows where its pit's water goes.
 //! - A join of hollows meeting through cells at exactly one height is
 //!   degenerate: its floor is its top.
 //! - [`Hollows::fill`] gives the steady state of standing water for a supply

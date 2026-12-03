@@ -11,12 +11,13 @@ pub enum Way {
     /// Into its sibling, across the saddle that joins them: the entry is the
     /// saddle's cell on the sibling's side.
     Join,
-    /// A root's, by a pit's sill: the entry is the target of the
-    /// lowest-index pit of the root whose sill is a high cell of the saddle
-    /// and whose target lies in ground already linked to the sea.
+    /// A root's, by its pit's sill: the entry is the target of the
+    /// lowest-index pit of the root whose spill height is the root's top and
+    /// whose target lies in ground already linked to the sea.
     Sill,
     /// A root's, across the saddle: the entry is the saddle's cell on the
-    /// side already linked to the sea.
+    /// side already linked to the sea. The fallback of the saddles' loop,
+    /// which no world has been found to reach.
     Saddle,
 }
 
@@ -36,8 +37,10 @@ pub struct Hollow {
     pub floor: f64,
     /// The level at which the hollow is full and overflows (m).
     pub top: f64,
-    /// The saddle that set the top: two neighbouring land cells, the one on
-    /// this hollow's side first.
+    /// The saddle that set the top: two neighbouring land cells. For a join's
+    /// child, the one on this hollow's side first. For a root, on its pit's
+    /// exit path, the last cell in its own ground and the next cell, which
+    /// lies in ground linked to the sea before it.
     pub saddle: [CellId; 2],
     /// How the overflow leaves.
     pub way: Way,
@@ -112,6 +115,17 @@ pub struct Fill {
     pub flow: Vec<f64>,
 }
 
+/// How [`Hollows::build`] made its roots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RootCounts {
+    /// Roots made by a pit's exit after waiting for another hollow.
+    pub(crate) waited: usize,
+    /// Roots made by a pit's exit among hollows each waiting for another.
+    pub(crate) forced: usize,
+    /// Roots made in the saddles' loop.
+    pub(crate) by_saddle: usize,
+}
+
 /// A disjoint-set forest, with path halving and union by size.
 struct Sets {
     up: Vec<u32>,
@@ -174,16 +188,34 @@ impl Hollows {
     /// - A land cell's label is the pit at the root of its receiver tree, or
     ///   the sea when that root is an outlet.
     /// - Every two neighbouring land cells of different labels form a saddle
-    ///   whose weight is the higher of their heights. Saddles are taken in
-    ///   increasing (weight, lower rank, higher rank), and each joins two
+    ///   whose weight is the higher of their heights. The heights are walked
+    ///   in increasing order; at each, first the pits' exits whose spill
+    ///   height it is, in increasing pit index, then the saddles of that
+    ///   weight in increasing (lower rank, higher rank), each joining two
     ///   sets of labels (Kruskal's algorithm).
+    /// - A pit's exit: if the pit's set is not yet linked to the sea and its
+    ///   target lies in linked ground, take the first pair of the pit's path
+    ///   (pit to sill, then target) that leaves the set's ground. If its
+    ///   second cell lies in linked ground, the set becomes a root by the
+    ///   pit's sill ([`Way::Sill`]): its top the spill height, its entry the
+    ///   target, its saddle that pair. If not, the path first crosses another
+    ///   hollow of that height, which shares the sill: the pit waits for it.
+    ///   The waiting pits are taken again, in pit index, while a pass links
+    ///   one. (Hollows each waiting for another, which no world has been
+    ///   found to give, become roots by the first pair whose second cell lies
+    ///   in linked ground.)
+    /// - A set is linked by its pit's exit before any saddle of that height,
+    ///   so a lake overflows where its pit's water goes: the flood reaches a
+    ///   pit's whole hollow below its spill height before its sill, and its
+    ///   target before both, so the target's ground is linked first.
     /// - Two sets not yet linked to the sea become a join; both their nodes
     ///   take the weight as their top, and each overflows into the saddle's
     ///   cell on the other's side.
-    /// - A set meeting the sea's set becomes a root, its top the weight. Its
-    ///   overflow enters the target of a pit whose sill is the saddle's
-    ///   higher cell, when that target lies in ground already linked;
-    ///   otherwise the saddle's cell on the linked side.
+    /// - A set meeting the sea's set across a saddle becomes a root, its top
+    ///   the weight. Its overflow enters the target of a pit whose sill is
+    ///   the saddle's higher cell, when that target lies in ground already
+    ///   linked; otherwise the saddle's cell on the linked side. No world has
+    ///   been found to reach this fallback.
     /// - A land cell draining to a pit is an own cell of the first hollow up
     ///   from that pit's leaf whose top is above it; else of none.
     ///
@@ -194,9 +226,19 @@ impl Hollows {
     ///
     /// # Panics
     /// If `mesh` or `heights` do not have one cell or value per routed cell,
-    /// if a land height is not finite, or if a pit's spill height is not its
-    /// sill's height.
+    /// if a land height is not finite, if a pit's spill height is not its
+    /// sill's height, or if a pit's path leaves its hollow's ground into an
+    /// outlet.
     pub fn new(mesh: &SphereMesh, routing: &Routing, heights: &[f64]) -> Self {
+        Self::build(mesh, routing, heights).0
+    }
+
+    /// [`Hollows::new`], and how its roots were made.
+    pub(crate) fn build(
+        mesh: &SphereMesh,
+        routing: &Routing,
+        heights: &[f64],
+    ) -> (Self, RootCounts) {
         let n = routing.outlet.len();
         assert_eq!(mesh.n_cells(), n, "the mesh routed");
         assert_eq!(heights.len(), n, "one height per cell");
@@ -273,6 +315,15 @@ impl Hollows {
             })
             .collect();
 
+        // The pits' exits, in increasing (spill height, pit index).
+        let mut exits: Vec<u32> = (0..np as u32).collect();
+        exits.sort_by(|&a, &b| {
+            pits[a as usize]
+                .spill_height
+                .total_cmp(&pits[b as usize].spill_height)
+                .then(a.cmp(&b))
+        });
+
         let mut sets = Sets::new(np + 1);
         // Per set representative: its current node, and whether it is linked
         // to the sea.
@@ -280,7 +331,121 @@ impl Hollows {
         let mut linked = vec![false; np + 1];
         linked[sea as usize] = true;
         let mut linked_roots = Vec::new();
+        let mut by_saddle = 0;
+        let mut waited = 0;
+        let mut forced = 0;
+        // The pits' exits at one height: a set not yet linked whose pit
+        // overflows into linked ground becomes a root by that pit's sill,
+        // its saddle the first pair of the pit's path that leaves its ground.
+        // Where that pair crosses into ground of another hollow not yet
+        // linked, the pit waits for it, and the waiting pits are taken again
+        // while a pass links one.
+        let mut next_exit = 0;
+        let mut take_exits = |below: Option<f64>,
+                              sets: &mut Sets,
+                              linked: &mut Vec<bool>,
+                              linked_roots: &mut Vec<u32>,
+                              hollows: &mut Vec<Hollow>,
+                              node: &Vec<u32>| {
+            while next_exit < exits.len() {
+                let w = pits[exits[next_exit] as usize].spill_height;
+                if below.is_some_and(|b| w > b) {
+                    break;
+                }
+                let mut pending = Vec::new();
+                while next_exit < exits.len() && pits[exits[next_exit] as usize].spill_height == w {
+                    pending.push(exits[next_exit]);
+                    next_exit += 1;
+                }
+                let mut first_pass = true;
+                loop {
+                    let mut deferred = Vec::new();
+                    let mut made = 0;
+                    for &i in &pending {
+                        let p = &pits[i as usize];
+                        let set = sets.find(i);
+                        let t = sets.find(label(p.target));
+                        if linked[set as usize] || !linked[t as usize] {
+                            continue;
+                        }
+                        let crossing = p
+                            .path
+                            .windows(2)
+                            .find(|c| {
+                                sets.find(label(c[0])) == set && sets.find(label(c[1])) != set
+                            })
+                            .unwrap_or_else(|| {
+                                panic!("pit {i}: its path never leaves its hollow's ground")
+                            });
+                        let (x, y) = (crossing[0], crossing[1]);
+                        if !linked[sets.find(label(y)) as usize] {
+                            deferred.push(i);
+                            continue;
+                        }
+                        assert!(
+                            !routing.outlet[y as usize],
+                            "pit {i}: its path leaves its hollow's ground into an outlet, {y}"
+                        );
+                        let root = node[set as usize];
+                        let hx = &mut hollows[root as usize];
+                        hx.top = w;
+                        hx.saddle = [x, y];
+                        hx.way = Way::Sill;
+                        hx.entry = p.target;
+                        let s = sets.unite(set, t);
+                        linked[s as usize] = true;
+                        linked_roots.push(root);
+                        made += 1;
+                        if !first_pass {
+                            waited += 1;
+                        }
+                    }
+                    if deferred.is_empty() {
+                        break;
+                    }
+                    if made == 0 {
+                        // Hollows each waiting for another: each becomes a
+                        // root by the first pair of its path whose far cell
+                        // lies in linked ground.
+                        for &i in &deferred {
+                            let p = &pits[i as usize];
+                            let set = sets.find(i);
+                            let t = sets.find(label(p.target));
+                            if linked[set as usize] || !linked[t as usize] {
+                                continue;
+                            }
+                            let crossing = p
+                                .path
+                                .windows(2)
+                                .find(|c| linked[sets.find(label(c[1])) as usize])
+                                .expect("the target lies in linked ground");
+                            let root = node[set as usize];
+                            let hx = &mut hollows[root as usize];
+                            hx.top = w;
+                            hx.saddle = [crossing[0], crossing[1]];
+                            hx.way = Way::Sill;
+                            hx.entry = p.target;
+                            let s = sets.unite(set, t);
+                            linked[s as usize] = true;
+                            linked_roots.push(root);
+                            forced += 1;
+                        }
+                        break;
+                    }
+                    pending = deferred;
+                    first_pass = false;
+                }
+            }
+        };
         for e in &edges {
+            take_exits(
+                Some(e.weight),
+                &mut sets,
+                &mut linked,
+                &mut linked_roots,
+                &mut hollows,
+                &node,
+            );
             let (sa, sb) = (sets.find(label(e.a)), sets.find(label(e.b)));
             if sa == sb || (linked[sa as usize] && linked[sb as usize]) {
                 continue;
@@ -323,6 +488,7 @@ impl Hollows {
                 let s = sets.unite(sa, sb);
                 linked[s as usize] = true;
                 linked_roots.push(x);
+                by_saddle += 1;
             } else {
                 // A join; the first child on the side of the lower rank.
                 let a_first = routing.rank[e.a as usize] < routing.rank[e.b as usize];
@@ -353,6 +519,14 @@ impl Hollows {
                 node[s as usize] = joined;
             }
         }
+        take_exits(
+            None,
+            &mut sets,
+            &mut linked,
+            &mut linked_roots,
+            &mut hollows,
+            &node,
+        );
         assert!(
             hollows.iter().all(|x| !x.top.is_nan()),
             "a hollow was never linked to the sea"
@@ -383,11 +557,18 @@ impl Hollows {
             }
         }
 
-        Hollows {
-            hollows,
-            roots: linked_roots,
-            cell_hollow,
-        }
+        (
+            Hollows {
+                hollows,
+                roots: linked_roots,
+                cell_hollow,
+            },
+            RootCounts {
+                by_saddle,
+                waited,
+                forced,
+            },
+        )
     }
 
     /// The hollows of a subtree, each after its children: the first child's
@@ -735,9 +916,8 @@ impl Hollows {
     ///
     /// - Up from `hollow` (itself included), the first hollow whose entry is
     ///   `into`: a root that overflows by a pit's sill ([`Way::Sill`]).
-    /// - Among the pits of the leaves under it, the lowest index whose target
-    ///   is `into` and whose sill is one of that hollow's two saddle cells:
-    ///   its sill.
+    /// - Among the pits of the leaves under it, the lowest index whose spill
+    ///   height is that hollow's top and whose target is `into`: its sill.
     ///
     /// `None` if no hollow up from `hollow` enters `into`, or no such pit
     /// exists.
@@ -761,7 +941,7 @@ impl Hollows {
             })
             .filter(|&i| {
                 let p = &routing.pits[i as usize];
-                p.target == into && hx.saddle.contains(&p.sill)
+                p.target == into && p.spill_height == hx.top
             })
             .min()
             .map(|i| routing.pits[i as usize].sill)
