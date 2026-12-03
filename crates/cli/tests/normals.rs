@@ -906,3 +906,61 @@ fn split_runs_with_land_give_the_unsplit_runoff_normals() {
         "monthly_normals.csv hashes to {hash:#018x}"
     );
 }
+
+#[test]
+fn on_the_continent_with_no_hollow_the_lakes_change_no_river() {
+    // The continent's terrain has no pit: with the lakes or without
+    // (`--no-lakes`), the run writes the same rivers, and the lakes' line
+    // finds none.
+    let dir = TempDir::new("lakes");
+    let lakes: Vec<String> = [
+        "--continent",
+        "--normal-years",
+        "1",
+        "--river-flow",
+        "1000",
+        "--years",
+        "1.1",
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    let mut none = lakes.clone();
+    none.push("--no-lakes".into());
+    run_all(&[(dir.join("lakes"), lakes), (dir.join("none"), none)]);
+    let climate = |run: &str, name: &str| dir.join(run).join("climate").join(name);
+    for name in ["rivers.csv", "land_rivers.csv", "hydro.rivers.png"] {
+        assert_same(&climate("lakes", name), &climate("none", name));
+    }
+    assert!(text(&climate("lakes", "rivers.csv")).lines().count() > 1);
+    let with = text(&climate("lakes", "summary.txt"));
+    let without = text(&climate("none", "summary.txt"));
+    assert!(
+        with.contains(
+            "\nLakes, from the year's balance of the monthly normals: 0 open, 0 km² losing 0 m³/s; \
+             0 closed, 0 km² losing 0 m³/s; 0 dry pans; closed basins 0 km², 0.00% of the land's \
+             area\nRivers, "
+        ),
+        "{with}"
+    );
+    assert!(
+        without.contains(
+            "\nLakes: not worked out (--no-lakes); every hollow is full and overflowing\nRivers, "
+        ),
+        "{without}"
+    );
+    // The rivers' lines are the same: the runoff, what reaches the sea, the
+    // river cells and mouths, the largest mouths and the routing height.
+    let rivers = |s: &str| -> String {
+        let runoff = s
+            .lines()
+            .find(|l| l.starts_with("Land runoff, "))
+            .unwrap()
+            .to_string();
+        let from = s.find("\nRivers, ").unwrap();
+        let to = s[from..].find("\nRiver routing height: ").unwrap() + from;
+        let end = s[to + 1..].find('\n').unwrap() + to + 1;
+        format!("{runoff}\n{}", &s[from..end])
+    };
+    assert_eq!(rivers(&with), rivers(&without));
+}

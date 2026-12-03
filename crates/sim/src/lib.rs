@@ -13,6 +13,7 @@
 pub mod discharge;
 pub mod drainage;
 mod insolation;
+pub mod lakes;
 pub mod normals;
 pub mod probe;
 mod terrain;

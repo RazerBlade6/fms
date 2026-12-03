@@ -7,7 +7,10 @@
 //! GIF), in `output/climate/`. It keeps monthly normals
 //! ([`fms_sim::normals`]) and, once they hold every month, writes the climate
 //! on the terrain grid from them: four maps, `koppen.csv`, `biomes.csv` and
-//! `land_climate.csv` ([`crate::climate_products`]). Every step it watches the inversions over the
+//! `land_climate.csv` ([`crate::climate_products`]), and the rivers of the
+//! normals' runoff below the lakes their year keeps in the hollows
+//! ([`fms_sim::lakes`], [`crate::rivers`]; with `--no-lakes` every hollow is
+//! taken as full and overflowing). Every step it watches the inversions over the
 //! bottom layer ([`crate::inversions`]). On request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
 //! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
@@ -308,6 +311,13 @@ pub struct ClimateArgs {
     /// `hydro.rivers.png` and listed in `rivers.csv` and `land_rivers.csv`.
     #[arg(long, value_name = "M3S", default_value_t = 100.0, value_parser = crate::rivers::parse_flow)]
     river_flow: f64,
+    /// Work out no lakes: every hollow is taken as full and overflowing, as
+    /// without lakes, and the rivers carry all the runoff to the sea.
+    /// Without it, the lakes the normals' year keeps in the hollows hold
+    /// back what they lose, and the rivers, their tables and map and
+    /// `hydro.discharge` follow the flow below them.
+    #[arg(long)]
+    no_lakes: bool,
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files, four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
@@ -1955,10 +1965,26 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         fms_sim::drainage::publish_on(&world, &drainage, &drainage_fields, &routed.heights);
         let discharge = fms_sim::discharge::build(&world, &drainage, normals.normals())?;
         fms_sim::discharge::publish(&world, &discharge, &discharge_fields);
+        // The lakes the normals' year keeps in the hollows, and the flow
+        // below them, unless every hollow is taken as full and overflowing.
+        let lakes = if args.no_lakes {
+            None
+        } else {
+            let lakes = fms_sim::lakes::build(
+                &world,
+                &drainage,
+                &routed.heights,
+                &discharge,
+                normals.normals(),
+            )?;
+            fms_sim::lakes::publish(&world, &lakes, &discharge_fields);
+            Some(lakes)
+        };
         let rivers = crate::drainage::rivers_summary(
             &world,
             &drainage,
             &discharge,
+            lakes.as_ref(),
             normals.normals(),
             args.river_flow,
             &routed.description(),
@@ -2001,6 +2027,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &world,
             &drainage,
             &discharge,
+            lakes.as_ref(),
             &runoff,
             &ice,
             args.river_flow,

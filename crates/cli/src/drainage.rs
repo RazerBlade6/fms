@@ -45,7 +45,7 @@ use std::time::Instant;
 
 use clap::{Args, ValueEnum};
 use fms_grid::coords::to_lat_lon;
-use fms_hydro::{Drainage, NONE};
+use fms_hydro::{Drainage, End, Lakes, NONE};
 use fms_sim::World;
 use rayon::prelude::*;
 
@@ -308,13 +308,16 @@ pub fn routing_heights(world: &World, height: RoutingHeight) -> Result<RoutedHei
 /// the monthly normals, on the climate grid (m³/s, and mm/day over the
 /// model's land area: each climate cell's land fraction of its area) and on
 /// the terrain grid (m³/s), their ratio, the stranded runoff and what reaches
-/// the sea; the rivers at `threshold` (m³/s): the river cells and their share
-/// of the land's area, the river mouths and the five largest of them; the
-/// routing height (`routing`, a [`RoutedHeights::description`]).
+/// the sea; the lakes ([`lakes_summary`]); the rivers at `threshold` (m³/s):
+/// the river cells and their share of the land's area, the river mouths and
+/// the five largest of them; the routing height (`routing`, a
+/// [`RoutedHeights::description`]). What reaches the sea, the rivers and the
+/// mouths follow the flow below `lakes`, or with none `discharge`'s.
 pub fn rivers_summary(
     world: &World,
     drainage: &Drainage,
     discharge: &fms_hydro::Discharge,
+    lakes: Option<&Lakes>,
     normals: &fms_climatology::monthly::MonthlyNormals,
     threshold: f64,
     routing: &str,
@@ -359,9 +362,10 @@ pub fn rivers_summary(
     };
     let stranded = discharge.stranded.iter().sum::<f64>() / discharge.stranded.len() as f64;
     let outlet = &drainage.routing.outlet;
+    let flow = lakes.map_or(&discharge.annual_flow, |l| &l.annual_flow);
     let to_sea: f64 = (0..outlet.len())
         .filter(|&c| outlet[c])
-        .map(|c| discharge.annual_flow[c])
+        .map(|c| flow[c])
         .sum();
     let mut s = String::new();
     let _ = writeln!(
@@ -374,16 +378,17 @@ pub fn rivers_summary(
         significant(stranded),
         significant(to_sea)
     );
+    s.push_str(&lakes_summary(world, drainage, lakes));
     let cell_areas = &world.terrain.geometry.cell_areas;
     let (mut river_cells, mut river_area, mut land_cells_area) = (0, 0.0, 0.0);
     for c in (0..outlet.len()).filter(|&c| !outlet[c]) {
         land_cells_area += cell_areas[c];
-        if discharge.annual_flow[c] >= threshold {
+        if flow[c] >= threshold {
             river_cells += 1;
             river_area += cell_areas[c];
         }
     }
-    let mouths = fms_hydro::river_mouths(drainage, discharge, threshold);
+    let mouths = crate::rivers::river_mouths(drainage, discharge, lakes, threshold);
     let _ = writeln!(
         s,
         "Rivers, a yearly mean flow of at least {} m³/s: {river_cells} land cells, {:.2}% of the \
@@ -411,6 +416,84 @@ pub fn rivers_summary(
     }
     let _ = writeln!(s, "River routing height: {routing}");
     Ok(s)
+}
+
+/// The run summary's lines on its lakes ([`fms_hydro::Lakes`]): the open
+/// and the closed lakes, each with their number, area (km²) and loss
+/// (m³/s), the dry pans, and the closed basins' area (km²) and share of the
+/// land's area; then, if there are lakes, the five largest by area (equal
+/// areas by the lower index) at their lowest cells, each with its area,
+/// whether it is open, and its yearly inflow and outflow (m³/s). With no
+/// `lakes`, one line saying so.
+pub fn lakes_summary(world: &World, drainage: &Drainage, lakes: Option<&Lakes>) -> String {
+    let Some(l) = lakes else {
+        return "Lakes: not worked out (--no-lakes); every hollow is full and overflowing\n"
+            .to_string();
+    };
+    let pools = &l.fill.pools;
+    let (mut open, mut closed) = ((0, 0.0, 0.0), (0, 0.0, 0.0));
+    for p in pools {
+        let kind = if p.full { &mut open } else { &mut closed };
+        kind.0 += 1;
+        kind.1 += p.area;
+        kind.2 += p.loss;
+    }
+    let closed_basins: f64 = l
+        .basins
+        .iter()
+        .filter(|b| !matches!(b.end, End::Sea(_)))
+        .map(|b| b.area)
+        .sum::<f64>()
+        + 0.0;
+    let r2 = world.planet.params().radius.powi(2);
+    let outlet = &drainage.routing.outlet;
+    let land_area: f64 = (0..outlet.len())
+        .filter(|&c| !outlet[c])
+        .map(|c| world.terrain.geometry.cell_areas[c] * r2)
+        .sum();
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        "Lakes, from the year's balance of the monthly normals: {} open, {} km² losing {} m³/s; \
+         {} closed, {} km² losing {} m³/s; {} dry pans; closed basins {} km², {:.2}% of the \
+         land's area",
+        open.0,
+        significant(open.1 / 1e6),
+        significant(open.2),
+        closed.0,
+        significant(closed.1 / 1e6),
+        significant(closed.2),
+        l.dry.len(),
+        significant(closed_basins / 1e6),
+        if land_area > 0.0 {
+            100.0 * closed_basins / land_area
+        } else {
+            0.0
+        }
+    );
+    if pools.is_empty() {
+        return s;
+    }
+    let _ = writeln!(
+        s,
+        "Largest lakes by area (latitude, longitude: km², open or closed, inflow m³/s, outflow \
+         m³/s):"
+    );
+    let mut by_area: Vec<usize> = (0..pools.len()).collect();
+    by_area.sort_by(|&a, &b| pools[b].area.total_cmp(&pools[a].area).then(a.cmp(&b)));
+    for &p in by_area.iter().take(5) {
+        let (lat, lon) = lat_lon(world, l.lowest[p]);
+        let pool = &pools[p];
+        let _ = writeln!(
+            s,
+            "  {lat:.2}, {lon:.2}: {} km², {}, {} m³/s, {} m³/s",
+            significant(pool.area / 1e6),
+            if pool.full { "open" } else { "closed" },
+            significant(pool.inflow),
+            significant(pool.outflow)
+        );
+    }
+    s
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {

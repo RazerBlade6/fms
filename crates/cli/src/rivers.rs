@@ -1,27 +1,35 @@
-//! A run's rivers, extracted from its discharge ([`fms_hydro::Discharge`]):
-//! a land cell is river where its yearly mean flow is at least
-//! `--river-flow` (m³/s, 100 by default), the same threshold on every world.
+//! A run's rivers, extracted from its flow: by default the flow below the
+//! lakes ([`fms_hydro::Lakes`]), with `--no-lakes` the discharge with every
+//! hollow full and overflowing ([`fms_hydro::Discharge`]). A land cell is
+//! river where its yearly mean flow is at least `--river-flow` (m³/s, 100 by
+//! default), the same threshold on every world.
 //!
 //! Written with the run's other terrain-grid products:
 //!
 //! - `hydro.rivers.png`: the land a pale cream, land whose biome is ice
 //!   white, the sea in the class maps' pale blue, and over it the rivers
-//!   ([`reaches`]): for every river cell a segment from its centre to its
+//!   ([`reaches_with`]): for every river cell a segment from its centre to its
 //!   downstream cell's centre, and for a pit whose flow is a river its
-//!   overflow along its path in red. Rivers come in four classes of yearly
+//!   overflow along its path in red; with the lakes, only for a pit whose
+//!   cell lies in an open lake ([`reaches_with`]), so nothing is drawn out of
+//!   a closed lake. Rivers come in four classes of yearly
 //!   flow ([`river_width`]): from the threshold 1 pixel wide and light blue,
 //!   from ten times it 2 pixels and mid blue, from a hundred times 3 pixels
 //!   and dark blue, from a thousand times 4 pixels and the darkest blue. They
 //!   are drawn class by class from the smallest, each class's overflow
 //!   reaches after its rivers, so the larger lie on top. The legend gives the
 //!   threshold and a key to the four classes in m³/s.
-//! - `rivers.csv`: one row per river mouth ([`fms_hydro::river_mouths`]), the
-//!   largest first ([`RIVERS_HEADER`]): `m01` to `m12` are the mouth's flow
-//!   each month, `m01` the month that begins at the March equinox.
+//! - `rivers.csv`: one row per river mouth, the largest first
+//!   ([`RIVERS_HEADER`]): with the lakes [`fms_hydro::lake_river_mouths`],
+//!   `basin_area_km2` the basin by where the climate's water ends; with
+//!   `--no-lakes` [`fms_hydro::river_mouths`]. `m01` to `m12` are the mouth's
+//!   flow each month, `m01` the month that begins at the March equinox.
 //! - `land_rivers.csv`: one row per land cell ([`LAND_RIVERS_HEADER`]):
 //!   `downstream` the next cell (a pit's target), `runoff_mm_day` the
 //!   published `hydro.runoff`, `discharge_m3s` the year's flow out of the
-//!   cell, `river` 1 or 0.
+//!   cell and `river` 1 or 0, both of the flow the rivers are drawn from.
+//!   `mouth` and `drainage_area_km2` are the terrain's, with every hollow
+//!   full and overflowing ([`fms_hydro::Drainage`]), with or without lakes.
 //!
 //! Numbers in the tables have seven significant digits ([`significant`]).
 
@@ -31,7 +39,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use fms_grid::coords::to_lat_lon;
-use fms_hydro::{Discharge, Drainage, RiverMouth};
+use fms_hydro::{Discharge, Drainage, Lakes, NONE, RiverMouth};
 use fms_sim::World;
 use rayon::prelude::*;
 
@@ -91,18 +99,31 @@ fn class_color(width: i64) -> u8 {
     CLASSES[(width.clamp(1, WIDEST) - 1) as usize]
 }
 
+/// [`reaches_with`], every pit's cell kept.
+#[cfg(test)]
+pub fn reaches(drainage: &Drainage, flow: &[f64], threshold: f64) -> Vec<(u32, i64)> {
+    reaches_with(drainage, flow, threshold, &|_| true)
+}
+
 /// The reaches to draw, in the order they are drawn: every land cell whose
 /// year's flow (`flow`, per terrain cell) is at least `threshold`, with its
-/// width ([`river_width`]). Class by class from the smallest; within a class
-/// the rivers first and then the pits' overflow reaches, each the smallest
-/// flow first (equal flows by the lower cell), so the larger lie on top.
-pub fn reaches(drainage: &Drainage, flow: &[f64], threshold: f64) -> Vec<(u32, i64)> {
+/// width ([`river_width`]), a pit's cell only where `pit_drawn` of it is
+/// true. Class by class from the smallest; within a class the rivers first
+/// and then the pits' overflow reaches, each the smallest flow first (equal
+/// flows by the lower cell), so the larger lie on top.
+pub fn reaches_with(
+    drainage: &Drainage,
+    flow: &[f64],
+    threshold: f64,
+    pit_drawn: &dyn Fn(u32) -> bool,
+) -> Vec<(u32, i64)> {
     let routing = &drainage.routing;
+    let pit = |c: u32| routing.pit_at[c as usize] != NONE;
     let mut cells: Vec<(u32, i64)> = (0..flow.len() as u32)
         .filter(|&c| !routing.outlet[c as usize] && flow[c as usize] >= threshold)
+        .filter(|&c| !pit(c) || pit_drawn(c))
         .map(|c| (c, river_width(flow[c as usize], threshold)))
         .collect();
-    let pit = |c: u32| routing.pit_at[c as usize] != fms_hydro::NONE;
     cells.sort_by(|&(a, wa), &(b, wb)| {
         wa.cmp(&wb)
             .then(pit(a).cmp(&pit(b)))
@@ -130,7 +151,7 @@ fn palette() -> [[u8; 3]; 256] {
 /// The river map, `image.width` wide, and its height and palette: the land
 /// cream, land whose biome is ice (`ice`, per terrain cell) white, the sea
 /// pale blue, and the rivers of `flow` (the year's flow per terrain cell)
-/// drawn over it by class ([`reaches`]).
+/// drawn over it by class ([`reaches_with`], every pit kept).
 pub fn rivers_image(
     world: &World,
     drainage: &Drainage,
@@ -138,6 +159,20 @@ pub fn rivers_image(
     ice: &[bool],
     threshold: f64,
     image: &ImageArgs,
+) -> (Vec<u8>, usize, [[u8; 3]; 256]) {
+    rivers_image_with(world, drainage, flow, ice, threshold, image, &|_| true)
+}
+
+/// [`rivers_image`], a pit's overflow drawn only where `pit_drawn` of its
+/// cell is true ([`reaches_with`]).
+pub fn rivers_image_with(
+    world: &World,
+    drainage: &Drainage,
+    flow: &[f64],
+    ice: &[bool],
+    threshold: f64,
+    image: &ImageArgs,
+    pit_drawn: &dyn Fn(u32) -> bool,
 ) -> (Vec<u8>, usize, [[u8; 3]; 256]) {
     let outlet = &drainage.routing.outlet;
     let raster = CellRaster::new(&world.terrain, image.width, false);
@@ -156,7 +191,7 @@ pub fn rivers_image(
                 LAND
             };
         });
-    for reach in reaches(drainage, flow, threshold) {
+    for reach in reaches_with(drainage, flow, threshold, pit_drawn) {
         draw_reaches(
             &mut pixels[..w * h],
             (w, h),
@@ -226,11 +261,21 @@ pub fn rivers_csv(world: &World, mouths: &[RiverMouth]) -> String {
     csv
 }
 
-/// `land_rivers.csv`: one row per land cell.
+/// Whether a pit's cell lies in an open lake: with `lakes`, a pit's overflow
+/// is drawn only then; without, always.
+pub fn pit_drawn(lakes: Option<&Lakes>, cell: u32) -> bool {
+    lakes.is_none_or(|l| {
+        let p = l.fill.pool_at[cell as usize];
+        p != NONE && l.fill.pools[p as usize].full
+    })
+}
+
+/// `land_rivers.csv`: one row per land cell, `flow` the year's flow out of
+/// each cell.
 fn write_land_rivers(
     world: &World,
     drainage: &Drainage,
-    discharge: &Discharge,
+    flow: &[f64],
     runoff: &[f64],
     threshold: f64,
     out: &mut impl Write,
@@ -248,7 +293,7 @@ fn write_land_rivers(
         let next = routing
             .downstream(cell)
             .expect("a land cell has a next cell");
-        let flow = discharge.annual_flow[c];
+        let flow = flow[c];
         writeln!(
             out,
             "{c},{},{},{},{next},{},{},{},{},{}",
@@ -265,45 +310,60 @@ fn write_land_rivers(
     Ok(())
 }
 
-/// Write `hydro.rivers.png`, `rivers.csv` and `land_rivers.csv` into `dir`.
-/// `runoff` is the published `hydro.runoff` (mm/day per terrain cell);
-/// `ice`, per terrain cell, whether its biome is ice.
+/// Write `hydro.rivers.png`, `rivers.csv` and `land_rivers.csv` into `dir`,
+/// from the flow below `lakes`, or with none `discharge`'s. `runoff` is the
+/// published `hydro.runoff` (mm/day per terrain cell); `ice`, per terrain
+/// cell, whether its biome is ice.
 #[allow(clippy::too_many_arguments)]
 pub fn write(
     world: &World,
     drainage: &Drainage,
     discharge: &Discharge,
+    lakes: Option<&Lakes>,
     runoff: &[f64],
     ice: &[bool],
     threshold: f64,
     dir: &Path,
     image: &ImageArgs,
 ) -> Result<(), String> {
-    let (pixels, height, palette) = rivers_image(
-        world,
-        drainage,
-        &discharge.annual_flow,
-        ice,
-        threshold,
-        image,
-    );
+    let flow = lakes.map_or(&discharge.annual_flow, |l| &l.annual_flow);
+    let (pixels, height, palette) = match lakes {
+        None => rivers_image(world, drainage, flow, ice, threshold, image),
+        Some(_) => rivers_image_with(world, drainage, flow, ice, threshold, image, &|c| {
+            pit_drawn(lakes, c)
+        }),
+    };
     let path = dir.join("hydro.rivers.png");
     write_png(&path, image.width, height, &pixels, &palette)
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     println!("rivers -> {}", path.display());
 
-    let mouths = fms_hydro::river_mouths(drainage, discharge, threshold);
+    let mouths = river_mouths(drainage, discharge, lakes, threshold);
     let path = dir.join("rivers.csv");
     std::fs::write(&path, rivers_csv(world, &mouths))
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     let path = dir.join("land_rivers.csv");
     let file = File::create(&path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     let mut out = BufWriter::new(file);
-    write_land_rivers(world, drainage, discharge, runoff, threshold, &mut out)
+    write_land_rivers(world, drainage, flow, runoff, threshold, &mut out)
         .and_then(|()| out.flush())
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     println!("rivers' tables -> {}, rivers.csv", path.display());
     Ok(())
+}
+
+/// The river mouths at `threshold`: [`fms_hydro::lake_river_mouths`] of
+/// `lakes`, or with none [`fms_hydro::river_mouths`].
+pub fn river_mouths(
+    drainage: &Drainage,
+    discharge: &Discharge,
+    lakes: Option<&Lakes>,
+    threshold: f64,
+) -> Vec<RiverMouth> {
+    match lakes {
+        Some(l) => fms_hydro::lake_river_mouths(l, threshold),
+        None => fms_hydro::river_mouths(drainage, discharge, threshold),
+    }
 }
 
 /// `--river-flow`: a positive, finite flow (m³/s).
@@ -323,6 +383,7 @@ pub fn parse_flow(s: &str) -> Result<f64, String> {
 mod tests {
     use super::*;
     use fms_climatology::monthly::MonthlyNormals;
+    use fms_hydro::LakeKind;
     use fms_sim::WorldConfig;
 
     #[test]
@@ -488,6 +549,278 @@ mod tests {
         }
         for wd in &classes {
             assert!(map.contains(&class_color(*wd)), "class {wd}");
+        }
+    }
+
+    /// The continent at small grids with its hollow (as in
+    /// `world_and_rivers`), routed, and normals of the runoff, of
+    /// precipitation (1 mm/day) and of open water's evaporation
+    /// (`evaporation` mm/day): the discharge, the lakes and the normals.
+    fn world_and_lakes(evaporation: f64) -> (World, Drainage, Discharge, Lakes, MonthlyNormals) {
+        let mut w = World::new(WorldConfig {
+            terrain_frequency: 20,
+            climate_frequency: 8,
+            ..WorldConfig::default()
+        });
+        w.set_idealized_continent();
+        let mut elevation = w.fields.read(w.core.terrain.elevation).to_vec();
+        let top = (0..elevation.len())
+            .max_by(|&a, &b| elevation[a].total_cmp(&elevation[b]))
+            .unwrap();
+        for &c in w.terrain.mesh.cell_neighbors(top as u32) {
+            elevation[c as usize] = 100.0;
+        }
+        elevation[top] = 100.0;
+        w.set_elevation(elevation.clone());
+        let d = fms_sim::drainage::build(&w);
+        let n = w.climate.mesh.n_cells();
+        let land = w.fields.read(w.core.terrain.land_fraction).to_vec();
+        let names = [
+            fms_sim::RUNOFF,
+            fms_sim::terrain_climate::PRECIPITATION,
+            fms_sim::OPEN_WATER,
+        ];
+        let mut normals = MonthlyNormals::new(&names, n, 1);
+        for m in 0..12 {
+            let runoff: Vec<f64> = (0..n)
+                .map(|c| land[c] * (1.0 + 0.1 * (m % 4) as f64))
+                .collect();
+            let rain = vec![1.0; n];
+            let open = vec![evaporation; n];
+            normals.add(&[&runoff, &rain, &open]);
+            normals.close_month(m);
+        }
+        let q = fms_sim::discharge::build(&w, &d, &normals).unwrap();
+        let l = fms_sim::lakes::build(&w, &d, &elevation, &q, &normals).unwrap();
+        (w, d, q, l, normals)
+    }
+
+    /// The number printed after `after` in `line`, up to the next space.
+    fn number_after(line: &str, after: &str) -> f64 {
+        line.split(after)
+            .nth(1)
+            .and_then(|r| r.split([' ', ',', '%']).next())
+            .unwrap_or_else(|| panic!("no `{after}` in {line}"))
+            .parse()
+            .unwrap()
+    }
+
+    /// Two numbers agree to the seven significant digits printed.
+    fn agrees(printed: f64, value: f64) -> bool {
+        (printed - value).abs() <= 1e-6 * value.abs().max(1e-300)
+    }
+
+    #[test]
+    fn the_summary_reads_the_lakes() {
+        for evaporation in [20.0, 1.0] {
+            let (w, d, q, l, normals) = world_and_lakes(evaporation);
+            let pools = &l.fill.pools;
+            assert!(!pools.is_empty());
+            let summary =
+                crate::drainage::rivers_summary(&w, &d, &q, Some(&l), &normals, 1.0, "the mean")
+                    .unwrap();
+            let lines: Vec<&str> = summary.lines().collect();
+            assert!(lines[0].starts_with("Land runoff, annual mean of the monthly normals: "));
+            let line = lines[1];
+            assert!(
+                line.starts_with("Lakes, from the year's balance of the monthly normals: "),
+                "{summary}"
+            );
+            assert!(!line.contains("-0"), "{line}");
+            let (mut open, mut closed) = ((0, 0.0, 0.0), (0, 0.0, 0.0));
+            for p in pools {
+                let k = if p.full { &mut open } else { &mut closed };
+                k.0 += 1;
+                k.1 += p.area / 1e6;
+                k.2 += p.loss;
+            }
+            assert_eq!(number_after(line, "normals: ") as usize, open.0);
+            assert!(agrees(number_after(line, "open, "), open.1), "{line}");
+            let closed_part = line.split("m³/s; ").nth(1).unwrap();
+            assert_eq!(
+                number_after(&format!(" {closed_part}"), " ") as usize,
+                closed.0
+            );
+            assert!(
+                agrees(number_after(closed_part, "closed, "), closed.1),
+                "{line}"
+            );
+            let losses: Vec<f64> = line
+                .split(" losing ")
+                .skip(1)
+                .map(|r| r.split(' ').next().unwrap().parse().unwrap())
+                .collect();
+            assert!(
+                agrees(losses[0], open.2) && agrees(losses[1], closed.2),
+                "{line}"
+            );
+            let dry_part = line.split("m³/s; ").nth(2).unwrap();
+            assert_eq!(
+                number_after(&format!(" {dry_part}"), " ") as usize,
+                l.dry.len()
+            );
+            let closed_basins: f64 = l
+                .basins
+                .iter()
+                .filter(|b| !matches!(b.end, fms_hydro::End::Sea(_)))
+                .map(|b| b.area)
+                .sum();
+            assert!(
+                agrees(number_after(line, "closed basins "), closed_basins / 1e6),
+                "{line}"
+            );
+            let r2 = w.planet.params().radius.powi(2);
+            let land: f64 = (0..d.routing.outlet.len())
+                .filter(|&c| !d.routing.outlet[c])
+                .map(|c| w.terrain.geometry.cell_areas[c] * r2)
+                .sum();
+            let percent = number_after(line, "km², ");
+            assert!(
+                (percent - 100.0 * closed_basins / land).abs() <= 0.005,
+                "{line}"
+            );
+            assert_eq!(closed.0 > 0, closed_basins > 0.0);
+
+            // The largest lakes, at their lowest cells.
+            assert_eq!(
+                lines[2],
+                "Largest lakes by area (latitude, longitude: km², open or closed, inflow m³/s, \
+                 outflow m³/s):"
+            );
+            let mut by_area: Vec<usize> = (0..pools.len()).collect();
+            by_area.sort_by(|&a, &b| pools[b].area.total_cmp(&pools[a].area).then(a.cmp(&b)));
+            let rows: Vec<&str> = lines[3..]
+                .iter()
+                .copied()
+                .take_while(|r| r.starts_with("  "))
+                .collect();
+            assert_eq!(rows.len(), pools.len().min(5));
+            for (row, &p) in rows.iter().zip(&by_area) {
+                let pool = &pools[p];
+                let (lat, lon) = lat_lon(&w, l.lowest[p]);
+                assert!(row.starts_with(&format!("  {lat:.2}, {lon:.2}: ")), "{row}");
+                let fields: Vec<&str> = row.split(": ").nth(1).unwrap().split(", ").collect();
+                let first = |f: &str| f.split(' ').next().unwrap().parse::<f64>().unwrap();
+                assert!(agrees(first(fields[0]), pool.area / 1e6), "{row}");
+                assert_eq!(fields[1], if pool.full { "open" } else { "closed" });
+                assert!(agrees(first(fields[2]), pool.inflow), "{row}");
+                assert_eq!(first(fields[3]) == 0.0, pool.outflow == 0.0, "{row}");
+                if pool.outflow > 0.0 {
+                    assert!(agrees(first(fields[3]), pool.outflow), "{row}");
+                }
+            }
+            assert!(lines[3 + rows.len()].starts_with("Rivers, a yearly mean flow"));
+            let kinds: Vec<LakeKind> = (0..pools.len()).map(|p| l.kind(p)).collect();
+            eprintln!("evaporation {evaporation} mm/day: {kinds:?}\n{summary}");
+        }
+
+        // Without lakes, one line says so.
+        let (w, d, q, _, normals) = world_and_lakes(1.0);
+        let summary =
+            crate::drainage::rivers_summary(&w, &d, &q, None, &normals, 1.0, "the mean").unwrap();
+        assert_eq!(
+            summary.lines().nth(1).unwrap(),
+            "Lakes: not worked out (--no-lakes); every hollow is full and overflowing"
+        );
+    }
+
+    #[test]
+    fn a_closed_lake_takes_its_basin_out_of_the_mouths_flows() {
+        let (_, d, q, l, _) = world_and_lakes(20.0);
+        let closed: Vec<usize> = (0..l.fill.pools.len())
+            .filter(|&p| l.kind(p) == LakeKind::Closed)
+            .collect();
+        assert!(!closed.is_empty() && closed.len() == l.fill.pools.len());
+        let tiny = f64::MIN_POSITIVE;
+        let ours = fms_hydro::lake_river_mouths(&l, tiny);
+        let theirs = fms_hydro::river_mouths(&d, &q, tiny);
+        // What each closed basin holds back, from the mouth step 5 sends it
+        // to.
+        let n = d.routing.outlet.len();
+        let mut held = vec![(0.0, 0.0); n];
+        for c in 0..n {
+            if let Some(fms_hydro::End::Lake(_)) = l.end[c] {
+                let m = d.mouth[c] as usize;
+                held[m].0 += q.annual_runoff[c];
+                held[m].1 += w_area(&d, c);
+            }
+        }
+        assert!(held.iter().any(|h| h.0 > 0.0));
+        let total: f64 = q.annual_runoff.iter().sum();
+        for t in &theirs {
+            let (flow, area) = held[t.mouth as usize];
+            let want_flow = t.flow - flow;
+            match ours.iter().find(|o| o.mouth == t.mouth) {
+                Some(o) => {
+                    assert!((o.flow - want_flow).abs() <= 1e-9 * total, "{}", t.mouth);
+                    assert!((o.basin_area - (t.basin_area - area)).abs() <= 1e-9 * t.basin_area);
+                }
+                None => assert!(want_flow.abs() <= 1e-9 * total, "{}", t.mouth),
+            }
+        }
+        let carried: f64 = ours.iter().map(|o| o.flow).sum();
+        let lost: f64 = l.fill.pools.iter().map(|p| p.loss).sum();
+        assert!((carried + lost - total).abs() <= 1e-9 * total);
+    }
+
+    /// A terrain cell's area as the network's areas give it.
+    fn w_area(d: &Drainage, c: usize) -> f64 {
+        // A land cell's drainage area less its upstream cells' is its own.
+        let r = &d.routing;
+        let upstream: f64 = (0..r.outlet.len())
+            .filter(|&k| !r.outlet[k] && r.downstream(k as u32) == Some(c as u32))
+            .map(|k| d.area[k])
+            .sum();
+        d.area[c] - upstream
+    }
+
+    #[test]
+    fn a_pits_overflow_is_drawn_only_out_of_an_open_lake() {
+        let image = crate::ImageArgs {
+            width: 256,
+            range: None,
+            out_dir: std::path::PathBuf::new(),
+            smooth: false,
+            vectors: None,
+            no_arrows: false,
+            arrow_spacing: 28,
+        };
+        for (evaporation, open) in [(20.0, false), (1.0, true)] {
+            let (w, d, _, l, _) = world_and_lakes(evaporation);
+            let r = &d.routing;
+            let flow = &l.annual_flow;
+            let pits: Vec<u32> = r.pits.iter().map(|p| p.cell).collect();
+            let threshold = pits
+                .iter()
+                .map(|&c| flow[c as usize])
+                .fold(f64::INFINITY, f64::min);
+            assert!(threshold > 0.0);
+            for &c in &pits {
+                assert_eq!(pit_drawn(Some(&l), c), open, "pit {c}");
+                assert!(pit_drawn(None, c));
+            }
+            let drawn = reaches_with(&d, flow, threshold, &|c| pit_drawn(Some(&l), c));
+            let all = reaches(&d, flow, threshold);
+            for &c in &pits {
+                assert_eq!(drawn.iter().any(|&(k, _)| k == c), open, "pit {c}");
+                assert!(all.iter().any(|&(k, _)| k == c), "pit {c}");
+            }
+            let rivers: Vec<_> = all
+                .iter()
+                .filter(|&&(k, _)| r.pit_at[k as usize] == NONE)
+                .copied()
+                .collect();
+            let kept: Vec<_> = drawn
+                .iter()
+                .filter(|&&(k, _)| r.pit_at[k as usize] == NONE)
+                .copied()
+                .collect();
+            assert_eq!(rivers, kept);
+            let ice = vec![false; flow.len()];
+            let (pixels, _, _) = rivers_image_with(&w, &d, flow, &ice, threshold, &image, &|c| {
+                pit_drawn(Some(&l), c)
+            });
+            assert_eq!(pixels[..256 * 128].contains(&OVERFLOW), open);
         }
     }
 }
