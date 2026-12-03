@@ -1,6 +1,7 @@
 use fms_grid::{CellId, MeshGeometry, SphereMesh};
 
-use super::{Drainage, NONE};
+use super::{Discharge, Drainage, NONE, spread_over_land};
+use fms_grid::TwoLevelMap;
 
 /// SplitMix64: a small seeded generator, the same on every platform.
 struct SplitMix(u64);
@@ -268,4 +269,201 @@ fn the_result_is_the_same_for_the_same_input() {
         Drainage::new(&mesh, &elevation, &sea, &a),
         Drainage::new(&mesh, &elevation, &sea, &a)
     );
+}
+
+// ---------------------------------------------------------------------------
+// Runoff and discharge
+
+/// A climate grid of `coarse` frequency over a terrain grid of `fine`, the
+/// terrain's areas in m², and the map between them.
+fn two_grids(coarse: u32, fine: u32) -> (SphereMesh, SphereMesh, Vec<f64>, TwoLevelMap) {
+    let (c, f) = (SphereMesh::geodesic(coarse), SphereMesh::geodesic(fine));
+    let a = areas(&f);
+    let map = TwoLevelMap::new(&c, &f, &a);
+    (c, f, a, map)
+}
+
+/// Relative difference, against the larger magnitude.
+fn relative(a: f64, b: f64) -> f64 {
+    if a == b {
+        0.0
+    } else {
+        (a - b).abs() / a.abs().max(b.abs())
+    }
+}
+
+#[test]
+fn spread_over_land_keeps_each_cells_value_at_one_rate() {
+    let (coarse, fine, a, map) = two_grids(4, 16);
+    let mut land: Vec<bool> = patches(&fine).iter().map(|&s| !s).collect();
+    // One climate cell made all sea: its value is stranded.
+    let drowned = 5;
+    for &f in map.children(drowned) {
+        land[f as usize] = false;
+    }
+    let mut rng = SplitMix(9);
+    let values: Vec<f64> = (0..coarse.n_cells()).map(|_| 1e3 * rng.unit()).collect();
+    let (spread, stranded) = spread_over_land(&map, &land, &a, &values);
+    let mut expected_stranded = 0.0;
+    let (mut with_land, mut without) = (0, 0);
+    for (c, &v) in values.iter().enumerate() {
+        let children = map.children(c as u32);
+        let on_land: Vec<usize> = children
+            .iter()
+            .map(|&f| f as usize)
+            .filter(|&f| land[f])
+            .collect();
+        for &f in children {
+            if !land[f as usize] {
+                assert_eq!(spread[f as usize], 0.0, "sea cell {f}");
+            }
+        }
+        if on_land.is_empty() {
+            without += 1;
+            expected_stranded += v;
+            continue;
+        }
+        with_land += 1;
+        let sum: f64 = on_land.iter().map(|&f| spread[f]).sum();
+        assert!(relative(sum, v) <= 1e-14, "cell {c}: {sum} against {v}");
+        let rate = spread[on_land[0]] / a[on_land[0]];
+        for &f in &on_land {
+            let r = spread[f] / a[f];
+            assert!(
+                relative(r, rate) <= 1e-14,
+                "cell {c}: rate {r} against {rate}"
+            );
+        }
+    }
+    assert!(with_land > 10 && without > 0, "{with_land}, {without}");
+    assert!(
+        map.children(drowned)
+            .iter()
+            .all(|&f| spread[f as usize] == 0.0)
+    );
+    assert_eq!(stranded, expected_stranded);
+    // A cell with nothing to place strands nothing.
+    let mut zero = values.clone();
+    for (c, v) in zero.iter_mut().enumerate() {
+        if map.children(c as u32).iter().all(|&f| !land[f as usize]) {
+            *v = 0.0;
+        }
+    }
+    assert_eq!(spread_over_land(&map, &land, &a, &zero).1, 0.0);
+}
+
+/// Twelve months of runoff per climate cell (m³/s), seeded.
+fn months(n: usize, seed: u64) -> Vec<Vec<f64>> {
+    let mut rng = SplitMix(seed);
+    (0..12)
+        .map(|m| {
+            (0..n)
+                .map(|_| 500.0 * rng.unit() * (1.0 + fms_math::sin(m as f64 / 3.0)))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn discharge_reaches_the_sea_and_the_mouths_whole() {
+    let (coarse, fine, a, map) = two_grids(4, 16);
+    let sea = patches(&fine);
+    let land: Vec<bool> = sea.iter().map(|&s| !s).collect();
+    let d = Drainage::new(&fine, &rough(&fine, 300.0, 11), &sea, &a);
+    // Runoff only where a climate cell has land, as the model's land
+    // fraction comes from the same children.
+    let mut runoff = months(coarse.n_cells(), 12);
+    for month in &mut runoff {
+        for (c, v) in month.iter_mut().enumerate() {
+            if map.children(c as u32).iter().all(|&f| sea[f as usize]) {
+                *v = 0.0;
+            }
+        }
+    }
+    let q = Discharge::new(&d, &map, &land, &a, &runoff);
+    assert_eq!(q.stranded, [0.0; 12]);
+    let n = fine.n_cells();
+    let check = |runoff: &[f64], flow: &[f64], what: &str| {
+        let total: f64 = runoff.iter().sum();
+        let at_sea: f64 = (0..n).filter(|&c| sea[c]).map(|c| flow[c]).sum();
+        let at_mouths: f64 = d.basins.iter().map(|b| flow[b.mouth as usize]).sum();
+        assert!(
+            relative(at_sea, total) <= 1e-12,
+            "{what}: sea {at_sea}, runoff {total}"
+        );
+        assert!(
+            relative(at_mouths, total) <= 1e-12,
+            "{what}: mouths {at_mouths}, runoff {total}"
+        );
+        assert!((0..n).filter(|&c| sea[c]).all(|c| runoff[c] == 0.0));
+    };
+    for (m, coarse) in runoff.iter().enumerate() {
+        check(&q.runoff[m], &q.flow[m], &format!("month {m}"));
+        // Each month's runoff is the climate cells' volume, kept.
+        let coarse_total: f64 = coarse.iter().sum();
+        let fine_total: f64 = q.runoff[m].iter().sum();
+        assert!(relative(fine_total, coarse_total) <= 1e-12);
+    }
+    check(&q.annual_runoff, &q.annual_flow, "year");
+    for c in 0..n {
+        let mean = q.flow.iter().map(|f| f[c]).sum::<f64>() / 12.0;
+        assert!(
+            relative(q.annual_flow[c], mean) <= 1e-12,
+            "cell {c}: {} against the months' mean {mean}",
+            q.annual_flow[c]
+        );
+        let runoff_mean = q.runoff.iter().map(|r| r[c]).sum::<f64>() / 12.0;
+        assert_eq!(q.annual_runoff[c], runoff_mean);
+    }
+}
+
+#[test]
+fn runoff_in_one_climate_cell_flows_only_down_its_childrens_basins() {
+    let (coarse, fine, a, map) = two_grids(4, 16);
+    let sea = patches(&fine);
+    let land: Vec<bool> = sea.iter().map(|&s| !s).collect();
+    let d = Drainage::new(&fine, &rough(&fine, 300.0, 13), &sea, &a);
+    // The climate cell with the most land children.
+    let cell = (0..coarse.n_cells() as u32)
+        .max_by_key(|&c| {
+            map.children(c)
+                .iter()
+                .filter(|&&f| land[f as usize])
+                .count()
+        })
+        .unwrap();
+    let value = 1234.5;
+    let runoff: Vec<Vec<f64>> = (0..12)
+        .map(|_| {
+            let mut v = vec![0.0; coarse.n_cells()];
+            v[cell as usize] = value;
+            v
+        })
+        .collect();
+    let q = Discharge::new(&d, &map, &land, &a, &runoff);
+    // The mouths of the land children, and each one's share of the runoff.
+    let mut held: std::collections::BTreeMap<u32, f64> = Default::default();
+    for &f in map.children(cell) {
+        if land[f as usize] {
+            *held.entry(d.mouth[f as usize]).or_default() += q.annual_runoff[f as usize];
+        }
+    }
+    assert!(held.len() > 1, "{held:?}");
+    let n = fine.n_cells();
+    for c in 0..n {
+        if land[c] && !held.contains_key(&d.mouth[c]) {
+            assert_eq!(q.annual_flow[c], 0.0, "cell {c} is in another basin");
+            assert!(q.flow.iter().all(|f| f[c] == 0.0));
+        }
+    }
+    let mut total = 0.0;
+    for (&mouth, &share) in &held {
+        let flow = q.annual_flow[mouth as usize];
+        assert!(
+            relative(flow, share) <= 1e-12,
+            "mouth {mouth}: {flow} against {share}"
+        );
+        total += flow;
+    }
+    assert!(relative(total, value) <= 1e-12, "{total} against {value}");
 }

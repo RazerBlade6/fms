@@ -44,6 +44,7 @@ use rayon::prelude::*;
 use crate::basins::write_gyre_map;
 use crate::bottom_budget::BottomBudget;
 use crate::chart::{self, Series, TimeAxis};
+use crate::drainage::RoutingHeight;
 use crate::inversions::InversionWatch;
 use crate::layered_run::{
     DynamicsArgs, Fields, Output, Plan, SAMPLES_PER_DAY, build_model, describe, integrate,
@@ -297,6 +298,11 @@ pub struct ClimateArgs {
     /// jump.
     #[arg(long, value_name = "N", default_value_t = 5, value_parser = clap::value_parser!(u32).range(1..))]
     normal_years: u32,
+    /// The height each terrain cell is routed at for the rivers made from
+    /// the normals' runoff, as `drainage` takes it: its lowest point or its
+    /// mean.
+    #[arg(long, value_enum, value_name = "HEIGHT", default_value_t = RoutingHeight::Low)]
+    routing_height: RoutingHeight,
     /// Also write the charts, the other maps and the GIF: without it `run`
     /// writes its text files, four final-year mean maps
     /// (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation`
@@ -371,6 +377,12 @@ fn preset(currents: bool) -> (OceanSpinUp, f64) {
 }
 
 impl ClimateArgs {
+    /// The routing height the rivers are made on.
+    #[cfg(test)]
+    pub(crate) fn routing_height(&self) -> RoutingHeight {
+        self.routing_height
+    }
+
     /// The spin-up and run length (years): the preset for an ocean with or
     /// without `currents`, with each option given replacing its value.
     fn spin_up(&self, currents: bool) -> (OceanSpinUp, f64) {
@@ -923,6 +935,11 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     // The terrain-grid climate's fields, written at the end from the normals.
     let climate_fields =
         fms_sim::terrain_climate::register(&mut world.fields).map_err(|e| e.to_string())?;
+    // The drainage network's and the discharge's fields, written with it.
+    let drainage_fields =
+        fms_sim::drainage::register(&mut world.fields).map_err(|e| e.to_string())?;
+    let discharge_fields =
+        fms_sim::discharge::register(&mut world.fields).map_err(|e| e.to_string())?;
     let world = world;
 
     // Start from the single column's equilibrium, at rest, with its
@@ -1911,6 +1928,25 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         println!(
             "terrain climate: {:.1} s, its maps and tables included",
             started.elapsed().as_secs_f64()
+        );
+        // The rivers: the normals' runoff down the drainage network.
+        let started = Instant::now();
+        let routed = crate::drainage::routing_heights(&world, args.routing_height)?;
+        let drainage = fms_sim::drainage::build_on(&world, &routed.heights);
+        fms_sim::drainage::publish_on(&world, &drainage, &drainage_fields, &routed.heights);
+        let discharge = fms_sim::discharge::build(&world, &drainage, normals.normals())?;
+        fms_sim::discharge::publish(&world, &discharge, &discharge_fields);
+        summary.push_str(&crate::drainage::rivers_summary(
+            &world,
+            &drainage,
+            &discharge,
+            normals.normals(),
+            &routed.description(),
+        )?);
+        println!(
+            "rivers: {:.1} s, the lows' reading ({:.1} s) included",
+            started.elapsed().as_secs_f64(),
+            routed.seconds
         );
     } else {
         summary.push_str(

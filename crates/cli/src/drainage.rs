@@ -120,18 +120,15 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
     let dir = args.image.out_dir.join("drainage");
     ensure_dir(&dir)?;
 
-    let elevation = world.fields.read(world.core.terrain.elevation).to_vec();
-    let (heights, routing_line) = match args.routing_height {
-        RoutingHeight::Mean => (elevation, "  routing height: each cell's mean".to_string()),
-        RoutingHeight::Low => {
-            let t = Instant::now();
-            let lows = world
-                .terrain_lows()
-                .map_err(|e| format!("cannot read the heightmap's lows: {e}"))?;
-            let line = lows_line(&world, &elevation, &lows, t.elapsed().as_secs_f64());
-            (lows, line)
-        }
+    let routed = routing_heights(&world, args.routing_height)?;
+    let routing_line = match args.routing_height {
+        RoutingHeight::Mean => format!("  routing height: {}", routed.name),
+        RoutingHeight::Low => format!(
+            "  routing height: {} (read in {:.1} s); {}",
+            routed.name, routed.seconds, routed.details
+        ),
     };
+    let heights = routed.heights;
 
     let t = Instant::now();
     let drainage = fms_sim::drainage::build_on(&world, &heights);
@@ -239,7 +236,7 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
 /// The summary's line for `--routing-height low`: the land cells (by the
 /// world's sea mask) whose low lies more than 1 m below their mean, the
 /// largest difference, and those whose low is below sea level.
-fn lows_line(world: &World, mean: &[f64], lows: &[f64], seconds: f64) -> String {
+fn lows_line(world: &World, mean: &[f64], lows: &[f64]) -> String {
     let sea = world.fields.read(world.core.terrain.sea);
     let (mut deeper, mut largest, mut below_sea) = (0, 0.0f64, 0);
     for c in (0..mean.len()).filter(|&c| sea[c] == 0.0) {
@@ -249,10 +246,153 @@ fn lows_line(world: &World, mean: &[f64], lows: &[f64], seconds: f64) -> String 
         below_sea += usize::from(lows[c] < 0.0);
     }
     format!(
-        "  routing height: each cell's lowest point (read in {seconds:.1} s); {deeper} land cells \
-         lie more than 1 m below their mean, by up to {largest:.0} m; {below_sea} land cells have \
-         a low below sea level"
+        "{deeper} land cells lie more than 1 m below their mean, by up to {largest:.0} m; \
+         {below_sea} land cells have a low below sea level"
     )
+}
+
+/// The heights a world is routed at, what they are, and how long the lows
+/// took to read.
+pub struct RoutedHeights {
+    /// One height per terrain cell (m).
+    pub heights: Vec<f64>,
+    /// `each cell's mean` or `each cell's lowest point`.
+    pub name: &'static str,
+    /// For the lows, the land cells whose low lies more than 1 m below their
+    /// mean, the largest difference and the land cells whose low is below
+    /// sea level; empty for the mean.
+    pub details: String,
+    /// Seconds spent reading the lows (0 for the mean).
+    pub seconds: f64,
+}
+
+impl RoutedHeights {
+    /// The name, then the details if there are any.
+    pub fn description(&self) -> String {
+        if self.details.is_empty() {
+            self.name.to_string()
+        } else {
+            format!("{}; {}", self.name, self.details)
+        }
+    }
+}
+
+/// The heights `world` is routed at for `height`: its elevation, or its
+/// lows ([`World::terrain_lows`]).
+pub fn routing_heights(world: &World, height: RoutingHeight) -> Result<RoutedHeights, String> {
+    let elevation = world.fields.read(world.core.terrain.elevation).to_vec();
+    Ok(match height {
+        RoutingHeight::Mean => RoutedHeights {
+            heights: elevation,
+            name: "each cell's mean",
+            details: String::new(),
+            seconds: 0.0,
+        },
+        RoutingHeight::Low => {
+            let t = Instant::now();
+            let lows = world
+                .terrain_lows()
+                .map_err(|e| format!("cannot read the heightmap's lows: {e}"))?;
+            let seconds = t.elapsed().as_secs_f64();
+            RoutedHeights {
+                name: "each cell's lowest point",
+                details: lows_line(world, &elevation, &lows),
+                heights: lows,
+                seconds,
+            }
+        }
+    })
+}
+
+/// The run summary's lines on its rivers: the land's runoff, annual mean of
+/// the monthly normals, on the climate grid (m³/s, and mm/day over the
+/// model's land area: each climate cell's land fraction of its area) and on
+/// the terrain grid (m³/s), their ratio, the stranded runoff and what reaches
+/// the sea; the five largest mouths by annual discharge; the routing height
+/// (`routing`, a [`RoutedHeights::description`]).
+pub fn rivers_summary(
+    world: &World,
+    drainage: &Drainage,
+    discharge: &fms_hydro::Discharge,
+    normals: &fms_climatology::monthly::MonthlyNormals,
+    routing: &str,
+) -> Result<String, String> {
+    let field = normals
+        .field(fms_sim::RUNOFF)
+        .and_then(|f| normals.normals(f))
+        .ok_or_else(|| format!("the monthly normals lack a year of {}", fms_sim::RUNOFF))?;
+    let r2 = world.planet.params().radius.powi(2);
+    let areas = &world.climate.geometry.cell_areas;
+    let months = field.len() as f64;
+    let climate: f64 = field
+        .iter()
+        .map(|month| {
+            month
+                .iter()
+                .zip(areas)
+                .map(|(&v, &a)| v * 1e-3 * (a * r2) / 86_400.0)
+                .sum::<f64>()
+        })
+        .sum::<f64>()
+        / months;
+    let land_fraction = world.fields.read(world.core.terrain.land_fraction);
+    let land_area: f64 = land_fraction
+        .iter()
+        .zip(areas)
+        .map(|(&f, &a)| f * a * r2)
+        .sum();
+    let per_land = if land_area > 0.0 {
+        format!(
+            "{} mm/day",
+            significant(climate / land_area * 86_400.0 * 1e3)
+        )
+    } else {
+        "no land".to_string()
+    };
+    let terrain: f64 = discharge.annual_runoff.iter().sum();
+    let ratio = if climate > 0.0 {
+        significant(terrain / climate)
+    } else {
+        "none".to_string()
+    };
+    let stranded = discharge.stranded.iter().sum::<f64>() / discharge.stranded.len() as f64;
+    let outlet = &drainage.routing.outlet;
+    let to_sea: f64 = (0..outlet.len())
+        .filter(|&c| outlet[c])
+        .map(|c| discharge.annual_flow[c])
+        .sum();
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        "Land runoff, annual mean of the monthly normals: climate grid {} m³/s ({per_land} over \
+         the model's land), terrain grid {} m³/s (ratio {ratio}), stranded {} m³/s; reaching the \
+         sea {} m³/s",
+        significant(climate),
+        significant(terrain),
+        significant(stranded),
+        significant(to_sea)
+    );
+    let mut mouths: Vec<_> = drainage
+        .basins
+        .iter()
+        .map(|b| (discharge.annual_flow[b.mouth as usize], b))
+        .collect();
+    mouths.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.mouth.cmp(&b.1.mouth)));
+    let _ = writeln!(
+        s,
+        "Largest river mouths by annual discharge (latitude, longitude: m³/s, basin km²):"
+    );
+    for (q, b) in mouths.iter().take(5) {
+        let (lat, lon) = lat_lon(world, b.mouth);
+        let _ = writeln!(
+            s,
+            "  {lat:.2}, {lon:.2}: {} m³/s, {} km²",
+            significant(*q),
+            significant(b.area / 1e6)
+        );
+    }
+    let _ = writeln!(s, "River routing height: {routing}");
+    Ok(s)
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {

@@ -1041,6 +1041,28 @@ mod tests {
     }
 
     #[test]
+    fn the_routing_height_parses_on_run_and_drainage() {
+        for command in ["run", "drainage"] {
+            for height in ["low", "mean"] {
+                assert!(
+                    Cli::try_parse_from(["fms-climate", command, "--routing-height", height])
+                        .is_ok(),
+                    "{command} {height}"
+                );
+            }
+            assert!(
+                Cli::try_parse_from(["fms-climate", command, "--routing-height", "median"])
+                    .is_err()
+            );
+        }
+        let Command::Run(args) = Cli::try_parse_from(["fms-climate", "run"]).unwrap().command
+        else {
+            panic!("not run");
+        };
+        assert_eq!(args.routing_height(), drainage::RoutingHeight::Low);
+    }
+
+    #[test]
     fn cli_definition_is_valid() {
         use clap::CommandFactory;
         Cli::command().debug_assert();

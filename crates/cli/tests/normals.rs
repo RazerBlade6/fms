@@ -384,6 +384,15 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     );
 }
 
+/// Half a unit in the last digit of a number as printed.
+fn half_unit(printed: &str) -> f64 {
+    let mut parts = printed.split(['e', 'E']);
+    let mantissa = parts.next().unwrap();
+    let exponent: i32 = parts.next().map_or(0, |e| e.parse().unwrap());
+    let decimals = mantissa.split('.').nth(1).map_or(0, str::len) as i32;
+    0.5 * 10f64.powi(exponent - decimals)
+}
+
 /// The share of the land in `summary.txt`'s terrain-grid line, in percent.
 fn land_percent(summary: &str) -> f64 {
     let line = summary
@@ -480,6 +489,54 @@ fn the_run_writes_its_terrain_climate() {
         summary.contains("Köppen groups, share of the land: A "),
         "{summary}"
     );
+    // The rivers: the land's runoff on the two grids agrees to the printed
+    // digits, and all of it reaches the sea; the five largest mouths and the
+    // routing height (the continent's lows are its elevation).
+    let rivers = summary
+        .lines()
+        .find(|l| l.starts_with("Land runoff, annual mean of the monthly normals: "))
+        .unwrap_or_else(|| panic!("no runoff line: {summary}"));
+    let printed = |after: &str| -> &str {
+        rivers
+            .split(after)
+            .nth(1)
+            .and_then(|r| r.split(' ').next())
+            .unwrap_or_else(|| panic!("no `{after}` in {rivers}"))
+    };
+    let (on_climate, terrain, to_sea) = (
+        printed("climate grid "),
+        printed("terrain grid "),
+        printed("reaching the sea "),
+    );
+    let value = |s: &str| s.parse::<f64>().unwrap();
+    assert!(value(on_climate) > 0.0, "{rivers}");
+    for other in [terrain, to_sea] {
+        assert!(
+            (value(other) - value(on_climate)).abs() <= half_unit(other) + half_unit(on_climate),
+            "{rivers}"
+        );
+    }
+    assert_eq!(printed("stranded "), "0", "{rivers}");
+    assert_eq!(printed("(ratio "), "1),", "{rivers}");
+    let mouths = summary
+        .split("Largest river mouths by annual discharge (latitude, longitude: m³/s, basin km²):\n")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no mouths: {summary}"));
+    let rows: Vec<&str> = mouths.lines().take_while(|l| l.starts_with("  ")).collect();
+    assert_eq!(rows.len(), 5, "{summary}");
+    let flows: Vec<f64> = rows
+        .iter()
+        .map(|r| value(r.split(": ").nth(1).unwrap().split(' ').next().unwrap()))
+        .collect();
+    assert!(flows.windows(2).all(|w| w[0] >= w[1]), "{flows:?}");
+    assert!(flows.iter().sum::<f64>() <= value(to_sea) * (1.0 + 1e-6));
+    assert!(
+        summary.contains(
+            "River routing height: each cell's lowest point; 0 land cells lie more than 1 m \
+             below their mean, by up to 0 m; 0 land cells have a low below sea level"
+        ),
+        "{summary}"
+    );
 
     // A split run writes the same tables, and the same normals.
     for name in [
@@ -498,6 +555,14 @@ fn the_run_writes_its_terrain_climate() {
     assert!(
         summary.contains("Land surface air temperature: no land")
             && summary.contains("Köppen classes and biomes: no land"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains(
+            "Land runoff, annual mean of the monthly normals: climate grid 0 m³/s (no land over \
+             the model's land), terrain grid 0 m³/s (ratio none), stranded 0 m³/s; reaching the \
+             sea 0 m³/s"
+        ),
         "{summary}"
     );
 
