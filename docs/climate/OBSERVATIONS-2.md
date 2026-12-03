@@ -128,6 +128,51 @@ Fault 24._
 - A seed that asked for the cold to outlast the summer, not for a cold start, would leave
   Tibet bare. That is a change to the model's physics.
 
+### O-114: Gaps beside the rain's amount and the high ground: candidates for step 7
+
+_Open; gathered on 2026-12-03 from the coupled and prescribed-sea runs' three-year normals
+against ERA5, before step 7's week. None is traced to a cause._
+
+- **Continental winters are too mild, most of all in North America** (fault 23).
+  - East of the Rockies at 42° to 52° N the coldest month is 6 to 11 K too warm coupled
+    and 6 to 9 K with the sea prescribed.
+  - Across Eurasia at 48° to 58° N the excess grows eastward to 4.9 K at 50° to 70° E.
+  - Boreal Canada's yearly range is 22 to 24 K against 34. No land has a month under
+    −38 °C, where ERA5 has 0.4% of it.
+  - Candidates: the barrier the air meets (the Rockies' crest is 1,620 m in the model
+    against 2,520 m in ERA5, the Andes' 1,570 m against 3,800 m, O-30); snow that lies on
+    a one-metre slab of soil and does not shield the skin from it; the diagnostic below.
+- **The surface air temperature is not a 2 m temperature** (fault 25). It is the lowest
+  layer's mean brought down the convective lapse rate, whatever the air's stability.
+  - It stands 9 to 10 K above the skin over Antarctica for most of the year, 7 to 8 K over
+    Greenland, and 3 to 4 K at 60° to 75° N in winter.
+  - Antarctica's air is 13 K above ERA5's 2 m temperature, where its skin is 6 K too warm
+    (fault 1).
+  - The classes and the biomes read this field.
+- **The seasons over land lag and are flat.** The yearly cycle peaks 6 to 15 days late
+  over the northern continents in both runs. Its range is 4 K short north of 45° N.
+- **Two errors cancel in the coupled summer.**
+  - With the sea prescribed the warmest month is 2 to 4 K too warm in the continents'
+    interiors: the US Midwest +3.9 K, eastern Europe +3.6, Central Asia +4.1.
+  - Coupled, the northern seas are 1.5 to 2.6 K too cold and the warmest month at 15° to
+    45° N is 2 to 3 K too cool. Land with a warmest month over 22 °C is 56% against 62%,
+    and tundra spreads south.
+  - Mending the ocean will show the first.
+- **East Asia's winter is too cold when coupled:** East China's coldest month by 6.6 K,
+  South-East Asia's by 3.5 K. Neither with the sea prescribed (fault 7).
+- **Equatorial land is too dry, against the rain's general excess** (fault 3). The
+  maritime continent gets 5.5 to 6.5 mm/day against 9.0, the Amazon 5.1 against 6.7
+  coupled, the Congo 3.8 to 4.1 against 4.4. A mend that only dries the land worsens it.
+- **Dry seasons are not dry** (fault 22). India's winter gets 1.6 to 2.0 mm/day against
+  0.4, South-East Asia's 2.6 to 3.5 against 1.1, northern Australia's dry season 0.8 to
+  1.1 against 0.07. The Sahel's rains begin three months early. Western and boreal North
+  America get 2.5 times the observed rain from December to March.
+- **The soil's store empties in the tropical dry season.** The Congo's soil falls from 80%
+  of its 150 kg/m² to 9 to 14%, and 91 to 93% of its rain evaporates. So the biome rule
+  finds no rainforest where the rain is near the observed (O-104, O-31).
+- **Snow.** The northern land's snow outside Greenland covers 38 to 39 million km² at its
+  peak and 1 million at its least. No record of snow cover is held to judge it by.
+
 ## Statistics and classification
 
 ### O-94: Model months are not calendar months
