@@ -77,6 +77,20 @@
 //!   downstream links and by the receivers alone.
 //! - [`Routing::flooded`]: the lake a pit holds when full to its spill height.
 //!
+//! # Hollows
+//!
+//! [`Hollows`] holds the pits' depressions as a forest: which hollows become
+//! one body of water when the level rises over the saddle between them.
+//!
+//! - Leaves are the pits. Saddles join the grounds draining to different pits
+//!   (or to the sea) in increasing height; a hollow joined to the sea's
+//!   ground is a root.
+//! - A join of hollows meeting through cells at exactly one height is
+//!   degenerate: its floor is its top.
+//! - [`Hollows::fill`] gives the steady state of standing water for a supply
+//!   and a loss per cell: which hollows hold water, to what level, what each
+//!   loses and where each overflows ([`Fill`], [`Pool`]).
+//!
 //! The routing is serial and deterministic: no recursion, no unordered maps.
 //!
 //! Barnes, R., Lehman, C., Mulla, D. (2014). Priority-flood: An optimal
@@ -88,6 +102,9 @@ use std::collections::{BinaryHeap, VecDeque};
 
 use fms_grid::spherical::arc_length;
 use fms_grid::{CellId, SphereMesh};
+
+mod hollows;
+pub use hollows::{Fill, Hollow, Hollows, Pool, Way};
 
 /// No cell: the parent of an outlet, the receiver of an outlet or a pit, the
 /// rank of an outlet never visited, the pit index of a cell that is no pit.
@@ -599,4 +616,4 @@ fn overflow(h: &[f64], outlet: &[bool], parent: &[CellId], pit: CellId) -> Pit {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

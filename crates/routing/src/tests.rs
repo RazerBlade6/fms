@@ -11,10 +11,10 @@ use super::{NONE, Routing};
 // Helpers.
 
 /// SplitMix64: a small seeded generator, the same on every platform.
-struct SplitMix(u64);
+pub(crate) struct SplitMix(pub(crate) u64);
 
 impl SplitMix {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -23,12 +23,12 @@ impl SplitMix {
     }
 
     /// Uniform on [0, 1).
-    fn unit(&mut self) -> f64 {
+    pub(crate) fn unit(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
 }
 
-fn of_centres(mesh: &SphereMesh, g: impl Fn(f64, f64, f64) -> f64) -> Vec<f64> {
+pub(crate) fn of_centres(mesh: &SphereMesh, g: impl Fn(f64, f64, f64) -> f64) -> Vec<f64> {
     mesh.cell_centers()
         .iter()
         .map(|p| g(p.x, p.y, p.z))
@@ -36,19 +36,19 @@ fn of_centres(mesh: &SphereMesh, g: impl Fn(f64, f64, f64) -> f64) -> Vec<f64> {
 }
 
 /// A smooth field of a few thousand metres.
-fn smooth(x: f64, y: f64, z: f64) -> f64 {
+pub(crate) fn smooth(x: f64, y: f64, z: f64) -> f64 {
     1500.0 * fms_math::sin(2.0 * x + 1.0 - y) * fms_math::cos(3.0 * z)
         + 700.0 * fms_math::sin(5.0 * y + 2.0 * z)
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Heights {
+pub(crate) enum Heights {
     SmoothAndNoise,
     Noise,
     Quantised,
 }
 
-fn heights(mesh: &SphereMesh, kind: Heights, seed: u64) -> Vec<f64> {
+pub(crate) fn heights(mesh: &SphereMesh, kind: Heights, seed: u64) -> Vec<f64> {
     let mut rng = SplitMix(seed);
     let base = of_centres(mesh, smooth);
     match kind {
@@ -64,7 +64,7 @@ fn heights(mesh: &SphereMesh, kind: Heights, seed: u64) -> Vec<f64> {
 }
 
 /// A field quantised to 256 levels over its range, 10 m apart.
-fn quantise(field: &[f64]) -> Vec<f64> {
+pub(crate) fn quantise(field: &[f64]) -> Vec<f64> {
     let lo = field.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = field.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     field
@@ -77,13 +77,13 @@ fn quantise(field: &[f64]) -> Vec<f64> {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Outlets {
+pub(crate) enum Outlets {
     Patches,
     OneCell,
     None,
 }
 
-fn outlets(mesh: &SphereMesh, kind: Outlets) -> Vec<bool> {
+pub(crate) fn outlets(mesh: &SphereMesh, kind: Outlets) -> Vec<bool> {
     let n = mesh.n_cells();
     match kind {
         Outlets::Patches => {
@@ -101,7 +101,7 @@ fn outlets(mesh: &SphereMesh, kind: Outlets) -> Vec<bool> {
 }
 
 /// Graph distance from a set of cells, by breadth-first search.
-fn graph_distance(mesh: &SphereMesh, from: &[bool]) -> Vec<u32> {
+pub(crate) fn graph_distance(mesh: &SphereMesh, from: &[bool]) -> Vec<u32> {
     let n = mesh.n_cells();
     let mut d = vec![u32::MAX; n];
     let mut queue = VecDeque::new();
@@ -123,12 +123,12 @@ fn graph_distance(mesh: &SphereMesh, from: &[bool]) -> Vec<u32> {
 }
 
 /// The slope from `c` down to `m`, computed as the routing computes it.
-fn slope(mesh: &SphereMesh, h: &[f64], c: CellId, m: CellId) -> f64 {
+pub(crate) fn slope(mesh: &SphereMesh, h: &[f64], c: CellId, m: CellId) -> f64 {
     let p = mesh.cell_centers();
     (h[c as usize] - h[m as usize]) / arc_length(p[c as usize], p[m as usize])
 }
 
-fn relative_gap(a: f64, b: f64) -> f64 {
+pub(crate) fn relative_gap(a: f64, b: f64) -> f64 {
     (a - b).abs() / a.abs().max(b.abs()).max(f64::MIN_POSITIVE)
 }
 
@@ -184,7 +184,7 @@ fn plain_fill(mesh: &SphereMesh, h: &[f64], outlet: &[bool]) -> Vec<f64> {
 }
 
 /// Every property of the design, checked on one routed world.
-fn check(mesh: &SphereMesh, heights: &[f64], given: &[bool], r: &Routing) {
+pub(crate) fn check(mesh: &SphereMesh, heights: &[f64], given: &[bool], r: &Routing) {
     let n = mesh.n_cells();
     let h: Vec<f64> = heights.iter().map(|x| x + 0.0).collect();
 
@@ -509,13 +509,13 @@ fn check(mesh: &SphereMesh, heights: &[f64], given: &[bool], r: &Routing) {
     assert_eq!(bits(&again.level), bits(&r.level));
 }
 
-fn route(mesh: &SphereMesh, h: &[f64], outlet: &[bool]) -> Routing {
+pub(crate) fn route(mesh: &SphereMesh, h: &[f64], outlet: &[bool]) -> Routing {
     let r = Routing::new(mesh, h, outlet);
     check(mesh, h, outlet, &r);
     r
 }
 
-fn cell_nearest(mesh: &SphereMesh, x: f64, y: f64, z: f64) -> CellId {
+pub(crate) fn cell_nearest(mesh: &SphereMesh, x: f64, y: f64, z: f64) -> CellId {
     let p = mesh.cell_centers();
     let mut best = 0;
     for c in 1..p.len() {
@@ -528,7 +528,7 @@ fn cell_nearest(mesh: &SphereMesh, x: f64, y: f64, z: f64) -> CellId {
 }
 
 /// Graph distance from one cell.
-fn rings(mesh: &SphereMesh, from: CellId) -> Vec<u32> {
+pub(crate) fn rings(mesh: &SphereMesh, from: CellId) -> Vec<u32> {
     let mut mask = vec![false; mesh.n_cells()];
     mask[from as usize] = true;
     graph_distance(mesh, &mask)
@@ -933,7 +933,7 @@ fn too_few_outlet_flags_panic() {
 // Swapped hemispheres.
 
 /// The antipodal map p → −p as a permutation of the cells, to 1e-9.
-fn antipodes(mesh: &SphereMesh) -> Vec<CellId> {
+pub(crate) fn antipodes(mesh: &SphereMesh) -> Vec<CellId> {
     let p = mesh.cell_centers();
     let n = p.len();
     let mut image = vec![NONE; n];
@@ -1044,7 +1044,7 @@ fn swapped_hemispheres_give_the_swapped_routing() {
 // ---------------------------------------------------------------------------
 // The pinned result.
 
-fn hash(words: impl IntoIterator<Item = u64>) -> u64 {
+pub(crate) fn hash(words: impl IntoIterator<Item = u64>) -> u64 {
     words.into_iter().fold(0xcbf2_9ce4_8422_2325u64, |h, w| {
         (h ^ w).wrapping_mul(0x0100_0000_01b3)
     })
