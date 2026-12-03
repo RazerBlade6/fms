@@ -444,7 +444,7 @@ fn with_the_sea_fixed_a_shorter_day_narrows_and_weakens_the_hadley_cells() {
 }
 
 #[test]
-#[ignore = "slow: two runs of twelve model years at 2,562 cells, together (27–80 minutes); run with --ignored"]
+#[ignore = "slow: two runs of twelve model years at 2,562 cells, together (18–80 minutes); run with --ignored"]
 fn a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies() {
     // A 12-hour day in a year of the same length in seconds, and the
     // reference on the same grid. 642 cells don't resolve the storms of the

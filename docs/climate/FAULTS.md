@@ -63,11 +63,12 @@ mechanisms stay off by default until adopted.
   Outside the exit rule; the references disagree.
 - **22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia.** Open,
   without a cause.
-- **23. The land's seasons are too flat: winters too mild, by 6 to 11 K in North
-  America.** Open, without a cause.
+- **23. The land's seasons are too flat: winters too mild, by 6 to 10 K in North
+  America.** Open; the winter's pressure pattern is wrong, its root not traced.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
   seed.
-- **25. The surface air temperature is not a 2 m temperature.** A diagnostic; open.
+- **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
+  surface's exchange feels.
 
 ## The faults
 
@@ -476,9 +477,32 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   1 to 2 K too cold.
 - **In classes:** temperate where cold is observed. Cfb for Dfb on 5% of Europe, Cfa for
   Dfa on 3% of North America; cold classes cover 51% of Europe against 69%.
-- **Cause:** not traced. Candidates: the lowered barriers (the Rockies' crest is 1,620 m
-  against 2,520 m, O-30); snow on a one-metre slab of soil; the air temperature's
-  diagnostic (fault 25).
+- **Traced (2026-12-03, the sea prescribed unless said):**
+  - **The warmth is the skin's too.** Boreal Canada's skin is 8 to 9 K too warm in winter
+    at 2,562 cells. The diagnostic (fault 25) adds 1.5 K to the air's there, 2 K in
+    Eurasia, and 5 to 7 K in East Siberia, whose skin is not too warm.
+  - **The winter's pressure pattern is wrong** in each of six winters looked at, on both
+    grids and with either sea. Western Canada is 8 to 13 hPa too low, the Aleutian low 3
+    to 9 hPa and the Icelandic low 5 to 11 hPa too shallow, the Siberian high 3 to 10 hPa
+    too strong.
+  - **Pacific air crosses the continent.** The surface wind over western Canada is 3 to
+    4 m/s from the west against 0.6. At 45° to 60° N the winter's zonal-mean wind is
+    2.8 m/s against 1.4 (coupled). Canada's and the interior's winter precipitation is
+    twice the observed.
+  - **No winter inversion.** At 60° to 70° N the bottom layer is 1.4 K colder than the
+    skin where it is observed 4.3 K warmer (coupled, zonal means against NCEP and ERA5).
+    The bottom layer itself is 3 to 5 K too cold at 50° to 70° N in winter.
+- **Tested:**
+  - **The barrier is a part of it.** With no smoothing the Rockies' crest rises from
+    1,620 to 1,940 m at 10,242 cells (ERA5: 2,520 m). Boreal Canada's winter excess falls
+    from 8.4 to 9.1 K to 6.0 K and the interior's from 7.3 to 6.4 K. At 2,562 cells
+    (1,240 to 1,710 m) both fall by 1 to 2 K. The pressure pattern stays.
+  - **The soil's slab is not.** At 0.3 m in place of 1 m nothing moves.
+  - **The surface air's profile** at 2 K/km in place of 6.5 takes 2 to 3 K off the air's
+    excess, mostly as the diagnostic's own shift. It deepens Canada's low to 11 hPa and
+    raises the globe's rain from 3.18 to 3.41 mm/day.
+- **Cause:** the winter's circulation; its root is not traced. The northern jet stands 7°
+  to 10° too far north (fault 5).
 - **State:** open.
 - **Entries:** O-112, O-114.
 
@@ -505,7 +529,14 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   skin over Antarctica, 2.8 K over Greenland and under 1 K over Canada in winter.
 - **Against ERA5's 2 m temperature:** Antarctica's air is 13 K too warm, where its skin is
   6 K too warm (fault 1).
-- **What reads it:** the monthly normals, and so the Köppen classes and the biomes. The
-  scorecard reads the skin.
-- **State:** open. How much of fault 23 it holds is not measured.
+- **Its excess in winter** (the air's gap from the skin, less ERA5's): 1.5 K over North
+  America, 2 K over Eurasia at 48° to 58° N, 5 to 7 K over East Siberia, 7 K over
+  Greenland, 10 to 13 K over Antarctica. In summer it is under 0.5 K in mid-latitudes, 2 K
+  over the Sahara and 2.4 K over Antarctica.
+- **Why:** the model holds no inversion to bring down (fault 23), and the rule assumes a
+  convective layer in any case.
+- **What reads it:** the monthly normals, and so the Köppen classes and the biomes; and
+  the surface's exchange of heat. The scorecard reads the skin.
+- **State:** open. A 2 m temperature diagnosed for the maps alone would not change a run;
+  a change to what the exchange feels would.
 - **Entries:** O-114.

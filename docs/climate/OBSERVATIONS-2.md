@@ -141,8 +141,8 @@ Fault 24._
 ### O-114: Gaps beside the rain's amount and the high ground: candidates for step 7
 
 _Open; gathered on 2026-12-03 before step 7's week, against ERA5: the coupled figures are
-the reference run's, the prescribed sea's from three-year normals. None is traced to a
-cause._
+the reference run's, the prescribed sea's from three-year normals. The first two were
+traced that day (faults 23 and 25); the others are not._
 
 - **Continental winters are too mild, most of all in North America** (fault 23).
   - East of the Rockies at 42° to 52° N the coldest month is 6 to 10 K too warm coupled
@@ -150,9 +150,10 @@ cause._
   - Across Eurasia at 48° to 58° N the excess grows eastward to 5.4 K at 50° to 90° E.
   - Boreal Canada's yearly range is 21 to 24 K against 34. No land has a month under
     −38 °C, where ERA5 has 0.4% of it.
-  - Candidates: the barrier the air meets (the Rockies' crest is 1,620 m in the model
-    against 2,520 m in ERA5, the Andes' 1,570 m against 3,800 m, O-30); snow that lies on
-    a one-metre slab of soil and does not shield the skin from it; the diagnostic below.
+  - Traced: the winter's pressure pattern is wrong, with a low over western Canada and
+    Pacific air crossing the continent; the barrier's height is a part (the Rockies' crest
+    is 1,620 m in the model against 2,520 m in ERA5, the Andes' 1,570 m against 3,800 m,
+    O-30); the soil's slab is not. The pattern's root is open (fault 23).
 - **The surface air temperature is not a 2 m temperature** (fault 25). It is the lowest
   layer's mean brought down the convective lapse rate, whatever the air's stability.
   - It stands 9 to 10 K above the skin over Antarctica for most of the year, 7 to 8 K over
@@ -496,6 +497,15 @@ _Open for steps 5 to 7; the Köppen map measured at step 3.4._
   without their heights. Over 3,000 m ERA5 agrees with it on 13% of the land by class and
   26% by first letter. On Tibet it has no tundra where ERA5 has 73%: no run can score
   there.
+
+### O-115: A run with no unresolved wind over land stops at its first step
+
+_Open; found on 2026-12-03 in a sensitivity run._
+
+- `surface_layer.calm_over_land = 0`, a value its description allows, stops a run from a
+  cold start within seconds: the air starts at rest, the exchange's speed is then zero
+  over land, and a bound is asked of a number that is not one.
+- No default is touched. A floor on the exchange's speed would mend it.
 
 ### O-106: The time-boxed week can reopen the tuning loop
 
