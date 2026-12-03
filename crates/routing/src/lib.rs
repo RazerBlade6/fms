@@ -36,21 +36,34 @@
 //!
 //! # Descent, on the real heights
 //!
-//! Each land cell gets one `receiver`, by the first rule that applies:
+//! Each land cell gets one `receiver`:
 //!
 //! 1. A coastal cell (one with an outlet neighbour) drains to its parent: its
 //!    lowest-index outlet neighbour.
-//! 2. Else, to its steepest lower neighbour (height drop over arc length);
-//!    among exactly equal slopes, the one of lowest rank.
-//! 3. Else, if its parent is exactly as high, to its parent (a flat).
-//! 4. Else it is a pit, with no receiver.
+//! 2. Else, a cell with a strictly lower neighbour drains to its steepest one
+//!    (height drop over arc length); among exactly equal slopes, the one of
+//!    lowest rank.
+//!
+//! The cells left have no lower neighbour. A cell's plateau is the connected
+//! set of land cells of exactly its height; its exits are its cells that rules
+//! 1 and 2 gave a receiver.
+//!
+//! 3. A plateau with an exit drains across itself to its exits: a
+//!    breadth-first search inside the plateau from the exits in increasing
+//!    rank, neighbours in the mesh's order; a cell's receiver is the cell that
+//!    first reached it.
+//! 4. A plateau with no exit is a floor and holds one pit, with no receiver:
+//!    its cell of lowest rank. The rest of the floor drains to it by the same
+//!    search from that cell. A cell with no lower and no equal neighbour is a
+//!    floor of one.
 //!
 //! Receivers alone form a forest whose roots are outlets and pits.
 //!
 //! # Pits
 //!
-//! - From a pit, the walk up the flood's parents stops at the sill: the first
-//!   cell after the pit whose parent is an outlet or strictly lower.
+//! - A pit's parent is strictly higher. From a pit, the walk up the flood's
+//!   parents stops at the sill: the first cell after the pit whose parent is
+//!   an outlet or strictly lower.
 //! - The sill's parent is the pit's target, and the sill's height its spill
 //!   height. Water leaving a pit goes to its target.
 //! - [`Routing::downstream`] is the receiver, or a pit's target. It is acyclic
@@ -211,13 +224,8 @@ impl Routing {
         }
 
         let (parent, rank, level) = flood(mesh, &h, &outlet);
-        let receiver = descend(mesh, &h, &outlet, &parent, &rank);
+        let (receiver, pit_cells) = descend(mesh, &h, &outlet, &parent, &rank);
 
-        // The pits, in rank order of their cells.
-        let mut pit_cells: Vec<CellId> = (0..n as CellId)
-            .filter(|&c| !outlet[c as usize] && receiver[c as usize] == NONE)
-            .collect();
-        pit_cells.sort_unstable_by_key(|&c| rank[c as usize]);
         let mut pit_at = vec![NONE; n];
         let mut pits = Vec::with_capacity(pit_cells.len());
         for (i, &p) in pit_cells.iter().enumerate() {
@@ -472,14 +480,15 @@ fn flood(mesh: &SphereMesh, h: &[f64], outlet: &[bool]) -> (Vec<CellId>, Vec<u32
     (parent, rank, level)
 }
 
-/// One receiver per land cell, on the real heights.
+/// One receiver per land cell, on the real heights, and the pits in rank
+/// order of their cells.
 fn descend(
     mesh: &SphereMesh,
     h: &[f64],
     outlet: &[bool],
     parent: &[CellId],
     rank: &[u32],
-) -> Vec<CellId> {
+) -> (Vec<CellId>, Vec<CellId>) {
     let n = h.len();
     let centers = mesh.cell_centers();
     let mut receiver = vec![NONE; n];
@@ -509,15 +518,63 @@ fn descend(
                 }
             }
         }
-        if best != NONE {
-            receiver[c] = best;
-        } else if h[parent[c] as usize] == h[c] {
-            // 3. A flat: the parent.
-            receiver[c] = parent[c];
-        }
-        // 4. Otherwise a pit: no receiver.
+        receiver[c] = best;
     }
-    receiver
+
+    // The land cells in rank order.
+    let mut by_rank = vec![NONE; n];
+    for c in 0..n {
+        if !outlet[c] {
+            by_rank[rank[c] as usize] = c as CellId;
+        }
+    }
+    by_rank.retain(|&c| c != NONE);
+
+    // 3. Plateaus with exits: a breadth-first search inside each plateau from
+    // its exits in increasing rank. Plateaus are disjoint, so one FIFO queue
+    // seeded with every exit in rank order keeps each plateau's own order.
+    let mut reached: Vec<bool> = (0..n).map(|c| outlet[c] || receiver[c] != NONE).collect();
+    let mut queue = VecDeque::new();
+    for &c in &by_rank {
+        if receiver[c as usize] != NONE {
+            queue.push_back(c);
+        }
+    }
+    spread(mesh, h, &mut queue, &mut reached, &mut receiver);
+
+    // 4. Floors, plateaus with no exit: one pit each, the floor's cell of
+    // lowest rank, which the rest of the floor drains to.
+    let mut pits = Vec::new();
+    for &c in &by_rank {
+        if !reached[c as usize] {
+            reached[c as usize] = true;
+            pits.push(c);
+            queue.push_back(c);
+            spread(mesh, h, &mut queue, &mut reached, &mut receiver);
+        }
+    }
+    (receiver, pits)
+}
+
+/// Breadth-first search across plateaus: each cell not yet reached, of
+/// exactly the height of the cell that first reaches it, drains to that cell.
+fn spread(
+    mesh: &SphereMesh,
+    h: &[f64],
+    queue: &mut VecDeque<CellId>,
+    reached: &mut [bool],
+    receiver: &mut [CellId],
+) {
+    while let Some(c) = queue.pop_front() {
+        for &m in mesh.cell_neighbors(c) {
+            let mi = m as usize;
+            if !reached[mi] && h[mi] == h[c as usize] {
+                reached[mi] = true;
+                receiver[mi] = c;
+                queue.push_back(m);
+            }
+        }
+    }
 }
 
 /// Where a pit overflows: up the flood's parents to the sill.

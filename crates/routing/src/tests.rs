@@ -288,18 +288,20 @@ fn check(mesh: &SphereMesh, heights: &[f64], given: &[bool], r: &Routing) {
                 );
             }
             assert_eq!(r.pit_at[ci], NONE);
-        } else if h[r.parent[ci] as usize] == h[ci] {
-            assert_eq!(rec, r.parent[ci], "{c}: a flat");
-            assert_eq!(r.pit_at[ci], NONE);
-        } else {
-            assert!(h[r.parent[ci] as usize] > h[ci]);
-            assert_eq!(rec, NONE, "{c}: a pit");
+        } else if rec == NONE {
+            assert!(h[r.parent[ci] as usize] > h[ci], "{c}: a pit's parent");
             assert_ne!(r.pit_at[ci], NONE);
+        } else {
+            // A flat: the receiver is checked on its plateau below.
+            assert_eq!(h[rec as usize], h[ci], "{c}: a flat");
+            assert_eq!(r.pit_at[ci], NONE);
         }
         if rec != NONE {
             assert!(is_neighbor(c, rec));
             let ri = rec as usize;
-            assert!(out[ri] || h[ri] < h[ci] || (h[ri] == h[ci] && rec == r.parent[ci]));
+            assert!(
+                out[ri] || h[ri] < h[ci] || (h[ri] == h[ci] && lower.is_empty() && !coastal(c))
+            );
         }
     }
     for (c, _) in out.iter().enumerate().filter(|(_, o)| **o) {
@@ -307,6 +309,84 @@ fn check(mesh: &SphereMesh, heights: &[f64], given: &[bool], r: &Routing) {
         assert_eq!(r.pit_at[c], NONE);
     }
 
+    // Plateaus, each searched on its own: the connected land cells of exactly
+    // one height around each cell with no lower neighbour. Its exits are its
+    // coastal cells and its cells with a lower neighbour.
+    let exit = |c: CellId| {
+        coastal(c)
+            || mesh
+                .cell_neighbors(c)
+                .iter()
+                .any(|&m| h[m as usize] < h[c as usize])
+    };
+    let mut plateau = vec![NONE; n];
+    let mut distance = vec![u32::MAX; n];
+    for &c in &land {
+        if exit(c) || plateau[c as usize] != NONE {
+            continue;
+        }
+        let mut cells = vec![c];
+        plateau[c as usize] = c;
+        let mut next = 0;
+        while next < cells.len() {
+            let x = cells[next];
+            next += 1;
+            for &m in mesh.cell_neighbors(x) {
+                let mi = m as usize;
+                if !out[mi] && h[mi] == h[c as usize] && plateau[mi] == NONE {
+                    plateau[mi] = c;
+                    cells.push(m);
+                }
+            }
+        }
+        let mut exits: Vec<CellId> = cells.iter().copied().filter(|&x| exit(x)).collect();
+        exits.sort_unstable_by_key(|&x| r.rank[x as usize]);
+        let pits: Vec<CellId> = cells
+            .iter()
+            .copied()
+            .filter(|&x| r.pit_at[x as usize] != NONE)
+            .collect();
+        let sources = if exits.is_empty() {
+            // A floor: exactly one pit, its cell of lowest rank.
+            let first = *cells.iter().min_by_key(|&&x| r.rank[x as usize]).unwrap();
+            assert_eq!(pits, vec![first], "the floor of {c}");
+            vec![first]
+        } else {
+            assert!(
+                pits.is_empty(),
+                "a pit on the plateau of {c}, which has exits"
+            );
+            exits
+        };
+        let mut queue: VecDeque<CellId> = sources.iter().copied().collect();
+        for &s in &sources {
+            distance[s as usize] = 0;
+        }
+        let mut reached_by: Vec<(CellId, CellId)> = Vec::new();
+        while let Some(x) = queue.pop_front() {
+            for &m in mesh.cell_neighbors(x) {
+                let mi = m as usize;
+                if plateau[mi] == c && distance[mi] == u32::MAX {
+                    distance[mi] = distance[x as usize] + 1;
+                    reached_by.push((m, x));
+                    queue.push_back(m);
+                }
+            }
+        }
+        assert_eq!(reached_by.len() + sources.len(), cells.len());
+        for (m, x) in reached_by {
+            let rec = r.receiver[m as usize];
+            assert_eq!(rec, x, "{m}: the cell that first reached it");
+            assert_eq!(distance[rec as usize] + 1, distance[m as usize]);
+        }
+    }
+    for pit in &r.pits {
+        assert_ne!(
+            plateau[pit.cell as usize], NONE,
+            "{}: a pit off a floor",
+            pit.cell
+        );
+    }
     // Pits.
     assert_eq!(
         r.pit_at.iter().filter(|&&i| i != NONE).count(),
@@ -664,6 +744,67 @@ fn nested_depressions_spill_from_the_inner_into_the_outer_and_out() {
         .filter(|&c| ring[c as usize] <= 4)
         .collect();
     assert_eq!(outer_lake, bowl);
+}
+
+#[test]
+fn a_terraced_bowl_has_one_pit_on_its_floor() {
+    // Rings around a centre: a floor of two rings at 100 m, two terraces two
+    // rings wide at 200 and 300 m, a rim at 1000 m with a notch at 500 m.
+    // The flood enters over the notch and comes down onto each terrace from
+    // above, so no terrace may hold a pit.
+    let mesh = SphereMesh::geodesic(16);
+    let n = mesh.n_cells();
+    let p = mesh.cell_centers();
+    let centre = cell_nearest(&mesh, 0.3, 0.4, 0.866);
+    let q = -p[centre as usize];
+    let ring = rings(&mesh, centre);
+    let notch = (0..n).find(|&c| ring[c] == 6).unwrap() as CellId;
+    let outlet: Vec<bool> = p.iter().map(|&c| arc_length(c, q) < 0.5).collect();
+    let h: Vec<f64> = (0..n)
+        .map(|c| match ring[c] {
+            0..=1 => 100.0,
+            2..=3 => 200.0,
+            4..=5 => 300.0,
+            6 if c as CellId == notch => 500.0,
+            6 => 1000.0,
+            _ => 400.0 * arc_length(p[c], q) / PI,
+        })
+        .collect();
+    assert!(!(0..n).any(|c| outlet[c] && ring[c] <= 7));
+    let r = route(&mesh, &h, &outlet);
+
+    assert_eq!(r.pits.len(), 1);
+    let pit = &r.pits[0];
+    assert!(ring[pit.cell as usize] <= 1);
+    assert_eq!(pit.sill, notch);
+    assert_eq!(pit.spill_height, 500.0);
+    // Each terrace's outer ring drains across it to its inner ring, and the
+    // inner ring down to the next.
+    for c in 0..n {
+        let rec = r.receiver[c];
+        match ring[c] {
+            3 | 5 => assert_eq!(ring[rec as usize] + 1, ring[c], "{c}"),
+            2 | 4 => {
+                assert_eq!(ring[rec as usize] + 1, ring[c], "{c}");
+                assert!(h[rec as usize] < h[c]);
+            }
+            _ => {}
+        }
+    }
+    // Everything in the bowl reaches the pit.
+    let source: Vec<f64> = ring
+        .iter()
+        .map(|&k| if k <= 5 { 1.0 } else { 0.0 })
+        .collect();
+    let acc = r.accumulate(&source);
+    let bowl = ring.iter().filter(|&&k| k <= 5).count();
+    assert_eq!(acc[pit.cell as usize], bowl as f64);
+    let roots = r.roots();
+    assert!(
+        (0..n)
+            .filter(|&c| ring[c] <= 5)
+            .all(|c| roots[c] == pit.cell)
+    );
 }
 
 // 5.
