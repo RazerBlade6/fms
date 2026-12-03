@@ -886,7 +886,7 @@ ignored at outlets.
   - One child full: it overflows into the other child, which is then settled with that
     water. If that child is full too, see the next case.
   - Both children full: if their excesses together are above 0 and the join is not
-    degenerate, the join is a pool in part, and the excesses fill its own range. If they
+    degenerate, the join is a pool below its top, and the excesses fill its own range. If they
     are 0, or the join is degenerate, each child overflows by its own `entry`.
   - Neither full: the children are settled on their own.
 - **Degenerate join**: it has no range of its own to fill, so it never becomes a pool.
@@ -896,13 +896,17 @@ ignored at outlets.
 - **Order of trees**: settled in the reverse of the order their roots were linked to the
   sea, so a tree's overflow reaches the tree it enters before that tree is settled. The
   settling runs on an explicit stack.
-- **Pools**: every full hollow that is not degenerate is one pool at its `top`. A
-  hollow that is not full and holds water is a pool too, at a level below its top.
+- **Pools**: the bodies of standing water.
+  - **Full**: a full hollow is one pool at its `top`, unless it is a degenerate join or
+    lies inside a larger body: a parent that is full and not degenerate, or one that
+    holds water in its own range.
+  - **Not full**: a hollow with water in its own range is a pool below its top: a leaf
+    with water, or a join whose children are both full with excess above 0.
   - Its wet cells are each descendant hollow's own cells, children before parents, then
     its own.
-  - **Not full**: its water is spent on its own cells in their order. The cell that
-    spends the last of it is the marginal cell, wet in part. Its `wet` fraction is the
-    water left over its loss, and its height is the level.
+  - **Level when not full**: its water is spent on its own cells in their order. The
+    cell that spends the last of it is the marginal cell, wet in part. Its `wet` fraction
+    is the water left over its loss, and its height is the level.
 - **Per pool**: `area` and `volume` (`Σ wet × area × (level − height)`); `inflow`, the
   water that reaches its pits; `loss`, the capacity when full and the inflow when not;
   `outflow`, `inflow − loss` when full and 0 when not; `into`, the cell the outflow
