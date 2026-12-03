@@ -2010,10 +2010,12 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 .fields
                 .write(open_water_id)
                 .copy_from_slice(&crate::climate_outputs::annual_normal(normals.normals(), k));
-            write_map(
+            // The sea, a climate cell with no land, is drawn as sea.
+            let no_land: Vec<bool> = land.iter().map(|&f| f == 0.0).collect();
+            crate::layered_run::write_land_map(
                 &world,
                 open_water_id.key(),
-                None,
+                &no_land,
                 &out.dir,
                 "ANNUAL MEAN OF THE MONTHLY NORMALS",
                 &args.image,

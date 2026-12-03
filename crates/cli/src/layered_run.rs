@@ -587,6 +587,46 @@ pub fn write_map(
     Ok(())
 }
 
+/// [`write_map`] of a field that holds values only off the sea: the cells
+/// where `sea` is true (one flag per cell of the field's grid) are drawn in
+/// the class maps' sea colour ([`crate::climate_products::SEA_COLOR`]) and
+/// left out of the colour range. Only the map is changed, not the field.
+///
+/// # Panics
+/// If `sea` does not have one flag per cell of the field's grid.
+pub fn write_land_map(
+    world: &World,
+    key: FieldKey,
+    sea: &[bool],
+    dir: &Path,
+    stamp: &str,
+    image: &ImageArgs,
+) -> Result<(), String> {
+    let mut frame = capture(world, key, None);
+    frame.stamp = stamp.into();
+    assert_eq!(frame.view.values.len(), sea.len(), "one sea flag per cell");
+    for (v, &s) in frame.view.values.iter_mut().zip(sea) {
+        if s {
+            *v = f64::NAN;
+        }
+    }
+    let (images, colormap, (w, h)) = paint(world, key, None, std::slice::from_ref(&frame), image);
+    let mut palette = *colormap.palette();
+    palette[crate::colormap::MISSING as usize] = crate::climate_products::SEA_COLOR;
+    let name = world.fields.meta(key).spec.name;
+    let path = dir.join(format!("{name}.png"));
+    write_png(&path, w, h, &images[0], &palette)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let (min, max) = colormap.range();
+    println!(
+        "{name} [{} .. {}] -> {}",
+        format_value(min),
+        format_value(max),
+        path.display()
+    );
+    Ok(())
+}
+
 /// The blow-up dump: `report.txt`, `diagnostics.csv`, and maps of the last
 /// healthy state.
 #[allow(clippy::too_many_arguments)]
@@ -711,5 +751,76 @@ mod tests {
             assert!(dt <= dt_max * (1.0 + 1e-12));
             assert!(n >= MIN_STEPS_PER_DAY);
         }
+    }
+
+    #[test]
+    fn a_land_map_draws_the_sea_as_sea_and_leaves_the_field_alone() {
+        let mut world = World::new(fms_sim::WorldConfig {
+            terrain_frequency: 8,
+            climate_frequency: 4,
+            ..fms_sim::WorldConfig::default()
+        });
+        world.set_idealized_continent();
+        let id = world
+            .fields
+            .register(
+                FieldSpec {
+                    description: "A test field over land",
+                    color_scale: ColorScale::Moisture,
+                    persistent: false,
+                    ..FieldSpec::new("test.over_land", "mm day-1", Location::CLIMATE_CELLS)
+                },
+                0.0,
+            )
+            .unwrap();
+        let land = world.fields.read(world.core.terrain.land_fraction).to_vec();
+        let sea: Vec<bool> = land.iter().map(|&f| f == 0.0).collect();
+        assert!(sea.contains(&true) && sea.contains(&false));
+        // Land from 2 to 3, the sea 0, below the land's range.
+        let values: Vec<f64> = land
+            .iter()
+            .map(|&f| if f == 0.0 { 0.0 } else { 2.0 + f })
+            .collect();
+        world.fields.write(id).copy_from_slice(&values);
+        let dir = std::env::temp_dir().join(format!(
+            "fms-climate-land-map-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        crate::ensure_dir(&dir).unwrap();
+        let image = ImageArgs {
+            width: 64,
+            range: None,
+            out_dir: dir.clone(),
+            smooth: false,
+            vectors: None,
+            no_arrows: false,
+            arrow_spacing: 28,
+        };
+        write_land_map(&world, id.key(), &sea, &dir, "TEST", &image).unwrap();
+        let decoder = png::Decoder::new(std::io::BufReader::new(
+            std::fs::File::open(dir.join("test.over_land.png")).unwrap(),
+        ));
+        let mut reader = decoder.read_info().unwrap();
+        let palette = reader.info().palette.as_ref().unwrap().to_vec();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut pixels).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let missing = crate::colormap::MISSING as usize;
+        assert_eq!(
+            palette[3 * missing..3 * missing + 3],
+            crate::climate_products::SEA_COLOR
+        );
+        // Each map pixel: the sea's index exactly where its cell is sea.
+        let raster = crate::render::CellRaster::new(&world.climate, 64, false);
+        for (i, &px) in pixels[..raster.width * raster.height].iter().enumerate() {
+            let c = raster.main_cell(i) as usize;
+            assert_eq!(px as usize == missing, sea[c], "pixel {i}");
+        }
+        // The field is left as it was written.
+        assert_eq!(world.fields.read(id).to_vec(), values);
     }
 }
