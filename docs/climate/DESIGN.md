@@ -65,6 +65,9 @@ Only insolation runs through the scheduler so far. The climate run steps
 
 - Heightmaps resample onto the fine grid as area-weighted means. Each climate cell gets
   the mean and spread of surface height, the mean slope and the land fraction.
+- The drainage's lows read the file again with blocks reduced by their minimum
+  (`Reduce::Min`) and take each cell's lowest pixel (`resample_low`, turned as the
+  terrain is); see Drainage.
 - The world's sea level `L` is subtracted from the terrain's heights, so
   `terrain.elevation` is the height above sea level. It applies to a heightmap, the
   idealized continent and the blank ocean alike. The default 0 subtracts nothing.
@@ -842,11 +845,30 @@ Routing takes about 0.03 s for 256,002 cells, on one thread.
 
 ## Drainage (`fms-hydro`, `fms-sim`)
 
-`Drainage::new(mesh, elevation, sea, cell_areas)` is a world's drainage network from its
-terrain and sea mask alone: no model run and no water. It routes the terrain cells' mean
-heights with `fms-routing`, the sea as the outlets. Every hollow is taken as full and
+`Drainage::new(mesh, heights, sea, cell_areas)` is a world's drainage network from its
+terrain and sea mask alone: no model run and no water. It routes the terrain cells'
+routing heights with `fms-routing`, the sea as the outlets. Every hollow is taken as full and
 overflowing, so a pit's water goes on to its target and every land cell reaches the sea.
 Lakes and closed basins come later.
+
+**Routing height.** Each terrain cell's lowest point by default (`--routing-height low`),
+its mean (`mean`) as the option.
+
+- **Why**: a mean buries a gorge narrower than a cell; a low follows the valley floor and
+  loses a ridge inside one cell (O-116 has the measurements).
+- **Lows** (`World::terrain_lows`): the world remembers its heightmap's file, PNG range and
+  turn, and reads it a second time.
+  - Blocks of pixels are reduced by their minimum while reading (`Reduce::Min`, not the
+    mean).
+  - Each cell takes the lowest pixel it contains (`resample_low`, `resample_low_turned`),
+    the same assignment of pixels to cells as the mean. A cell with no pixel centre takes
+    the bilinear sample at its centre.
+  - The sea level is subtracted. Nothing is clamped: a land cell that holds some sea has
+    a negative low.
+- **No finer terrain**: the continent, a blank ocean and heights set directly have lows
+  equal to their elevations.
+- **Unchanged**: the sea mask, the cell areas and every field are those of the mean
+  elevation. `build` routes the elevation; `build_on` routes given heights.
 
 **`Drainage`.**
 
@@ -873,16 +895,19 @@ cell; its neighbours are the mouths.
 terrain cells, not saved:
 
 - **`hydro.drainage_area`** (m²): `area` at land; 0 at sea.
-- **`hydro.fill_depth`** (m): `level − elevation` at a land cell below its filled level;
+- **`hydro.fill_depth`** (m): `level − routing height` at a land cell below its filled level;
   0 at sea and elsewhere.
 
 **`fms-climate drainage`** builds a world, routes it and writes `<out-dir>/drainage/`.
 Tables use seven significant digits, areas in km².
 
-- **`summary.txt`** (also printed): the cells and land; the pits and the share of land
+- **`summary.txt`** (also printed): the cells and land; the routing height (with `low`:
+  the land cells whose low is more than 1 m below their mean, the largest difference and
+  the land cells with a low below sea level); the pits and the share of land
   below its filled level; the basins; the largest basins and the largest hollows (the
   area flooded when full to the spill height), `--largest` rows each; the build time.
-- **`drainage.csv`**: one row per land cell:
+- **`drainage.csv`**: one row per land cell, `height_m` and `level_m` on the routing
+  height:
   `cell,latitude_deg,longitude_deg,area_km2,height_m,level_m,downstream,drainage_area_km2,mouth,pit`.
 - **`basins.csv`**: `basin,mouth,latitude_deg,longitude_deg,area_km2,cells`, at the
   mouth's centre.
@@ -907,7 +932,7 @@ Tables use seven significant digits, areas in km².
 - **Printed**: per river, the areas at the station and the mouth with their ratios (model
   over paper) and the largest area within the radius. Rivers that share a model mouth
   are flagged `shared` and listed; ratios outside 0.67 to 1.5 are flagged `off`. The end
-  counts the station ratios within 20% and within 50%.
+  counts the station ratios and the mouth ratios within 20% and within 50%.
 - **Scores on Earth**: O-116 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
 
 ## Observed climate (`observed`)

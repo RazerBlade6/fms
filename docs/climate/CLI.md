@@ -249,12 +249,13 @@ percentile of magnitude with the legend giving the largest value), `gyre_vertice
 
 ### Drainage
 
-`fms-climate drainage` routes the world's terrain cells' mean heights to the sea and
-writes the drainage network. Every hollow is taken as full and overflowing; it runs no
+`fms-climate drainage` routes the world's terrain cells to the sea, at each cell's lowest
+point or its mean height, and writes the drainage network. Every hollow is taken as full and overflowing; it runs no
 model and holds no water.
 
 | Option | Default | Meaning |
 |---|---|---|
+| `--routing-height HEIGHT` | `low` | Each cell's routed height: `low` (its lowest heightmap pixel) or `mean` (its elevation) |
 | `--river-area KM2` | 25000 | Land cells draining at least this area (km²) are drawn as rivers; for the map only |
 | `--largest N` | 20 | Rows in the summary's lists of the largest basins and hollows (the tables hold all) |
 
@@ -262,20 +263,21 @@ It takes the [options for every world](#options-for-every-world) and the
 [image options](#images) `--width`, `--out-dir`, and for the fill depth's map `--range`
 and `--smooth`; the arrow options are not used. Outputs in `output/drainage/`:
 
-- `summary.txt` (also printed): cells, land, pits, the share of land below its filled
+- `summary.txt` (also printed): cells, land, the routing height, pits, the share of land below its filled
   level, basins, the largest basins and hollows, the build time;
-- `drainage.csv`: one row per land cell, with its height, filled level, next cell, land
+- `drainage.csv`: one row per land cell, with its routing height, filled level, next cell, land
   area draining through it, basin mouth and whether it is a pit;
 - `basins.csv`: every basin, largest first, at its mouth; `pits.csv`: every pit, with its
-  sill, target and the lake it holds when full;
+  sill, target and the lake it holds when full, on the routing height;
 - `drainage.area.png`: the drainage area (logarithmic) with rivers, and in red the
   overflow of each pit; `hydro.fill_depth.png`: how far each land cell lies below its
-  filled level.
+  filled level (from the routing height).
 
 Earth's largest rivers are compared with Dai and Trenberth's (2002) Table 2 by
 `python3 -I scripts/river_basins.py output/drainage/drainage.csv [--radius KM]` (150 km by
 default). It prints, per river, the model's drainage area at the station and at the
-mouth against the paper's, and asserts nothing; `--self-test` checks the script.
+mouth against the paper's, counts the station and mouth ratios within 20% and 50%, and
+asserts nothing; `--self-test` checks the script.
 
 ### Shallow-water test cases
 
