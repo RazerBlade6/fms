@@ -1950,11 +1950,17 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &routed.description(),
         )?);
         let runoff = world.fields.read(discharge_fields.runoff).to_vec();
+        let ice: Vec<bool> = terrain
+            .biome
+            .iter()
+            .map(|&b| b == fms_climatology::biome::Biome::Ice.index())
+            .collect();
         crate::rivers::write(
             &world,
             &drainage,
             &discharge,
             &runoff,
+            &ice,
             args.river_flow,
             &out.dir,
             &args.image,

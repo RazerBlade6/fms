@@ -452,7 +452,7 @@ fn check_rivers(summary: &str, rivers: &Path) {
     let reader = png::Decoder::new(std::io::BufReader::new(file))
         .read_info()
         .unwrap();
-    assert_eq!((reader.info().width, reader.info().height), (32, 16 + 64));
+    assert_eq!((reader.info().width, reader.info().height), (32, 16 + 44));
 
     // The pinned rivers of this run, taken when the rivers were extracted
     // (M3 step 5.5). Re-pinned only when the model's physics, the routing,
