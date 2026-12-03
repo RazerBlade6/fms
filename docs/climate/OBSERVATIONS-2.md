@@ -40,12 +40,19 @@ the regions' figures and the prescribed sea's are from three-year normals._
 - Cause of the wet deserts, untested: one albedo for all land. Albedo by vegetation is the
   first slice of the stretch item.
 
-### O-91: Rivers will carry about half the observed water
+### O-91: Rivers carry less water than observed, and the Amazon a third
 
-_Watching; step 5 measures it; a candidate for step 7's week. Faults 3 and 8._
+_Open; measured at step 5.4 on one year of normals after the reference run (10,242 cells,
+coupled); a candidate for step 7's week. Faults 3 and 8._
 
-- Land returns 84% of its rain to the air where 61% is observed (Rodell et al. 2015), so
-  runoff is about 0.43 mm/day against 0.84.
+- The land's runoff is 0.60 mm/day, 32,500 km³ a year: 22% of the land's rain. Dai &
+  Trenberth (2002) give 37,288 km³ a year reaching the sea, 35% of the land's rain. The
+  land's rain is too high and too much of it evaporates.
+- By river, against their flows at the mouth:
+  - The Amazon carries 63,000 m³/s of 210,000, on a basin of the right area.
+  - The Changjiang carries 1.4 times its flow and the Plata 1.06.
+  - The Mississippi carries 1.3 times, with the upper Great Lakes (O-116).
+  - The Niger carries four times, with Lake Chad's overflow and the Sahel's excess rain.
 - A river threshold or a lake rule fitted to the model's Earth would hide this and be
   wrong on every other world. Thresholds come from outside the model's runoff.
 
@@ -353,19 +360,14 @@ tests were re-taken._
   cell shared between two parents would settle them; it is not built.
 - Runs made before the change hold other terrain statistics: on Earth the land fraction of
   299 climate cells differs by up to 0.08 and the mean height of 459 by up to 74 m.
+- A restart file from before the change is refused, its land and sea differing from the
+  run's: the 2,562-cell files of `output/m3-base` among them.
 
 ### O-110: A terrain-grid total counts each climate cell by its children's area
 
-_Watching; steps 5 and 6._
-
-- A terrain cell belongs wholly to one climate cell, so the area of a climate cell's
-  children is not the cell's own: between 8.0% less and 8.7% more at the default grids
-  (1.3% RMS).
-- Rates are kept: each climate cell's children hold its mean rain. Volumes are not: the
-  terrain grid's total water differs from the model's by the pattern of those areas. The
-  run's summary gives both totals.
-- Rivers carry volumes. Step 5 decides whether the terrain grid's rain is scaled to the
-  model's volume, cell by cell.
+_Resolved at step 5.4 (the user's decisions, 2026-12-03): runoff keeps each climate cell's
+volume, spread evenly over its land terrain cells, and rain keeps each cell's mean rate.
+The two areas differ by 8.0% less to 8.7% more at the default grids._
 
 ### O-116: One height per cell puts some of Earth's rivers at the wrong mouths
 
@@ -402,6 +404,28 @@ decision, 2026-12-03)._
   lines.
 - **Parked:** routing the heightmap's own pixels and tracing each cell's main river from
   that, as river models do, would mend what one height per cell cannot. About three days.
+
+### O-117: Ice sheets keep their snow: nothing flows off them
+
+_Open; seen at step 5.4. Ice sheets are under Later._
+
+- Snow on land grows by 3,060 km³ a year in the reference run's continuation
+  (97,000 m³/s). It falls on the ice sheets and never becomes runoff: there is no ice
+  flow, calving or melt at the base.
+- The sea receives no water from Antarctica or Greenland. Tibet's seeded ice sheet (fault
+  24) holds its snow the same way.
+
+### O-118: What the discharge leaves out
+
+_Watching; built at step 5.4._
+
+- A month's runoff is that month's flow at the mouth: nothing is delayed. A long river's
+  monthly peak comes weeks to months early.
+- Every hollow overflows until step 6 (O-116).
+- On a world with no sea the routing's one outlet is a land cell: its own share of the
+  runoff is in no flow.
+- River water reaching the sea is not given to the model's ocean, which has no salinity
+  and no limit to its water: no run changes.
 
 ## Worlds
 
