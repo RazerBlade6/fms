@@ -532,7 +532,7 @@ means `--no-ocean-ekman`, `--no-ocean-eddies` and
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--routing-height HEIGHT` | `low` | The height each terrain cell is routed at for the rivers made from the normals' runoff, as [`drainage`](#drainage) takes it: `low` or `mean` |
 | `--river-flow M3S` | 100 | A land cell is river where its yearly mean flow is at least this (m³/s); the same on every world; positive and finite, or refused |
-| `--no-lakes` | off | Work out no lakes: every hollow is full and overflowing and the rivers carry all the runoff to the sea; otherwise the lakes hold back what they lose and the rivers follow the flow below them |
+| `--no-lakes` | off | Work out no lakes: every hollow is full and overflowing, the rivers carry all the runoff to the sea and the basins are the terrain's; otherwise the lakes hold back what they lose, the rivers follow the flow below them and the lakes are drawn and listed |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
 
@@ -640,7 +640,8 @@ What each parameter does is in [DESIGN.md](DESIGN.md).
 final-year mean maps (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation` and
 `land.ice_sheet`) and, once the monthly normals hold every month, the four maps of the
 climate on the terrain grid (`climate.temperature.png`, `climate.precipitation.png`,
-`climate.koppen.png` and `climate.biome.png`) and `hydro.rivers.png`. `--all-images` adds every other image named below: the charts
+`climate.koppen.png` and `climate.biome.png`), `hydro.rivers.png` and `hydro.basins.png`.
+`--all-images` adds every other image named below: the charts
 (`zonal_mean.png`, `overturning.png`, `rain_belt.png`, `ocean_heat_transport.png`), the
 ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
 GIF, the maps of the final state and the maps of `hydro.drainage_area`, `hydro.fill_depth`,
@@ -781,10 +782,48 @@ blow-up dump is written either way.
   overflowing`;
 - `land.open_water_evaporation.png` (`--all-images`): the map of what open water with no
   heat store would evaporate at each cell with land, the annual mean of the monthly
-  normals, on the climate grid;
+  normals, on the climate grid; cells with no land in the class maps' sea colour,
+  outside the colour range;
 - `hydro.rivers.png`: the land, ice, sea and the rivers from `--river-flow` in four
-  classes of yearly flow (1, 10, 100 and 1,000 times it, 1 to 4 pixels), a pit's overflow
-  in red (with lakes, only out of an open lake);
+  classes of yearly flow (1, 10, 100 and 1,000 times it, 1 to 4 pixels):
+  - with lakes, every lake, open and closed in two colours, over every line: a cell is
+    drawn as lake when at least half wet or its lake's only wet cell; a river for every
+    river cell that is no drawn lake cell and no pit; an open lake's outflow, when it
+    reaches the threshold, from its exit cell to the cell it enters; no red;
+  - with `--no-lakes`, each pit's overflow in red instead, and no lake;
+  - the legend names the red only when the map draws an overflow and keys an open and a
+    closed lake only when the map holds one;
+- `hydro.basins.png`: every land cell in the colour of its basin, the basins by where
+  their water ends; with `--no-lakes`, by the terrain's mouths:
+  - basins that reach the sea in eight cool or neutral colours, closed basins (ending in
+    a lake or a dry pan) in four warm ones;
+  - colours are chosen from the largest basin down, so that neighbouring basins of a
+    family differ (if every colour of a family is held by neighbours, the one held by the
+    fewest);
+  - the drawn lakes lie on top, with no rivers and no pans; none with `--no-lakes`;
+  - the legend: what the colours mean; the number of basins, how many are closed and
+    their share of the land; a key to the lakes the map holds;
+- `lakes.csv` (not with `--no-lakes`): one row per lake, the largest by area first, then
+  one row per dry pan, by its basin's area; areas in km², flows in m³/s, seven
+  significant digits:
+  - header: `lake,kind,cell,latitude_deg,longitude_deg,cells,area_km2,level_m,depth_m,volume_km3,inflow_m3s,loss_m3s,outflow_m3s,months_spilling,exit,into,end,end_cell,basin_area_km2,in01,…,in12,out01,…,out12`;
+  - `lake`: the row's number from 1; `kind`: `open`, `closed` or `pan`;
+  - `cell`, `latitude_deg`, `longitude_deg`: a lake's lowest terrain cell, a pan's pit;
+  - `cells`, `area_km2`, `volume_km3`: the wet cells, their area and the water held;
+  - `level_m`: the lake's level (a pan's pit height); `depth_m`: the level less the
+    lowest cell's height;
+  - `inflow_m3s`, `loss_m3s`, `outflow_m3s`: the year's; `months_spilling`: the months
+    with an outflow above 0;
+  - `exit`, `into`: an open lake's exit cell and the cell its outflow enters; empty for
+    the others;
+  - `end`, `end_cell`: where the lake's water ends: `sea` and the mouth, `lake` and that
+    closed lake's lowest cell, or `pan` and its pit; a closed lake's is itself, a pan's
+    its own pit;
+  - `basin_area_km2`: the area of the basin ending in a closed lake or a pan; empty for
+    an open lake;
+  - `in01` to `in12`, `out01` to `out12`: each month's inflow and outflow, `01` the month
+    that begins at the March equinox; a pan's are 0, as are its other numbers but
+    `level_m`;
 - `rivers.csv`: one row per river mouth, largest first: its basin, yearly flow, months
   flowing and each month's flow (`m01` begins at the March equinox); `land_rivers.csv`:
   one row per land cell: its next cell, mouth, drainage area, runoff, yearly flow and

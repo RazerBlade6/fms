@@ -1144,15 +1144,17 @@ along its path.
   months whose flow is at least the threshold.
 - **`hydro.rivers.png`**: the land pale cream, land whose biome is ice white (the biome
   of the terrain-grid climate), the sea pale blue.
-  - Each river cell is a segment from its centre to its downstream cell's centre; a pit's
-    overflow is red.
+  - Each river cell is a segment from its centre to its downstream cell's centre.
+  - With the [lakes](#lakes-fms-hydro-fms-sim) it also draws them, and no pit's overflow;
+    with `--no-lakes` a pit's overflow is red.
   - Four classes by yearly flow: from the threshold 1 pixel and light blue; from 10 times
     it 2 pixels and mid blue; from 100 times 3 pixels and dark blue; from 1,000 times 4
     pixels and the darkest blue.
   - Drawn class by class from the smallest; within a class the rivers, then the overflow
     reaches, the smallest flow first (equal flows by the lower cell), so the larger lie on
     top.
-  - The legend gives the threshold and a key to the four classes in m³/s.
+  - The legend gives the threshold, a key to the four classes in m³/s, the red only when
+    the map draws an overflow and an open and a closed lake only when the map holds one.
 - **`rivers.csv`**: one row per river mouth, the largest first, areas in km², flows in
   m³/s, `m01` to `m12` the mouth's flow each month, `m01` the month that begins at the
   March equinox:
@@ -1176,8 +1178,8 @@ every month, the same condition as the terrain-grid climate, after it.
 
 - **Routing height**: `--routing-height`, `low` by default, as for `drainage`.
 - **Fields**: the run publishes `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff`
-  and `hydro.discharge`. It draws `hydro.rivers.png` and writes `rivers.csv` and
-  `land_rivers.csv`; `--all-images` also draws the four fields' ordinary maps.
+  and `hydro.discharge`. It draws `hydro.rivers.png` and `hydro.basins.png` and
+  writes `rivers.csv`, `land_rivers.csv` and, with lakes, `lakes.csv`; `--all-images` also draws the four fields' ordinary maps.
 - **Summary**, three groups of lines:
   - the land's annual mean runoff on the climate grid (m³/s, and mm/day over the model's
     land), on the terrain grid, their ratio, the stranded runoff and what reaches the sea;
@@ -1256,10 +1258,49 @@ drainage network's hollows ([Hollows](#flow-routing-fms-routing)) from a climate
 - What reaches the sea, the river cells, the river mouths, `rivers.csv`,
   `land_rivers.csv`'s `discharge_m3s` and `river`, and `hydro.rivers.png` follow the
   lakes' flow.
-- `land_rivers.csv`'s `mouth` and `drainage_area_km2` stay the terrain's. A pit's
-  overflow is drawn red only out of an open lake.
+- `land_rivers.csv`'s `mouth` and `drainage_area_km2` stay the terrain's.
 - `--no-lakes` works out no lakes: every hollow is full and overflowing, and the
   discharge's flow is used everywhere above.
+
+**What a map draws of the lakes** (`Lakes::drawn`, `Lakes::exit`, `Lakes::lake_end`;
+`fms-cli`'s `lakes` module).
+
+- **A drawn lake**: a terrain cell is drawn as its pool's lake when at least half wet or
+  its pool's only wet cell. Every lake shows at least one whole cell; a closed lake's
+  marginal cell rounds to the nearest cell.
+- **Exit cell** of an open lake: the last cell its outflow crosses, a neighbour of the
+  cell it enters.
+  - The hollow it leaves by is the first one up from the pool's whose entry is the
+    pool's `into`.
+  - Overflowing by a pit's sill, the exit is that sill (`Hollows::exit_sill`); across a
+    saddle, the saddle's cell on its own side.
+  - None for a closed lake.
+- **Where a lake's water ends** (`lake_end`): a closed lake's in itself; an open lake's
+  where its outflow ends, the sea by its exit sill or the end of the cell it enters.
+- **`hydro.rivers.png` with lakes**:
+  - every lake in two colours, open and closed, painted last over every line;
+  - a river segment for every river cell that is no drawn lake cell and no pit;
+  - an open lake's outflow, when it reaches the threshold, from its exit cell to the cell
+    it enters, in its class's order;
+  - no red; with `--no-lakes` a pit's overflow is red.
+- **`hydro.basins.png`** (by default):
+  - each land cell in its basin's colour, the basins by where their water ends; with
+    `--no-lakes`, by the terrain's mouths;
+  - basins ending in the sea take one of eight cool or neutral colours, closed basins
+    (ending in a lake or a pan) one of four warm ones;
+  - basins are coloured greedily from the largest down (equal areas by their end), each
+    taking the first colour of its family that no coloured neighbour of its family holds,
+    else the one held by the fewest; neighbours touch on the terrain mesh;
+  - the drawn lakes lie on top; no rivers, no pans;
+  - the legend: the colours' meaning; the number of basins, of closed ones and their
+    share of the land; a key to the lakes the map holds.
+- **`lakes.csv`** (with lakes only): one row per lake by flooded area, the largest first,
+  then one per dry pan by its basin's area. Columns: kind (`open`, `closed`, `pan`), the
+  lowest cell and its position, wet cells, area, level, depth, volume, the year's inflow,
+  loss and outflow, the months spilling, an open lake's exit cell and the cell it enters,
+  where its water ends and that end's cell, a closed lake's or pan's basin area, and each
+  month's inflow and outflow. A pan's numbers are 0 but its pit's height as level. The
+  full header is in [CLI.md](CLI.md).
 
 **What the tests establish.**
 
