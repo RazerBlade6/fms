@@ -532,6 +532,7 @@ means `--no-ocean-ekman`, `--no-ocean-eddies` and
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--routing-height HEIGHT` | `low` | The height each terrain cell is routed at for the rivers made from the normals' runoff, as [`drainage`](#drainage) takes it: `low` or `mean` |
 | `--river-flow M3S` | 100 | A land cell is river where its yearly mean flow is at least this (m³/s); the same on every world; positive and finite, or refused |
+| `--no-lakes` | off | Work out no lakes: every hollow is full and overflowing and the rivers carry all the runoff to the sea; otherwise the lakes hold back what they lose and the rivers follow the flow below them |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
 
@@ -757,18 +758,33 @@ blow-up dump is written either way.
   routing height; a rivers line precedes the mouths: the threshold, the river cells and
   their share of the land's area, the river mouths. The run publishes
   `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff` and `hydro.discharge` as fields;
+- the lakes' flow, unless `--no-lakes`: what reaches the sea, the river cells, the river
+  mouths, `rivers.csv` (its `basin_area_km2` is the basin by where the climate's water
+  ends), `land_rivers.csv`'s `discharge_m3s` and `river`, `hydro.rivers.png` and
+  `hydro.discharge` all follow it. `land_rivers.csv`'s `mouth` and `drainage_area_km2`
+  stay the terrain's. Headers do not change;
 - the open water's line in `summary.txt`, after the rivers' first line (the land's runoff),
   when the normals hold every month: `Open-water evaporation at land cells, annual mean of
   the monthly normals: X mm/day (land-area mean); least Y, most Z mm/day` on one line (the
   land-area mean weighs each cell by its area times its land fraction; least and most are
   over the cells with land, in mm/day, three decimals), or `Open-water evaporation at land
   cells: no land` where no cell has land;
+- the lakes' lines in `summary.txt`, after the open water's line, before the rivers
+  line:
+  `Lakes, from the year's balance of the monthly normals: N open, A km² losing Q m³/s; N
+  closed, A km² losing Q m³/s; N dry pans; closed basins A km², P% of the land's area`
+  on one line (areas in km², losses in m³/s, P to two decimals). With lakes, it is followed
+  by `Largest lakes by area (latitude, longitude: km², open or closed, inflow m³/s, outflow
+  m³/s):` and the five largest, one per line, at each lake's lowest cell:
+  `  LAT, LON: A km², open, Q m³/s, Q m³/s` (`closed` for a closed lake). With
+  `--no-lakes`, one line: `Lakes: not worked out (--no-lakes); every hollow is full and
+  overflowing`;
 - `land.open_water_evaporation.png` (`--all-images`): the map of what open water with no
   heat store would evaporate at each cell with land, the annual mean of the monthly
   normals, on the climate grid;
 - `hydro.rivers.png`: the land, ice, sea and the rivers from `--river-flow` in four
   classes of yearly flow (1, 10, 100 and 1,000 times it, 1 to 4 pixels), a pit's overflow
-  in red;
+  in red (with lakes, only out of an open lake);
 - `rivers.csv`: one row per river mouth, largest first: its basin, yearly flow, months
   flowing and each month's flow (`m01` begins at the March equinox); `land_rivers.csv`:
   one row per land cell: its next cell, mouth, drainage area, runoff, yearly flow and

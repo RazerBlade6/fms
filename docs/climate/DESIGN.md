@@ -879,28 +879,39 @@ exactly one height; its **exits** are its cells that rules 1 and 2 gave a receiv
 
 **Hollows that join.** `Hollows::new(mesh, routing, heights)` builds the pits' hollows as
 a forest (Barnes, Callaghan & Wickert 2020); `Hollows::fill(..)` gives the standing water
-they hold for a steady supply and loss. Nothing in the climate model calls them yet.
+they hold for a steady supply and loss. [`Lakes`](#lakes-fms-hydro-fms-sim) makes a run's
+lakes from them.
 
 - **Labels**: a land cell's label is the pit at the root of its receiver tree, or the sea
   when that root is an outlet.
 - **Saddles**: two neighbouring land cells with different labels. Its weight is the
   higher of their two heights.
-- **Order**: saddles in increasing (weight, lower rank, higher rank), the ranks of its
-  two cells. Each joins two sets of labels, by Kruskal's algorithm. A saddle inside one
-  set, or between two sets already linked to the sea, is skipped.
+- **Order**: the heights are walked in increasing order. At each height:
+  - First the pits' exits whose spill height it is, in pit index (below).
+  - Then the saddles of that weight in increasing (lower rank, higher rank), the ranks of
+    its two cells. Each joins two sets of labels, by Kruskal's algorithm. A saddle inside
+    one set, or between two sets already linked to the sea, is skipped.
 - **A join**: two sets not yet linked to the sea become one hollow above the saddle.
   - Both children take the weight as their `top` and the join takes it as its `floor`.
   - The first child is the one on the side of the saddle's cell of lower rank.
   - Each child overflows into the saddle's cell on the other's side (`Way::Join`).
-- **A root**: a set that meets the sea's set takes the weight as its `top`, and its
-  overflow leaves for ground already linked to the sea. `roots` are kept in the order
-  they were linked.
-  - `Way::Sill`: when a pit of the set has a sill that is a cell of the saddle at the
-    weight's height and a target in linked ground, the overflow enters that target. The
-    lowest-index such pit is taken.
-  - `Way::Saddle`: otherwise it enters the saddle's cell on the linked side.
-  - **Why the sill rule**: when every hollow is full, the water leaves by the pits'
-    targets as it does in the routing above.
+- **A pit's exit** (`Way::Sill`): a set not yet linked to the sea whose pit overflows into
+  ground already linked becomes a root by that pit's sill.
+  - Its `top` is the pit's spill height and its entry the pit's target.
+  - Its saddle is the first pair of the pit's path whose first cell is in the set's
+    ground and whose second is not.
+  - If that second cell is in ground not yet linked, the path first crosses another
+    hollow of that height (two hollows share a sill): the pit waits for it. The waiting
+    pits are taken again, in pit index, while a pass links one.
+  - `roots` are kept in the order they were linked.
+- **Fallbacks**: the saddles' own root branch (a set meeting the sea's set across a saddle
+  enters the saddle's cell on the linked side, `Way::Saddle`) and hollows each waiting
+  for another (a root by the first pair whose second cell is linked). No world has been
+  found to reach either.
+- **Why**: the flood reaches a pit's whole hollow below its spill height before its sill,
+  and its target before both, so the target's ground is linked first. With nothing lost,
+  every hollow full, water leaves each hollow where the routing above sends its pit's
+  water, on worlds with tied heights too.
 - **`floor` and `top`**: a leaf's floor is its pit's height; a join's is its children's
   top. A hollow is full at its top and overflows. A **degenerate** join has floor equal
   to top: its children meet at one height, and it holds no cells.
@@ -960,6 +971,11 @@ ignored at outlets.
   the cells below its top (at or below it, for a degenerate join).
 - The steady state is checked against an independent recount, with known answers on built
   bowls, swapped hemispheres, limits and monotonicity.
+- Roots: on 162 worlds, 14,391 roots, none made by a saddle, none forced among hollows
+  waiting for each other, none degenerate, 5 made after waiting. The hierarchy test finds
+  no fallback on any world, tied heights included.
+- A root's entry is checked against the lowest-index pit whose spill height is the root's
+  top and whose target was linked earlier, and its saddle against that pit's path.
 - Two pinned results: one on a small world, one on the world of the swapped-hemispheres
   test. In the second, pools sit on joins, full pools spill into siblings, full roots
   overflow and a full degenerate join splits.
@@ -980,7 +996,7 @@ terrain and sea mask alone. `fms-climate drainage` runs no model and holds no wa
 run builds the same network for its [discharge](#discharge-fms-hydro-fms-sim). It routes the terrain cells'
 routing heights with `fms-routing`, the sea as the outlets. Every hollow is taken as full and
 overflowing, so a pit's water goes on to its target and every land cell reaches the sea.
-Lakes and closed basins come later.
+[Lakes](#lakes-fms-hydro-fms-sim) and closed basins are the next section's.
 
 **Routing height.** Each terrain cell's lowest point by default (`--routing-height low`),
 its mean (`mean`) as the option.
@@ -1106,13 +1122,16 @@ unit area of the whole climate cell.
 **Left out.**
 
 - Nothing is delayed: a month's runoff is that month's flow all the way down to the mouth.
-- Every hollow is full and overflowing: no lake holds or evaporates water. See O-118.
+- `Discharge` is the flow with every hollow full and overflowing: no lake holds or
+  evaporates water. See O-118.
+- `run` uses the [lakes'](#lakes-fms-hydro-fms-sim) flow in its place unless `--no-lakes`.
 
 **Fields**, registered by whoever runs a climate (`fms_sim::discharge::register`), on
 terrain cells, not saved:
 
 - **`hydro.runoff`** (mm/day): the year's mean runoff over the cell's own area; 0 at sea.
-- **`hydro.discharge`** (m³/s): `annual_flow` at land; 0 at sea.
+- **`hydro.discharge`** (m³/s): `annual_flow` at land; 0 at sea. With lakes, `run`
+  overwrites it with the lakes' yearly flow.
 
 **Rivers.** A land cell is river where its yearly mean flow is at least `--river-flow`
 (m³/s, 100 by default), the same on every world. A pit whose flow is a river overflows
@@ -1166,6 +1185,113 @@ every month, the same condition as the terrain-grid climate, after it.
     longitude, m³/s and the basin's km²;
   - the routing height, as the `drainage` summary gives it.
 - **Earth's figures**: O-91 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
+
+## Lakes (`fms-hydro`, `fms-sim`)
+
+`Lakes::new(mesh, drainage, heights, areas, discharge, open)` keeps standing water in the
+drainage network's hollows ([Hollows](#flow-routing-fms-routing)) from a climate's runoff.
+`fms_sim::lakes::build` reads it from a run's monthly normals.
+
+**Inputs.**
+
+- **Runoff**: the [discharge's](#discharge-fms-hydro-fms-sim) `runoff`, by month and for
+  the year (m³/s per terrain cell).
+- **Open-water balance** `open` (m³/s, `[month][cell]`, of any sign): a land terrain
+  cell's open water's evaporation less its precipitation, over its area.
+  - Both are the monthly normals of its parent climate cell, taken as they are
+    (`mm/day × 1e-3 / 86,400 × area`, the area in m²). 0 at sea.
+  - An error (a sentence) if the normals are incomplete, lack either field, are not on
+    the climate grid, or hold a value that is not finite.
+
+**The year sets the lakes.**
+
+- **Supply** is the year's runoff.
+- **Loss** under water is a cell's year's runoff plus its year's `open` (the twelve
+  months summed in order, over 12) where that is above 0, else 0: a lossless cell. A
+  lake never adds water.
+- `Hollows::fill` of the two gives the pools. **Open lake**: a full pool, at its top.
+  **Closed lake**: a pool below its top. **Dry pan**: a pit no pool covers.
+- The lakes' extent is the year's in every month.
+
+**Each month passes on.**
+
+- **Monthly loss**: a cell under water loses its month's runoff plus its month's `open`
+  (0 for a lossless cell), which may be negative. A lake loses its cells' losses times
+  their wet fractions.
+- **Monthly inflow**: what reaches the pits under the lake down the receivers that month,
+  plus that month's outflows of the open lakes whose water enters its ground. Lakes are
+  taken upstream first.
+- **A closed lake** passes nothing on.
+- **An open lake** is a bucket that spills when full. With `net = inflow − loss` and a
+  deficit `D` below the sill: `outflow = max(0, net − D)`, then `D ← max(0, D − net)`.
+  - It runs two years from `D = 0`; the second year's are the lake's (`LakeMonths`:
+    inflow, loss, outflow, deficit).
+
+**The flows.**
+
+- **Each month's flow** is the runoff plus the open lakes' outflows added where they
+  enter (`Routing::accumulate_receivers`), passed down the receivers alone.
+- **Into the sea**: an open lake whose outflow enters the sea also adds it to its exit
+  sill, the last land cell its water crosses (`Hollows::exit_sill`). That is the sill of
+  the lowest-index pit under the lake whose spill height is the top it overflows at and
+  whose target is the outlet.
+- **The year's flow** is the fill's, with the same additions.
+- **Under a lake** the flows are bookkeeping: the routing passes a pit's water along its
+  own path, the lakes along the receivers and the outflow.
+
+**Where water ends** (`End`).
+
+- A land cell's water ends in the sea by a mouth (down the receivers, the land cell whose
+  receiver is an outlet), in a closed lake or in a dry pan.
+- Through an open lake it goes on where the lake's outflow goes: to the exit sill, or as
+  the cell the outflow enters.
+- **Basins by the climate** (`ClimateBasin`): one per end, the largest first; those
+  ending in a lake or a pan are closed basins.
+- **River mouths** (`lake_river_mouths`): `river_mouths` on the lakes' flows and basins.
+
+**In a run.**
+
+- `fms_sim::lakes::build` makes the lakes after the discharge; `publish` writes their
+  yearly flow into `hydro.discharge` (0 at sea). `hydro.runoff` stays the runoff's.
+- What reaches the sea, the river cells, the river mouths, `rivers.csv`,
+  `land_rivers.csv`'s `discharge_m3s` and `river`, and `hydro.rivers.png` follow the
+  lakes' flow.
+- `land_rivers.csv`'s `mouth` and `drainage_area_km2` stay the terrain's. A pit's
+  overflow is drawn red only out of an open lake.
+- `--no-lakes` works out no lakes: every hollow is full and overflowing, and the
+  discharge's flow is used everywhere above.
+
+**What the tests establish.**
+
+- Known answers: one bowl (a closed lake of its inflow over its loss rate, or a spill),
+  the bucket month by month by hand, a perched lake feeding another tree's lake.
+- Conservation on pseudo-random worlds (three sizes, three outlet layouts, three height
+  kinds, four open-water scales): the land's supply equals the lakes' losses plus what
+  reaches the sea, to 1e-9 of the supply. Monthly flows agree with the yearly, and ends
+  and basins are checked.
+- With no loss anywhere, the lakes pass everything on as the routing does: on 108 worlds,
+  ties included, flows at outlets and at cells no lake covers agree to 1e-9 for the year
+  and each month, every land cell ends in the sea by the routing's mouth, and the basins
+  and river mouths are the routing's. Flows under a lake are not compared.
+- With no pits the flows, mouths and basins are the discharge's and the drainage's bit
+  for bit.
+- With no runoff every pit is a dry pan. A huge loss keeps each lake closed on its pit. A
+  lossless cell in a lake loses nothing in any month.
+- More runoff never shrinks a lake or a mouth; more open-water balance never grows them.
+- Swapped hemispheres give the swapped lakes. One thread and four give the same result.
+- The periodic year: a third year of the bucket repeats the second, on every open lake.
+- One pinned result on a small world: the lakes' counts and hashes of the pools, ends and
+  flows.
+- A world with no sea drains to its lone outlet; one land cell sends its runoff to the
+  sea; values at outlets are never read; each bad input panics.
+- In `fms-sim`: the open-water balance by hand, each error sentence, and the published
+  flow zero at sea.
+- In `fms-cli`: the summary's lakes lines against the lakes, a closed lake taking its
+  basin out of its mouth's flow, the red overflow rule, and `run` with and without
+  `--no-lakes` writing the same rivers on the continent, whose lakes' line finds none.
+
+**Lakes cost.** On 40,962 cells with noise heights and one outlet (the test
+`a_deep_world_needs_no_recursion`), `Lakes::new` took 11.9 ms in the dev profile.
 
 ## Observed climate (`observed`)
 
