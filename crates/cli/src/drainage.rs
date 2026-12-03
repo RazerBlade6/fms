@@ -799,14 +799,7 @@ pub fn draw_reaches(
     reaches: &[(u32, i64)],
     (river, overflow): (u8, u8),
 ) {
-    let centres = world.terrain.mesh.cell_centers();
-    let at = |c: u32| -> (f64, f64) {
-        let (lat, lon) = to_lat_lon(centres[c as usize]);
-        (
-            (lon + PI) / TAU * w as f64,
-            (FRAC_PI_2 - lat) / PI * h as f64,
-        )
-    };
+    let at = |c: u32| map_point(world, c, (w, h));
     for &(c, width) in reaches {
         let pit = routing.pit_at[c as usize];
         if pit == NONE {
@@ -818,6 +811,32 @@ pub fn draw_reaches(
             }
         }
     }
+}
+
+/// Draw a segment from terrain cell `from`'s centre to cell `to`'s over a
+/// `w × h` equirectangular map of `world`'s terrain grid, with a square brush
+/// `width` pixels wide in `color`: as [`draw_reaches`] draws a river cell's
+/// segment to its downstream cell.
+pub fn draw_segment(
+    pixels: &mut [u8],
+    (w, h): (usize, usize),
+    world: &World,
+    (from, to): (u32, u32),
+    width: i64,
+    color: u8,
+) {
+    let (a, b) = (map_point(world, from, (w, h)), map_point(world, to, (w, h)));
+    segment(pixels, w, h, a, b, width, color);
+}
+
+/// A terrain cell's centre on a `w × h` equirectangular map (pixels, x east
+/// from 180° W, y south from the north pole).
+pub fn map_point(world: &World, cell: u32, (w, h): (usize, usize)) -> (f64, f64) {
+    let (lat, lon) = to_lat_lon(world.terrain.mesh.cell_centers()[cell as usize]);
+    (
+        (lon + PI) / TAU * w as f64,
+        (FRAC_PI_2 - lat) / PI * h as f64,
+    )
 }
 
 /// A segment between two map points (pixels, x east from 180° W, y south

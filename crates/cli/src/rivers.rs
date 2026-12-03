@@ -7,18 +7,26 @@
 //! Written with the run's other terrain-grid products:
 //!
 //! - `hydro.rivers.png`: the land a pale cream, land whose biome is ice
-//!   white, the sea in the class maps' pale blue, and over it the rivers
-//!   ([`reaches_with`]): for every river cell a segment from its centre to its
-//!   downstream cell's centre, and for a pit whose flow is a river its
-//!   overflow along its path in red; with the lakes, only for a pit whose
-//!   cell lies in an open lake ([`reaches_with`]), so nothing is drawn out of
-//!   a closed lake. Rivers come in four classes of yearly
-//!   flow ([`river_width`]): from the threshold 1 pixel wide and light blue,
-//!   from ten times it 2 pixels and mid blue, from a hundred times 3 pixels
-//!   and dark blue, from a thousand times 4 pixels and the darkest blue. They
-//!   are drawn class by class from the smallest, each class's overflow
-//!   reaches after its rivers, so the larger lie on top. The legend gives the
-//!   threshold and a key to the four classes in m³/s.
+//!   white, the sea in the class maps' pale blue, and over it the rivers.
+//!   Rivers come in four classes of yearly flow ([`river_width`]): from the
+//!   threshold 1 pixel wide and light blue, from ten times it 2 pixels and
+//!   mid blue, from a hundred times 3 pixels and dark blue, from a thousand
+//!   times 4 pixels and the darkest blue. They are drawn class by class from
+//!   the smallest, so the larger lie on top.
+//!   - With the lakes ([`lake_rivers_image`]): every lake
+//!     ([`fms_hydro::Lakes::drawn`]), open and closed in two colours
+//!     ([`crate::lakes`]); for every river cell that is no drawn lake cell
+//!     and no pit a segment from its centre to its downstream cell's centre;
+//!     and an open lake's outflow, when it is a river, from its exit cell to
+//!     the cell it enters ([`lake_reaches`]). The lakes are painted last, so
+//!     a river stops at a lake's edge. No red is drawn.
+//!   - With `--no-lakes` ([`rivers_image`]): the river cells' segments, and
+//!     for a pit whose flow is a river its overflow along its path in red
+//!     ([`reaches_with`]), each class's overflow reaches after its rivers.
+//!
+//!   The legend gives the threshold, says the red means an overflow only if
+//!   the map draws one, and keys the four classes in m³/s, then an open and
+//!   a closed lake only if the map holds one.
 //! - `rivers.csv`: one row per river mouth, the largest first
 //!   ([`RIVERS_HEADER`]): with the lakes [`fms_hydro::lake_river_mouths`],
 //!   `basin_area_km2` the basin by where the climate's water ends; with
@@ -47,8 +55,9 @@ use crate::ImageArgs;
 use crate::climate_outputs::significant;
 use crate::climate_products::SEA_COLOR;
 use crate::colormap::{BLACK, MISSING, WHITE};
-use crate::drainage::draw_reaches;
+use crate::drainage::{draw_reaches, draw_segment};
 use crate::font::{draw_text, text_width};
+use crate::lakes::{CLOSED_LAKE_COLOR, OPEN_LAKE_COLOR, draw_lake_keys, drawn_kinds, paint_lakes};
 use crate::render::{CellRaster, format_value, write_png};
 
 /// The header of `rivers.csv`.
@@ -66,6 +75,10 @@ const ICE: u8 = 1;
 const CLASSES: [u8; 4] = [2, 3, 4, 5];
 /// Palette index of a pit's overflow.
 const OVERFLOW: u8 = 6;
+/// Palette index of an open lake.
+const OPEN_LAKE: u8 = 7;
+/// Palette index of a closed lake.
+const CLOSED_LAKE: u8 = 8;
 /// The four classes' blues, light to darkest.
 const BLUES: [[u8; 3]; 4] = [[120, 180, 240], [40, 120, 220], [20, 60, 170], [5, 20, 90]];
 /// The land's pale cream: the low end of the drainage-area map's ramp.
@@ -133,6 +146,78 @@ pub fn reaches_with(
     cells
 }
 
+/// One reach of the river map with lakes: a segment from cell `from`'s
+/// centre to cell `to`'s, `width` pixels wide, its class ([`river_width`]) by
+/// the yearly `flow` (m³/s) it carries; `outflow` for an open lake's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    /// The cell it starts at.
+    pub from: u32,
+    /// The cell it ends at.
+    pub to: u32,
+    /// Its width (pixels), its class.
+    pub width: i64,
+    /// The year's flow it carries (m³/s).
+    pub flow: f64,
+    /// Whether it is an open lake's outflow.
+    pub outflow: bool,
+}
+
+/// The reaches of the river map with `lakes`, in the order they are drawn:
+///
+/// - every land cell whose year's flow ([`Lakes::annual_flow`]) is at least
+///   `threshold` and that is neither drawn as lake ([`Lakes::drawn`]) nor a
+///   pit, to its downstream cell;
+/// - every open lake whose yearly outflow is at least `threshold`, from its
+///   exit cell ([`Lakes::exit`]) to the cell its outflow enters;
+///
+/// class by class from the smallest, within a class the smallest flow first
+/// (equal flows: a river cell before an outflow, then by the lower cell), so
+/// the larger lie on top.
+pub fn lake_reaches(drainage: &Drainage, lakes: &Lakes, threshold: f64) -> Vec<Reach> {
+    let routing = &drainage.routing;
+    let flow = &lakes.annual_flow;
+    let mut reaches: Vec<Reach> = (0..flow.len() as u32)
+        .filter(|&c| {
+            let i = c as usize;
+            !routing.outlet[i]
+                && flow[i] >= threshold
+                && routing.pit_at[i] == NONE
+                && lakes.drawn(c).is_none()
+        })
+        .map(|c| Reach {
+            from: c,
+            to: routing.downstream(c).expect("a land cell has a next cell"),
+            width: river_width(flow[c as usize], threshold),
+            flow: flow[c as usize],
+            outflow: false,
+        })
+        .collect();
+    for (p, pool) in lakes.fill.pools.iter().enumerate() {
+        if !(pool.full && pool.outflow >= threshold) {
+            continue;
+        }
+        if let Some(exit) = lakes.exit(routing, p) {
+            reaches.push(Reach {
+                from: exit,
+                to: pool.into,
+                width: river_width(pool.outflow, threshold),
+                flow: pool.outflow,
+                outflow: true,
+            });
+        }
+    }
+    reaches.sort_by(|a, b| {
+        a.width
+            .cmp(&b.width)
+            .then(a.flow.total_cmp(&b.flow))
+            .then(a.outflow.cmp(&b.outflow))
+            .then(a.from.cmp(&b.from))
+            .then(a.to.cmp(&b.to))
+    });
+    reaches
+}
+
 /// The river map's palette.
 fn palette() -> [[u8; 3]; 256] {
     let mut p = [[0u8; 3]; 256];
@@ -191,7 +276,8 @@ pub fn rivers_image_with(
                 LAND
             };
         });
-    for reach in reaches_with(drainage, flow, threshold, pit_drawn) {
+    let reaches = reaches_with(drainage, flow, threshold, pit_drawn);
+    for &reach in &reaches {
         draw_reaches(
             &mut pixels[..w * h],
             (w, h),
@@ -201,15 +287,92 @@ pub fn rivers_image_with(
             (class_color(reach.1), OVERFLOW),
         );
     }
+    let red = reaches
+        .iter()
+        .any(|&(c, _)| drainage.routing.pit_at[c as usize] != NONE);
+    legend(&mut pixels, (w, h), threshold, red, (false, false));
+    (pixels, h + FOOTER, palette())
+}
 
-    // The legend: the title, then the key to the classes.
+/// The river map with `lakes`, `image.width` wide, and its height and
+/// palette: the land cream, land whose biome is ice (`ice`, per terrain
+/// cell) white, the sea pale blue; over it the reaches ([`lake_reaches`]) by
+/// class, then the lakes ([`Lakes::drawn`]), open and closed in their
+/// colours. The palette holds a lake's colour only if the map does.
+pub fn lake_rivers_image(
+    world: &World,
+    drainage: &Drainage,
+    lakes: &Lakes,
+    ice: &[bool],
+    threshold: f64,
+    image: &ImageArgs,
+) -> (Vec<u8>, usize, [[u8; 3]; 256]) {
+    let outlet = &drainage.routing.outlet;
+    let raster = CellRaster::new(&world.terrain, image.width, false);
+    let (w, h) = (raster.width, raster.height);
+    let mut pixels = vec![WHITE; w * (h + FOOTER)];
+    pixels[..w * h]
+        .par_iter_mut()
+        .enumerate()
+        .for_each(|(i, p)| {
+            let c = raster.main_cell(i) as usize;
+            *p = if outlet[c] {
+                MISSING
+            } else if ice[c] {
+                ICE
+            } else {
+                LAND
+            };
+        });
+    for r in lake_reaches(drainage, lakes, threshold) {
+        draw_segment(
+            &mut pixels[..w * h],
+            (w, h),
+            world,
+            (r.from, r.to),
+            r.width,
+            class_color(r.width),
+        );
+    }
+    let shown = paint_lakes(
+        &mut pixels,
+        &raster,
+        &drawn_kinds(lakes),
+        (OPEN_LAKE, CLOSED_LAKE),
+    );
+    legend(&mut pixels, (w, h), threshold, false, shown);
+    let mut palette = palette();
+    if shown.0 {
+        palette[OPEN_LAKE as usize] = OPEN_LAKE_COLOR;
+    }
+    if shown.1 {
+        palette[CLOSED_LAKE as usize] = CLOSED_LAKE_COLOR;
+    }
+    (pixels, h + FOOTER, palette)
+}
+
+/// The river map's legend under its `w × h` map: the title (the threshold,
+/// the red only if `red`, the ice), then the key to the classes and to the
+/// open and closed lakes the map holds (`lakes`).
+fn legend(
+    pixels: &mut [u8],
+    (w, h): (usize, usize),
+    threshold: f64,
+    red: bool,
+    lakes: (bool, bool),
+) {
     let margin = 8;
     let line = 5 * TEXT_SCALE;
     let title = format!(
-        "RIVERS FROM {} M3/S, RED WHERE THEY OVERFLOW A HOLLOW, ICE WHITE",
-        format_value(threshold)
+        "RIVERS FROM {} M3/S{}, ICE WHITE",
+        format_value(threshold),
+        if red {
+            ", RED WHERE THEY OVERFLOW A HOLLOW"
+        } else {
+            ""
+        }
     );
-    draw_text(&mut pixels, w, margin, h + 4, &title, TEXT_SCALE, BLACK);
+    draw_text(pixels, w, margin, h + 4, &title, TEXT_SCALE, BLACK);
     let key_y = h + 4 + line + 8;
     let mut x = margin;
     for width in 1..=WIDEST {
@@ -225,10 +388,10 @@ pub fn rivers_image_with(
         }
         x += 28;
         let label = format!("{} M3/S", format_value(flow));
-        draw_text(&mut pixels, w, x, key_y, &label, TEXT_SCALE, BLACK);
+        draw_text(pixels, w, x, key_y, &label, TEXT_SCALE, BLACK);
         x += text_width(&label, TEXT_SCALE) + 16;
     }
-    (pixels, h + FOOTER, palette())
+    draw_lake_keys(pixels, w, (x, key_y), lakes, (OPEN_LAKE, CLOSED_LAKE));
 }
 
 /// Latitude and longitude of a terrain cell's centre, in degrees.
@@ -262,7 +425,9 @@ pub fn rivers_csv(world: &World, mouths: &[RiverMouth]) -> String {
 }
 
 /// Whether a pit's cell lies in an open lake: with `lakes`, a pit's overflow
-/// is drawn only then; without, always.
+/// was drawn only then (before the lakes were drawn, M3 step 6.3); without,
+/// always.
+#[cfg(test)]
 pub fn pit_drawn(lakes: Option<&Lakes>, cell: u32) -> bool {
     lakes.is_none_or(|l| {
         let p = l.fill.pool_at[cell as usize];
@@ -329,9 +494,7 @@ pub fn write(
     let flow = lakes.map_or(&discharge.annual_flow, |l| &l.annual_flow);
     let (pixels, height, palette) = match lakes {
         None => rivers_image(world, drainage, flow, ice, threshold, image),
-        Some(_) => rivers_image_with(world, drainage, flow, ice, threshold, image, &|c| {
-            pit_drawn(lakes, c)
-        }),
+        Some(l) => lake_rivers_image(world, drainage, l, ice, threshold, image),
     };
     let path = dir.join("hydro.rivers.png");
     write_png(&path, image.width, height, &pixels, &palette)
@@ -821,6 +984,233 @@ mod tests {
                 pit_drawn(Some(&l), c)
             });
             assert_eq!(pixels[..256 * 128].contains(&OVERFLOW), open);
+        }
+    }
+
+    /// The FNV-1a hash of an image's height, pixels and palette.
+    fn image_hash((pixels, height, palette): &(Vec<u8>, usize, [[u8; 3]; 256])) -> u64 {
+        let bytes = (*height as u64)
+            .to_le_bytes()
+            .into_iter()
+            .chain(pixels.iter().copied())
+            .chain(palette.iter().flatten().copied());
+        bytes.fold(0xcbf2_9ce4_8422_2325, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    }
+
+    #[test]
+    fn with_a_pits_overflow_drawn_the_map_without_lakes_is_as_before() {
+        // The map of `world_and_rivers` without lakes, every pit's overflow
+        // drawn, hashed as `rivers_image` drew it before the lakes were drawn
+        // (M3 step 6.4): its legend keys the red it holds.
+        let (w, d, q) = world_and_rivers();
+        let flow = &q.annual_flow;
+        let pit = d.routing.pits[0].cell as usize;
+        let largest = flow.iter().copied().fold(0.0, f64::max);
+        let threshold = flow[pit].min(largest / 2000.0);
+        let ice: Vec<bool> = (0..flow.len()).map(|c| c % 3 == 0).collect();
+        let image = crate::ImageArgs {
+            width: 256,
+            range: None,
+            out_dir: std::path::PathBuf::new(),
+            smooth: false,
+            vectors: None,
+            no_arrows: false,
+            arrow_spacing: 28,
+        };
+        let drawn = rivers_image(&w, &d, flow, &ice, threshold, &image);
+        assert!(drawn.0[..256 * 128].contains(&OVERFLOW));
+        const PINNED: u64 = 0xd779_8aeb_1727_98ba;
+        let hash = image_hash(&drawn);
+        assert_eq!(hash, PINNED, "the map hashes to {hash:#018x}");
+    }
+
+    fn image_args(width: usize) -> crate::ImageArgs {
+        crate::ImageArgs {
+            width,
+            range: None,
+            out_dir: std::path::PathBuf::new(),
+            smooth: false,
+            vectors: None,
+            no_arrows: false,
+            arrow_spacing: 28,
+        }
+    }
+
+    #[test]
+    fn the_river_maps_palette_keeps_the_lakes_apart() {
+        let mut p = palette();
+        assert_eq!(p[OPEN_LAKE as usize], [0, 0, 0]);
+        assert_eq!(p[CLOSED_LAKE as usize], [0, 0, 0]);
+        p[OPEN_LAKE as usize] = OPEN_LAKE_COLOR;
+        p[CLOSED_LAKE as usize] = CLOSED_LAKE_COLOR;
+        let all: Vec<[u8; 3]> = [LAND, ICE, OVERFLOW, OPEN_LAKE, CLOSED_LAKE, MISSING]
+            .iter()
+            .chain(&CLASSES)
+            .map(|&k| p[k as usize])
+            .collect();
+        let mut distinct = all.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        assert_eq!(distinct.len(), all.len());
+        // The lakes' colours lie well apart from every other.
+        for lake in [OPEN_LAKE_COLOR, CLOSED_LAKE_COLOR] {
+            for &b in all.iter().filter(|&&b| b != lake) {
+                let d: i32 = (0..3)
+                    .map(|k| (i32::from(lake[k]) - i32::from(b[k])).pow(2))
+                    .sum();
+                assert!(d >= 60 * 60, "{lake:?} and {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_lakes_lie_over_the_rivers_and_an_open_lake_spills_from_its_exit() {
+        use crate::lakes::test_worlds::{RUNOFF, Spot, lake_world};
+        let lw = lake_world(&[Spot::Open, Spot::Closed, Spot::Tiny, Spot::Pan], true);
+        let (w, d, l) = (&lw.world, &lw.drainage, &lw.lakes);
+        let r = &d.routing;
+        let flow = &l.annual_flow;
+        let n = flow.len();
+        let ice: Vec<bool> = (0..n).map(|c| c % 5 == 0).collect();
+        let image = image_args(1024);
+        let raster = CellRaster::new(&w.terrain, 1024, false);
+        let (wd, ht) = (raster.width, raster.height);
+        let kinds = crate::lakes::drawn_kinds(l);
+        let mut outflows: Vec<f64> = l
+            .fill
+            .pools
+            .iter()
+            .filter(|p| p.full)
+            .map(|p| p.outflow)
+            .collect();
+        outflows.sort_by(f64::total_cmp);
+        assert_eq!(outflows, [60.0, 120.0]);
+        // Under every open lake's outflow, between them, above both.
+        for threshold in [3.0 * RUNOFF, 90.0, 1000.0] {
+            let reaches = lake_reaches(d, l, threshold);
+            // The rivers: every land cell of that flow that is no drawn lake
+            // cell and no pit, once, to its downstream cell.
+            let mut from: Vec<u32> = reaches
+                .iter()
+                .filter(|x| !x.outflow)
+                .map(|x| x.from)
+                .collect();
+            from.sort_unstable();
+            let want: Vec<u32> = (0..n as u32)
+                .filter(|&c| {
+                    let i = c as usize;
+                    !r.outlet[i]
+                        && flow[i] >= threshold
+                        && r.pit_at[i] == NONE
+                        && kinds[i].is_none()
+                })
+                .collect();
+            assert_eq!(from, want);
+            for x in reaches.iter().filter(|x| !x.outflow) {
+                assert!(l.drawn(x.from).is_none() && r.pit_at[x.from as usize] == NONE);
+                assert_eq!(Some(x.to), r.downstream(x.from));
+                assert_eq!(
+                    (x.flow, x.width),
+                    (flow[x.from as usize], river_width(x.flow, threshold))
+                );
+            }
+            // An open lake's outflow, from its exit to its into, exactly
+            // when it is a river.
+            for (p, pool) in l.fill.pools.iter().enumerate() {
+                let theirs: Vec<&Reach> = reaches
+                    .iter()
+                    .filter(|x| x.outflow && x.to == pool.into)
+                    .collect();
+                if pool.full && pool.outflow >= threshold {
+                    assert_eq!(theirs.len(), 1, "lake {p}");
+                    let exit = l.exit(r, p).unwrap();
+                    assert_eq!((theirs[0].from, theirs[0].flow), (exit, pool.outflow));
+                    assert_eq!(theirs[0].width, river_width(pool.outflow, threshold));
+                    // Here the exits are sills, above the water.
+                    assert_eq!(l.drawn(exit), None);
+                } else {
+                    assert!(theirs.is_empty(), "lake {p}");
+                }
+            }
+            // The order: class by class, the smallest flow first.
+            for pair in reaches.windows(2) {
+                let (a, b) = (&pair[0], &pair[1]);
+                assert!((a.width, a.flow) <= (b.width, b.flow), "{pair:?}");
+            }
+
+            // The map: no red; every lake on top, in its kind's colour, at
+            // its cells' centres too; the legend keys both kinds.
+            let (pixels, height, p) = lake_rivers_image(w, d, l, &ice, threshold, &image);
+            assert_eq!(height, ht + FOOTER);
+            let map = &pixels[..wd * ht];
+            assert!(!pixels.contains(&OVERFLOW));
+            let color = |k: LakeKind| {
+                if k == LakeKind::Open {
+                    OPEN_LAKE
+                } else {
+                    CLOSED_LAKE
+                }
+            };
+            for (i, &px) in map.iter().enumerate() {
+                if let Some(k) = kinds[raster.main_cell(i) as usize] {
+                    assert_eq!(px, color(k), "pixel {i}");
+                }
+            }
+            let mut centres = 0;
+            for c in (0..n as u32).filter(|&c| kinds[c as usize].is_some()) {
+                let (x, y) = crate::drainage::map_point(w, c, (wd, ht));
+                let i = y.floor() as usize * wd + x.floor() as usize;
+                assert_eq!(raster.main_cell(i), c);
+                assert_eq!(map[i], color(kinds[c as usize].unwrap()), "cell {c}");
+                centres += 1;
+            }
+            assert_eq!(centres, 7 + 3 + 1 + 1);
+            let legend = &pixels[wd * ht..];
+            assert!(legend.contains(&OPEN_LAKE) && legend.contains(&CLOSED_LAKE));
+            assert_eq!(
+                (p[OPEN_LAKE as usize], p[CLOSED_LAKE as usize]),
+                (OPEN_LAKE_COLOR, CLOSED_LAKE_COLOR)
+            );
+            // The rivers are drawn: the classes of the reaches are there.
+            for x in &reaches {
+                assert!(map.contains(&class_color(x.width)), "{x:?}");
+            }
+        }
+
+        // A world of closed lakes alone keys and colours no open one, and
+        // the reverse.
+        for (spot, holds, lacks) in [
+            (Spot::Closed, CLOSED_LAKE, OPEN_LAKE),
+            (Spot::Open, OPEN_LAKE, CLOSED_LAKE),
+        ] {
+            let lw = lake_world(&[spot], false);
+            let ice = vec![false; lw.lakes.annual_flow.len()];
+            let (pixels, _, p) =
+                lake_rivers_image(&lw.world, &lw.drainage, &lw.lakes, &ice, RUNOFF, &image);
+            assert!(pixels[wd * ht..].contains(&holds) && !pixels.contains(&lacks));
+            assert_eq!(p[lacks as usize], [0, 0, 0]);
+        }
+    }
+
+    #[test]
+    fn with_no_pit_the_map_with_lakes_is_the_map_without() {
+        use crate::lakes::test_worlds::{RUNOFF, lake_world};
+        // The continent as it is has no pit: no lake, and the same map, byte
+        // for byte, palette included.
+        let lw = lake_world(&[], false);
+        assert!(lw.drainage.routing.pits.is_empty());
+        let (w, d, l) = (&lw.world, &lw.drainage, &lw.lakes);
+        let flow = &lw.discharge.annual_flow;
+        let largest = flow.iter().copied().fold(0.0, f64::max);
+        let ice: Vec<bool> = (0..flow.len()).map(|c| c % 3 == 0).collect();
+        let image = image_args(512);
+        for threshold in [RUNOFF, largest / 2000.0, largest / 2.0] {
+            let with = lake_rivers_image(w, d, l, &ice, threshold, &image);
+            let without = rivers_image(w, d, flow, &ice, threshold, &image);
+            assert!(with == without, "threshold {threshold}");
+            assert!(with.0[..512 * 256].iter().any(|k| CLASSES.contains(k)));
         }
     }
 }

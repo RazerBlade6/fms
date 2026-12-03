@@ -39,6 +39,7 @@ mod font;
 mod held_suarez;
 mod imprint;
 mod inversions;
+mod lakes;
 mod layered_run;
 mod observed;
 mod ocean_transport;
