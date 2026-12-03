@@ -5008,6 +5008,95 @@ mod tests {
         }
     }
 
+    /// Penman's (1948) latent heat flux (W m⁻²) for open water absorbing
+    /// `absorbed` under `cell`, its emission linearised too, with the fixed
+    /// exchange `x`; with `k = ρ L C_E U` and `s = dq*/dT` at the air's
+    /// temperature.
+    fn penman(absorbed: f64, cell: &CellAir, x: &Exchange) -> (f64, f64, f64) {
+        let t = cell.temperature;
+        let h = cell.density * cell.heat_capacity * x.heat * x.speed;
+        let k = cell.density * LATENT_HEAT * x.moisture * x.speed;
+        let r = 4.0 * STEFAN_BOLTZMANN * t * t * t;
+        let table = SaturationTable::get();
+        let s = (table.humidity(t + 0.01, WATER_PS) - table.humidity(t - 0.01, WATER_PS)) / 0.02;
+        let d = table.humidity(t, WATER_PS) - cell.humidity;
+        let dt = (absorbed - black_body(t) - k * d) / (r + h + k * s);
+        (k * (d + s * dt), k, s)
+    }
+
+    #[test]
+    fn open_water_agrees_with_penman_to_its_linearisations() {
+        // Penman's combination has one fixed exchange; the exact balance's
+        // follows the water's temperature through the air's stability. So
+        // the exchange is taken at the solved water temperature, and the two
+        // then differ only by linearising emission and saturation, whose
+        // leading term is ½ k s α ΔT² g/(g + k s): the bound is that with a
+        // factor of two or more to spare, plus the skin tolerance's flux.
+        let (mut checked, mut worst_ratio) = (0, 0.0f64);
+        // Reported: the gap against Penman with the exchange at the air's
+        // temperature, as a share where the flux is at least 20 W/m², and in
+        // W/m² below.
+        let (mut share, mut flux) = ((0.0f64, String::new()), (0.0f64, String::new()));
+        for air in [260.0, 275.0, 285.0, 295.0, 305.0] {
+            for rh in [0.72, 0.8, 0.9, 1.0] {
+                for wind in [1.0, 3.0, 8.0, 15.0] {
+                    for gain in [-60.0, -20.0, 0.0, 30.0, 80.0, 150.0] {
+                        let absorbed = black_body(air) + gain;
+                        let (w, cell, x_at) = water(absorbed, air, rh, wind);
+                        let latent = LATENT_HEAT * w.evaporation;
+                        let (expected, k, s) = penman(absorbed, &cell, &x_at(w.temperature));
+                        let dt = w.temperature - air;
+                        let alpha = LATENT_HEAT / (VAPOUR_GAS_CONSTANT * air * air);
+                        let bound = k * s * alpha * dt * dt + 0.1;
+                        let gap = (latent - expected).abs();
+                        let case = format!(
+                            "{air} K, {rh}, {wind} m/s, {gain:+} W/m²: {latent:.2} vs Penman's"
+                        );
+                        assert!(
+                            gap <= bound,
+                            "{case} {expected:.4} W/m² (gap {gap:.4}, bound {bound:.4}), water at {} K",
+                            w.temperature
+                        );
+                        checked += 1;
+                        worst_ratio = worst_ratio.max(gap / bound);
+                        let (at_air, _, _) = penman(absorbed, &cell, &x_at(air));
+                        let off = latent - at_air;
+                        let case = format!("{case} {at_air:.2} at the air's exchange");
+                        if latent.abs() >= 20.0 {
+                            if (off / at_air).abs() > share.0.abs() {
+                                share = (off / at_air, case);
+                            }
+                        } else if off.abs() > flux.0.abs() {
+                            flux = (off, case);
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "Penman at the water's exchange: {checked} cases, largest gap {:.3} of its bound",
+            worst_ratio
+        );
+        eprintln!(
+            "Penman at the air's exchange: largest gap {:+.1}% ({}); below 20 W/m², {:+.2} W/m² ({})",
+            100.0 * share.0,
+            share.1,
+            flux.0,
+            flux.1
+        );
+        // Reported only: hot dry air under strong sunlight.
+        let absorbed = 900.0;
+        let (w, cell, x_at) = water(absorbed, 310.0, 0.15, 5.0);
+        let latent = LATENT_HEAT * w.evaporation;
+        let (at_water, _, _) = penman(absorbed, &cell, &x_at(w.temperature));
+        let (at_air, _, _) = penman(absorbed, &cell, &x_at(310.0));
+        eprintln!(
+            "Penman, 310 K at 15%, 900 W/m², 5 m/s: {latent:.1} W/m² at {:.2} K; Penman's {at_water:.1} \
+             W/m² at the water's exchange, {at_air:.1} W/m² at the air's",
+            w.temperature
+        );
+    }
+
     #[test]
     fn cold_open_water_evaporates_or_gathers_dew_a_little() {
         for rh in [0.3, 0.7, 1.0] {
