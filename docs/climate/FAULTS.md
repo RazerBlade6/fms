@@ -64,11 +64,12 @@ mechanisms stay off by default until adopted.
 - **22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia.** Open,
   without a cause.
 - **23. The land's seasons are too flat: winters too mild, by 6 to 10 K in North
-  America.** Open; the winter's pressure pattern is wrong, its root not traced.
+  America.** Open; the winter's pressure pattern is wrong, its root not traced. Terrain
+  smoothing is a lever noted for M3 step 7.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
-  seed.
+  seed. The second subject of M3 step 7's week.
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
-  surface's exchange feels.
+  surface's exchange feels. A 2 m temperature for the maps alone is M3 step 9.
 
 ## The faults
 
@@ -503,6 +504,8 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
     raises the globe's rain from 3.18 to 3.41 mm/day.
 - **Cause:** the winter's circulation; its root is not traced. The northern jet stands 7°
   to 10° too far north (fault 5).
+- **For M3 step 7 (the user's decision, 2026-12-03):** terrain smoothing is noted as a
+  lever, not scheduled. Its cost on the surface winds is measured before it is tested.
 - **State:** open.
 - **Entries:** O-112, O-114.
 
@@ -517,7 +520,9 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   cells the rule seeds 40 of the 48 and about half stay.
 - **Shown (2026-12-03):** a cold start with no land seeded leaves the plateau bare in
   summer, its skin at +7.7 °C in the warmest three months against −6.5 °C with the seed.
-- **State:** open. The mend is a change to the seeding rule, not decided.
+- **Priority:** the second subject of M3 step 7's week, after the rain (the user's
+  decision, 2026-12-03).
+- **State:** open. The mend is a change to the seeding rule.
 - **Entries:** O-39, O-113.
 
 ### 25. The surface air temperature is not a 2 m temperature
@@ -537,6 +542,8 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   convective layer in any case.
 - **What reads it:** the monthly normals, and so the Köppen classes and the biomes; and
   the surface's exchange of heat. The scorecard reads the skin.
-- **State:** open. A 2 m temperature diagnosed for the maps alone would not change a run;
-  a change to what the exchange feels would.
+- **Next:** a 2 m temperature diagnosed for the maps alone is M3 step 9, built before
+  step 7 (the user's decision, 2026-12-03). It changes no run; a change to what the
+  exchange feels would, and is not scheduled.
+- **State:** open.
 - **Entries:** O-114.

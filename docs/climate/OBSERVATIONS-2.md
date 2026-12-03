@@ -111,8 +111,8 @@ normals, 10,242 cells) against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
 
 ### O-113: Tibet carries an ice sheet at 10,242 cells
 
-_Open; traced on 2026-12-03 and shown by a run without the seed. Its mend is not decided.
-Fault 24._
+_Open; traced on 2026-12-03 and shown by a run without the seed. Its mend is the second
+subject of step 7's week, after the rain (the user's decision, 2026-12-03). Fault 24._
 
 - Land that starts below 267 K starts as an ice sheet (O-39). The start temperature falls
   with height, so the rule seeds the Tibetan plateau. At 2,562 cells it seeds two cells,
@@ -144,6 +144,11 @@ _Open; gathered on 2026-12-03 before step 7's week, against ERA5: the coupled fi
 the reference run's, the prescribed sea's from three-year normals. The first two were
 traced that day (faults 23 and 25); the others are not._
 
+- **Decided by the user on 2026-12-03:**
+  - A 2 m temperature for the maps alone is roadmap step 9, built before step 7.
+  - Terrain smoothing is noted as a lever on the winter for step 7, not scheduled; its
+    cost on the surface winds is measured before it is tested.
+  - Tibet's seeded ice sheet is step 7's second subject (O-113).
 - **Continental winters are too mild, most of all in North America** (fault 23).
   - East of the Rockies at 42° to 52° N the coldest month is 6 to 10 K too warm coupled
     and 6 to 9 K with the sea prescribed.

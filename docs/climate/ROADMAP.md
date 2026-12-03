@@ -69,9 +69,12 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
 - [ ] 5. Flow routing, depression filling, river extraction (routing in the
   crate shared with `fms-geo`)
 - [ ] 6. Lakes and basins on the map
+- [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
+  the Köppen classes and the biomes read it; the run's physics does not
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
   and with Peel et al.'s map measured and reported, with no threshold; rivers and basins
-  plausible; one week, time-boxed, the land's excess rain first
+  plausible; one week, time-boxed: the land's excess rain first, Tibet's seeded ice sheet
+  second
 - [ ] 8. The climate run as a library in `fms-sim`, with the climate results
   as fields the viewer reads
 - Stretch, not blocking:

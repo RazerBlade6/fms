@@ -201,7 +201,12 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
 - Earth's reference run is the coupled one. Its Köppen agreement is reported against both
   ERA5's classes and Peel et al.'s map.
 - The time-boxed week of step 7 has its subject, its measure and its end fixed before it
-  starts. Its first priority is the land's excess rain (fault 3).
+  starts. Its first priority is the land's excess rain (fault 3); its second is Tibet's
+  seeded ice sheet (fault 24).
+- Terrain smoothing as a lever on the continental winter (fault 23) is only noted for
+  step 7. Its cost on the surface winds is measured before it is tested.
+- A 2 m air temperature for the maps alone (fault 25) is its own small step before step 7
+  (roadmap step 9). It changes no run.
 
 ## Claude's readings, not confirmed by the user
 
