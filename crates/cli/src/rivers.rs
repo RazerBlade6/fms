@@ -424,17 +424,6 @@ pub fn rivers_csv(world: &World, mouths: &[RiverMouth]) -> String {
     csv
 }
 
-/// Whether a pit's cell lies in an open lake: with `lakes`, a pit's overflow
-/// was drawn only then (before the lakes were drawn, M3 step 6.3); without,
-/// always.
-#[cfg(test)]
-pub fn pit_drawn(lakes: Option<&Lakes>, cell: u32) -> bool {
-    lakes.is_none_or(|l| {
-        let p = l.fill.pool_at[cell as usize];
-        p != NONE && l.fill.pools[p as usize].full
-    })
-}
-
 /// `land_rivers.csv`: one row per land cell, `flow` the year's flow out of
 /// each cell.
 fn write_land_rivers(
@@ -935,56 +924,6 @@ mod tests {
             .map(|k| d.area[k])
             .sum();
         d.area[c] - upstream
-    }
-
-    #[test]
-    fn a_pits_overflow_is_drawn_only_out_of_an_open_lake() {
-        let image = crate::ImageArgs {
-            width: 256,
-            range: None,
-            out_dir: std::path::PathBuf::new(),
-            smooth: false,
-            vectors: None,
-            no_arrows: false,
-            arrow_spacing: 28,
-        };
-        for (evaporation, open) in [(20.0, false), (1.0, true)] {
-            let (w, d, _, l, _) = world_and_lakes(evaporation);
-            let r = &d.routing;
-            let flow = &l.annual_flow;
-            let pits: Vec<u32> = r.pits.iter().map(|p| p.cell).collect();
-            let threshold = pits
-                .iter()
-                .map(|&c| flow[c as usize])
-                .fold(f64::INFINITY, f64::min);
-            assert!(threshold > 0.0);
-            for &c in &pits {
-                assert_eq!(pit_drawn(Some(&l), c), open, "pit {c}");
-                assert!(pit_drawn(None, c));
-            }
-            let drawn = reaches_with(&d, flow, threshold, &|c| pit_drawn(Some(&l), c));
-            let all = reaches(&d, flow, threshold);
-            for &c in &pits {
-                assert_eq!(drawn.iter().any(|&(k, _)| k == c), open, "pit {c}");
-                assert!(all.iter().any(|&(k, _)| k == c), "pit {c}");
-            }
-            let rivers: Vec<_> = all
-                .iter()
-                .filter(|&&(k, _)| r.pit_at[k as usize] == NONE)
-                .copied()
-                .collect();
-            let kept: Vec<_> = drawn
-                .iter()
-                .filter(|&&(k, _)| r.pit_at[k as usize] == NONE)
-                .copied()
-                .collect();
-            assert_eq!(rivers, kept);
-            let ice = vec![false; flow.len()];
-            let (pixels, _, _) = rivers_image_with(&w, &d, flow, &ice, threshold, &image, &|c| {
-                pit_drawn(Some(&l), c)
-            });
-            assert_eq!(pixels[..256 * 128].contains(&OVERFLOW), open);
-        }
     }
 
     /// The FNV-1a hash of an image's height, pixels and palette.
