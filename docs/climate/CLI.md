@@ -21,6 +21,7 @@ How the model works is in [DESIGN.md](DESIGN.md); this file says how to run it.
 | `animate [-f NAME]` | Run and write `NAME.gif`; by default a year of `planet.daily_insolation` |
 | `patterns` | Write analytic edge, vertex and vector test fields to `output/patterns/`, to check rendering |
 | `basins` | Write the sea mask, land fraction and ocean basins as maps and tables; runs nothing |
+| `drainage` | Write a world's drainage network from its terrain alone, as tables and maps; runs nothing |
 | `probe --lat LAT --lon LON -f NAME …` | Record fields at one point over time: a CSV and a line chart |
 | `williamson --case N` | Run Williamson shallow-water test case 2, 5 or 6; write to `output/williamsonN/` |
 | `baroclinic` | Run the two-layer dry core on a sheared jet seeded with waves; write to `output/baroclinic/` |
@@ -136,7 +137,7 @@ brighter than the Sun at 1 AU stop with the blow-up check at the default step.
 
 ### Images
 
-Every command that draws maps (`dump`, `animate`, `patterns`, `basins`, `williamson`,
+Every command that draws maps (`dump`, `animate`, `patterns`, `basins`, `drainage`, `williamson`,
 `baroclinic`, `held-suarez`, `run`) takes these.
 
 | Option | Default | Meaning |
@@ -211,6 +212,11 @@ fms-climate dump -f terrain.elevation \
 - `--ocean-fraction F` places the level so that the sea's share is as near `F` as the
   terrain grid allows. A flat terrain gives no sea or all sea.
 
+`cargo run --release -p fms-worldgen --example quantise -- IN.tif OUT.png [--width 4096]`
+writes an 8-bit greyscale PNG copy of a heightmap (`--range MIN,MAX` if `IN` is a PNG),
+for making test worlds with terraces. It prints the elevations of black and white, for
+`--heightmap-range`.
+
 The importer sets `terrain.elevation`. Derived from it:
 
 | Field | Grid | Meaning |
@@ -240,6 +246,36 @@ landmasses' Ψ and the Drake Passage transport. It writes `ocean.gyre_streamfunc
 (zero is white, cells under half ocean are grey, the colour range capped at the 90th
 percentile of magnitude with the legend giving the largest value), `gyre_vertices.csv` and
 `gyre_groups.csv`.
+
+### Drainage
+
+`fms-climate drainage` routes the world's terrain cells' mean heights to the sea and
+writes the drainage network. Every hollow is taken as full and overflowing; it runs no
+model and holds no water.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--river-area KM2` | 25000 | Land cells draining at least this area (km²) are drawn as rivers; for the map only |
+| `--largest N` | 20 | Rows in the summary's lists of the largest basins and hollows (the tables hold all) |
+
+It takes the [options for every world](#options-for-every-world) and the
+[image options](#images) `--width`, `--out-dir`, and for the fill depth's map `--range`
+and `--smooth`; the arrow options are not used. Outputs in `output/drainage/`:
+
+- `summary.txt` (also printed): cells, land, pits, the share of land below its filled
+  level, basins, the largest basins and hollows, the build time;
+- `drainage.csv`: one row per land cell, with its height, filled level, next cell, land
+  area draining through it, basin mouth and whether it is a pit;
+- `basins.csv`: every basin, largest first, at its mouth; `pits.csv`: every pit, with its
+  sill, target and the lake it holds when full;
+- `drainage.area.png`: the drainage area (logarithmic) with rivers, and in red the
+  overflow of each pit; `hydro.fill_depth.png`: how far each land cell lies below its
+  filled level.
+
+Earth's largest rivers are compared with Dai and Trenberth's (2002) Table 2 by
+`python3 -I scripts/river_basins.py output/drainage/drainage.csv [--radius KM]` (150 km by
+default). It prints, per river, the model's drainage area at the station and at the
+mouth against the paper's, and asserts nothing; `--self-test` checks the script.
 
 ### Shallow-water test cases
 
@@ -966,6 +1002,11 @@ fms-climate patterns --smooth
 fms-climate dump -f terrain.elevation -f terrain.surface_height_stddev \
     --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif
 fms-climate basins --gyres --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif
+
+# Earth's drainage network and its largest rivers against the paper's; the continent's
+fms-climate drainage --world worlds/earth.world
+python3 -I scripts/river_basins.py output/drainage/drainage.csv
+fms-climate drainage --continent --ocean-fraction 0.5 --river-area 5000
 
 # Two diurnal cycles at the equator; a year sampled once a day
 fms-climate probe --lat 0 --lon 0 -f planet.toa_insolation --days 2

@@ -840,6 +840,76 @@ exactly one height; its **exits** are its cells that rules 1 and 2 gave a receiv
 several outlet neighbours takes the lowest-index one, so the sea cell named can differ.
 Routing takes about 0.03 s for 256,002 cells, on one thread.
 
+## Drainage (`fms-hydro`, `fms-sim`)
+
+`Drainage::new(mesh, elevation, sea, cell_areas)` is a world's drainage network from its
+terrain and sea mask alone: no model run and no water. It routes the terrain cells' mean
+heights with `fms-routing`, the sea as the outlets. Every hollow is taken as full and
+overflowing, so a pit's water goes on to its target and every land cell reaches the sea.
+Lakes and closed basins come later.
+
+**`Drainage`.**
+
+- **`routing`**: the `Routing` on those heights, kept whole.
+- **`area`**: `routing.accumulate` of the cell areas: the land area draining through each
+  cell, itself included. A sea cell holds the land area that arrives there.
+- **`mouth`**: the last land cell a cell's water crosses before the sea; `NONE` at sea.
+  A basin is named by its mouth, never by the sea cell beyond it, which depends on the
+  numbering.
+- **`basins`**: one `Basin` (`mouth`, `area`, `cells`) per mouth, the largest first,
+  equal areas by the lower mouth cell.
+
+**Overflow into the sea.**
+
+- A pit whose target is an outlet overflows across its sill. The sill is coastal, so it
+  is the mouth of the pit's cells.
+- The sill also takes the pit's area, so a mouth's `area` is its basin's. Sea cells'
+  areas are unchanged by this.
+
+**A world with no sea.** The routing's lone outlet stands for the sea below. It is no land
+cell; its neighbours are the mouths.
+
+**Fields**, registered by whoever routes a world (`fms_sim::drainage::register`), on
+terrain cells, not saved:
+
+- **`hydro.drainage_area`** (m²): `area` at land; 0 at sea.
+- **`hydro.fill_depth`** (m): `level − elevation` at a land cell below its filled level;
+  0 at sea and elsewhere.
+
+**`fms-climate drainage`** builds a world, routes it and writes `<out-dir>/drainage/`.
+Tables use seven significant digits, areas in km².
+
+- **`summary.txt`** (also printed): the cells and land; the pits and the share of land
+  below its filled level; the basins; the largest basins and the largest hollows (the
+  area flooded when full to the spill height), `--largest` rows each; the build time.
+- **`drainage.csv`**: one row per land cell:
+  `cell,latitude_deg,longitude_deg,area_km2,height_m,level_m,downstream,drainage_area_km2,mouth,pit`.
+- **`basins.csv`**: `basin,mouth,latitude_deg,longitude_deg,area_km2,cells`, at the
+  mouth's centre.
+- **`pits.csv`**: one row per pit, numbered in the routing's order:
+  `pit,cell,latitude_deg,longitude_deg,height_m,sill,sill_latitude_deg,sill_longitude_deg,spill_height_m,target,flooded_cells,flooded_area_km2,flooded_volume_km3`.
+- **`drainage.area.png`**: each land cell's drainage area on a logarithmic scale, the sea
+  pale blue. Rivers are drawn over it, from each land cell draining at least
+  `--river-area` to its next cell's centre, 1 to 4 pixels wide by the logarithm of the
+  area. A pit's overflow, along its path to its target, is red. The threshold is for
+  the map only.
+- **`hydro.fill_depth.png`**: the field's ordinary map.
+
+**Earth's rivers.** `scripts/river_basins.py` reads `drainage.csv` and Dai & Trenberth's
+(2002) Table 2, the 50 largest rivers
+(`reference/earth/rivers_dai_trenberth_2002.csv`). Nothing in it is asserted.
+
+- **Station**: among the land cells within `--radius` of the river's farthest-downstream
+  station, the one whose drainage area is nearest the station's, by the logarithm of
+  their ratio.
+- **Mouth**: that cell's basin by its mouth, against the paper's area at the river's
+  mouth.
+- **Printed**: per river, the areas at the station and the mouth with their ratios (model
+  over paper) and the largest area within the radius. Rivers that share a model mouth
+  are flagged `shared` and listed; ratios outside 0.67 to 1.5 are flagged `off`. The end
+  counts the station ratios within 20% and within 50%.
+- **Scores on Earth**: O-116 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
+
 ## Observed climate (`observed`)
 
 `fms-climate observed` judges the downscaling operator on observed Earth, where the answer
