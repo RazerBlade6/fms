@@ -21,8 +21,9 @@ For each river:
     mouth (the groups are listed after the table); `off` when the station's
     ratio is outside 0.67 to 1.5.
 Areas are in 1000 km2, as the paper gives them. Distances are on a sphere of
-6371 km. Ends with the counts of station ratios within 20% (0.833 to 1.2) and
-within 50% (0.667 to 1.5). Nothing here is a threshold the model must meet."""
+6371 km. Ends with the counts of station ratios, and of mouth ratios, within
+20% (0.833 to 1.2) and within 50% (0.667 to 1.5). Nothing here is a threshold
+the model must meet."""
 import argparse
 import csv
 import math
@@ -178,13 +179,15 @@ def report(results, by_mouth, radius_km, out=sys.stdout):
                 file=out,
             )
     ratios = [res["model"] / res["station"] if "cell" in res else None for res in results]
+    mouths = [res["basin"] / res["paper_mouth"] if "cell" in res else None for res in results]
     n20 = sum(within(r, 1.2) for r in ratios)
     n50 = sum(within(r, 1.5) for r in ratios)
-    print(
-        f"\nStation ratios within 20%: {n20} of {len(results)}; within 50%: {n50} of {len(results)}.",
-        file=out,
-    )
-    return n20, n50
+    m20 = sum(within(r, 1.2) for r in mouths)
+    m50 = sum(within(r, 1.5) for r in mouths)
+    n = len(results)
+    print(f"\nStation ratios within 20%: {n20} of {n}; within 50%: {n50} of {n}.", file=out)
+    print(f"Mouth ratios within 20%: {m20} of {n}; within 50%: {m50} of {n}.", file=out)
+    return n20, n50, m20, m50
 
 
 def self_test():
@@ -234,10 +237,13 @@ def self_test():
         def write(self, s):
             lines.append(s)
 
-    n20, n50 = report(results, by_mouth, 150.0, out=Out())
+    counts = report(results, by_mouth, 150.0, out=Out())
     text = "".join(lines)
-    # Ratios: Alpha 2000/1900 = 1.05, Beta 300/250 = 1.2, Gamma 1000/1200 = 0.83.
-    assert (n20, n50) == (3, 3), (n20, n50)
+    # Station ratios: Alpha 2000/1900 = 1.05, Beta 300/250 = 1.2, Gamma
+    # 1000/1200 = 0.83. Mouth ratios: Alpha 5000/4000 = 1.25, Beta 900/1000 =
+    # 0.9, Gamma 5000/3000 = 1.67.
+    assert counts == (3, 3, 1, 2), counts
+    assert "Mouth ratios within 20%: 1 of 4; within 50%: 2 of 4." in text, text
     assert "shared 3" in text and "no land cell within the radius" in text, text
     assert "mouth 2 at 0.0, 1.0: Alpha, Gamma" in text, text
     assert max(len(line) for line in text.splitlines()) <= 110
