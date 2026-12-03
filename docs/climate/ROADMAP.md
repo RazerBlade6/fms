@@ -76,7 +76,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     merge for a given inflow and loss
   - [x] 6.3 Lakes from the climate: open lakes, closed lakes and dry pans; the discharge
     below them; closed basins
-  - [ ] 6.4 Lakes on the river map, a basins map, the lakes' table
+  - [x] 6.4 Lakes on the river map, a basins map, the lakes' table
   - [ ] 6.5 Shown on Earth and the turned Earth
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
   the Köppen classes and the biomes read it; the run's physics does not

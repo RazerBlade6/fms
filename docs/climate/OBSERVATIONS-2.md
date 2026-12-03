@@ -462,7 +462,6 @@ _Open; built at step 6.1. Earth's figures are from the reference run continued t
 - Against figures recalled for those lakes, the warm ones are near and the cold ones 1.5
   to 2 times too high. The figures are not yet from a source: step 6.5 brings the table.
 - The solve costs 2.4% of a 2,562-cell run's loop, and nothing measurable at 10,242 cells.
-- The map `land.open_water_evaporation.png` draws the sea in the colour of zero.
 
 ### O-120: What the lakes leave out, and what Earth's show
 
@@ -474,9 +473,9 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
   by as much. A closed lake's area is its inflow over its loss rate, so only its place
   is affected.
 - **Many hollows are no lakes.** A shallow hollow of one cell on a floodplain fills and
-  counts as a lake of 2,000 km²; so does a fjord's floor inside a land cell. Roughly, from
-  the pits' table: 250 full hollows of one cell, and 119 pits that spill below sea level.
-  Step 6.4 chooses what the map draws.
+  counts as a lake of 2,000 km²; so does a fjord's floor inside a land cell. On Earth 297
+  of the 493 lakes are one cell, on 488,000 km², and 95 stand below sea level. The maps
+  draw every lake; `lakes.csv` gives each one's cells, level and depth.
 - **Each month passes on.** A great lake evens its outflow over the year; here the
   Angara and the Great Lakes' outflow keep their inflow's seasons. One of the missing
   delays of O-118.
@@ -503,6 +502,11 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
     loses 23% of its flow.
   - The Niger's mouth falls from 34,300 to 21,800 m³/s as Chad's basin leaves it (6,100
     in Dai & Trenberth). The Zambeze, Indus and Amur lose 13 to 22%.
+  - The Nile never reaches the sea. The routing turns it west out of its valley into the
+    Western Desert's hollows (O-116); 6,200 m³/s enter a lake at 25° N, 31° E, and the
+    last 1,800 end in a closed lake at 27° N, 28° E. Its 3.09 million km² count as a
+    closed basin, 2.1% of the land. Without lakes 6,600 m³/s reach the sea west of the
+    delta.
   - Of the fifty rivers, 6 are within 20% of the paper at the mouth and 13 within 50%;
     without lakes 5 and 12.
 - The lakes cost 0.1 s at 256,002 terrain cells.
