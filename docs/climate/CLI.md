@@ -527,6 +527,7 @@ means `--no-ocean-ekman`, `--no-ocean-eddies` and
 | `--monthly-cells` | off | Also write `monthly_cells.csv` |
 | `--normal-years N` | 5 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them. A run of the default length has five true-time years after its last jump |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
+| `--routing-height HEIGHT` | `low` | The height each terrain cell is routed at for the rivers made from the normals' runoff, as [`drainage`](#drainage) takes it: `low` or `mean` |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
 
@@ -741,6 +742,13 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   each grid and their difference, the global mean rain on each grid and their ratio, the
   Köppen groups' and largest classes' land shares, the biomes' land shares and the
   moisture index. Where there is no land, or the normals lack a month, one line says so;
+- the rivers' lines in `summary.txt`, when the normals hold every month: the land's annual
+  mean runoff on the climate grid (m³/s, and mm/day over the model's land) and on the
+  terrain grid, their ratio, the stranded runoff and what reaches the sea; the five
+  largest river mouths by annual discharge (latitude, longitude, m³/s, basin km²); the
+  routing height. The run publishes `hydro.drainage_area`, `hydro.fill_depth`,
+  `hydro.runoff` and `hydro.discharge` as fields and draws no map of them, with or
+  without `--all-images`;
 - `imprint.csv` and its maps (with `--imprint-block`), as for `held-suarez`, for the seven
   fields of the check;
 - `bottom_budget.csv` (with `--bottom-budget`): one row per step and cell, the bottom

@@ -846,7 +846,8 @@ Routing takes about 0.03 s for 256,002 cells, on one thread.
 ## Drainage (`fms-hydro`, `fms-sim`)
 
 `Drainage::new(mesh, heights, sea, cell_areas)` is a world's drainage network from its
-terrain and sea mask alone: no model run and no water. It routes the terrain cells'
+terrain and sea mask alone. `fms-climate drainage` runs no model and holds no water; a
+run builds the same network for its [discharge](#discharge-fms-hydro-fms-sim). It routes the terrain cells'
 routing heights with `fms-routing`, the sea as the outlets. Every hollow is taken as full and
 overflowing, so a pit's water goes on to its target and every land cell reaches the sea.
 Lakes and closed basins come later.
@@ -934,6 +935,68 @@ Tables use seven significant digits, areas in km².
   are flagged `shared` and listed; ratios outside 0.67 to 1.5 are flagged `off`. The end
   counts the station ratios and the mouth ratios within 20% and within 50%.
 - **Scores on Earth**: O-116 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
+
+## Discharge (`fms-hydro`, `fms-sim`)
+
+`Discharge::new(drainage, map, land, fine_areas, coarse_runoff)` passes a climate's
+runoff down a drainage network, for each month and for the year.
+`fms_sim::discharge::build` reads it from a run's monthly normals.
+
+**Source.** The twelve monthly normals of `land.runoff` on the climate grid, mm/day per
+unit area of the whole climate cell.
+
+- Each becomes a volume rate per climate cell: `mm/day × 1e-3 × A / 86400` m³/s, `A` the
+  climate cell's own area in m² (unit-sphere area times the radius squared).
+- An error (a sentence) if the normals are incomplete, lack the field, are not on the
+  climate grid, or hold a runoff that is negative or not finite.
+
+**Spread** (`spread_over_land`).
+
+- Each climate cell's volume is shared among its land terrain children (`terrain.sea` is
+  0) in proportion to their areas. The volume is kept exactly and the rate is even inside
+  a cell. Sea cells get 0.
+- A climate cell with runoff and no land child is counted as stranded; expected 0.
+- The rate per square metre differs from the model's by the ratio of the climate cell's
+  area to its terrain cells' summed area (O-110). Rain on the terrain grid keeps rates
+  instead (see
+  [Climate on the terrain grid](#climate-on-the-terrain-grid-fms-climatology-fms-sim)).
+
+**`Discharge`.**
+
+- **`runoff`**: m³/s on each terrain cell, `[month][cell]`, month 0 beginning at the March
+  equinox; 0 at sea.
+- **`flow`**: `Drainage::accumulate` of each month's runoff: at a land cell what flows out
+  of it, everything upstream included; at a sea cell what arrives there.
+- **`annual_runoff`**: the twelve months summed in order, over 12. **`annual_flow`**: the
+  accumulation of that.
+- **`stranded`**: by month (m³/s).
+- **`Drainage::accumulate(source)`**: `Routing::accumulate`, then a pit whose target is an
+  outlet adds what it holds to its sill, as for `area`. Sources at outlets are ignored.
+
+**Left out.**
+
+- Nothing is delayed: a month's runoff is that month's flow all the way down to the mouth.
+- Every hollow is full and overflowing: no lake holds or evaporates water. See O-118.
+
+**Fields**, registered by whoever runs a climate (`fms_sim::discharge::register`), on
+terrain cells, not saved:
+
+- **`hydro.runoff`** (mm/day): the year's mean runoff over the cell's own area; 0 at sea.
+- **`hydro.discharge`** (m³/s): `annual_flow` at land; 0 at sea.
+
+**In a run.** `run` builds the drainage and the discharge when the monthly normals hold
+every month, the same condition as the terrain-grid climate, after it.
+
+- **Routing height**: `--routing-height`, `low` by default, as for `drainage`.
+- **Fields**: the run publishes `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff`
+  and `hydro.discharge`. It draws no map of them.
+- **Summary**, three groups of lines:
+  - the land's annual mean runoff on the climate grid (m³/s, and mm/day over the model's
+    land), on the terrain grid, their ratio, the stranded runoff and what reaches the sea;
+  - the five largest mouths by annual discharge: latitude, longitude, m³/s and the
+    basin's km²;
+  - the routing height, as the `drainage` summary gives it.
+- **Earth's figures**: O-91 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
 
 ## Observed climate (`observed`)
 
