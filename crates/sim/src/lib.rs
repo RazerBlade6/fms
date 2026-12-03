@@ -10,6 +10,7 @@
 //!
 //! See `docs/climate/PLAN.md` §3 for the design.
 
+pub mod drainage;
 mod insolation;
 pub mod normals;
 pub mod probe;

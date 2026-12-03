@@ -18,6 +18,7 @@
 //! fms-climate params > tuned.txt                       # every physics parameter, for --params
 //! fms-climate world --radius 3390 > small.world        # a world's settings, for --world
 //! fms-climate basins --heightmap earth.tif             # sea mask and ocean basins
+//! fms-climate drainage --world worlds/earth.world      # drainage network and basins
 //! fms-climate radiation-check --columns data/reference/columns.csv  # radiation on observed columns
 //! fms-climate observed --climate-frequency 16          # the downscaling operator on ERA5's Earth
 //! ```
@@ -33,6 +34,7 @@ mod climate_outputs;
 // Called by the run's end once it holds its normals (M3 steps 1.3 and 3.2).
 mod climate_products;
 mod colormap;
+mod drainage;
 mod font;
 mod held_suarez;
 mod imprint;
@@ -121,6 +123,12 @@ enum Command {
     /// gyres' domains) as maps, with tables of the bodies below sea level
     /// and of the basins, without running anything.
     Basins(basins::BasinsArgs),
+    /// Route the world's terrain to its sea and write the drainage network
+    /// without running anything: each land cell's next cell, the land area
+    /// draining through it and its mouth, the basins and the hollows (every
+    /// hollow taken as full and overflowing), as a summary, tables and two
+    /// maps, to `<out-dir>/drainage/`.
+    Drainage(drainage::DrainageArgs),
     /// Print the world that a command with these options would use, as a
     /// world file (`--world FILE` reads it): the terrain and its north pole,
     /// its sea level or ocean fraction, and every planet setting, validated,
@@ -417,6 +425,7 @@ fn main() -> ExitCode {
         Command::Run(args) => climate::run(*args),
         Command::Params(args) => climate::print_params(*args),
         Command::Basins(args) => basins::run(args),
+        Command::Drainage(args) => drainage::run(args),
         Command::RadiationCheck(args) => radiation_check::run(args),
         Command::Observed(args) => observed::run(args),
         Command::World(options) => print_world(&options),
@@ -1054,7 +1063,15 @@ mod tests {
         expected.insert("world".into());
         assert_eq!(longs("world"), expected);
         // Every command that builds a world takes them too.
-        for command in ["fields", "dump", "run", "params", "basins", "held-suarez"] {
+        for command in [
+            "fields",
+            "dump",
+            "run",
+            "params",
+            "basins",
+            "drainage",
+            "held-suarez",
+        ] {
             assert!(longs(command).is_superset(&expected), "{command}");
         }
         let planet: Vec<&str> = WorldOptions::parse_from(["world"])

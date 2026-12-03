@@ -13,6 +13,7 @@ fms-atmos.workspace = true
 fms-climatology.workspace = true
 fms-fields.workspace = true
 fms-grid.workspace = true
+fms-hydro.workspace = true
 fms-math.workspace = true
 fms-ocean.workspace = true
 fms-planet.workspace = true

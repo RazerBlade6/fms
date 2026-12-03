@@ -338,6 +338,7 @@ dependencies = [
  "fms-climatology",
  "fms-fields",
  "fms-grid",
+ "fms-hydro",
  "fms-math",
  "fms-ocean",
  "fms-planet",
@@ -384,9 +385,9 @@ dependencies = [
 name = "fms-hydro"
 version = "0.1.0"
 dependencies = [
- "fms-fields",
  "fms-grid",
- "fms-sched",
+ "fms-math",
+ "fms-routing",
 ]
 
 [[package]]
