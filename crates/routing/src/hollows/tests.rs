@@ -1463,6 +1463,89 @@ fn the_pinned_fill_is_unchanged() {
     );
 }
 
+#[test]
+fn the_pinned_fill_with_joins_is_unchanged() {
+    // Taken at M3 step 6.2, on the unswapped world of
+    // `swapped_hemispheres_give_the_swapped_hollows`, with a supply and loss
+    // under which pools sit on joins, spill into siblings, overflow roots
+    // and split a full degenerate join.
+    let mesh = SphereMesh::geodesic(12);
+    let n = mesh.n_cells();
+    let mut rng = SplitMix(2026);
+    let h: Vec<f64> = (0..n).map(|_| 3000.0 * rng.unit()).collect();
+    let outlet: Vec<bool> = (0..n).map(|c| c == 7).collect();
+    let (r, hol, _) = hollows_of(&mesh, &h, &outlet);
+    let areas = mesh.cell_areas();
+    let (supply, loss) = supply_and_loss(n, 2, 5.0);
+    let fl = hol.fill(&r, &h, &areas, &supply, &loss);
+    let mut seen = Seen::default();
+    check_fill(&mesh, &h, &r, &hol, &areas, &supply, &loss, &fl, &mut seen);
+    eprintln!("{seen:?}");
+    assert!(seen.joined_below_top > 0);
+    assert!(seen.full_into_sibling > 0);
+    assert!(seen.root_overflowing > 0);
+    assert!(seen.degenerate_split > 0);
+
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let nodes = hash(hol.hollows.iter().flat_map(|x| {
+        let [c0, c1] = x.children.unwrap_or([NONE, NONE]);
+        let way = match x.way {
+            Way::Join => 0,
+            Way::Sill => 1,
+            Way::Saddle => 2,
+        };
+        [
+            x.parent as u64,
+            c0 as u64,
+            c1 as u64,
+            x.top.to_bits(),
+            x.floor.to_bits(),
+            way,
+            x.entry as u64,
+            x.saddle[0] as u64,
+            x.saddle[1] as u64,
+        ]
+    }));
+    let cells = hash(hol.cell_hollow.iter().chain(&hol.roots).map(|&x| x as u64));
+    let pools = hash(fl.pools.iter().flat_map(|p| {
+        let mut words = vec![
+            p.hollow as u64,
+            p.full as u64,
+            p.level.to_bits(),
+            p.into as u64,
+        ];
+        words.extend(p.cells.iter().map(|&c| c as u64));
+        words.extend(bits(&[p.area, p.volume, p.inflow, p.loss, p.outflow]));
+        words
+    }));
+    let state = hash(
+        bits(&fl.wet)
+            .into_iter()
+            .chain(fl.pool_at.iter().map(|&x| x as u64))
+            .chain(bits(&fl.flow)),
+    );
+    let found = (
+        hol.hollows.len(),
+        fl.pools.len(),
+        nodes,
+        cells,
+        pools,
+        state,
+    );
+    eprintln!("{found:x?}");
+    assert_eq!(
+        found,
+        (
+            356,
+            165,
+            0xec1a_a821_62a9_cd1d,
+            0x8c7f_f282_7087_4f61,
+            0xd251_0300_d983_b991,
+            0xd68c_952f_ab2a_5217
+        )
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Panics.
 
