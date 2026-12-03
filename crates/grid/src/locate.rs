@@ -78,29 +78,37 @@ impl CellLocator {
     /// triangle's plane: non-negative, summing to 1, and exact for functions that
     /// are linear in 3D position.
     pub fn locate_triangle(&self, mesh: &SphereMesh, p: DVec3) -> (VertexId, [f64; 3]) {
-        let nearest = self.locate(mesh, p);
-        // The containing triangle almost always touches the nearest cell; if not,
-        // it touches one of its neighbours.
-        let candidates =
-            std::iter::once(nearest).chain(mesh.cell_neighbors(nearest).iter().copied());
-        let mut best = (VertexId::MAX, [0.0; 3], f64::NEG_INFINITY);
-        for c in candidates {
-            for &t in mesh.cell_vertices(c) {
-                let w = barycentric(mesh, t, p);
-                let worst = w[0].min(w[1]).min(w[2]);
-                if worst >= 0.0 {
-                    return (t, w);
-                }
-                if worst > best.2 {
-                    best = (t, w, worst);
-                }
+        triangle_around(mesh, p, self.locate(mesh, p))
+    }
+}
+
+/// [`CellLocator::locate_triangle`] for a point `p` already located in cell
+/// `nearest`.
+pub(crate) fn triangle_around(
+    mesh: &SphereMesh,
+    p: DVec3,
+    nearest: CellId,
+) -> (VertexId, [f64; 3]) {
+    // The containing triangle almost always touches the nearest cell; if not,
+    // it touches one of its neighbours.
+    let candidates = std::iter::once(nearest).chain(mesh.cell_neighbors(nearest).iter().copied());
+    let mut best = (VertexId::MAX, [0.0; 3], f64::NEG_INFINITY);
+    for c in candidates {
+        for &t in mesh.cell_vertices(c) {
+            let w = barycentric(mesh, t, p);
+            let worst = w[0].min(w[1]).min(w[2]);
+            if worst >= 0.0 {
+                return (t, w);
+            }
+            if worst > best.2 {
+                best = (t, w, worst);
             }
         }
-        // Only reachable through round-off on an edge: clamp the closest candidate.
-        let w = best.1.map(|x| x.max(0.0));
-        let sum = w[0] + w[1] + w[2];
-        (best.0, w.map(|x| x / sum))
     }
+    // Only reachable through round-off on an edge: clamp the closest candidate.
+    let w = best.1.map(|x| x.max(0.0));
+    let sum = w[0] + w[1] + w[2];
+    (best.0, w.map(|x| x / sum))
 }
 
 /// Planar barycentric coordinates of `p` with respect to triangle `t`.

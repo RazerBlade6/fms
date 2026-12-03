@@ -645,16 +645,14 @@ mod tests {
     fn mirrored_seasons_give_the_same_class_at_mirrored_latitudes() {
         // The terrain is a function of |latitude| and longitude, the
         // temperature's seasonal cycle is opposite in the two hemispheres and
-        // the rain falls in summer. Terrain cells on a climate cell's boundary
-        // take their parent by round-off in `TwoLevelMap`, so the climate
-        // grid's surface height and the conserving spread do not mirror
-        // exactly. Measured when the stage was built (M3 steps 1.3 and 3.2):
-        // 12 terrain cells, 0.75% of the land's area, differ in class from
-        // their mirror, of 11 classes present; 1% is allowed. Each is on the
-        // arid boundary in a climate cell with a tie-moved child: there the
-        // conserving spread's factor is taken over another set of children,
-        // and the year's rain differs from the mirror's by 3 to 7%; the
-        // temperatures agree.
+        // the rain falls in summer. `TwoLevelMap` breaks a terrain centre's
+        // tie between climate centres by a rule that commutes with the
+        // mirror, so the climate grid's surface height and the conserving
+        // spread mirror but for terrain centres on the equator tied between a
+        // climate cell and its own mirror image. Measured when the rule was
+        // adopted (2026-12-03): no terrain cell differs in class from its
+        // mirror, of 11 classes present (12 cells, 0.75% of the land's area,
+        // before it, when round-off chose the parent of a tied centre).
         let mut w = small_world();
         set_terrain(&mut w, |lat, lon| {
             let a = lat.abs();
@@ -691,7 +689,7 @@ mod tests {
             100.0 * share
         );
         assert!(classes.len() >= 4, "{classes:?}");
-        assert!(share < 0.01, "{share}");
+        assert_eq!(cells, 0, "{share}");
     }
 
     // 3.
@@ -841,12 +839,14 @@ mod tests {
         // (M3 step 4.2). The second hash of the classes exists because the
         // first is of their values as `f64`, whose low 48 bits are zero for a
         // small integer: only its top 16 bits depend on the classes. The
-        // byte hashes are FNV-1a over the indices.
+        // byte hashes are FNV-1a over the indices. The classes and the
+        // temperature were re-taken when `TwoLevelMap` began to break parent
+        // ties by position (M3, 2026-12-03).
         const PINNED: [u64; 4] = [
-            0x8d06_0b09_70a6_8c6d,
-            0x85a1_540e_6fdf_7019,
+            0x1e42_0b09_70a6_8c6d,
+            0xe6e8_08d6_adc6_5719,
             0xd5d3_d71e_5405_2605,
-            0xa425_28c3_4375_cf00,
+            0xb85f_a3ef_e639_86e0,
         ];
         let mut w = small_world();
         w.set_idealized_continent();

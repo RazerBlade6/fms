@@ -163,11 +163,13 @@ fn the_larger_planet_runs_and_closes_its_budgets() {
 fn the_larger_planet_gives_its_pinned_global_means() {
     // Pinned as summary.txt prints it. The pin moves only with the model's
     // defaults: it moved on 2026-11-29 when the single column's lapse rate
-    // began to scale with gravity by default (`lapse_rate_with_gravity`).
+    // began to scale with gravity by default (`lapse_rate_with_gravity`), and
+    // on 2026-12-03 when `TwoLevelMap` began to break parent ties by
+    // position.
     assert_eq!(
         line(larger_planet_summary(), "Final-year global means"),
-        "Final-year global means: surface temperature 277.36 K, absorbed sunlight 250.7 W/m², \
-         outgoing longwave 240.8 W/m², planetary albedo 0.269"
+        "Final-year global means: surface temperature 277.38 K, absorbed sunlight 250.9 W/m², \
+         outgoing longwave 241.0 W/m², planetary albedo 0.268"
     );
 }
 
