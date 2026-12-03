@@ -758,27 +758,25 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
 `Routing::new(mesh, heights, outlet)` says where each land cell's water goes, which
 depressions it meets and what flows through every cell. `fms-hydro` and `fms-geo` share
 it. It knows a mesh, a height per cell and an outlet mask, and nothing of climate. It is
-serial and deterministic: no recursion, no unordered maps.
+serial and deterministic.
 
 **Inputs.**
 
 - **Outlets** (the sea) are lower than every land cell by definition; their heights are
   never read. Land is every other cell, and its heights must be finite.
-- **`-0.0`** is read as `0.0`, so comparisons and the queue's order agree.
-- **No outlet**: the lowest cell (the lowest index among equals) becomes the one outlet,
-  recorded in `lone_outlet`.
-- **Panics** on a length mismatch, a non-finite land height, or a land cell that cannot
-  reach an outlet through the mesh.
+- **`-0.0`** is read as `0.0`. **No outlet**: the lowest cell (lowest index among
+  equals) becomes the one outlet, recorded in `lone_outlet`.
 
 **The flood.** Priority-Flood with flow directions (Barnes, Lehman & Mulla 2014,
 Algorithm 4) with the total order of their §4.
 
-- **Queue** ordered by (height, sequence number); the number rises at every push, so
-  equal heights leave in the order they entered.
-- **Seeds** are the outlets with a land neighbour, in increasing index, all before any
-  land cell. Other outlets are never visited.
-- **A popped cell** closes each open land neighbour in the mesh's neighbour order, becomes
-  its `parent` and pushes it at its own height. `rank` is the place in the pop order.
+- **Order**: a queue by (height, sequence number), the number rising at every push, so
+  equal heights leave in the order they entered. The seeds are the outlets with a land
+  neighbour, in increasing index, all before any land cell; other outlets are never
+  visited.
+- **A popped cell** closes each open land neighbour in the mesh's neighbour order,
+  becomes its `parent` and pushes it at its own height. `rank` is the place in the pop
+  order.
 - **`level`** `= max(height, level[parent])`, `−∞` at outlets: the filled surface, the
   lowest level a cell must be raised to for its water to reach an outlet.
 
@@ -789,39 +787,47 @@ that applies:
    outlet neighbour.
 2. **Steepest lower neighbour**: height drop over arc length; exactly equal slopes go to
    the lower rank.
-3. **Flat**: no lower neighbour, but the parent is exactly as high: the parent.
-4. **Pit**: otherwise no receiver.
+
+The cells left have no lower neighbour. A **plateau** is a connected set of land cells of
+exactly one height; its **exits** are its cells that rules 1 and 2 gave a receiver.
+
+3. **Plateau with an exit**: it drains across itself to its exits, by a breadth-first
+   search inside it from the exits in increasing rank, neighbours in the mesh's order.
+   Each cell drains to the cell that first reached it.
+4. **Plateau with no exit** (a floor): it holds exactly one pit, its cell of lowest rank,
+   with no receiver. The rest of the floor drains to it by the same search. A cell with
+   no lower and no equal neighbour is a floor of one.
+
+- **Why**: in a hollow the flood comes down onto a flat from the rim, so its parents
+  would drain a shelf away from its lower edge.
 
 **Pits.**
 
-- **The sill** is the first cell up the flood's parents from the pit whose parent is an
-  outlet or strictly lower. Its height is the `spill_height`, its parent the `target`,
-  and `path` runs from the pit to the sill, then the target.
+- **A pit's parent** is strictly higher. The **sill** is the first cell up the flood's
+  parents from the pit whose parent is an outlet or strictly lower. Its height is the
+  `spill_height`, its parent the `target`, and `path` runs from the pit to the sill,
+  then the target.
 - **`downstream`** is the receiver, or a pit's target; `None` at outlets. The links are
   acyclic and lead every land cell to an outlet.
-- **What this buys**: drainage inside a hollow follows the real terrain down to the pit,
-  and the pit records where the hollow overflows. A basin can be left dry or filled
-  without routing again.
-- **Several pits** can lie on one flat floor; they share a sill and a flooded set.
-- `pits` are in rank order of their cells; `pit_at` maps a cell to its pit.
+- **What this buys**: drainage in a hollow follows the real terrain down to the pit, and
+  the pit records where the hollow overflows. A basin can be left dry or filled without
+  routing again. `pits` are in rank order; `pit_at` maps a cell to its pit.
 
 **Derived.**
 
-- **`order`**: every land cell once, each before its downstream cell (Kahn's algorithm,
-  FIFO, seeded in increasing index).
+- **`order`**: every land cell once, each before its downstream cell.
 - **`accumulate(source)`**: a land cell holds its source plus all that drains into it by
-  receivers and pit targets. An outlet holds what arrives from land; its own source is
-  ignored, so the land's sources sum to the outlets' totals.
-- **`mouths`**: the outlet each land cell finally reaches by `downstream`. **`roots`**: the
-  pit or outlet at the root of its receiver tree.
-- **`flooded(pit, ..)`**: the lake a pit holds when full to its spill height. Its cells
-  are the land cells reached from the pit through cells strictly below it, breadth-first.
-  It gives `cells`, `area` and `volume` (`Σ area × (spill − height)`).
+  receivers and pit targets; an outlet holds what arrives from land, its own source
+  ignored.
+- **`mouths`**: the outlet each land cell reaches by `downstream`. **`roots`**: the pit or
+  outlet at the root of its receiver tree.
+- **`flooded(pit, ..)`**: the lake a pit holds when full to its spill height: the land
+  cells reached from the pit through cells strictly below it, breadth-first, with `cells`,
+  `area` and `volume` (`Σ area × (spill − height)`).
 
-**Swapped hemispheres.** Everything on land is the swapped result. A coastal cell with
+**Swapped world and cost.** Everything on land is the swapped result; a coastal cell with
 several outlet neighbours takes the lowest-index one, so the sea cell named can differ.
-
-**Cost.** About 0.03 s for 256,002 cells, on one thread.
+Routing takes about 0.03 s for 256,002 cells, on one thread.
 
 ## Observed climate (`observed`)
 
