@@ -3,7 +3,8 @@
 //! (162 cells, a 20-day year of 480 steps, a sample every 6 steps, months of
 //! 40): a run made in two legs gives the unsplit run's normals byte for byte,
 //! wherever it is split; a file from before the normals continues the model
-//! exactly with an empty window; the normals never change the model's state.
+//! exactly with an empty window; the normals never change the model's state;
+//! with land, a run split between two samples gives the same runoff's normal.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -290,19 +291,20 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
         first.lines().nth(1).unwrap().starts_with("1,0,2,"),
         "{first}"
     );
-    // Three years held of every month, or one.
+    // Three years held of every month, or one; no runoff without land.
     for (window, years) in [("5", "3"), ("1", "1")] {
         let csv = text(&normals_csv(&dir.join(&unsplit(window))));
         let mut lines = csv.lines();
         assert_eq!(
             lines.next().unwrap(),
             "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
-             atm.evaporation,land.soil_water,land.snow"
+             atm.evaporation,land.soil_water,land.snow,land.runoff"
         );
         let rows: Vec<&str> = lines.collect();
         assert_eq!(rows.len(), 12 * 162);
         assert!(rows.iter().all(|r| r.split(',').nth(2) == Some(years)));
         assert!(rows[0].starts_with("1,0,") && rows[12 * 162 - 1].starts_with("12,161,"));
+        assert!(rows.iter().all(|r| r.split(',').nth(9) == Some("0")));
     }
 
     // 2. The older file continues the model exactly, with an empty window.
@@ -368,10 +370,18 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     // five years (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --years 3 --normal-years 5`), taken when the normals
     // were built (M3 step 2.2). Re-pinned only when the model's physics
-    // changes.
+    // changes. The runoff's column, the last, came after (M3 step 5.3): the
+    // hash is of the file without it, the six fields' columns as they were.
     const PINNED: u64 = 0x4604_e42e_342c_202f;
-    let hash = fnv1a(&read(&normals_csv(&dir.join(&unsplit("5")))));
-    assert_eq!(hash, PINNED, "monthly_normals.csv hashes to {hash:#018x}");
+    let six: String = text(&normals_csv(&dir.join(&unsplit("5"))))
+        .lines()
+        .map(|line| format!("{}\n", &line[..line.rfind(',').unwrap()]))
+        .collect();
+    let hash = fnv1a(six.as_bytes());
+    assert_eq!(
+        hash, PINNED,
+        "monthly_normals.csv without its last column hashes to {hash:#018x}"
+    );
 }
 
 /// The share of the land in `summary.txt`'s terrain-grid line, in percent.
@@ -471,8 +481,13 @@ fn the_run_writes_its_terrain_climate() {
         "{summary}"
     );
 
-    // A split run writes the same tables.
-    for name in ["koppen.csv", "biomes.csv", "land_climate.csv"] {
+    // A split run writes the same tables, and the same normals.
+    for name in [
+        "koppen.csv",
+        "biomes.csv",
+        "land_climate.csv",
+        "monthly_normals.csv",
+    ] {
         assert_same(&climate("unsplit", name), &climate("second", name));
     }
 
@@ -497,4 +512,102 @@ fn the_run_writes_its_terrain_climate() {
     const PINNED: u64 = 0x765e_466a_07df_29bc;
     let hash = fnv1a(&read(&climate("unsplit", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
+}
+
+/// The array `name` of the restart file at `path`.
+fn file_array(path: &Path, name: &str) -> Vec<f64> {
+    Restart::load(path)
+        .unwrap()
+        .arrays()
+        .find(|(n, _)| *n == name)
+        .unwrap_or_else(|| panic!("{}: no {name}", path.display()))
+        .1
+        .to_vec()
+}
+
+#[test]
+fn split_runs_with_land_give_the_unsplit_runoff_normals() {
+    // Three years with land and a window of one year, so that the normals
+    // hold year 3; the same run split between two samples (step 533, in
+    // month 14), its first leg's last sample taken only because it ends
+    // there; and continued from the end of year 2 (step 960, a month's end)
+    // from that file stripped of its normals, so that the window starts
+    // empty and the runoff at the start is the loaded physics'.
+    let dir = TempDir::new("runoff");
+    let file = |name: &str| dir.join(&format!("{name}.fmsrst"));
+    let land = ["--continent", "--normal-years", "1"];
+    let leg = |name: &str, years: &str| {
+        (
+            dir.join(name),
+            with_file(
+                &[&land[..], &["--years", years, "--save-restart"]].concat(),
+                &file(name),
+            ),
+        )
+    };
+    run_all(&[leg("unsplit", "3"), leg("first", "1.11"), leg("year", "2")]);
+    let full = Restart::load(&file("year")).unwrap();
+    let mut older = Restart::new(full.grid(), full.step());
+    for (name, values) in full.arrays() {
+        if !name.starts_with("climatology.") {
+            older.put(name, values);
+        }
+    }
+    older.save(&file("older")).unwrap();
+    let second = |from: &str, years: &str| {
+        let mut args = with_file(&[&land[..], &["--restart"]].concat(), &file(from));
+        args.extend(["--years".to_owned(), years.to_owned()]);
+        (dir.join(&format!("{from}-2")), args)
+    };
+    let reports = run_all(&[second("first", "1.89"), second("older", "1")]);
+    assert!(
+        reports[0].contains("restart: an exact continuation")
+            && reports[0].contains("monthly normals: restored exactly"),
+        "{}",
+        reports[0]
+    );
+    assert!(
+        reports[1].contains("restart: an exact continuation")
+            && reports[1].contains("monthly normals: none in the file, the window starts empty\n"),
+        "{}",
+        reports[1]
+    );
+    let csv_of = |run: &str| normals_csv(&dir.join(run));
+    assert_same(&csv_of("unsplit"), &csv_of("first-2"));
+    assert_same(&csv_of("unsplit"), &csv_of("older-2"));
+
+    // Year 3's runoff from the normals: each cell's mean of its 12 months
+    // (mm/day of the whole cell) over its area and the year, in kg; and from
+    // the budget, the change in its runoff (`physics.budget`'s eighth value)
+    // from the end of year 2 to the end of year 3.
+    let csv = text(&csv_of("unsplit"));
+    let mut lines = csv.lines();
+    let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+    let column = header.iter().position(|&h| h == "land.runoff").unwrap();
+    let grid = fms_sim::Grid::new(4);
+    let areas = &grid.geometry.cell_areas;
+    let mut annual = vec![0.0; areas.len()];
+    for line in lines {
+        let row: Vec<&str> = line.split(',').collect();
+        assert_eq!(row[2], "1", "{line}");
+        let cell: usize = row[1].parse().unwrap();
+        annual[cell] += row[column].parse::<f64>().unwrap() / 12.0;
+    }
+    let dt = file_array(&file("unsplit"), "dynamics.dt")[0];
+    let year = (Restart::load(&file("unsplit")).unwrap().step() - full.step()) as f64 * dt;
+    let radius = fms_planet::PlanetParams::earth().radius;
+    let normals: f64 = annual
+        .iter()
+        .zip(areas)
+        .map(|(r, a)| r * a * radius * radius * year / 86_400.0)
+        .sum();
+    let budget = file_array(&file("unsplit"), "physics.budget")[7]
+        - file_array(&file("year"), "physics.budget")[7];
+    // Reported, not compared: months close on samples, 36 to 42 steps of the
+    // 480-step year, and the twelve normals' plain mean weights them equally.
+    eprintln!(
+        "runoff over year 3: normals {normals:.6e} kg, budget {budget:.6e} kg, ratio {:.6}",
+        normals / budget
+    );
+    assert!(budget > 0.0 && normals > 0.0, "no runoff");
 }

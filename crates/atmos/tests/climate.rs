@@ -365,6 +365,49 @@ fn budgets_close_with_fixer(
 }
 
 #[test]
+fn the_runoff_per_cell_adds_up_to_the_budgets_runoff() {
+    // Each cell's runoff since the start (per unit area of the whole cell),
+    // summed over the planet's area, is the budget's runoff to round-off.
+    let days = 30.0;
+    let mut last = None;
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    run_with(
+        8,
+        days,
+        levels,
+        continent_fraction,
+        FLAT,
+        |si, geometry, dt| {
+            if (si.steps() as f64) * dt < days * DAY {
+                return;
+            }
+            let forcing = si.model().forcing().unwrap();
+            let fields = forcing.cell_fields();
+            let total = &fields
+                .iter()
+                .find(|f| f.name == "land.runoff_total")
+                .expect("the physics reports the runoff per cell")
+                .values;
+            let cells: f64 = total
+                .iter()
+                .zip(&geometry.cell_areas)
+                .map(|(r, a)| r * a * RADIUS * RADIUS)
+                .sum();
+            last = Some((cells, forcing.budget().unwrap().runoff));
+        },
+    );
+    let (cells, budget) = last.unwrap();
+    eprintln!(
+        "runoff over {days} days: {cells:.6e} kg from the cells, {budget:.6e} kg in the budget"
+    );
+    assert!(budget > 0.0, "no runoff");
+    assert!(
+        (cells - budget).abs() <= 1e-12 * budget,
+        "the cells' runoff {cells:e} kg, the budget's {budget:e} kg"
+    );
+}
+
+#[test]
 fn an_ocean_jump_moves_the_sea_and_stays_out_of_the_energy_budget() {
     let (planet, _) = Planet::new(PlanetParams {
         year_days: 20.0,

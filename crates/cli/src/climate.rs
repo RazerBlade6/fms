@@ -1209,12 +1209,12 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             let (notes, file) = restart::load(path, &mut si, settings)?;
             // The normals cross only an exact continuation: a warm start's
             // file holds another climate's years.
-            let mut normals = RunNormals::new(nc, window, per_year, si.steps());
+            let mut normals = RunNormals::new(nc, window, per_year, si.steps(), dt);
             let loaded = notes
                 .is_empty()
                 .then(|| normals.load(|name| restart::array(&file, name)));
             if matches!(loaded, Some(Err(_))) {
-                normals = RunNormals::new(nc, window, per_year, si.steps());
+                normals = RunNormals::new(nc, window, per_year, si.steps(), dt);
             }
             let report = format!(
                 "{}\n{}",
@@ -1237,7 +1237,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             }
             (si.steps(), normals)
         }
-        None => (0, RunNormals::new(nc, window, per_year, 0)),
+        None => (0, RunNormals::new(nc, window, per_year, 0, dt)),
     };
     let total = start_step + (years * per_year as f64).round() as u64;
     let stats_from = total - per_year;
@@ -1384,8 +1384,16 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     // The final year's eddy statistics and heating by process.
     let mut eddies = fms_atmos::eddies::EddyStatistics::new();
     let mut heating = crate::climate_outputs::HeatingSums::default();
-    // The monthly normals' fields, found before the loop.
-    normals.resolve(&fields_now)?;
+    // The monthly normals' fields, found before the loop in the physics'
+    // fields at the run's start step: after any restart was loaded, as the
+    // runoff's normal counts on from the runoff since the start there
+    // (`fields_now` is the physics' as built, before loading).
+    normals.resolve(
+        &si.model()
+            .forcing()
+            .expect("climate has forcing")
+            .cell_fields(),
+    )?;
     let mut normals_result = Ok(());
     // The steps `integrate` samples, as it reckons them: every
     // `sample_every`, and the run's last step whether or not it is one.

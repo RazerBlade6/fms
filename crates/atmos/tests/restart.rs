@@ -752,6 +752,68 @@ fn a_world_with_land_resumes_bit_for_bit_across_a_jump() {
             .any(|&r| r > 0.0),
         "no rain from the hills"
     );
+    // The runoff per cell since the start (compared bit for bit above, with
+    // every cell field) had begun before the save.
+    assert!(
+        field(&run.saved_fields, "land.runoff_total")
+            .iter()
+            .any(|&r| r > 0.0),
+        "no runoff before the save"
+    );
+}
+
+#[test]
+fn a_file_without_the_runoff_per_cell_loads_with_zeros() {
+    // A file saved before the runoff was kept per cell: it loads with no
+    // note, the runoff since the start zero in every cell, and the run goes
+    // on bit for bit; only that array differs at the end. Saved after ten
+    // days of the continent with a ridge, when the soil has overflowed.
+    let world = World {
+        planet: short_year,
+        land: continent,
+        relief: ridge,
+        sea_level: Some(282.0),
+        ..World::aquaplanet()
+    };
+    let per_day = (DAY / world.build().dt()).round() as u64;
+    let (saved_at, steps) = (10 * per_day + 1, 11 * per_day);
+    let mut a = world.build();
+    run_to(&mut a, steps);
+    let mut b = world.build();
+    run_to(&mut b, saved_at);
+    let before = field(&fields(&b), "land.runoff_total").to_vec();
+    assert!(before.iter().any(|&r| r > 0.0), "no runoff before the save");
+    let file = edited(&through_bytes(&b.save_restart()), |name, v| {
+        (name != "physics.runoff_cells").then(|| v.to_vec())
+    });
+    let mut c = world.build();
+    let notes = c.load_restart(&file).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(
+        field(&fields(&c), "land.runoff_total")
+            .iter()
+            .all(|&r| r == 0.0)
+    );
+    run_to(&mut c, steps);
+    let without = |r: &Restart| {
+        edited(r, |name, v| {
+            (name != "physics.runoff_cells").then(|| v.to_vec())
+        })
+    };
+    assert_identical(&without(&a.save_restart()), &without(&c.save_restart()));
+    assert_eq!(budget_bits(&a), budget_bits(&c));
+    let (ra, rc) = (
+        field(&fields(&a), "land.runoff_total").to_vec(),
+        field(&fields(&c), "land.runoff_total").to_vec(),
+    );
+    // Counted from zero at the load: with what ran off before, the
+    // straight run's, to round-off.
+    for ((c, a), b) in rc.iter().zip(&ra).zip(&before) {
+        assert!(
+            *c >= 0.0 && (c + b - a).abs() <= 1e-12 * a,
+            "{c} + {b} vs {a}"
+        );
+    }
 }
 
 #[test]

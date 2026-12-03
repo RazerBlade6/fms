@@ -528,7 +528,7 @@ mod tests {
         assert_eq!(unique.len(), names.len());
     }
 
-    /// Normals of the six fields over 2 cells, `months` months closed from
+    /// Normals of the seven fields over 2 cells, `months` months closed from
     /// month 0, each sample's values `base + field + cell`.
     fn normals(months: usize) -> MonthlyNormals {
         let names = fms_sim::NORMAL_FIELDS;
@@ -572,12 +572,12 @@ mod tests {
         assert_eq!(
             rows[0],
             "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
-             atm.evaporation,land.soil_water,land.snow"
+             atm.evaporation,land.soil_water,land.snow,land.runoff"
         );
         // Month 1: the mean of 280 and 292.
-        assert_eq!(rows[1], "1,0,2,286,287,288,289,290,291");
-        assert_eq!(rows[2], "1,1,2,287,288,289,290,291,292");
-        assert_eq!(rows[24], "12,1,1,292,293,294,295,296,297");
+        assert_eq!(rows[1], "1,0,2,286,287,288,289,290,291,292");
+        assert_eq!(rows[2], "1,1,2,287,288,289,290,291,292,293");
+        assert_eq!(rows[24], "12,1,1,292,293,294,295,296,297,298");
         // Annual means: cell 0 is (286 + 281 + ... + 291) / 12, cell 1 one
         // more; global weights 1 and 3, land only cell 1.
         let annual0 = (286.0 + (281..=291).map(f64::from).sum::<f64>()) / 12.0;

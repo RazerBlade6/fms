@@ -29,7 +29,7 @@ use fms_planet::{Adjustment, Planet, PlanetParams};
 use fms_sched::{Calendar, Scheduler, StepReport};
 
 pub use insolation::{DailyInsolation, Insolation};
-pub use normals::{NORMAL_FIELDS, RunNormals, month_end_step};
+pub use normals::{NORMAL_FIELDS, RUNOFF, RUNOFF_TOTAL, RunNormals, month_end_step};
 pub use probe::{Probe, ProbeError};
 pub use terrain::{
     BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel,

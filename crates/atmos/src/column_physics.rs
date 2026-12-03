@@ -109,6 +109,9 @@
 //!   `7 + 5L`), each record's fields in declaration order;
 //! - `physics.moist_ps` (`n`): the surface pressure the moist physics ran
 //!   at (Pa);
+//! - `physics.runoff_cells` (`n`): the runoff from each cell's land since
+//!   the run's start, per unit area of the whole cell (kg m⁻²); a file
+//!   without it loads with zeros;
 //! - while a year is measured for an ocean jump,
 //!   `physics.year_start.{mixed,deep}` (`n` each), the ocean at its start.
 //!
@@ -1451,6 +1454,11 @@ pub struct ColumnPhysics<'a> {
     snow: Vec<f64>,
     /// How long each cell's land has been fully covered by snow (s).
     cover_age: Vec<f64>,
+    /// The runoff from each cell's land since the run's start, per unit area
+    /// of the whole cell (kg m⁻²): every step's overflow of the soil times
+    /// the land fraction. Published, saved and loaded; the physics never
+    /// reads it.
+    runoff_cells: Vec<f64>,
     /// The unbroken cover that makes land an ice sheet (s).
     ice_sheet_age: f64,
     /// Last radiation call, all-sky and clear-sky, and its division between
@@ -1605,6 +1613,7 @@ impl<'a> ColumnPhysics<'a> {
             soil_water: vec![params.land.critical_water(); n],
             snow: vec![0.0; n],
             cover_age: vec![0.0; n],
+            runoff_cells: vec![0.0; n],
             ice_sheet_age: params.land.ice_sheet_years * planet.year_seconds(),
             ocean,
             next_year: time + planet.year_seconds(),
@@ -2786,15 +2795,16 @@ impl Forcing for ColumnPhysics<'_> {
             self.timings.add(Phase::OceanSurface, clock.lap());
         }
         // Per cell, side by side on a grid whose loops are split: the land's
-        // snow, cover and soil, and the cell's terms of the budgets (zero
-        // where it has none), which are then added up in order, as one
-        // pass over the cells would.
+        // snow, cover, soil and runoff since the start, and the cell's terms
+        // of the budgets (zero where it has none), which are then added up
+        // in order, as one pass over the cells would.
         let (ocean, land_params) = (&self.ocean, &self.params.land);
         let cell = |i: usize,
                     snow: &mut f64,
                     cover_age: &mut f64,
                     soil_temperature: &mut f64,
-                    soil_water: &mut f64| {
+                    soil_water: &mut f64,
+                    runoff_total: &mut f64| {
             let a = areas[i];
             let (f, falling) = (land[i], moist[i].rain + moist[i].snow);
             let mut terms = [0.0; BUDGET_TERMS];
@@ -2831,6 +2841,7 @@ impl Forcing for ColumnPhysics<'_> {
                 let (water, overflow) = land_params.fill(*soil_water, gain);
                 *soil_water = water;
                 terms[RUNOFF] = a * f * overflow;
+                *runoff_total += f * overflow;
             }
             terms[ABSORBED] = a * radiation[i].absorbed;
             terms[OUTGOING] = a * radiation[i].outgoing;
@@ -2841,6 +2852,7 @@ impl Forcing for ColumnPhysics<'_> {
         let terms = &mut self.budget_terms;
         let (snow, cover_age) = (&mut self.snow, &mut self.cover_age);
         let (soil_temperature, soil_water) = (&mut self.soil_temperature, &mut self.soil_water);
+        let runoff_cells = &mut self.runoff_cells;
         if splits(terms.len()) {
             (
                 terms.par_iter_mut(),
@@ -2848,11 +2860,14 @@ impl Forcing for ColumnPhysics<'_> {
                 cover_age.par_iter_mut(),
                 soil_temperature.par_iter_mut(),
                 soil_water.par_iter_mut(),
+                runoff_cells.par_iter_mut(),
             )
                 .into_par_iter()
                 .with_min_len(SPLIT_CHUNK)
                 .enumerate()
-                .for_each(|(i, (terms, snow, age, t, w))| *terms = cell(i, snow, age, t, w));
+                .for_each(|(i, (terms, snow, age, t, w, r))| {
+                    *terms = cell(i, snow, age, t, w, r);
+                });
         } else {
             for (i, terms) in terms.iter_mut().enumerate() {
                 *terms = cell(
@@ -2861,6 +2876,7 @@ impl Forcing for ColumnPhysics<'_> {
                     &mut cover_age[i],
                     &mut soil_temperature[i],
                     &mut soil_water[i],
+                    &mut runoff_cells[i],
                 );
             }
         }
@@ -2990,6 +3006,7 @@ impl Forcing for ColumnPhysics<'_> {
             soil_water,
             snow,
             cover_age,
+            runoff_cells,
             radiation,
             clear,
             tile_radiation,
@@ -3079,6 +3096,7 @@ impl Forcing for ColumnPhysics<'_> {
                 .for_each(|s| diagnostics::push_split_row(s, layers, row));
         });
         out.put(MOIST_PS, moist_ps);
+        out.put(RUNOFF_CELLS, runoff_cells);
         if let Some(start) = year_start {
             start.save_restart(out, YEAR_START);
         }
@@ -3165,6 +3183,13 @@ impl Forcing for ColumnPhysics<'_> {
         } else {
             vec![ShortwaveSplit::default(); n]
         };
+        // Read by nothing in the physics: a file saved without it loads with
+        // zeros, the runoff counted from there.
+        let runoff_cells = if from.contains(RUNOFF_CELLS) {
+            Some(from.get(RUNOFF_CELLS, n)?)
+        } else {
+            None
+        };
         // All or nothing itself.
         let ocean_notes = self.ocean.load_restart(from)?;
 
@@ -3202,6 +3227,10 @@ impl Forcing for ColumnPhysics<'_> {
         .zip(land)
         {
             to.copy_from_slice(from);
+        }
+        match runoff_cells {
+            Some(r) => self.runoff_cells.copy_from_slice(r),
+            None => self.runoff_cells.fill(0.0),
         }
         self.radiation = radiation;
         for (s, f) in self.stratosphere.iter_mut().zip(&self.radiation) {
@@ -3322,6 +3351,12 @@ impl Forcing for ColumnPhysics<'_> {
                     .zip(&self.land_fraction)
                     .map(|(s, f)| s * f)
                     .collect(),
+            ),
+            field(
+                "land.runoff_total",
+                "Runoff from the land since the run's start, per unit area of the whole cell",
+                "kg m-2",
+                self.runoff_cells.clone(),
             ),
             field(
                 "land.ice_sheet",
@@ -3846,6 +3881,7 @@ const TILE_RADIATION: &str = "physics.tile_radiation";
 const SURFACE: &str = "physics.surface";
 const MOIST: &str = "physics.moist";
 const MOIST_PS: &str = "physics.moist_ps";
+const RUNOFF_CELLS: &str = "physics.runoff_cells";
 const SHORTWAVE: &str = "physics.shortwave_split";
 const YEAR_START: &str = "physics.year_start.";
 
