@@ -728,6 +728,63 @@ impl Hollows {
     }
 }
 
+impl Hollows {
+    /// Where the overflow of a full pool on `hollow` that enters `into`, an
+    /// outlet, leaves the land: its exit sill, the last land cell its water
+    /// crosses.
+    ///
+    /// - Up from `hollow` (itself included), the first hollow whose entry is
+    ///   `into`: a root that overflows by a pit's sill ([`Way::Sill`]).
+    /// - Among the pits of the leaves under it, the lowest index whose target
+    ///   is `into` and whose sill is one of that hollow's two saddle cells:
+    ///   its sill.
+    ///
+    /// `None` if no hollow up from `hollow` enters `into`, or no such pit
+    /// exists.
+    ///
+    /// # Panics
+    /// If `hollow` is out of range.
+    pub fn exit_sill(&self, routing: &Routing, hollow: u32, into: CellId) -> Option<CellId> {
+        let mut x = hollow;
+        while self.hollows[x as usize].entry != into {
+            x = self.hollows[x as usize].parent;
+            if x == NONE {
+                return None;
+            }
+        }
+        let hx = &self.hollows[x as usize];
+        self.post_order(x)
+            .into_iter()
+            .filter_map(|k| {
+                let pit = self.hollows[k as usize].pit;
+                (self.hollows[k as usize].children.is_none()).then_some(pit)
+            })
+            .filter(|&i| {
+                let p = &routing.pits[i as usize];
+                p.target == into && hx.saddle.contains(&p.sill)
+            })
+            .min()
+            .map(|i| routing.pits[i as usize].sill)
+    }
+}
+
+impl Routing {
+    /// The land's `source` plus amounts added at given cells (`(cell,
+    /// amount)`, in the order given), passed down the receivers alone in
+    /// [`Routing::order`]: a pit passes nothing on, and an outlet holds what
+    /// arrives. An amount added at an outlet stays there. [`Hollows::fill`]'s
+    /// flow is this of the supply, the full pools' outflows added at the
+    /// cells they enter.
+    ///
+    /// # Panics
+    /// If `source` does not have one value per cell, or an added cell is out
+    /// of range.
+    pub fn accumulate_receivers(&self, source: &[f64], added: &[(CellId, f64)]) -> Vec<f64> {
+        assert_eq!(source.len(), self.outlet.len(), "one source per cell");
+        down_receivers(self, source, added)
+    }
+}
+
 /// The land's heights with `-0.0` read as `0.0`; `−∞` at outlets.
 ///
 /// # Panics

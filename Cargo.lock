@@ -388,6 +388,7 @@ dependencies = [
  "fms-grid",
  "fms-math",
  "fms-routing",
+ "rayon",
 ]
 
 [[package]]

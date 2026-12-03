@@ -90,6 +90,9 @@
 //! - [`Hollows::fill`] gives the steady state of standing water for a supply
 //!   and a loss per cell: which hollows hold water, to what level, what each
 //!   loses and where each overflows ([`Fill`], [`Pool`]).
+//! - [`Hollows::exit_sill`] gives the last land cell crossed by a pool's
+//!   overflow into the sea, and [`Routing::accumulate_receivers`] passes a
+//!   source down the receivers alone, as [`Hollows::fill`] does.
 //!
 //! The routing is serial and deterministic: no recursion, no unordered maps.
 //!

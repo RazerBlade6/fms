@@ -13,6 +13,7 @@ fms-routing.workspace = true
 
 [dev-dependencies]
 fms-math.workspace = true
+rayon.workspace = true
 
 [lints]
 workspace = true

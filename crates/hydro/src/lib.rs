@@ -1,8 +1,10 @@
 //! Runoff, flow routing, depression filling, lakes and basins.
 //!
 //! So far: a world's drainage network from its terrain and sea mask alone
-//! ([`Drainage`]), and the discharge a climate's runoff makes down it
-//! ([`Discharge`]).
+//! ([`Drainage`]), the discharge a climate's runoff makes down it with every
+//! hollow full and overflowing ([`Discharge`]), and the lakes the climate
+//! makes in the hollows, the flow below them and the closed basins
+//! ([`Lakes`]).
 //!
 //! See `docs/climate/PLAN.md` §4.4 for the design.
 //!
@@ -43,8 +45,56 @@
 //!   runoff down the network ([`Drainage::accumulate`]), and the year's mean
 //!   runoff too. Every hollow is full and overflowing and nothing is
 //!   delayed: a month's runoff is that month's flow all the way down.
+//!
+//! # Lakes
+//!
+//! [`Lakes`] keeps standing water in the hollows ([`fms_routing::Hollows`])
+//! from a climate's runoff ([`Discharge::runoff`]) and each land cell's
+//! open-water balance `open` (m³/s): the open water's evaporation less the
+//! precipitation over the cell's area, of any sign.
+//!
+//! - A flooded cell yields its rain less the open water's evaporation in
+//!   place of its runoff, unless that is more than its runoff: a lake never
+//!   adds water.
+//! - The year sets the lakes. Supply is the year's runoff; a land cell's
+//!   loss under water is its year's runoff plus its year's `open` (the twelve
+//!   months summed in order, over 12) where that sum is above 0, else 0 (a
+//!   lossless cell). [`fms_routing::Hollows::fill`] of them gives the pools,
+//!   the lakes: a full one is open, one below its top closed. A dry pan is a
+//!   pit no pool covers (no pool's hollow is its leaf or an ancestor of it).
+//! - The lakes' extent is the year's in every month. A cell under water
+//!   loses its month's runoff plus its month's `open` (0 for a lossless
+//!   cell), which may be negative; a lake loses its cells' losses times their
+//!   wet fractions.
+//! - A lake's monthly inflow is what reaches the pits under its hollow down
+//!   the receivers that month, plus that month's outflows of the open lakes
+//!   whose water enters its ground (their entry drains to a pit it covers).
+//!   Lakes are taken upstream first.
+//! - A closed lake passes nothing on. An open lake is a bucket that spills
+//!   when full: with `net = inflow − loss` and a deficit `D` below the sill,
+//!   `outflow = max(0, net − D)`, then `D ← max(0, D − net)`, from `D = 0`
+//!   over two years; the second year's are the lake's
+//!   ([`LakeMonths`]).
+//! - Each month's flow is the runoff plus the open lakes' outflows at the
+//!   cells they enter, passed down the receivers alone. An open lake whose
+//!   outflow enters the sea also adds it to its exit sill, the last land
+//!   cell its water crosses ([`fms_routing::Hollows::exit_sill`]). The year's
+//!   flow is the fill's, with the same additions.
+//! - A land cell's water ends ([`End`]) in the sea by a mouth (down the
+//!   receivers, the land cell whose receiver is an outlet), in a closed lake,
+//!   or in a dry pan. Through an open lake it goes on where the lake's
+//!   outflow goes: to the exit sill, or as the cell the outflow enters.
+//! - A basin by the climate ([`ClimateBasin`]) holds the land cells of one
+//!   end; those ending in a lake or a pan are closed basins.
+//!   [`lake_river_mouths`] are [`river_mouths`] on the lakes' flows and
+//!   basins.
+//! - With no pits, the flows, mouths and basins are [`Discharge`]'s and
+//!   [`Drainage`]'s bit for bit.
 
 pub use fms_routing::{Lake, NONE, Pit, Routing};
+
+mod lakes;
+pub use lakes::{ClimateBasin, End, LakeKind, LakeMonths, Lakes, lake_river_mouths};
 
 use fms_grid::{CellId, SphereMesh, TwoLevelMap};
 
