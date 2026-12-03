@@ -69,7 +69,8 @@ mechanisms stay off by default until adopted.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
   seed. The second subject of M3 step 7's week.
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
-  surface's exchange feels. A 2 m temperature for the maps alone is M3 step 9.
+  surface's exchange feels. A 2 m temperature is diagnosed for the maps on request (M3
+  step 9); it halves the ice sheets' excess and shows the warm lands 2 K too cold.
 
 ## The faults
 
@@ -202,6 +203,10 @@ mechanisms stay off by default until adopted.
   30° S to 30° N is 1.3 to 1.7 K too cold in every month. East China's coldest month is
   5.0 K too cold and South-East Asia's 2.4 K (air temperature against ERA5, the reference
   run); neither with the sea prescribed.
+- **The skin (coupled, year 12, against ERA5's own skin at the model's height):** the land
+  at 30° S to 30° N is 2.6 to 2.7 K too cold, at 30° to 50° N 2.1 K, Australia 4.1 K; all
+  ice-free land 1.6 K. Canada at 50° to 70° N is 3.1 K too warm. The 2 m air is 2.0 to
+  2.1 K too cold at 30° S to 30° N (fault 25).
 - **High ground (three-year normals, against ERA5 on the terrain grid):** between 30° S
   and 30° N the land over 3,000 m is 4.8 K too cold coupled and 2.8 K with the sea
   prescribed. Of that, 1.3 K is the downscaling's rate (O-97). Tibet is fault 24.
@@ -527,23 +532,29 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 ### 25. The surface air temperature is not a 2 m temperature
 
-- **Now:** the field is the lowest layer's mean temperature brought down the convective
-  lapse rate, whatever the air's stability. It stands 9 to 10 K above the skin over
-  Antarctica for most of the year, 8 K over Greenland, 3 to 4 K at 60° to 75° N in winter,
-  and 1.3 K below it over the tropical sea. ERA5's 2 m temperature stands 2.0 K above its
-  skin over Antarctica, 2.8 K over Greenland and under 1 K over Canada in winter.
-- **Against ERA5's 2 m temperature:** Antarctica's air is 13 K too warm, where its skin is
-  6 K too warm (fault 1).
-- **Its excess in winter** (the air's gap from the skin, less ERA5's): 1.5 K over North
-  America, 2 K over Eurasia at 48° to 58° N, 5 to 7 K over East Siberia, 7 K over
-  Greenland, 10 to 13 K over Antarctica. In summer it is under 0.5 K in mid-latitudes, 2 K
-  over the Sahara and 2.4 K over Antarctica.
-- **Why:** the model holds no inversion to bring down (fault 23), and the rule assumes a
-  convective layer in any case.
-- **What reads it:** the monthly normals, and so the Köppen classes and the biomes; and
-  the surface's exchange of heat. The scorecard reads the skin.
-- **Next:** a 2 m temperature diagnosed for the maps alone is M3 step 9, built before
-  step 7 (the user's decision, 2026-12-03). It changes no run; a change to what the
-  exchange feels would, and is not scheduled.
-- **State:** open.
-- **Entries:** O-114.
+- **Now:** the surface air's field is the lowest layer's mean temperature brought down
+  the convective lapse rate, whatever the air's stability. Over the year it stands 9.9 K
+  above the skin over Antarctica, 8.7 K over Greenland and 0.8 K on ice-free land. ERA5's
+  2 m temperature stands 2.0 K above its skin over Antarctica, 2.8 K over Greenland and
+  0.5 K below it on the land north of 60° S.
+- **A 2 m temperature is diagnosed for the maps** (M3 step 9, `--climate-temperature 2m`;
+  not the default). It changes no run. On the twelve-year run of 2026-12-04, against
+  ERA5's 2 m temperature on the terrain grid, with the surface air's reading in brackets:
+  - the land's error is 4.03 K rms (4.86), its coldest month 1.0 K too warm (2.8);
+  - Antarctica is 9.4 K too warm (13.6), Greenland 2.2 K (6.0), the land north of 70° N
+    2.5 K (5.1), East Siberia's coldest month 0.05 K (3.7);
+  - the warm lands are colder: 30° S to 30° N 1.9 to 2.2 K too cold (1.2 to 1.3), 30° to
+    50° N 1.7 K (0.7), Tibet 8.2 K (4.9; fault 24).
+- **The classes agree a little less with it:** the same class on 44.5% of the land
+  against ERA5 (46.0%) and 40.4% against Peel et al. (40.7%). The surface air's excess
+  hid a part of the warm lands' cold skin (fault 7).
+- **What it leaves:**
+  - Over the ice sheets it stands 5.5 K above the skin on Antarctica and 4.6 K on
+    Greenland: the exchange it reads is fed by the surface air above. The model holds no
+    inversion to bring down (fault 23).
+  - Canada's coldest month is 9.8 K too warm (11.0 with the surface air).
+- **What still reads the surface air:** the surface's exchange of heat; and, by default,
+  the monthly normals, the Köppen classes and the biomes. The scorecard reads the skin.
+- **State:** open. Which temperature the maps read by default is the user's to decide; a
+  change to what the exchange feels is not scheduled.
+- **Entries:** O-114, O-121.

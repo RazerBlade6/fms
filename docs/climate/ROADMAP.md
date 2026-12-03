@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 6.
+**Next:** M3 step 7.
 
 ## M1 — Foundations
 
@@ -70,21 +70,13 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   `fms-geo`): drainage on each cell's lowest point, runoff as a seventh monthly normal,
   discharge and rivers as a map and tables; Earth's rivers reported against Dai &
   Trenberth (2002) (`fms-climate drainage`, `scripts/river_basins.py`)
-- [ ] 6. Lakes and basins on the map
-  - [x] 6.1 What open water evaporates, in the model, as an eighth monthly normal
-  - [x] 6.2 Hollows that join (`fms-routing`), on terrain alone: how they fill, spill and
-    merge for a given inflow and loss
-  - [x] 6.3 Lakes from the climate: open lakes, closed lakes and dry pans; the discharge
-    below them; closed basins
-  - [x] 6.4 Lakes on the river map, a basins map, the lakes' table
-  - [ ] 6.5 Shown on Earth and the turned Earth
-- [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
-  the Köppen classes and the biomes read it; the run's physics does not
-  - [x] 9.1 The 2 m temperature of each surface tile, from the surface layer's own
-    exchange
-  - [x] 9.2 The land's 2 m temperature as a monthly normal, read by the terrain-grid
-    climate on request
-  - [ ] 9.3 Shown on Earth and the turned Earth against ERA5's 2 m temperature
+- [x] 6. Lakes and basins: what open water evaporates as an eighth monthly normal;
+  hollows that fill, spill and merge (`fms-routing`); open lakes, closed lakes, dry pans
+  and closed basins from the climate, on the river map, a basins map and a table
+  (`--no-lakes`)
+- [x] 9. A 2 m air temperature diagnosed for the maps alone, from the surface layer's own
+  exchange: a ninth monthly normal that the Köppen classes and the biomes read on request
+  (`--climate-temperature 2m`); the run's physics does not
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
   and with Peel et al.'s map measured and reported, with no threshold; rivers and basins
   plausible; one week, time-boxed: the land's excess rain first, Tibet's seeded ice sheet

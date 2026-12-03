@@ -207,6 +207,28 @@ traced that day (faults 23 and 25); the others are not._
 - **Snow.** The northern land's snow outside Greenland covers 37 to 40 million km² at its
   peak and 1 million at its least. No record of snow cover is held to judge it by.
 
+### O-121: What the 2 m air temperature reads, and what it shows
+
+_Open; built at step 9. Earth's figures are from the twelve-year run of 2026-12-04, against
+ERA5's 2 m and skin temperatures (fault 25)._
+
+- **It reads the exchange the fluxes used,** between the skin and the surface air taken
+  at 10 m. Where the surface air is too warm for its height, over an inversion, half of
+  that excess stays: 5.5 K above the skin over Antarctica against ERA5's 2.0.
+- **The profile is Geleyn's (1988) with one change:** the neutral term takes the heat's
+  own roughness length, as this model's exchange does. The paper uses one length.
+- **A cell's normal is its land tile's.** A coastal cell's sea is not in it.
+- **Four samples a day,** as the surface air's normal (O-96).
+- **On ice-free land it equals the skin over the year** (−0.0 K; ERA5 −0.5 K north of
+  60° S). In the tropics it is 0.2 K below the skin against ERA5's 0.9, over Australia 0.4
+  against 2.3. A reading, not traced: land that evaporates too much warms less by day
+  than the real land does (fault 8).
+- **It shows the warm lands' cold more fully than the surface air did** (fault 7), and
+  the classes agree a little less with it: 1.1% of the land becomes right against ERA5's
+  classes and 2.6% was right before. The largest moves are Cfa to Cfb, Aw to Cwa and the
+  hot-summer classes to warm-summer.
+- Over the sea it is 1.4 K below the skin.
+
 ## Statistics and classification
 
 ### O-94: Model months are not calendar months
@@ -481,8 +503,9 @@ _Open; built at step 6.1. Earth's figures are from the reference run continued t
 
 ### O-120: What the lakes leave out, and what Earth's show
 
-_Open; built at step 6.3. Earth's figures are from the reference run continued three years
-(10,242 cells, one year of normals), with lakes and with `--no-lakes`._
+_Open; built at step 6.3. Earth's figures are from the twelve-year run of 2026-12-04
+(10,242 cells, five years of normals); those without lakes are the reference run's, whose
+normals are the same._
 
 - **A lake floods whole terrain cells.** A narrow lake comes out too large: Baikal's
   holds 69,200 km², against the lake's 31,500 (Herdendorf 1984). An open lake's loss is
@@ -490,8 +513,8 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
   by as much. A closed lake's area is its inflow over its loss rate, so only its place
   is affected.
 - **Many hollows are no lakes.** A shallow hollow of one cell on a floodplain fills and
-  counts as a lake of 2,000 km²; so does a fjord's floor inside a land cell. On Earth 297
-  of the 493 lakes are one cell, on 488,000 km², and 95 stand below sea level. The maps
+  counts as a lake of 2,000 km²; so does a fjord's floor inside a land cell. On Earth 342
+  of the 531 lakes are one cell, on 508,000 km², and 101 stand below sea level. The maps
   draw every lake; `lakes.csv` gives each one's cells, level and depth.
 - **Each month passes on.** A great lake evens its outflow over the year; here the
   Angara and the Great Lakes' outflow keep their inflow's seasons. One of the missing
@@ -505,28 +528,33 @@ _Open; built at step 6.3. Earth's figures are from the reference run continued t
 - What the lakes lose is in no budget of the model's water and does not reach its air
   (O-119).
 - **Earth:**
-  - 387 open lakes on 2.57 million km² lose 36,000 m³/s; 106 closed lakes on 0.54 million
-    km² lose 22,200; 138 dry pans. The sea receives 988,500 m³/s of 1,046,600 of runoff,
-    5.6% less.
-  - Closed basins are 17.7% of the land. Earth's cover a fifth of its land (Wang et al.
+  - 383 open lakes on 2.23 million km² lose 28,200 m³/s; 148 closed lakes on 0.71 million
+    km² lose 20,800; 102 dry pans. The sea receives 962,200 m³/s of 1,011,200 of runoff,
+    4.8% less.
+  - Closed basins are 17.5% of the land. Earth's cover a fifth of its land (Wang et al.
     2018).
   - The land's excess rain (fault 3) shows as lakes. The hollow of Turpan and the eastern
-    Tarim fills to 282,000 km² and overflows. Chad stands closed at 216,000 km², on 10,400
-    m³/s. The Makgadikgadi pans are an open lake of 62,500 km².
+    Tarim holds a closed lake of 277,000 km². Chad stands closed at 89,600 km², on 4,400
+    m³/s, below an open lake of 48,500 km². The Makgadikgadi pans are an open lake of
+    62,500 km².
   - The Great Lakes are one open lake of 303,000 km², against the five lakes' 244,000
-    (Herdendorf 1984). It loses 2,560 m³/s, 0.27 m a year, where the real lakes gain 0.23
+    (Herdendorf 1984). It loses 2,590 m³/s, 0.27 m a year, where the real lakes gain 0.23
     m a year of rain over evaporation (Do et al. 2020): the cold lakes' excess of O-119.
-    Its outflow leaves by the Mississippi (O-116), which loses 23% of its flow.
-  - Baikal passes on 1,690 m³/s, against the Angara's 1,870 (Fedotov et al. 2021).
-  - The Niger's mouth falls from 34,300 to 21,800 m³/s as Chad's basin leaves it (6,100
-    in Dai & Trenberth). The Zambeze, Indus and Amur lose 13 to 22%.
+    Its outflow leaves by the Mississippi (O-116), which loses 14% of its flow.
+  - Baikal passes on 820 m³/s of the 1,520 it receives, against the Angara's 1,870
+    (Fedotov et al. 2021).
+  - The Niger's mouth falls from 20,300 to 12,600 m³/s as Chad's basin leaves it (6,100
+    in Dai & Trenberth). The Indus loses 20%, the Zambeze 12% and the Amur 6%.
   - The Nile never reaches the sea. The routing turns it west out of its valley into the
-    Western Desert's hollows (O-116); 6,200 m³/s enter a lake at 25° N, 31° E, and the
-    last 1,800 end in a closed lake at 27° N, 28° E. Its 3.09 million km² count as a
-    closed basin, 2.1% of the land. Without lakes 6,600 m³/s reach the sea west of the
+    Western Desert's hollows (O-116); 4,900 m³/s enter a lake at 25° N, 31° E, and the
+    last 900 end in a closed lake at 27° N, 28° E. Its 3.19 million km² count as a
+    closed basin, 2.1% of the land. Without lakes 5,300 m³/s reach the sea west of the
     delta.
-  - Of the fifty rivers, 6 are within 20% of the paper at the mouth and 13 within 50%;
-    without lakes 5 and 12.
+  - Of the fifty rivers, 7 are within 20% of the paper at the mouth and 14 within 50%;
+    without lakes 9 and 15.
+  - **A single year's lakes are not the five years'.** On the third year after the
+    reference run, with one year of normals, Chad was 216,000 km² on 10,400 m³/s, Turpan's
+    lake overflowed and Baikal passed on 1,690 m³/s.
 - The lakes cost 0.1 s at 256,002 terrain cells.
 
 ## Worlds
@@ -558,6 +586,18 @@ _Watching._
   - The largest basin, 4.9 million km², drains to 82° N and carries 180,000 m³/s in its
     melt month, seven times its yearly mean.
   - What was Antarctica drains outward down the ice surface on every side.
+- Its lakes at step 6.5 (twelve years, five of normals) read as a world's:
+  - 378 open lakes on 3.68 million km² lose 43,400 m³/s; 173 closed lakes on 0.39 million
+    km² lose 13,700; 56 dry pans. Closed basins are 19.1% of the land. The sea receives
+    4.6% less than the runoff.
+  - The two largest lakes, 453,000 and 367,000 km², lie north of 60° N, lose 0.2 m a year
+    and pass on four fifths of their inflow.
+- Its 2 m air temperature at step 9.3 reads as Earth's does:
+  - Over the year the land's is 0.1 K below the skin, the sea's 1.4 K below, the ice
+    sheets' 5.0 K above.
+  - It is 0.8 K below the surface air's reading on the terrain grid, 1.1 K in the coldest
+    month and 3.1 K north of 70° N. The classes move on 7.3% of the land, the first letter
+    on 4.0%.
 
 ### O-103: Planets far from Earth's gravity and sunlight blow up at the default step
 
