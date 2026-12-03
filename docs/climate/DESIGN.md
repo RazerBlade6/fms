@@ -753,6 +753,76 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
   the share of land with a growing month. Where there is no land, or the normals do not
   hold every month, a line says so.
 
+## Flow routing (`fms-routing`)
+
+`Routing::new(mesh, heights, outlet)` says where each land cell's water goes, which
+depressions it meets and what flows through every cell. `fms-hydro` and `fms-geo` share
+it. It knows a mesh, a height per cell and an outlet mask, and nothing of climate. It is
+serial and deterministic: no recursion, no unordered maps.
+
+**Inputs.**
+
+- **Outlets** (the sea) are lower than every land cell by definition; their heights are
+  never read. Land is every other cell, and its heights must be finite.
+- **`-0.0`** is read as `0.0`, so comparisons and the queue's order agree.
+- **No outlet**: the lowest cell (the lowest index among equals) becomes the one outlet,
+  recorded in `lone_outlet`.
+- **Panics** on a length mismatch, a non-finite land height, or a land cell that cannot
+  reach an outlet through the mesh.
+
+**The flood.** Priority-Flood with flow directions (Barnes, Lehman & Mulla 2014,
+Algorithm 4) with the total order of their §4.
+
+- **Queue** ordered by (height, sequence number); the number rises at every push, so
+  equal heights leave in the order they entered.
+- **Seeds** are the outlets with a land neighbour, in increasing index, all before any
+  land cell. Other outlets are never visited.
+- **A popped cell** closes each open land neighbour in the mesh's neighbour order, becomes
+  its `parent` and pushes it at its own height. `rank` is the place in the pop order.
+- **`level`** `= max(height, level[parent])`, `−∞` at outlets: the filled surface, the
+  lowest level a cell must be raised to for its water to reach an outlet.
+
+**Descent on the real heights.** Each land cell gets one `receiver`, by the first rule
+that applies:
+
+1. **Coast**: a cell with an outlet neighbour drains to its parent, the lowest-index
+   outlet neighbour.
+2. **Steepest lower neighbour**: height drop over arc length; exactly equal slopes go to
+   the lower rank.
+3. **Flat**: no lower neighbour, but the parent is exactly as high: the parent.
+4. **Pit**: otherwise no receiver.
+
+**Pits.**
+
+- **The sill** is the first cell up the flood's parents from the pit whose parent is an
+  outlet or strictly lower. Its height is the `spill_height`, its parent the `target`,
+  and `path` runs from the pit to the sill, then the target.
+- **`downstream`** is the receiver, or a pit's target; `None` at outlets. The links are
+  acyclic and lead every land cell to an outlet.
+- **What this buys**: drainage inside a hollow follows the real terrain down to the pit,
+  and the pit records where the hollow overflows. A basin can be left dry or filled
+  without routing again.
+- **Several pits** can lie on one flat floor; they share a sill and a flooded set.
+- `pits` are in rank order of their cells; `pit_at` maps a cell to its pit.
+
+**Derived.**
+
+- **`order`**: every land cell once, each before its downstream cell (Kahn's algorithm,
+  FIFO, seeded in increasing index).
+- **`accumulate(source)`**: a land cell holds its source plus all that drains into it by
+  receivers and pit targets. An outlet holds what arrives from land; its own source is
+  ignored, so the land's sources sum to the outlets' totals.
+- **`mouths`**: the outlet each land cell finally reaches by `downstream`. **`roots`**: the
+  pit or outlet at the root of its receiver tree.
+- **`flooded(pit, ..)`**: the lake a pit holds when full to its spill height. Its cells
+  are the land cells reached from the pit through cells strictly below it, breadth-first.
+  It gives `cells`, `area` and `volume` (`Σ area × (spill − height)`).
+
+**Swapped hemispheres.** Everything on land is the swapped result. A coastal cell with
+several outlet neighbours takes the lowest-index one, so the sea cell named can differ.
+
+**Cost.** About 0.03 s for 256,002 cells, on one thread.
+
 ## Observed climate (`observed`)
 
 `fms-climate observed` judges the downscaling operator on observed Earth, where the answer
