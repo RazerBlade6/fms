@@ -722,9 +722,10 @@ them into a run built with the same grid.
     window, reported as adapted, as does a file lacking one of the eight. A file with one
     the run does not keep restores the run's, reported as adapted too.
 
-**`monthly_normals.csv`**: `month,cell,years,<the eight fields>`, then `land.temperature_2m`
-(K) with the ninth normal. `month` is 1 to 12 from the March equinox, `cell` a climate cell, `years` the years held of that month; each field's
-normal has 7 significant digits. Rows run by month, then cell.
+**`monthly_normals.csv`**: `month,cell,years,<the eight fields>`, then
+`land.temperature_2m` (K) with the ninth normal. `month` is 1 to 12 from the March
+equinox, `cell` a climate cell, `years` the years held of that month; each field's normal
+has 7 significant digits. Rows run by month, then cell.
 
 ## Climate on the terrain grid (`fms-climatology`, `fms-sim`)
 

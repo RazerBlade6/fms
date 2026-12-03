@@ -80,9 +80,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   - [ ] 6.5 Shown on Earth and the turned Earth
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,
   the Köppen classes and the biomes read it; the run's physics does not
-  - [ ] 9.1 The 2 m temperature of each surface tile, from the surface layer's own
+  - [x] 9.1 The 2 m temperature of each surface tile, from the surface layer's own
     exchange
-  - [ ] 9.2 The land's 2 m temperature as a monthly normal, read by the terrain-grid
+  - [x] 9.2 The land's 2 m temperature as a monthly normal, read by the terrain-grid
     climate on request
   - [ ] 9.3 Shown on Earth and the turned Earth against ERA5's 2 m temperature
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
