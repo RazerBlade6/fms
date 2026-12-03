@@ -44,8 +44,8 @@ mechanisms stay off by default until adopted.
   to 13.3. Open.
 - **7. Land's regional pattern.** Inside the rule; Tibet, India and the Sahel cold when
   coupled; high ground cold.
-- **8. Land gives too little sensible heat, too much latent.** Open; its mend waits on
-  faults 19 and 14.
+- **8. Land gives too little sensible heat, too much latent.** Open; a resistance to
+  evaporation is tested coupled (2026-12-04) and is a decision for M3 step 7's week.
 - **9. Layer 4 is 2.5 K too warm.** Open, without a cause.
 - **10. The top layer's shape, and its mean at 10,242 cells.** The shape is a limit; the
   mean is 0.4 K outside its tolerance.
@@ -119,8 +119,8 @@ mechanisms stay off by default until adopted.
 - **Tested and rejected:**
   - `land.critical_wetness` at 1.0, 1.5 and 3.0: the share of land's rain evaporated goes
     0.84, 0.82, 0.79. The soil is not the lever (O-86).
-  - `land.surface_resistance` at 70 s/m: rain 3.10, but land warms out of tolerance (fault
-    8).
+  - `land.surface_resistance` at 70 s/m is tested and not adopted (fault 8): coupled, the
+    globe's rain goes from 3.15 to 3.05 mm/day and the land's from 2.75 to 2.54.
   - `surface_layer.wetness_on_saturation`: a small step (land's evaporation 2.10 to 2.00
     mm/day).
 - **What moved it:** the surface air's humidity (O-86) took it from 3.34 to 2.98; the
@@ -224,14 +224,38 @@ mechanisms stay off by default until adopted.
 - **Mended:** the surface air took the bottom layer's mean humidity, so evaporation saw
   air too dry. `surface_layer.air_humidity_profile` took the globe's sensible heat from 9
   to 18 W/m² (O-86); with the calm-air wind over the sea it is 15 to 17 (O-88).
-- **Tested and rejected:**
-  - `land.surface_resistance` at 70 s/m (FAO-56's reference grass): land's sensible heat
-    25.5 W/m² and latent 52.6, but land warms 0.75 K, out of its tolerance. Land's
-    radiation is then about 10 W/m² over CERES's: 5 of sunlight (fault 19), 5 of downward
-    longwave (fault 21). On an unmerged branch.
-  - `land.critical_wetness`: not the lever (fault 3).
-- **State:** open. The resistance waits on the sunlight (fault 19), which waits on the
-  heat carried poleward (fault 14).
+- **Tested, not adopted:** `land.surface_resistance` at 70 s/m (FAO-56's reference
+  grass), in series with the air's on the vapour leaving snow-free land. On an unmerged
+  branch (`m3-7-resistance-test`); figures of 2026-12-04, on ice-free all-land cells
+  where they are the land's.
+  - **Coupled (twelve years, against the same run without it):**
+    - latent heat 69.0 to 55.5 W/m², sensible 22.9 to 32.4;
+    - the land's rain 2.75 to 2.54 mm/day (ERA5: 2.25), the share of it evaporated 0.80
+      to 0.73, runoff 0.59 to 0.75 mm/day;
+    - the fifty rivers' summed flow 550,000 to 686,000 m³/s (Dai & Trenberth: 670,000);
+    - the land 0.47 K too cold to 0.43 K too warm, its map's error 4.06 to 3.87 K; the
+      land's skin at 30° S to 30° N from 2.6 to 2.7 K too cold to 1.5 to 1.9 K (fault 7);
+    - the same Köppen class as ERA5 on 44.5 to 47.0% of the land, as Peel et al. on 40.4
+      to 40.6% (the 2 m reading; under two points is no gain, O-93).
+  - **Its costs, coupled:** the globe 0.71 to 1.08 K too warm; cloud cover 0.655 to
+    0.637 (0.674); Greenland 3.0 to 5.4 K too warm; the 2 m air of Canada at 50° to
+    70° N 2.6 to 4.0 K too warm and of the US east of the Rockies 1.0 to 2.8 K; the
+    Amazon's rain 5.2 to 4.5 mm/day (7.0).
+  - **Sea prescribed (three years):** latent heat 66.5 to 55.5 W/m², sensible 26.0 to
+    33.4; the land's rain 2.67 to 2.44 mm/day; the rivers' flow 574,000 to 659,000 m³/s.
+    The land warms from 0.14 to 0.55 K too warm and its map's error rises from 2.73 to
+    2.97 K; the Amazon's 2 m air goes from 0.2 to 1.5 K too warm. The classes' score
+    does not move beyond its noise (48.0 to 46.7% against ERA5).
+  - **At 2,562 cells, coupled, 0, 70 and 140 s/m:** the land's rain 2.79, 2.58 and
+    2.43 mm/day; latent heat 66, 54 and 48 W/m²; the rivers' flow 547,000, 704,000 and
+    837,000 m³/s; the same class as ERA5 on 43.1, 47.1 and 47.0%.
+  - **What it does not move:** Australia's rain (3.0 mm/day against 1.2) and the arid
+    classes' share (11 to 12% against 26%). A reading, not traced: the dry belts' rain
+    is brought in from the sea (faults 3, 4 and 20).
+  - An earlier test (2026-11-28, sea prescribed) warmed the land 0.75 K, out of its
+    tolerance; land's radiation was then about 10 W/m² over CERES's (faults 19 and 21).
+- **Tested and rejected:** `land.critical_wetness`: not the lever (fault 3).
+- **State:** open. Whether the resistance is adopted is a decision for M3 step 7's week.
 - **Entries:** O-61, O-85, O-86, O-88.
 
 ### 9. Layer 4 too warm
