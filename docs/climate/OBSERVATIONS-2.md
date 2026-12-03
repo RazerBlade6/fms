@@ -331,8 +331,8 @@ _Watching; steps 5 and 6._
 
 ### O-104: The biome rule borrows its limits for another measure, and the model's tropics are too dry for forest
 
-_Open; built at step 4, its numbers checked against the paper on 2026-12-03. The list
-waits for the user._
+_Open; built at step 4, its numbers checked against the paper on 2026-12-03. The list is
+in [FMSMAP.md](../FMSMAP.md) (the user's decision, 2026-12-03)._
 
 - **The rule.** Twelve biomes, from Köppen's thermal limits and the model's own soil water
   and snow over the growing months ([DESIGN.md](DESIGN.md)). It is not read off the Köppen
@@ -357,8 +357,7 @@ waits for the user._
 - **Names.** A dry boreal place is "temperate grassland"; a warm place under snow all year
   is ice.
 - The biome list is a contract with `fms-editor` and `fms-civ`
-  ([FMSMAP.md](../FMSMAP.md)), which does not hold it yet. Changing it later touches three
-  modules.
+  ([FMSMAP.md](../FMSMAP.md)). Changing it touches three modules.
 - Without feedback land keeps one albedo, and O-90 stands.
 
 ## Process

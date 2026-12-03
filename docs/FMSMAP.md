@@ -94,12 +94,30 @@ each is built.
 
 | Layer | Notes |
 |---|---|
-| Biomes | One fixed list of about 12–16 biomes shared by the whole family. `fms-climate` maps it to and from its vegetation, and `fms-civ`'s biome → climate table keys on it. The list is drafted at `fms-climate` M3 step 4 |
+| Biomes | One fixed list of twelve biomes shared by the whole family ([below](#the-biome-list)). `fms-climate` maps it to and from its vegetation, and `fms-civ`'s biome → climate table keys on it |
 | Rivers | Rasterised from the editor's drawn rivers. The exported elevation already has their channels cut |
 | Lakes | Rasterised from the editor's drawn lakes, with surface level. The exported elevation already has their basins cut |
 
 Vector objects, undo history and other editing data stay in the editor's
 project file, not here.
+
+### The biome list
+
+Twelve biomes, numbered 1 to 12 in this order; 0 is none, such as sea. Drafted at
+`fms-climate` M3 step 4 (`fms_climatology::biome`, which gives each its key and colour).
+
+1. Ice
+2. Tundra
+3. Boreal forest
+4. Temperate forest
+5. Temperate grassland
+6. Mediterranean
+7. Tropical rainforest
+8. Tropical seasonal forest
+9. Savanna
+10. Xeric shrubland
+11. Hot desert
+12. Cold desert
 
 ## Layers decided for `fms-geo`
 
