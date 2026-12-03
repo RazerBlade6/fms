@@ -313,7 +313,8 @@ _Watching; flats settled at step 5.1._
   hydrology's grid imprint, as O-1 is the dynamics'.
 - Cell areas vary by up to 1.76× (O-2): flow is accumulated as volume, not as a count of
   cells.
-- Every hollow is taken as full until step 6: real closed basins overflow (O-100, O-116).
+- In `drainage`, and in `run` with `--no-lakes`, every hollow is taken as full: real
+  closed basins overflow (O-116). In `run` the climate fills them (O-120).
 
 ### O-99: The sea mask and the routing must agree
 
@@ -329,15 +330,8 @@ _Watching; steps 5 and 6._
 
 ### O-100: Lakes need an evaporation the model does not output
 
-_Open; step 6._
-
-- A closed basin's lake settles where inflow equals (open-water evaporation − rain) ×
-  area. The model outputs the bucket's actual evaporation, which is too high (fault 8),
-  and no open-water evaporation over land.
-- With runoff halved (O-91), lakes in dry basins come out too small by about that factor.
-  Checks: the Caspian, Chad, the Aral Sea, the Great Salt Lake.
-- Lakes are on the map only: their evaporation does not return to the model's air, and
-  the bucket's overflow still leaves the planet's water.
+_Resolved at steps 6.1 and 6.3: open water's evaporation is a monthly normal and the
+lakes are made from it. What stays open is in O-119 and O-120._
 
 ### O-101: The terrain grid's cost
 
@@ -469,6 +463,49 @@ _Open; built at step 6.1. Earth's figures are from the reference run continued t
   to 2 times too high. The figures are not yet from a source: step 6.5 brings the table.
 - The solve costs 2.4% of a 2,562-cell run's loop, and nothing measurable at 10,242 cells.
 - The map `land.open_water_evaporation.png` draws the sea in the colour of zero.
+
+### O-120: What the lakes leave out, and what Earth's show
+
+_Open; built at step 6.3. Earth's figures are from the reference run continued three years
+(10,242 cells, one year of normals), with lakes and with `--no-lakes`._
+
+- **A lake floods whole terrain cells.** A narrow lake comes out too large: Baikal's
+  holds 69,200 km², against 31,500 recalled for the lake. An open lake's loss is too high
+  by as much. A closed lake's area is its inflow over its loss rate, so only its place
+  is affected.
+- **Many hollows are no lakes.** A shallow hollow of one cell on a floodplain fills and
+  counts as a lake of 2,000 km²; so does a fjord's floor inside a land cell. Roughly, from
+  the pits' table: 250 full hollows of one cell, and 119 pits that spill below sea level.
+  Step 6.4 chooses what the map draws.
+- **Each month passes on.** A great lake evens its outflow over the year; here the
+  Angara and the Great Lakes' outflow keep their inflow's seasons. One of the missing
+  delays of O-118.
+- **The extent is the year's.** A lake neither shrinks in its dry season nor carries
+  water from one year to the next.
+- **The parent climate cell's rain and open-water evaporation are taken as they are,**
+  whatever the lake's height: the Dead Sea and Turpan lie far below their cell's mean.
+- **A lake never adds water.** Where open water loses less than the land, or snow builds
+  up, a flooded cell yields its runoff as when dry.
+- What the lakes lose is in no budget of the model's water and does not reach its air
+  (O-119).
+- **Earth:**
+  - 387 open lakes on 2.57 million km² lose 36,000 m³/s; 106 closed lakes on 0.54 million
+    km² lose 22,200; 138 dry pans. The sea receives 988,500 m³/s of 1,046,600 of runoff,
+    5.6% less.
+  - Closed basins are 17.7% of the land. About a fifth is recalled for Earth, not yet
+    from a source.
+  - The land's excess rain (fault 3) shows as lakes. The hollow of Turpan and the eastern
+    Tarim fills to 282,000 km² and overflows. Chad stands closed at 216,000 km², on 10,400
+    m³/s. The Makgadikgadi pans are an open lake of 62,500 km².
+  - The Great Lakes are one open lake of 303,000 km² (244,000 recalled). It loses 2,560
+    m³/s, 0.27 m a year, where the real lakes' rain and evaporation nearly balance: the
+    cold lakes' excess of O-119. Its outflow leaves by the Mississippi (O-116), which
+    loses 23% of its flow.
+  - The Niger's mouth falls from 34,300 to 21,800 m³/s as Chad's basin leaves it (6,100
+    in Dai & Trenberth). The Zambeze, Indus and Amur lose 13 to 22%.
+  - Of the fifty rivers, 6 are within 20% of the paper at the mouth and 13 within 50%;
+    without lakes 5 and 12.
+- The lakes cost 0.1 s at 256,002 terrain cells.
 
 ## Worlds
 
