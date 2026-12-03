@@ -4,8 +4,8 @@
 //!
 //! Written to `<out-dir>/drainage/`:
 //!
-//! The routing height is each terrain cell's mean height (`--routing-height
-//! mean`, the default) or its lowest point (`low`, [`World::terrain_lows`]);
+//! The routing height is each terrain cell's lowest point (`--routing-height
+//! low`, the default, [`World::terrain_lows`]) or its mean height (`mean`);
 //! the sea mask and the areas are the same with either.
 //!
 //! - `summary.txt` (also printed): the terrain grid's cells, its land cells,
@@ -82,11 +82,11 @@ pub enum RoutingHeight {
 pub struct DrainageArgs {
     #[command(flatten)]
     world: WorldArgs,
-    /// The height each terrain cell is routed at: its mean (the elevation)
-    /// or its lowest point (the lowest pixel of the heightmap inside it,
-    /// read again; the elevation where the terrain is no heightmap). The sea
-    /// mask and every output's name are the same with either.
-    #[arg(long, value_enum, value_name = "HEIGHT", default_value_t = RoutingHeight::Mean)]
+    /// The height each terrain cell is routed at: its lowest point (the
+    /// lowest pixel of the heightmap inside it, read again; the elevation
+    /// where the terrain is no heightmap) or its mean (the elevation). The
+    /// sea mask and every output's name are the same with either.
+    #[arg(long, value_enum, value_name = "HEIGHT", default_value_t = RoutingHeight::Low)]
     routing_height: RoutingHeight,
     /// Land cells draining at least this area are drawn as rivers on
     /// `drainage.area.png` (km²). For the map only.
