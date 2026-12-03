@@ -25,6 +25,12 @@
 //! - stability from the bulk Richardson number at 10 m: Louis (1979) in
 //!   unstable air, the long-tailed `1/(1 + 10 Ri)` in stable air.
 //!
+//! A diagnostic reads the exchange too: the 2 m air temperature over a
+//! surface ([`screen_temperature`]), interpolated between the skin and the
+//! surface air along the surface layer's heat profile (Geleyn 1988, with the
+//! heat's own roughness length in its neutral limit, [`screen_share`]).
+//! Nothing in the physics reads it.
+//!
 //! The boundary layer exchanges air with the layer above at the entrainment
 //! velocity of mixed-layer theory, `w_e = A w*³/(h Δb)` (Lilly 1968; Deardorff
 //! 1979), with `Δb` the buoyancy jump at its top. Where surface air saturates
@@ -588,6 +594,15 @@ pub struct Exchange {
     /// Saturation specific humidity at the surface's temperature and
     /// pressure (kg kg⁻¹).
     pub surface_saturation: f64,
+    /// Neutral drag coefficient at 10 m, `C_DN`: [`drag`](Self::drag)
+    /// without its stability factor. Read only by diagnostics
+    /// ([`screen_temperature`]).
+    pub neutral_drag: f64,
+    /// Neutral heat exchange coefficient at 10 m, `C_HN`:
+    /// [`heat`](Self::heat) without its stability factor (zero where the
+    /// heat coefficient is). Read only by diagnostics
+    /// ([`screen_temperature`]).
+    pub neutral_heat: f64,
 }
 
 impl Exchange {
@@ -595,6 +610,84 @@ impl Exchange {
     pub fn momentum(&self, density: f64) -> f64 {
         density * self.drag * self.speed
     }
+
+    /// The heat profile's parameters of the surface layer up to 10 m,
+    /// `(b_NH, b_H)` of [`screen_share`]: `b_NH = κ √C_DN / C_HN`, which is
+    /// `ln(10/z₀ₕ)`, from the neutral coefficients, and
+    /// `b_H = κ √C_D / C_H` from the coefficients with stability, the ones
+    /// the fluxes use.
+    pub fn heat_profile(&self) -> (f64, f64) {
+        (
+            KARMAN * self.neutral_drag.sqrt() / self.neutral_heat,
+            KARMAN * self.drag.sqrt() / self.heat,
+        )
+    }
+}
+
+/// The height of the screen temperature (m): the 2 m air temperature of
+/// [`screen_temperature`].
+pub const SCREEN_HEIGHT: f64 = 2.0;
+
+/// The share `G` of the difference in dry static energy between the surface
+/// and the height `z1` that lies between the surface and the height `z`
+/// (`0 < z ≤ z1`), in a surface layer whose heat profile has the parameters
+/// `b_nh` (neutral) and `b_h` (with stability) of
+/// [`Exchange::heat_profile`]: `s(z) − s̃ = G (s(z1) − s̃)`.
+///
+/// Geleyn (1988), Tellus A 40(4), 347, doi:10.3402/tellusa.v40i4.11805,
+/// with `r = z/z1`, in stable air (`b_h ≥ b_nh`, its eq. 14)
+///
+/// `G = [ln(1 + r(e^{b_nh} − 1)) − r(b_nh − b_h)] / b_h`
+///
+/// and in unstable air (its eq. 20)
+///
+/// `G = [ln(1 + r(e^{b_nh} − 1)) − ln(1 + r(e^{b_nh − b_h} − 1))] / b_h`.
+///
+/// Geleyn has one roughness length, and his `b_N = κ/√C_N` from the neutral
+/// drag alone. In its place this takes `b_nh = κ √C_DN / C_HN`, which is
+/// `ln(z1/z₀ₕ)`, so that in neutral air (`b_h = b_nh`) the profile is the
+/// log profile over the heat's own roughness length:
+/// `G = ln(1 + r(z1/z₀ₕ − 1)) / ln(z1/z₀ₕ)` (Claude's extension, M3 step 9).
+///
+/// `G` is 1 at `z = z1`, falls to 0 as `z → 0` and rises with `z`; it tends
+/// to `r` as `b_h → ∞` (the most stable air) and to
+/// `r e^{b_nh} / (1 + r(e^{b_nh} − 1))` as `b_h → 0`. An infinite `b_h` (no
+/// heat exchange) gives that limit, `r`.
+pub fn screen_share(z: f64, z1: f64, b_nh: f64, b_h: f64) -> f64 {
+    let r = z / z1;
+    if b_h == f64::INFINITY {
+        return r;
+    }
+    let neutral = fms_math::ln_1p(r * fms_math::exp_m1(b_nh));
+    if b_h >= b_nh {
+        (neutral - r * (b_nh - b_h)) / b_h
+    } else {
+        (neutral - fms_math::ln_1p(r * fms_math::exp_m1(b_nh - b_h))) / b_h
+    }
+}
+
+/// The air temperature (K) [`SCREEN_HEIGHT`] above a surface at `skin` (K)
+/// under surface air at `air` (K), the air the bulk formulas at
+/// [`WIND_HEIGHT`] see (already at the surface's height, so that its dry
+/// static energy is `c_p T_air`), with `exchange` the surface's exchange
+/// with that air, for gravity `gravity` (m s⁻²) and the air's heat capacity
+/// `heat_capacity` (J kg⁻¹ K⁻¹):
+///
+/// `T_2m = T_skin + G (T_air − T_skin) − (g/c_p) 2 m`,
+///
+/// with `G` the [`screen_share`] of 2 m in 10 m for the exchange's
+/// [`heat_profile`](Exchange::heat_profile). A diagnostic: nothing in the
+/// physics reads it.
+pub fn screen_temperature(
+    skin: f64,
+    air: f64,
+    exchange: &Exchange,
+    gravity: f64,
+    heat_capacity: f64,
+) -> f64 {
+    let (b_nh, b_h) = exchange.heat_profile();
+    let share = screen_share(SCREEN_HEIGHT, WIND_HEIGHT, b_nh, b_h);
+    skin + share * (air - skin) - gravity / heat_capacity * SCREEN_HEIGHT
 }
 
 /// The neutral exchange coefficient between heights `z` over roughness
@@ -751,10 +844,12 @@ pub(crate) fn exchange_over(
     let (fm, fh) = stability(ri, z, z0, cn);
     let drag = params.drag_factor * cn * fm;
     let u_star = drag.sqrt() * speed;
-    let (heat, moisture) = heat.map_or((0.0, 0.0), |(log_h, log_q)| {
+    let (heat, moisture, neutral_heat) = heat.map_or((0.0, 0.0, 0.0), |(log_h, log_q)| {
+        let neutral_heat = neutral_of_logs(log_z0, log_h);
         (
-            neutral_of_logs(log_z0, log_h) * fh,
+            neutral_heat * fh,
             neutral_of_logs(log_z0, log_q) * fh,
+            neutral_heat,
         )
     });
     Exchange {
@@ -768,6 +863,8 @@ pub(crate) fn exchange_over(
         richardson: ri,
         friction_velocity: u_star,
         surface_saturation: q_s,
+        neutral_drag: params.drag_factor * cn,
+        neutral_heat,
     }
 }
 
@@ -1490,5 +1587,166 @@ mod tests {
             exchange(&on, Surface::Rough(0.1), &dew),
             exchange(&off, Surface::Rough(0.1), &dew)
         );
+    }
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use super::*;
+
+    const R: f64 = SCREEN_HEIGHT / WIND_HEIGHT;
+
+    fn share(b_nh: f64, b_h: f64) -> f64 {
+        screen_share(SCREEN_HEIGHT, WIND_HEIGHT, b_nh, b_h)
+    }
+
+    #[test]
+    fn the_screen_share_has_geleyns_values_and_limits() {
+        let b = fms_math::ln(1000.0);
+        // Neutral: ln(1 + r(e^b − 1))/b, with e^b = 1000 and r = 0.2,
+        // ln(200.8)/ln(1000).
+        let neutral = share(b, b);
+        assert!(
+            (neutral - fms_math::ln(200.8) / b).abs() < 1e-12,
+            "{neutral}"
+        );
+        assert!((neutral - 0.767_588).abs() < 1e-6, "{neutral}");
+        // Stable, b_H = 2 b_NH: (ln(200.8) + r b)/(2b) = neutral/2 + r/2.
+        let stable = share(b, 2.0 * b);
+        assert!((stable - 0.5 * (neutral + R)).abs() < 1e-12, "{stable}");
+        assert!((stable - 0.483_794).abs() < 1e-6, "{stable}");
+        // Unstable, b_H = b_NH/2: (ln(200.8) − ln(1 + r(√1000 − 1)))/(b/2).
+        let unstable = share(b, 0.5 * b);
+        let expected =
+            (fms_math::ln(200.8) - fms_math::ln(1.0 + R * (1000f64.sqrt() - 1.0))) / (0.5 * b);
+        assert!((unstable - expected).abs() < 1e-12, "{unstable}");
+        assert!((unstable - 0.966_671).abs() < 1e-6, "{unstable}");
+        // The most stable air: r; no heat exchange at all gives that limit.
+        assert!((share(b, 1e9) - R).abs() < 1e-8);
+        assert_eq!(share(b, f64::INFINITY), R);
+        // The most unstable: r e^b / (1 + r(e^b − 1)) = 200/200.8, below 1.
+        let limit = R * 1000.0 / (1.0 + R * 999.0);
+        assert!((limit - 0.996_016).abs() < 1e-6);
+        assert!((share(b, 1e-7) - limit).abs() < 1e-6, "{}", share(b, 1e-7));
+        assert!(share(b, 1e-7) < 1.0);
+        // The two forms meet at b_H = b_NH.
+        for b_nh in [2.0, b, 13.0] {
+            let at = share(b_nh, b_nh);
+            for eps in [1e-6, 1e-9] {
+                assert!((share(b_nh, b_nh * (1.0 + eps)) - at).abs() < 10.0 * eps);
+                assert!((share(b_nh, b_nh * (1.0 - eps)) - at).abs() < 10.0 * eps);
+            }
+        }
+    }
+
+    #[test]
+    fn the_screen_share_is_one_at_the_top_none_at_the_surface_and_rises_between() {
+        for b_nh in [2.0, 5.0, 7.0, 10.0, 14.0, 18.0] {
+            for f in [0.02, 0.1, 0.3, 0.7, 0.99, 1.0, 1.01, 1.5, 3.0, 10.0, 100.0] {
+                let b_h = f * b_nh;
+                let at = |z: f64| screen_share(z, WIND_HEIGHT, b_nh, b_h);
+                assert!((at(WIND_HEIGHT) - 1.0).abs() < 1e-12, "{b_nh} {b_h}");
+                assert!(at(1e-15) < 1e-6, "{b_nh} {b_h}: {}", at(1e-15));
+                let mut last = 0.0;
+                for k in 1..=100 {
+                    let g = at(0.1 * f64::from(k));
+                    assert!(g > last && g <= 1.0 + 1e-12, "{b_nh} {b_h} {k}: {g}");
+                    last = g;
+                }
+            }
+        }
+    }
+
+    fn air(wind: f64, theta: f64, ts: f64) -> SurfaceAir {
+        let ps = 1.0e5;
+        SurfaceAir {
+            wind,
+            height: 650.0,
+            theta,
+            humidity: 0.8 * saturation_humidity(theta.min(ts), ps),
+            surface_temperature: ts,
+            ps,
+            surface_exner: 1.0,
+            convective_velocity: 0.0,
+            gravity: 9.81,
+            wetness: 1.0,
+        }
+    }
+
+    /// The surfaces of the model: open water, land, an ice sheet and sea
+    /// ice, each with the heat's roughness length where it is fixed.
+    fn surfaces() -> Vec<(Surface, Option<f64>)> {
+        let land = crate::column_physics::LandParams::default();
+        let ice = fms_ocean::IceParams::default();
+        let mut out = vec![(Surface::Ocean, None)];
+        for z0 in [land.roughness, land.ice_sheet_roughness, ice.roughness] {
+            out.push((Surface::Rough(z0), Some(0.1 * z0)));
+        }
+        out
+    }
+
+    const CP: f64 = 1004.0;
+    const LAPSE: f64 = 9.81 / CP * SCREEN_HEIGHT;
+
+    #[test]
+    fn in_neutral_air_the_screen_temperature_is_the_log_profiles() {
+        let p = SurfaceLayerParams::default();
+        for (surface, z0h) in surfaces() {
+            for wind in [1.0, 5.0, 15.0] {
+                // Saturated air at the surface's temperature: Ri is 0.
+                let mut a = air(wind, 280.0, 280.0);
+                a.humidity = SaturationTable::get().humidity(280.0, a.ps);
+                let x = exchange(&p, surface, &a);
+                assert_eq!(x.richardson, 0.0);
+                let (b_nh, b_h) = x.heat_profile();
+                assert!((b_h - b_nh).abs() <= 1e-12 * b_nh, "{surface:?}");
+                // b_NH is ln(10/z₀ₕ), with z₀ₕ a tenth of z₀ over a fixed
+                // roughness (over open water it follows the wind).
+                assert!(b_nh > 0.0 && b_nh.is_finite(), "{surface:?}: {b_nh}");
+                if let Some(z0h) = z0h {
+                    assert!((b_nh - fms_math::ln(WIND_HEIGHT / z0h)).abs() < 1e-12);
+                }
+                let z0h = WIND_HEIGHT / fms_math::exp(b_nh);
+                // The log profile over z₀ₕ, 0 at the surface and 1 at 10 m.
+                let log = fms_math::ln(1.0 + SCREEN_HEIGHT / z0h - R) / b_nh;
+                for (skin, above) in [(280.0, 285.0), (275.0, 262.0)] {
+                    let t = screen_temperature(skin, above, &x, 9.81, CP);
+                    let expected = skin + log * (above - skin) - LAPSE;
+                    assert!((t - expected).abs() < 1e-9, "{surface:?}: {t} {expected}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stable_air_keeps_the_screen_nearer_the_skin_and_unstable_nearer_the_air() {
+        let p = SurfaceLayerParams::default();
+        for (surface, _) in surfaces() {
+            for wind in [1.0, 4.0, 12.0] {
+                for (theta, ts) in [
+                    (295.0, 285.0),
+                    (285.0, 295.0),
+                    (250.0, 230.0),
+                    (240.0, 255.0),
+                ] {
+                    let x = exchange(&p, surface, &air(wind, theta, ts));
+                    let (b_nh, _) = x.heat_profile();
+                    let t = screen_temperature(ts, theta, &x, 9.81, CP) + LAPSE;
+                    let neutral = ts + share(b_nh, b_nh) * (theta - ts);
+                    // Between the skin and the air.
+                    assert!(
+                        t >= theta.min(ts) && t <= theta.max(ts),
+                        "{surface:?} {wind} {theta} {ts}: {t}"
+                    );
+                    let (from_skin, neutral_from_skin) = ((t - ts).abs(), (neutral - ts).abs());
+                    if x.richardson > 0.0 {
+                        assert!(from_skin < neutral_from_skin, "{surface:?} {wind}: {x:?}");
+                    } else {
+                        assert!(x.richardson < 0.0);
+                        assert!(from_skin > neutral_from_skin, "{surface:?} {wind}: {x:?}");
+                    }
+                }
+            }
+        }
     }
 }

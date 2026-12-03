@@ -37,6 +37,13 @@
 //!   exchange, is balanced against the cell's radiation and air on every
 //!   surface-flux step (`open_water`), and its evaporation is summed since
 //!   the run's start. Nothing in the physics reads it.
+//! - **2 m air temperature** (a diagnostic, for the maps; on request,
+//!   [`ColumnPhysics::with_temperature_2m`]): on every surface-flux step each
+//!   tile's, from its skin and the surface air along the surface layer's
+//!   heat profile under the exchange its fluxes used
+//!   ([`crate::surface_layer::screen_temperature`]), and per cell the tiles'
+//!   mean, blended as their fluxes are, and the land tile's. Nothing in the
+//!   physics reads them.
 //! - **Snow**: what falls on land piles up, brightening the tile as it
 //!   covers it. A skin that would rise above freezing under snow stays at
 //!   freezing, and the surplus melts the snow into the bucket. Evaporation
@@ -121,6 +128,11 @@
 //!   the evaporation of open water at each cell with land, held from the
 //!   last surface fluxes (kg m⁻² s⁻¹), and since the run's start (kg m⁻²),
 //!   per unit area of open water; a file without them loads with zeros;
+//! - with [`ColumnPhysics::with_temperature_2m`] only,
+//!   `physics.temperature_2m` and `physics.land_temperature_2m` (`n` each):
+//!   the 2 m air temperatures held from the last surface fluxes, the tiles'
+//!   mean and the land's (K); a file without them loads with the surface
+//!   air's temperature, until the next surface-flux step;
 //! - while a year is measured for an ocean jump,
 //!   `physics.year_start.{mixed,deep}` (`n` each), the ocean at its start.
 //!
@@ -156,8 +168,8 @@ use crate::radiation::{
 };
 use crate::surface_layer::{
     Exchange, RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection,
-    convective_velocity, entrainment_velocity, exchange, exchange_over, supply, surface_air,
-    surface_air_humidity,
+    convective_velocity, entrainment_velocity, exchange, exchange_over, screen_temperature, supply,
+    surface_air, surface_air_humidity,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -787,6 +799,27 @@ impl TileFlux {
             stress_north: mean(ocean.stress_north, land.stress_north),
         }
     }
+}
+
+/// A cell's 2 m air temperatures (K) from its tiles' (`tiles`, by tile
+/// index; read only where the tile has area), with `ice` the share of its
+/// sea under ice and `fraction` its land fraction: the tiles' mean, blended
+/// as their fluxes are ([`TileFlux::blend`]: the sea's open water and ice
+/// by `ice`, then the sea and the land by `fraction`), and the land tile's,
+/// or that mean where the cell has no land.
+fn cell_screen_temperatures(tiles: [f64; 3], ice: f64, fraction: f64) -> [f64; 2] {
+    let blend = |a: f64, b: f64, weight: f64| {
+        if weight == 0.0 {
+            a
+        } else if weight == 1.0 {
+            b
+        } else {
+            (1.0 - weight) * a + weight * b
+        }
+    };
+    let sea = blend(tiles[OCEAN], tiles[ICE], ice);
+    let cell = blend(sea, tiles[LAND], fraction);
+    [cell, if fraction > 0.0 { tiles[LAND] } else { cell }]
 }
 
 /// Most Newton iterations of the skin balance, and the change (K) at which
@@ -1610,6 +1643,14 @@ pub struct ColumnPhysics<'a> {
     /// water): every step's held rate times the step. Like `runoff_cells`,
     /// published, saved and loaded, and read by nothing in the physics.
     open_water_cells: Vec<f64>,
+    /// Whether the 2 m air temperatures are diagnosed
+    /// ([`with_temperature_2m`](Self::with_temperature_2m)).
+    screen: bool,
+    /// With `screen`, each cell's 2 m air temperatures (K) from the last
+    /// surface fluxes, held with them: the tiles' mean and the land's (the
+    /// cell's where it has no land) ([`cell_screen_temperatures`]). Published,
+    /// saved and loaded only with `screen`; read by nothing in the physics.
+    temperature_2m: Vec<[f64; 2]>,
     /// The unbroken cover that makes land an ice sheet (s).
     ice_sheet_age: f64,
     /// Last radiation call, all-sky and clear-sky, and its division between
@@ -1767,6 +1808,8 @@ impl<'a> ColumnPhysics<'a> {
             runoff_cells: vec![0.0; n],
             open_water_rate: vec![0.0; n],
             open_water_cells: vec![0.0; n],
+            screen: false,
+            temperature_2m: vec![[0.0; 2]; n],
             ice_sheet_age: params.land.ice_sheet_years * planet.year_seconds(),
             ocean,
             next_year: time + planet.year_seconds(),
@@ -1856,6 +1899,25 @@ impl<'a> ColumnPhysics<'a> {
         self.ops.gradient(height, &mut gradient);
         self.relief_slope = geometry.reconstruct_vectors(mesh, &gradient);
         self.relief = relief;
+        self
+    }
+
+    /// The physics diagnosing the 2 m air temperature (M3 step 9), for the
+    /// maps alone: on every surface-flux step, each present tile's from its
+    /// skin and its exchange with the surface air
+    /// ([`crate::surface_layer::screen_temperature`]), and per cell the
+    /// tiles' mean, blended as their fluxes are, and the land tile's (the
+    /// cell's where it has no land), published
+    /// as `atm.temperature_2m` and `land.temperature_2m` and carried in
+    /// restart files (`physics.temperature_2m`,
+    /// `physics.land_temperature_2m`). Nothing in the physics reads them: the
+    /// run is bit for bit the same with them or without. Until the next
+    /// surface-flux step both are the surface air's temperature.
+    pub fn with_temperature_2m(mut self) -> Self {
+        self.screen = true;
+        for (t, s) in self.temperature_2m.iter_mut().zip(&self.surface) {
+            *t = [s.air; 2];
+        }
         self
     }
 
@@ -2318,6 +2380,7 @@ impl<'a> ColumnPhysics<'a> {
         let mut surface = std::mem::take(&mut self.surface);
         let mut land_temperature = std::mem::take(&mut self.land_temperature);
         let mut open_water_rates = std::mem::take(&mut self.open_water_rate);
+        let mut screens = std::mem::take(&mut self.temperature_2m);
         let this = &*self;
         let (mesh, geometry) = (this.ops.mesh(), this.ops.geometry());
         let centers = mesh.cell_centers();
@@ -2327,9 +2390,10 @@ impl<'a> ColumnPhysics<'a> {
             .par_iter_mut()
             .zip(land_temperature.par_iter_mut())
             .zip(open_water_rates.par_iter_mut())
+            .zip(screens.par_iter_mut())
             .enumerate()
             .with_min_len(PHYSICS_COLUMNS)
-            .for_each(|(i, ((flux, land_skin), open_water_rate))| {
+            .for_each(|(i, (((flux, land_skin), open_water_rate), screen))| {
                 let wind_vector =
                     geometry.reconstruct_vector(mesh, i as CellId, |e| u_bottom[e as usize]);
                 let (e, nn) = east_north(centers[i], wind_vector);
@@ -2386,10 +2450,13 @@ impl<'a> ColumnPhysics<'a> {
                     density,
                     heat_capacity: cp,
                 };
+                // A tile's fluxes at `ts`, and with `screen` its 2 m air
+                // temperature from the same exchange (read by nothing in the
+                // physics).
                 let tile = |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| {
                     let x = exchange_at(ts, surface, wetness);
                     let momentum = x.momentum(density);
-                    TileFlux {
+                    let flux = TileFlux {
                         sensible: cell_air.sensible(&x, ts),
                         evaporation: cell_air.evaporation(&x, wetness),
                         drag: g * momentum * x.wind_ratio / (ps * ds[bottom]),
@@ -2397,7 +2464,13 @@ impl<'a> ColumnPhysics<'a> {
                         stress: momentum * x.wind,
                         stress_east: -momentum * x.wind_ratio * e,
                         stress_north: -momentum * x.wind_ratio * nn,
-                    }
+                    };
+                    let screen = if this.screen {
+                        screen_temperature(ts, air, &x, g, cp)
+                    } else {
+                        0.0
+                    };
+                    (flux, screen)
                 };
                 // A surface's turbulent heat loss at `t`, and its slope.
                 // Exchange coefficients are frozen in the slope only.
@@ -2407,8 +2480,10 @@ impl<'a> ColumnPhysics<'a> {
                     };
                 let fraction = this.land_fraction[i];
                 let mut tiles = [TileFlux::default(); 3];
+                let mut screen_tiles = [0.0; 3];
                 if fraction < 1.0 {
-                    tiles[OCEAN] = tile(this.ocean.mixed_temperature()[i], None, 1.0);
+                    (tiles[OCEAN], screen_tiles[OCEAN]) =
+                        tile(this.ocean.mixed_temperature()[i], None, 1.0);
                 }
                 let mut skin = *land_skin;
                 if fraction > 0.0 {
@@ -2435,7 +2510,7 @@ impl<'a> ColumnPhysics<'a> {
                             skin = skin.min(MELTING_POINT);
                         }
                     }
-                    tiles[LAND] = tile(skin, rough, wetness);
+                    (tiles[LAND], screen_tiles[LAND]) = tile(skin, rough, wetness);
                 }
                 // What open water with no heat store would evaporate here,
                 // with the ocean tile's albedo and exchange: read by nothing
@@ -2463,10 +2538,13 @@ impl<'a> ColumnPhysics<'a> {
                         })
                         .min(p.melting);
                     }
-                    tiles[ICE] = tile(ice_skin, rough, 1.0);
+                    (tiles[ICE], screen_tiles[ICE]) = tile(ice_skin, rough, 1.0);
                 }
                 let sea = TileFlux::blend(tiles[OCEAN], tiles[ICE], ice);
                 let mean = TileFlux::blend(sea, tiles[LAND], fraction);
+                if this.screen {
+                    *screen = cell_screen_temperatures(screen_tiles, ice, fraction);
+                }
                 let hills = &this.params.orography;
                 let hill_drag = (g * density * hills.drag * this.relief[i] / hills.hill_spacing
                     * wind
@@ -2558,6 +2636,7 @@ impl<'a> ColumnPhysics<'a> {
         self.surface = surface;
         self.land_temperature = land_temperature;
         self.open_water_rate = open_water_rates;
+        self.temperature_2m = screens;
     }
 
     /// Radiation for the interval starting now, with sunlight averaged over
@@ -3175,6 +3254,8 @@ impl Forcing for ColumnPhysics<'_> {
             runoff_cells,
             open_water_rate,
             open_water_cells,
+            screen,
+            temperature_2m,
             radiation,
             clear,
             tile_radiation,
@@ -3267,6 +3348,12 @@ impl Forcing for ColumnPhysics<'_> {
         out.put(RUNOFF_CELLS, runoff_cells);
         out.put(OPEN_WATER_RATE, open_water_rate);
         out.put(OPEN_WATER_CELLS, open_water_cells);
+        if *screen {
+            for (k, name) in SCREEN.into_iter().enumerate() {
+                let values: Vec<f64> = temperature_2m.iter().map(|t| t[k]).collect();
+                out.put(name, &values);
+            }
+        }
         if let Some(start) = year_start {
             start.save_restart(out, YEAR_START);
         }
@@ -3366,6 +3453,13 @@ impl Forcing for ColumnPhysics<'_> {
         let runoff_cells = optional(RUNOFF_CELLS)?;
         let open_water_rate = optional(OPEN_WATER_RATE)?;
         let open_water_cells = optional(OPEN_WATER_CELLS)?;
+        // With the 2 m temperatures, theirs: a file saved without them gives
+        // the surface air's temperature until the next surface-flux step.
+        let screen = if self.screen {
+            Some([optional(SCREEN[0])?, optional(SCREEN[1])?])
+        } else {
+            None
+        };
         // All or nothing itself.
         let ocean_notes = self.ocean.load_restart(from)?;
 
@@ -3421,6 +3515,16 @@ impl Forcing for ColumnPhysics<'_> {
         self.clear = clear;
         self.tile_radiation = tile_radiation;
         self.surface = surface;
+        if let Some(screen) = screen {
+            for (i, (t, s)) in self
+                .temperature_2m
+                .iter_mut()
+                .zip(&self.surface)
+                .enumerate()
+            {
+                *t = screen.map(|values| values.map_or(s.air, |v| v[i]));
+            }
+        }
         self.moist = moist;
         self.shortwave = shortwave;
         self.year_start = year_start;
@@ -4048,6 +4152,20 @@ impl Forcing for ColumnPhysics<'_> {
             ),
         ];
         fields.extend(self.diagnostic_fields());
+        if self.screen {
+            fields.push(field(
+                "atm.temperature_2m",
+                "Air temperature 2 m above the surface, the tiles' mean",
+                "K",
+                self.temperature_2m.iter().map(|t| t[0]).collect(),
+            ));
+            fields.push(field(
+                "land.temperature_2m",
+                "Air temperature 2 m above the land; the cell's where it has no land",
+                "K",
+                self.temperature_2m.iter().map(|t| t[1]).collect(),
+            ));
+        }
         fields
     }
 }
@@ -4073,6 +4191,9 @@ const MOIST_PS: &str = "physics.moist_ps";
 const RUNOFF_CELLS: &str = "physics.runoff_cells";
 const OPEN_WATER_RATE: &str = "physics.open_water_rate";
 const OPEN_WATER_CELLS: &str = "physics.open_water_cells";
+/// The 2 m air temperatures, the tiles' mean and the land's
+/// ([`ColumnPhysics::with_temperature_2m`]).
+const SCREEN: [&str; 2] = ["physics.temperature_2m", "physics.land_temperature_2m"];
 const SHORTWAVE: &str = "physics.shortwave_split";
 const YEAR_START: &str = "physics.year_start.";
 
@@ -5434,5 +5555,167 @@ mod tests {
             assert!((profile.temperature(*p) - t).abs() < 1e-9);
         }
         assert_eq!(profile.temperature(1.0e3), 225.0);
+    }
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use fms_grid::{LloydOptions, MeshGeometry, SphereMesh};
+
+    use super::*;
+    use crate::williamson::{GRAVITY, RADIUS};
+
+    const GAS: Gas = Gas::EARTH_AIR;
+
+    #[test]
+    fn a_cells_2m_temperature_blends_its_tiles_as_their_fluxes() {
+        let tiles = [290.0, 280.0, 260.0];
+        // Sea without ice, land, both: the land's is its own.
+        assert_eq!(cell_screen_temperatures(tiles, 0.0, 0.0), [290.0, 290.0]);
+        assert_eq!(cell_screen_temperatures(tiles, 0.0, 1.0), [280.0, 280.0]);
+        let [cell, land] = cell_screen_temperatures(tiles, 0.0, 0.25);
+        assert!((cell - (0.75 * 290.0 + 0.25 * 280.0)).abs() < 1e-12);
+        assert_eq!(land, 280.0);
+        // Sea ice: the sea is its open water and ice by the ice's share;
+        // with no land the land's is the cell's.
+        let [cell, land] = cell_screen_temperatures(tiles, 0.5, 0.0);
+        assert!((cell - 275.0).abs() < 1e-12);
+        assert_eq!(land, cell);
+        assert_eq!(cell_screen_temperatures(tiles, 1.0, 0.0), [260.0, 260.0]);
+        let [cell, land] = cell_screen_temperatures(tiles, 0.5, 0.4);
+        assert!((cell - (0.6 * 275.0 + 0.4 * 280.0)).abs() < 1e-12);
+        assert_eq!(land, 280.0);
+        // An all-land cell ignores the sea's tiles, whatever they hold.
+        let [cell, land] = cell_screen_temperatures([f64::NAN, 280.0, f64::NAN], 0.3, 1.0);
+        assert_eq!([cell, land], [280.0, 280.0]);
+    }
+
+    /// The physics on 162 cells with a continent and cold poles (sea ice and
+    /// ice sheets), from `state`, the start's surface temperatures `start`
+    /// and land fractions `land`, with the 2 m temperatures.
+    fn physics<'a>(
+        model: &LayeredModel<'a>,
+        planet: &'a Planet,
+        state: &LayeredState,
+        start: Vec<f64>,
+        land: Vec<f64>,
+    ) -> ColumnPhysics<'a> {
+        let params = PhysicsParams::default().with_step(1800.0, planet.solar_day());
+        ColumnPhysics::with_land(model, planet, params, 0.0, state, start, land)
+            .with_temperature_2m()
+    }
+
+    #[test]
+    fn the_2m_temperatures_lie_between_the_skins_and_the_air_and_swap_with_the_hemispheres() {
+        let (mesh, _) = SphereMesh::centroidal(4, LloydOptions::default());
+        let geometry = MeshGeometry::new(&mesh);
+        let planet = Planet::earth();
+        let n = mesh.n_cells();
+        let model = LayeredModel::new(
+            Operators::new(&mesh, &geometry, RADIUS),
+            GRAVITY,
+            GAS,
+            Levels::new(&CLIMATE_LEVELS),
+            mesh.vertices()
+                .iter()
+                .map(|p| 2.0 * planet.rotation_rate() * p.z)
+                .collect(),
+            vec![0.0; n],
+        );
+        let centers = mesh.cell_centers();
+        let land: Vec<f64> = centers
+            .iter()
+            .map(|p| {
+                let lon = fms_math::atan2(p.y, p.x).abs().to_degrees();
+                ((45.0 - lon) / 10.0 + 0.5).clamp(0.0, 1.0)
+            })
+            .collect();
+        let start: Vec<f64> = centers.iter().map(|p| 300.0 - 70.0 * p.z * p.z).collect();
+        let (state, _) = initial_state(&model, &planet, &PhysicsParams::default());
+        let mut a = physics(&model, &planet, &state, start.clone(), land.clone());
+        // A physics step: the skins solved, the 2 m temperatures diagnosed.
+        a.update_surface_fluxes(&state, Some(1800.0));
+        let lapse = GRAVITY / GAS.heat_capacity * crate::surface_layer::SCREEN_HEIGHT;
+        let (mut iced, mut coasts) = (0, 0);
+        for i in 0..n {
+            let s = &a.surface[i];
+            let (f, ice) = (a.land_fraction[i], a.ocean.ice_fraction(i));
+            let [cell, on_land] = a.temperature_2m[i];
+            let mut skins = vec![s.air];
+            if f < 1.0 && ice < 1.0 {
+                skins.push(a.ocean.mixed_temperature()[i]);
+            }
+            if f < 1.0 && ice > 0.0 {
+                skins.push(s.ice_skin);
+                iced += 1;
+            }
+            if f > 0.0 {
+                skins.push(s.skin);
+            }
+            let within = |t: f64, skins: &[f64]| {
+                let lo = skins.iter().copied().fold(f64::INFINITY, f64::min);
+                let hi = skins.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                t + lapse >= lo - 1e-9 && t + lapse <= hi + 1e-9
+            };
+            assert!(within(cell, &skins), "{i}: {cell} {skins:?}");
+            if f > 0.0 {
+                assert!(within(on_land, &[s.air, s.skin]), "{i}: {on_land} {s:?}");
+            }
+            if f == 0.0 || f == 1.0 {
+                assert_eq!(cell.to_bits(), on_land.to_bits(), "{i}");
+            } else if ice == 0.0 {
+                // The open water's, from the tiles' mean.
+                coasts += 1;
+                let sea = (cell - f * on_land) / (1.0 - f);
+                let sst = a.ocean.mixed_temperature()[i];
+                assert!(within(sea, &[s.air, sst]), "{i}: {sea} {sst} {}", s.air);
+            }
+        }
+        assert!(
+            iced > 0 && coasts > 0,
+            "{iced} cells with ice, {coasts} coasts"
+        );
+
+        // The hemispheres swapped: each cell given its mirror's inputs (the
+        // state at rest, the land, the start, and the convective velocity
+        // the exchange reads) gives its mirror's 2 m temperatures.
+        let mirror: Vec<usize> = centers
+            .iter()
+            .map(|&p| {
+                let q = DVec3::new(p.x, p.y, -p.z);
+                (0..n)
+                    .min_by(|&j, &k| {
+                        centers[j]
+                            .distance_squared(q)
+                            .total_cmp(&centers[k].distance_squared(q))
+                    })
+                    .unwrap()
+            })
+            .collect();
+        assert!((0..n).all(|c| mirror[mirror[c]] == c), "not a mirror");
+        assert!(state.u.iter().flatten().all(|&u| u == 0.0), "not at rest");
+        let swap = |v: &[f64]| -> Vec<f64> { mirror.iter().map(|&m| v[m]).collect() };
+        let mut swapped = state.clone();
+        swapped.ps = swap(&state.ps);
+        for k in 0..swapped.theta_ps.len() {
+            swapped.theta_ps[k] = swap(&state.theta_ps[k]);
+            swapped.q_ps[k] = swap(&state.q_ps[k]);
+        }
+        let mut a = physics(&model, &planet, &state, start.clone(), land.clone());
+        let mut b = physics(&model, &planet, &swapped, swap(&start), swap(&land));
+        for (s, &m) in b.surface.iter_mut().zip(&mirror) {
+            s.convective_velocity = a.surface[m].convective_velocity;
+        }
+        a.update_surface_fluxes(&state, None);
+        b.update_surface_fluxes(&swapped, None);
+        for (c, (t, &m)) in b.temperature_2m.iter().zip(&mirror).enumerate() {
+            assert_eq!(
+                t.map(f64::to_bits),
+                a.temperature_2m[m].map(f64::to_bits),
+                "{c}"
+            );
+        }
+        // Not the surface air's: the diagnostic ran.
+        assert!((0..n).any(|c| a.temperature_2m[c][0] != a.surface[c].air));
     }
 }
