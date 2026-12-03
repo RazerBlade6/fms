@@ -576,38 +576,71 @@ fn split_runs_with_land_give_the_unsplit_runoff_normals() {
     assert_same(&csv_of("unsplit"), &csv_of("first-2"));
     assert_same(&csv_of("unsplit"), &csv_of("older-2"));
 
-    // Year 3's runoff from the normals: each cell's mean of its 12 months
-    // (mm/day of the whole cell) over its area and the year, in kg; and from
-    // the budget, the change in its runoff (`physics.budget`'s eighth value)
-    // from the end of year 2 to the end of year 3.
+    // Year 3's runoff from the normals: each month's normal (mm/day of the
+    // whole cell) over each cell's area and the seconds the month covered,
+    // in kg; and from the budget, the change in its runoff
+    // (`physics.budget`'s eighth value) over the same span, from the end of
+    // year 2 to the end of year 3. A month covers the steps from the sample
+    // that closed the month before to the sample that closed it: the first
+    // sample at or after its end, samples every 6 steps from step 0.
     let csv = text(&csv_of("unsplit"));
     let mut lines = csv.lines();
     let header: Vec<&str> = lines.next().unwrap().split(',').collect();
     let column = header.iter().position(|&h| h == "land.runoff").unwrap();
     let grid = fms_sim::Grid::new(4);
     let areas = &grid.geometry.cell_areas;
-    let mut annual = vec![0.0; areas.len()];
+    let end = Restart::load(&file("unsplit")).unwrap().step();
+    let start = full.step();
+    let per_year = end - start;
+    let every = 6;
+    let closed_at = |month: u64| {
+        let month_end = fms_sim::month_end_step(month, per_year);
+        month_end.div_ceil(every) * every
+    };
+    let first_month = start / per_year * 12;
+    assert_eq!(closed_at(first_month), start);
+    assert_eq!(closed_at(first_month + 12), end);
+    let dt = file_array(&file("unsplit"), "dynamics.dt")[0];
+    let radius = fms_planet::PlanetParams::earth().radius;
+    let mut normals = 0.0;
+    let mut equal_weight = 0.0;
     for line in lines {
         let row: Vec<&str> = line.split(',').collect();
         assert_eq!(row[2], "1", "{line}");
+        let month: u64 = row[0].parse().unwrap();
         let cell: usize = row[1].parse().unwrap();
-        annual[cell] += row[column].parse::<f64>().unwrap() / 12.0;
+        let rate: f64 = row[column].parse().unwrap();
+        let m = first_month + month;
+        let seconds = (closed_at(m) - closed_at(m - 1)) as f64 * dt;
+        let kg_per_second = rate * areas[cell] * radius * radius / 86_400.0;
+        normals += kg_per_second * seconds;
+        equal_weight += kg_per_second * (end - start) as f64 * dt / 12.0;
     }
-    let dt = file_array(&file("unsplit"), "dynamics.dt")[0];
-    let year = (Restart::load(&file("unsplit")).unwrap().step() - full.step()) as f64 * dt;
-    let radius = fms_planet::PlanetParams::earth().radius;
-    let normals: f64 = annual
-        .iter()
-        .zip(areas)
-        .map(|(r, a)| r * a * radius * radius * year / 86_400.0)
-        .sum();
     let budget = file_array(&file("unsplit"), "physics.budget")[7]
         - file_array(&file("year"), "physics.budget")[7];
-    // Reported, not compared: months close on samples, 36 to 42 steps of the
-    // 480-step year, and the twelve normals' plain mean weights them equally.
     eprintln!(
-        "runoff over year 3: normals {normals:.6e} kg, budget {budget:.6e} kg, ratio {:.6}",
-        normals / budget
+        "runoff over year 3: normals {normals:.9e} kg, budget {budget:.9e} kg, ratio - 1 {:.2e}",
+        normals / budget - 1.0
     );
-    assert!(budget > 0.0 && normals > 0.0, "no runoff");
+    // Reported, not asserted: the twelve normals weighing the same, as a
+    // twelfth of the year each, though months close on samples and cover 36
+    // to 42 steps of the 480-step year.
+    eprintln!(
+        "runoff over year 3 with the twelve months weighing the same: ratio to the budget {:.6}",
+        equal_weight / budget
+    );
+    assert!(budget > 0.0, "no runoff");
+    assert!(
+        (normals / budget - 1.0).abs() <= 1e-5,
+        "the normals' runoff {normals:e} kg, the budget's {budget:e} kg"
+    );
+
+    // The pinned normals of the unsplit three-year run with land
+    // (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
+    // --ocean-jumps 0 --continent --normal-years 1 --years 3`), all seven
+    // fields, taken when the runoff's normal was built (M3 step 5.3).
+    // Re-pinned only when the model's physics changes.
+    const PINNED: u64 = 0x7346_2ba5_6508_ebd6;
+    let hash = fnv1a(csv.as_bytes());
+    assert_eq!(hash, PINNED, "monthly_normals.csv hashes to {hash:#018x}");
 }
