@@ -20,8 +20,8 @@ pub mod turn;
 
 pub use heightmap::{HeightmapError, LoadOptions, load};
 pub use idealized::Continent;
-pub use raster::{Raster, RasterError};
-pub use resample::{resample, resample_turned};
+pub use raster::{Raster, RasterError, Reduce};
+pub use resample::{resample, resample_low, resample_low_turned, resample_turned};
 pub use sea::{MIN_SEA_FRACTION, PlacedSeaLevel, SeaBody, SeaMask, place_sea_level, sea_share};
 pub use subgrid::TerrainStats;
 pub use turn::Turn;

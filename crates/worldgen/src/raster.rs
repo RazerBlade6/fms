@@ -252,36 +252,67 @@ fn check_global(width: usize, height: usize, g: Geometry) -> Result<(), RasterEr
     Ok(())
 }
 
-/// Builds a raster from rows as they're decoded, averaging `k × k` blocks of
-/// pixels on the way (weighted by pixel area). Lets a large file be read at
-/// reduced resolution without holding it all in memory.
+/// How a block of pixels is reduced to one when a raster is read at reduced
+/// resolution.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reduce {
+    /// The area-weighted mean of the block's pixels.
+    #[default]
+    Mean,
+    /// The lowest of the block's pixels.
+    Min,
+}
+
+/// Builds a raster from rows as they're decoded, reducing `k × k` blocks of
+/// pixels on the way: by their mean (weighted by pixel area) or their
+/// minimum ([`Reduce`]). Lets a large file be read at reduced resolution
+/// without holding it all in memory.
 pub(crate) struct RowSink {
     /// Columns to keep from each source row (drops a duplicated wrap column).
     src_width: usize,
     src_geometry: Geometry,
     k: usize,
+    reduce: Reduce,
     src_rows_seen: usize,
     out_width: usize,
     out: Vec<f32>,
-    /// Running sums for the current block row: `Σ w·z` and `Σ w`.
+    /// Running sums for the current block row: `Σ w·z` and `Σ w`; for
+    /// [`Reduce::Min`], the lowest value so far and the valid pixels' count.
     sums: Vec<f64>,
     weights: Vec<f64>,
 }
 
 impl RowSink {
     /// `src_width` columns are kept from each pushed row; `k` must divide it and
-    /// the number of rows.
+    /// the number of rows. Blocks are averaged.
+    #[cfg(test)]
     pub(crate) fn new(src_width: usize, src_height: usize, geometry: Geometry, k: usize) -> Self {
+        Self::reducing(src_width, src_height, geometry, k, Reduce::Mean)
+    }
+
+    /// [`RowSink::new`] with blocks reduced by `reduce`.
+    pub(crate) fn reducing(
+        src_width: usize,
+        src_height: usize,
+        geometry: Geometry,
+        k: usize,
+        reduce: Reduce,
+    ) -> Self {
         assert!(k >= 1 && src_width.is_multiple_of(k) && src_height.is_multiple_of(k));
         let out_width = src_width / k;
+        let start = match reduce {
+            Reduce::Mean => 0.0,
+            Reduce::Min => f64::INFINITY,
+        };
         Self {
             src_width,
             src_geometry: geometry,
             k,
+            reduce,
             src_rows_seen: 0,
             out_width,
             out: Vec::with_capacity(out_width * (src_height / k)),
-            sums: vec![0.0; out_width],
+            sums: vec![start; out_width],
             weights: vec![0.0; out_width],
         }
     }
@@ -292,6 +323,21 @@ impl RowSink {
         let row = &row[..self.src_width];
         if self.k == 1 {
             self.out.extend_from_slice(row);
+        } else if self.reduce == Reduce::Min {
+            for (block, chunk) in row.chunks_exact(self.k).enumerate() {
+                for &z in chunk {
+                    if !z.is_nan() {
+                        self.sums[block] = self.sums[block].min(f64::from(z));
+                        self.weights[block] += 1.0;
+                    }
+                }
+            }
+            if (self.src_rows_seen + 1).is_multiple_of(self.k) {
+                for (s, w) in self.sums.iter_mut().zip(&mut self.weights) {
+                    self.out.push(if *w > 0.0 { *s as f32 } else { f32::NAN });
+                    (*s, *w) = (f64::INFINITY, 0.0);
+                }
+            }
         } else {
             let w = self.src_geometry.row_weight(self.src_rows_seen);
             for (block, chunk) in row.chunks_exact(self.k).enumerate() {
@@ -396,6 +442,66 @@ mod tests {
                 assert!((coarse.get(row, col) - s / w).abs() < 1e-4);
             }
         }
+    }
+
+    #[test]
+    fn block_minimum_is_the_lowest_pixel_of_each_block() {
+        // 12×6 pixels in 3×3 blocks; one NaN, and one block all NaN.
+        let mut data: Vec<f32> = (0..72).map(|i| ((i * 37) % 71) as f32 - 20.0).collect();
+        data[13] = f32::NAN;
+        for r in 3..6 {
+            for c in 9..12 {
+                data[r * 12 + c] = f32::NAN;
+            }
+        }
+        let geometry = Raster::global(12, 6, vec![0.0; 72]).unwrap().geometry;
+        let mut sink = RowSink::reducing(12, 6, geometry, 3, Reduce::Min);
+        for row in 0..6 {
+            sink.push(&data[row * 12..(row + 1) * 12]);
+        }
+        // Missing data is refused, as for the mean.
+        assert_eq!(
+            sink.finish().unwrap_err(),
+            RasterError::MissingData { count: 1 }
+        );
+        data[3 * 12 + 9] = -55.0;
+        let mut sink = RowSink::reducing(12, 6, geometry, 3, Reduce::Min);
+        let mut means = RowSink::new(12, 6, geometry, 3);
+        for row in 0..6 {
+            sink.push(&data[row * 12..(row + 1) * 12]);
+            means.push(&data[row * 12..(row + 1) * 12]);
+        }
+        let coarse = sink.finish().unwrap();
+        assert_eq!((coarse.width(), coarse.height()), (4, 2));
+        // The blocks' pixels are where the means' are.
+        assert_eq!(coarse.geometry, means.finish().unwrap().geometry);
+        for row in 0..2 {
+            for col in 0..4 {
+                let lowest = (3 * row..3 * row + 3)
+                    .flat_map(|r| (3 * col..3 * col + 3).map(move |c| r * 12 + c))
+                    .map(|i| data[i])
+                    .filter(|z| !z.is_nan())
+                    .fold(f32::INFINITY, f32::min);
+                assert_eq!(coarse.get(row, col), f64::from(lowest), "{row}, {col}");
+            }
+        }
+        assert_eq!(coarse.get(1, 3), -55.0);
+        // Without reduction the two are the same raster.
+        let data: Vec<f32> = data
+            .iter()
+            .map(|&z| if z.is_nan() { 7.0 } else { z })
+            .collect();
+        let (mut a, mut b) = (
+            RowSink::reducing(12, 6, geometry, 1, Reduce::Min),
+            RowSink::new(12, 6, geometry, 1),
+        );
+        for row in 0..6 {
+            a.push(&data[row * 12..(row + 1) * 12]);
+            b.push(&data[row * 12..(row + 1) * 12]);
+        }
+        let (a, b) = (a.finish().unwrap(), b.finish().unwrap());
+        assert_eq!(a.data, b.data);
+        assert_eq!(a.geometry, b.geometry);
     }
 
     #[test]

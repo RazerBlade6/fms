@@ -17,14 +17,14 @@
 //! terrain at their points rotated into the terrain's frame. The sea level
 //! is applied after the turn, as for an unturned terrain.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use fms_fields::{ColorScale, FieldError, FieldId, FieldRegistry, FieldSpec, Location};
 use fms_worldgen::subgrid::{slope, smooth_height, surface_height};
 use fms_worldgen::turn::check_north_pole;
 use fms_worldgen::{
-    Continent, HeightmapError, LoadOptions, SeaMask, TerrainStats, Turn, place_sea_level,
+    Continent, HeightmapError, LoadOptions, Reduce, SeaMask, TerrainStats, Turn, place_sea_level,
 };
 
 use crate::World;
@@ -197,6 +197,15 @@ pub struct TerrainFields {
     pub mean_slope: FieldId<f64>,
 }
 
+/// What a world remembers of the heightmap its terrain was read from: enough
+/// to read it again ([`World::terrain_lows`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeightmapSource {
+    path: PathBuf,
+    png_range: Option<(f64, f64)>,
+    turn: Option<Turn>,
+}
+
 /// What [`World::load_heightmap`] read, and how long it took.
 #[derive(Clone, Copy, Debug)]
 pub struct HeightmapImport {
@@ -352,6 +361,7 @@ impl World {
         self.update_terrain();
         self.sea.level = level;
         self.sea.placed_for = placed_for;
+        self.heightmap = None;
     }
 
     /// The sea: its level in the terrain heights' datum, how it was set, and
@@ -393,11 +403,7 @@ impl World {
         turn: Option<&Turn>,
     ) -> Result<HeightmapImport, HeightmapError> {
         let t = Instant::now();
-        let options = LoadOptions {
-            png_range,
-            target_spacing: Some(self.terrain.mesh.mean_spacing() / PIXELS_PER_CELL_SPACING),
-        };
-        let raster = fms_worldgen::load(path, &options)?;
+        let raster = fms_worldgen::load(path, &self.heightmap_options(png_range, Reduce::Mean))?;
         let read_seconds = t.elapsed().as_secs_f64();
         let t = Instant::now();
         let heights = match turn {
@@ -405,11 +411,62 @@ impl World {
             Some(turn) => fms_worldgen::resample_turned(&raster, &self.terrain.mesh, turn),
         };
         self.set_heights(heights, sea_level);
+        self.heightmap = Some(HeightmapSource {
+            path: path.to_path_buf(),
+            png_range,
+            turn: turn.copied(),
+        });
         Ok(HeightmapImport {
             size: (raster.width(), raster.height()),
             read_seconds,
             resample_seconds: t.elapsed().as_secs_f64(),
         })
+    }
+
+    /// How a heightmap is read for the terrain grid: blocks of pixels
+    /// reduced by `reduce` to no finer than a quarter of a cell's spacing.
+    fn heightmap_options(&self, png_range: Option<(f64, f64)>, reduce: Reduce) -> LoadOptions {
+        LoadOptions {
+            png_range,
+            target_spacing: Some(self.terrain.mesh.mean_spacing() / PIXELS_PER_CELL_SPACING),
+            reduce,
+        }
+    }
+
+    /// Each terrain cell's lowest point (m above sea level), in the
+    /// elevation's datum.
+    ///
+    /// - A terrain read from a heightmap: the file is read again as it was
+    ///   ([`load_heightmap_turned`](Self::load_heightmap_turned)), with the
+    ///   blocks of pixels reduced by their minimum
+    ///   ([`fms_worldgen::Reduce::Min`]) instead of their mean, resampled to
+    ///   each cell's lowest pixel ([`fms_worldgen::resample_low`], turned as
+    ///   the terrain was), and the world's sea level subtracted as from the
+    ///   elevation. Not clamped: a land cell holding sea or a floor below sea
+    ///   level has a negative low.
+    /// - Any other terrain (the continent, a blank ocean, heights set
+    ///   directly) has nothing finer than its cells: the lows are the
+    ///   elevation.
+    ///
+    /// Registers no field and changes nothing in the world. An error if the
+    /// heightmap cannot be read again.
+    pub fn terrain_lows(&self) -> Result<Vec<f64>, HeightmapError> {
+        let Some(source) = &self.heightmap else {
+            return Ok(self.fields.read(self.core.terrain.elevation).to_vec());
+        };
+        let options = self.heightmap_options(source.png_range, Reduce::Min);
+        let raster = fms_worldgen::load(&source.path, &options)?;
+        let mut lows = match &source.turn {
+            None => fms_worldgen::resample_low(&raster, &self.terrain.mesh),
+            Some(turn) => fms_worldgen::resample_low_turned(&raster, &self.terrain.mesh, turn),
+        };
+        let level = self.sea.level;
+        if level != 0.0 {
+            for h in &mut lows {
+                *h -= level;
+            }
+        }
+        Ok(lows)
     }
 
     /// Make the terrain the default idealized [`Continent`].

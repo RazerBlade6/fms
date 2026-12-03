@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use tiff::decoder::{ChunkType, Decoder, DecodingResult, Limits};
 use tiff::tags::Tag;
 
-use crate::raster::{Geometry, Raster, RasterError, RowSink, block_size};
+use crate::raster::{Geometry, Raster, RasterError, Reduce, RowSink, block_size};
 
 /// How to read a heightmap.
 #[derive(Clone, Copy, Debug, Default)]
@@ -24,6 +24,10 @@ pub struct LoadOptions {
     /// this spacing (radians). Saves memory on files much finer than the grid.
     /// `None` keeps full resolution.
     pub target_spacing: Option<f64>,
+    /// How the blocks of pixels are reduced when `target_spacing` averages
+    /// them: their area-weighted mean (the default) or their lowest pixel.
+    /// With no reduction the two give the same raster.
+    pub reduce: Reduce,
 }
 
 /// Why a heightmap could not be read.
@@ -175,7 +179,7 @@ fn read_geotiff(path: &Path, options: &LoadOptions) -> Result<Raster, HeightmapE
     let wraps_twice = ((w as f64 - 1.0) * geometry.dlon - TAU).abs() < 0.01 * geometry.dlon;
     let keep = if wraps_twice { w - 1 } else { w };
     let k = choose_block(keep, h, geometry.dlon, options);
-    let mut sink = RowSink::new(keep, h, geometry, k);
+    let mut sink = RowSink::reducing(keep, h, geometry, k, options.reduce);
 
     let to_f32 = |v: f64| match nodata {
         Some(nd) if v == nd => f32::NAN,
@@ -295,7 +299,7 @@ fn read_png(path: &Path, options: &LoadOptions) -> Result<Raster, HeightmapError
         dlat: PI / h as f64,
     };
     let k = choose_block(w, h, geometry.dlon, options);
-    let mut sink = RowSink::new(w, h, geometry, k);
+    let mut sink = RowSink::reducing(w, h, geometry, k, options.reduce);
     let mut row = vec![0.0f32; w];
     while let Some(raw) = reader.next_row().map_err(decode)? {
         let data = raw.data();

@@ -1,7 +1,9 @@
 //! `fms-climate drainage`, run as the real binary: on the idealized continent
 //! at small grids it writes every file, with the stated headers, basins that
-//! sum to the land's area, and maps of the expected size; on Earth (slow
-//! tier, needs ETOPO) it runs and writes its files.
+//! sum to the land's area, and maps of the expected size, and with
+//! `--routing-height low` the same tables (the continent has nothing finer
+//! than its cells); on Earth (slow tier, needs ETOPO) it runs and writes its
+//! files with either routing height.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -154,17 +156,71 @@ fn drainage_on_the_continent_writes_every_file() {
     }
 }
 
-/// Earth's drainage at the default grids; needs `scripts/fetch-etopo.sh`.
-/// Its numbers are reported, never asserted.
 #[test]
-#[ignore = "needs data/ETOPO_2022_v1_60s_N90W180_surface.tif; run with --ignored (~10 s)"]
-fn drainage_on_earth_writes_its_files() {
-    let tmp = TempDir::new("earth");
+fn the_continents_lows_give_the_same_tables_as_its_mean() {
+    let run = |height: &str| {
+        let tmp = TempDir::new(height);
+        let output = fms(&[
+            "drainage",
+            "--continent",
+            "--terrain-frequency",
+            "20",
+            "--climate-frequency",
+            "8",
+            "--width",
+            "64",
+            "--routing-height",
+            height,
+            "--out-dir",
+            tmp.0.to_str().unwrap(),
+        ]);
+        let dir = tmp.0.join("drainage");
+        let tables: Vec<String> = ["drainage.csv", "basins.csv", "pits.csv"]
+            .iter()
+            .map(|f| std::fs::read_to_string(dir.join(f)).unwrap())
+            .collect();
+        (tables, String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let (mean, mean_out) = run("mean");
+    let (low, low_out) = run("low");
+    assert_eq!(mean, low);
+    assert!(
+        mean_out.contains("routing height: each cell's mean"),
+        "{mean_out}"
+    );
+    assert!(
+        low_out.contains("routing height: each cell's lowest point")
+            && low_out.contains(" 0 land cells lie more than 1 m below their mean")
+            && low_out.contains("; 0 land cells have a low below sea level"),
+        "{low_out}"
+    );
+}
+
+#[test]
+fn a_routing_height_other_than_mean_or_low_is_refused() {
+    let output = Command::new(env!("CARGO_BIN_EXE_fms-climate"))
+        .args(["drainage", "--continent", "--routing-height", "median"])
+        .output()
+        .expect("the binary runs");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--routing-height") && stderr.contains("mean") && stderr.contains("low"),
+        "{stderr}"
+    );
+}
+
+/// Earth's drainage at the default grids on `height`; needs
+/// `scripts/fetch-etopo.sh`. Its numbers are reported, never asserted.
+fn drainage_on_earth(height: &str) {
+    let tmp = TempDir::new(&format!("earth-{height}"));
     let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds/earth.world");
     let output = fms(&[
         "drainage",
         "--world",
         world.to_str().unwrap(),
+        "--routing-height",
+        height,
         "--largest",
         "10",
         "--out-dir",
@@ -175,4 +231,16 @@ fn drainage_on_earth_writes_its_files() {
     for file in FILES {
         assert!(dir.join(file).is_file(), "{file} is missing");
     }
+}
+
+#[test]
+#[ignore = "needs data/ETOPO_2022_v1_60s_N90W180_surface.tif; run with --ignored (~10 s)"]
+fn drainage_on_earth_writes_its_files() {
+    drainage_on_earth("mean");
+}
+
+#[test]
+#[ignore = "needs data/ETOPO_2022_v1_60s_N90W180_surface.tif; run with --ignored (~15 s)"]
+fn drainage_on_earths_lows_writes_its_files() {
+    drainage_on_earth("low");
 }

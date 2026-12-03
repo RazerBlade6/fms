@@ -4,20 +4,28 @@
 //!
 //! Written to `<out-dir>/drainage/`:
 //!
+//! The routing height is each terrain cell's mean height (`--routing-height
+//! mean`, the default) or its lowest point (`low`, [`World::terrain_lows`]);
+//! the sea mask and the areas are the same with either.
+//!
 //! - `summary.txt` (also printed): the terrain grid's cells, its land cells,
-//!   area and share; the pits; the share of the land's area below its filled
+//!   area and share; the routing height (with `low`: the land cells whose
+//!   low lies more than 1 m below their mean, the largest difference, and
+//!   the land cells whose low is below sea level); the pits; the share of the land's area below its filled
 //!   level; the basins, and the largest of them by area; the largest hollows
 //!   by the area they flood when full to their spill height
 //!   ([`fms_hydro::Routing::flooded`], one per pit: a pit nested in another's
 //!   hollow is listed on its own); the seconds the network took to build.
 //! - `drainage.csv`: one row per land cell ([`DRAINAGE_HEADER`]): its height
-//!   and filled level, the next cell its water goes to (a pit's target), the
+//!   and filled level (`height_m` and `level_m`: the routing height's, the
+//!   low's with `low`), the next cell its water goes to (a pit's target), the
 //!   land area draining through it, its basin's mouth and whether it is a
 //!   pit. The lone outlet of a world with no sea is no land cell here.
 //! - `basins.csv`: every basin, largest first ([`BASINS_HEADER`]), numbered
 //!   from 1, at its mouth's centre.
 //! - `pits.csv`: every pit ([`PITS_HEADER`]), numbered from 1 in the
-//!   routing's order, with its sill, target and the lake it holds when full.
+//!   routing's order, with its sill, target and the lake it holds when full,
+//!   on the routing height.
 //! - `drainage.area.png`: the drainage area of each land cell on a
 //!   logarithmic scale, the sea pale blue; over it the rivers, from each land
 //!   cell draining at least `--river-area` to its next cell's centre, wider
@@ -35,7 +43,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 use fms_grid::coords::to_lat_lon;
 use fms_hydro::{Drainage, NONE};
 use fms_sim::World;
@@ -59,11 +67,27 @@ pub const PITS_HEADER: &str = "pit,cell,latitude_deg,longitude_deg,height_m,sill
      sill_latitude_deg,sill_longitude_deg,spill_height_m,target,flooded_cells,\
      flooded_area_km2,flooded_volume_km3";
 
+/// The height each terrain cell is routed at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum RoutingHeight {
+    /// The cell's mean height: its elevation.
+    Mean,
+    /// The cell's lowest point: the lowest heightmap pixel inside it; the
+    /// elevation where the terrain has nothing finer than its cells.
+    Low,
+}
+
 /// The options of `fms-climate drainage`.
 #[derive(Args)]
 pub struct DrainageArgs {
     #[command(flatten)]
     world: WorldArgs,
+    /// The height each terrain cell is routed at: its mean (the elevation)
+    /// or its lowest point (the lowest pixel of the heightmap inside it,
+    /// read again; the elevation where the terrain is no heightmap). The sea
+    /// mask and every output's name are the same with either.
+    #[arg(long, value_enum, value_name = "HEIGHT", default_value_t = RoutingHeight::Mean)]
+    routing_height: RoutingHeight,
     /// Land cells draining at least this area are drawn as rivers on
     /// `drainage.area.png` (km²). For the map only.
     #[arg(long, value_name = "KM2", default_value_t = 25_000.0)]
@@ -96,11 +120,24 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
     let dir = args.image.out_dir.join("drainage");
     ensure_dir(&dir)?;
 
+    let elevation = world.fields.read(world.core.terrain.elevation).to_vec();
+    let (heights, routing_line) = match args.routing_height {
+        RoutingHeight::Mean => (elevation, "  routing height: each cell's mean".to_string()),
+        RoutingHeight::Low => {
+            let t = Instant::now();
+            let lows = world
+                .terrain_lows()
+                .map_err(|e| format!("cannot read the heightmap's lows: {e}"))?;
+            let line = lows_line(&world, &elevation, &lows, t.elapsed().as_secs_f64());
+            (lows, line)
+        }
+    };
+
     let t = Instant::now();
-    let drainage = fms_sim::drainage::build(&world);
+    let drainage = fms_sim::drainage::build_on(&world, &heights);
     let seconds = t.elapsed().as_secs_f64();
     let fields = fms_sim::drainage::register(&mut world.fields).map_err(|e| e.to_string())?;
-    fms_sim::drainage::publish(&world, &drainage, &fields);
+    fms_sim::drainage::publish_on(&world, &drainage, &fields, &heights);
 
     let r2 = world.planet.params().radius.powi(2);
     let areas: Vec<f64> = world
@@ -110,7 +147,7 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
         .iter()
         .map(|a| a * r2)
         .collect();
-    let elevation = world.fields.read(world.core.terrain.elevation).to_vec();
+    let elevation = heights;
     let t = Instant::now();
     let lakes: Vec<_> = (0..drainage.routing.pits.len())
         .into_par_iter()
@@ -129,7 +166,7 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
         &elevation,
         &lakes,
         args.largest,
-        (seconds, lake_seconds),
+        (&routing_line, seconds, lake_seconds),
     );
     print!("{text}");
     write_file(&dir.join("summary.txt"), text.as_bytes())?;
@@ -199,6 +236,25 @@ pub fn run(args: DrainageArgs) -> Result<(), String> {
     write_map(&world, fields.fill_depth.key(), None, &dir, "", &args.image)
 }
 
+/// The summary's line for `--routing-height low`: the land cells (by the
+/// world's sea mask) whose low lies more than 1 m below their mean, the
+/// largest difference, and those whose low is below sea level.
+fn lows_line(world: &World, mean: &[f64], lows: &[f64], seconds: f64) -> String {
+    let sea = world.fields.read(world.core.terrain.sea);
+    let (mut deeper, mut largest, mut below_sea) = (0, 0.0f64, 0);
+    for c in (0..mean.len()).filter(|&c| sea[c] == 0.0) {
+        let d = mean[c] - lows[c];
+        deeper += usize::from(d > 1.0);
+        largest = largest.max(d);
+        below_sea += usize::from(lows[c] < 0.0);
+    }
+    format!(
+        "  routing height: each cell's lowest point (read in {seconds:.1} s); {deeper} land cells \
+         lie more than 1 m below their mean, by up to {largest:.0} m; {below_sea} land cells have \
+         a low below sea level"
+    )
+}
+
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
@@ -211,7 +267,7 @@ fn summary(
     elevation: &[f64],
     lakes: &[fms_hydro::Lake],
     largest: usize,
-    (seconds, lake_seconds): (f64, f64),
+    (routing_line, seconds, lake_seconds): (&str, f64, f64),
 ) -> String {
     let r = &drainage.routing;
     let n = areas.len();
@@ -234,6 +290,7 @@ fn summary(
         significant(land_area / 1e6),
         100.0 * land_area / total
     );
+    let _ = writeln!(s, "{routing_line}");
     if let Some(c) = r.lone_outlet {
         let (lat, lon) = lat_lon(world, c);
         let _ = writeln!(

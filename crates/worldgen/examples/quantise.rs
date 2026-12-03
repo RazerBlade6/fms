@@ -65,6 +65,7 @@ fn run() -> Result<(), String> {
         &LoadOptions {
             png_range: range,
             target_spacing: Some(TAU / width as f64),
+            ..LoadOptions::default()
         },
     )
     .map_err(|e| e.to_string())?;

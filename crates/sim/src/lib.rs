@@ -140,6 +140,9 @@ pub struct World {
     pub timings: BuildTimings,
     /// The sea, as the terrain was last set ([`World::sea`]).
     sea: Sea,
+    /// The heightmap the terrain was last read from, if it was
+    /// ([`World::terrain_lows`] reads it again).
+    heightmap: Option<terrain::HeightmapSource>,
 }
 
 impl World {
@@ -206,6 +209,7 @@ impl World {
                 share: 1.0,
                 placed_for: None,
             },
+            heightmap: None,
         };
         world.update_terrain();
         world

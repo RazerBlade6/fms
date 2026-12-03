@@ -1,5 +1,5 @@
 //! Resampling a raster onto a mesh: the area-weighted mean of the pixels in
-//! each cell.
+//! each cell, or their lowest ([`resample_low`]).
 //!
 //! A pixel belongs to the cell whose centre is nearest its own centre, which is
 //! exactly the Voronoi cell containing it. Each cell tests only the pixels in
@@ -63,6 +63,48 @@ fn resample_at(
         .collect()
 }
 
+/// The lowest pixel of `raster` in each cell of `mesh`, with the same
+/// assignment of pixels to cells as [`resample`]; a cell that contains no
+/// pixel centre takes the bilinear sample at its centre, as the mean does.
+/// Read with [`Reduce::Min`](crate::Reduce::Min), the raster's pixels are
+/// the lowest of their blocks, so this is the lowest of the heightmap's own
+/// pixels in the cell.
+pub fn resample_low(raster: &Raster, mesh: &SphereMesh) -> Vec<f64> {
+    resample_low_at(raster, mesh, mesh.cell_centers(), mesh.vertices())
+}
+
+/// [`resample_low`] of `raster`, a terrain turned by `turn`, with the
+/// cells taken into the terrain's frame as [`resample_turned`] takes them.
+pub fn resample_low_turned(raster: &Raster, mesh: &SphereMesh, turn: &Turn) -> Vec<f64> {
+    let (centers, vertices) = turn.terrain_mesh_points(mesh);
+    resample_low_at(raster, mesh, &centers, &vertices)
+}
+
+/// [`resample_low`] with `mesh`'s topology on the points `centers` and
+/// `vertices`.
+fn resample_low_at(
+    raster: &Raster,
+    mesh: &SphereMesh,
+    centers: &[DVec3],
+    vertices: &[DVec3],
+) -> Vec<f64> {
+    cell_fold(
+        raster,
+        mesh,
+        centers,
+        vertices,
+        || (f64::INFINITY, false),
+        |(low, any), _, z| {
+            *low = low.min(z);
+            *any = true;
+        },
+    )
+    .into_iter()
+    .zip(centers)
+    .map(|((low, any), &p)| if any { low } else { raster.sample(p) })
+    .collect()
+}
+
 /// Per cell: `Σ w·z` and `Σ w` over the pixels it contains, with `w` the
 /// pixel's area divided by the column spacing. The cells are `mesh`'s
 /// (its neighbours and its cells' vertex lists) on the points `centers`
@@ -74,6 +116,30 @@ pub(crate) fn cell_sums(
     centers: &[DVec3],
     vertices: &[DVec3],
 ) -> Vec<(f64, f64)> {
+    cell_fold(
+        raster,
+        mesh,
+        centers,
+        vertices,
+        || (0.0, 0.0),
+        |(sum, weight), w, z| {
+            *sum += w * z;
+            *weight += w;
+        },
+    )
+}
+
+/// Per cell, `add(&mut state, w, z)` over the pixels it contains, from
+/// `start()`, in a fixed order: `w` is the pixel's area divided by the
+/// column spacing and `z` its value. The cells as in [`cell_sums`].
+fn cell_fold<T: Send>(
+    raster: &Raster,
+    mesh: &SphereMesh,
+    centers: &[DVec3],
+    vertices: &[DVec3],
+    start: impl Fn() -> T + Sync,
+    add: impl Fn(&mut T, f64, f64) + Sync,
+) -> Vec<T> {
     assert_eq!(centers.len(), mesh.n_cells(), "one centre per cell");
     assert_eq!(
         vertices.len(),
@@ -108,7 +174,7 @@ pub(crate) fn cell_sums(
                 * (1.0 + 1e-9)
                 + 1e-12;
 
-            let (mut sum, mut weight) = (0.0, 0.0);
+            let mut state = start();
             for_each_pixel_in_cap(raster, center, radius, |row, col| {
                 let (sin_lat, cos_lat, w) = rows[row];
                 let (sin_lon, cos_lon) = cols[col];
@@ -119,11 +185,10 @@ pub(crate) fn cell_sums(
                     d > dn || (d == dn && cell < n)
                 });
                 if inside {
-                    sum += w * raster.get(row, col);
-                    weight += w;
+                    add(&mut state, w, raster.get(row, col));
                 }
             });
-            (sum, weight)
+            state
         })
         .collect()
 }
@@ -535,5 +600,152 @@ mod tests {
                 );
             }
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // The lowest pixel
+    // -----------------------------------------------------------------------
+
+    /// The cell whose centre is nearest `p` among `centers`, by brute force.
+    fn nearest(centers: &[DVec3], p: DVec3) -> usize {
+        (0..centers.len())
+            .max_by(|&a, &b| {
+                centers[a]
+                    .dot(p)
+                    .total_cmp(&centers[b].dot(p))
+                    .then(b.cmp(&a))
+            })
+            .unwrap()
+    }
+
+    /// Per cell, the lowest pixel whose centre, taken into the world's frame
+    /// by `turn`, is nearest the cell's centre; infinity where none is.
+    fn lows_by_hand(raster: &Raster, mesh: &SphereMesh, turn: Option<&Turn>) -> Vec<f64> {
+        let mut low = vec![f64::INFINITY; mesh.n_cells()];
+        for row in 0..raster.height() {
+            for col in 0..raster.width() {
+                let p = from_lat_lon(raster.lat(row), raster.lon(col));
+                let p = turn.map_or(p, |t| t.world_from_terrain(p));
+                let c = nearest(mesh.cell_centers(), p);
+                low[c] = low[c].min(raster.get(row, col));
+            }
+        }
+        low
+    }
+
+    #[test]
+    fn the_low_is_the_lowest_pixel_of_each_cell_turned_or_not() {
+        let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+        let raster = hashed(360, 180);
+        let check = |got: &[f64], turn: Option<&Turn>| {
+            let want = lows_by_hand(&raster, &mesh, turn);
+            for (cell, (&g, &w)) in got.iter().zip(&want).enumerate() {
+                assert!(w.is_finite(), "{turn:?} cell {cell} holds no pixel");
+                assert_eq!(g, w, "{turn:?} cell {cell}");
+            }
+        };
+        check(&resample_low(&raster, &mesh), None);
+        for turn in turns(&mesh) {
+            check(&resample_low_turned(&raster, &mesh, &turn), Some(&turn));
+        }
+    }
+
+    #[test]
+    fn one_deep_pixel_is_its_cells_low_and_no_neighbours() {
+        let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+        let (w, h) = (720, 360);
+        let (row, col) = (101, 377);
+        let mut values = vec![100.0f32; w * h];
+        values[row * w + col] = -5000.0;
+        let raster = Raster::global(w, h, values).unwrap();
+        let low = resample_low(&raster, &mesh);
+        let mean = resample(&raster, &mesh);
+        let cell = nearest(
+            mesh.cell_centers(),
+            from_lat_lon(raster.lat(row), raster.lon(col)),
+        );
+        for (c, (&l, &m)) in low.iter().zip(&mean).enumerate() {
+            if c == cell {
+                assert_eq!(l, -5000.0);
+                // The mean spreads the pixel over the cell's ~260.
+                assert!(m > -100.0 && m < 100.0, "{m}");
+            } else {
+                assert_eq!(l, 100.0, "cell {c}");
+            }
+        }
+        assert!(
+            mesh.cell_neighbors(cell as CellId)
+                .iter()
+                .all(|&n| low[n as usize] == 100.0)
+        );
+    }
+
+    #[test]
+    fn the_low_is_at_most_the_mean() {
+        let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+        let raster = hashed(720, 360);
+        let low = resample_low(&raster, &mesh);
+        let mean = resample(&raster, &mesh);
+        for (c, (&l, &m)) in low.iter().zip(&mean).enumerate() {
+            assert!(l <= m, "cell {c}: low {l}, mean {m}");
+        }
+        for turn in turns(&mesh) {
+            let low = resample_low_turned(&raster, &mesh, &turn);
+            let mean = resample_turned(&raster, &mesh, &turn);
+            assert!(low.iter().zip(&mean).all(|(l, m)| l <= m), "{turn:?}");
+        }
+    }
+
+    #[test]
+    fn low_and_mean_agree_where_the_raster_is_coarser_than_the_mesh() {
+        // 10° pixels on cells about 4.5° across: most cells hold no pixel
+        // centre and take the bilinear sample in both, bit for bit. A cell
+        // that holds one pixel has it as its low, bit for bit; its mean is
+        // `(w·z)/w`, which can round to a neighbour of `z`: within one unit
+        // in the last place. Near the poles the rows' pixels crowd, and
+        // cells there hold several.
+        let (mesh, _) = SphereMesh::centroidal(16, LloydOptions::default());
+        let raster = hashed(36, 18);
+        let low = resample_low(&raster, &mesh);
+        let mean = resample(&raster, &mesh);
+        let counts = cell_fold(
+            &raster,
+            &mesh,
+            mesh.cell_centers(),
+            mesh.vertices(),
+            || 0usize,
+            |n, _, _| *n += 1,
+        );
+        let pixel = cell_fold(
+            &raster,
+            &mesh,
+            mesh.cell_centers(),
+            mesh.vertices(),
+            || f64::NAN,
+            |z, _, v| *z = v,
+        );
+        let (mut none, mut one, mut ulp) = (0, 0, 0);
+        for (c, &n) in counts.iter().enumerate() {
+            match n {
+                0 => {
+                    none += 1;
+                    assert_eq!(low[c].to_bits(), mean[c].to_bits(), "cell {c}");
+                }
+                1 => {
+                    one += 1;
+                    assert_eq!(low[c].to_bits(), pixel[c].to_bits(), "cell {c}");
+                    let apart = low[c].to_bits().abs_diff(mean[c].to_bits());
+                    assert!(apart <= 1, "cell {c}: {apart} units apart");
+                    ulp += usize::from(apart == 1);
+                }
+                _ => assert!(low[c] <= mean[c]),
+            }
+        }
+        eprintln!(
+            "{none} cells with no pixel, {one} with one ({ulp} of whose means are one unit \
+             in the last place from the pixel), of {}",
+            counts.len()
+        );
+        assert!(none > counts.len() / 2 && one > 100, "{none}, {one}");
     }
 }
