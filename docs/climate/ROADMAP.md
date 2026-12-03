@@ -71,7 +71,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   discharge and rivers as a map and tables; Earth's rivers reported against Dai &
   Trenberth (2002) (`fms-climate drainage`, `scripts/river_basins.py`)
 - [ ] 6. Lakes and basins on the map
-  - [ ] 6.1 What open water evaporates, in the model, as an eighth monthly normal
+  - [x] 6.1 What open water evaporates, in the model, as an eighth monthly normal
   - [x] 6.2 Hollows that join (`fms-routing`), on terrain alone: how they fill, spill and
     merge for a given inflow and loss
   - [ ] 6.3 Lakes from the climate: open lakes, closed lakes and dry pans; the discharge
