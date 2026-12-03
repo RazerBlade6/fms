@@ -7,10 +7,11 @@
 //! GIF), in `output/climate/`. It keeps monthly normals
 //! ([`fms_sim::normals`]) and, once they hold every month, writes the climate
 //! on the terrain grid from them: four maps, `koppen.csv`, `biomes.csv` and
-//! `land_climate.csv` ([`crate::climate_products`]), and the rivers of the
+//! `land_climate.csv` ([`crate::climate_products`]), the rivers of the
 //! normals' runoff below the lakes their year keeps in the hollows
 //! ([`fms_sim::lakes`], [`crate::rivers`]; with `--no-lakes` every hollow is
-//! taken as full and overflowing). Every step it watches the inversions over the
+//! taken as full and overflowing), and the lakes' table ([`crate::lakes`];
+//! not with `--no-lakes`). Every step it watches the inversions over the
 //! bottom layer ([`crate::inversions`]). On request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
 //! pattern locked to the grid (`--imprint-block`, [`crate::imprint`]) and
@@ -314,8 +315,9 @@ pub struct ClimateArgs {
     /// Work out no lakes: every hollow is taken as full and overflowing, as
     /// without lakes, and the rivers carry all the runoff to the sea.
     /// Without it, the lakes the normals' year keeps in the hollows hold
-    /// back what they lose, and the rivers, their tables and map and
-    /// `hydro.discharge` follow the flow below them.
+    /// back what they lose; the rivers, their tables and map and
+    /// `hydro.discharge` follow the flow below them; the lakes are drawn on
+    /// `hydro.rivers.png` and listed in `lakes.csv`.
     #[arg(long)]
     no_lakes: bool,
     /// Also write the charts, the other maps and the GIF: without it `run`
@@ -2034,6 +2036,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             &out.dir,
             &args.image,
         )?;
+        crate::lakes::write(&world, &drainage, lakes.as_ref(), &routed.heights, &out.dir)?;
         if args.all_images {
             for key in [
                 drainage_fields.area.key(),

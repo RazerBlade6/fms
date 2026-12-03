@@ -1,12 +1,27 @@
-//! The lakes ([`fms_hydro::Lakes`]) as the run's maps draw them: the cells
-//! drawn as lake ([`Lakes::drawn`], [`drawn_kinds`]), open in
-//! [`OPEN_LAKE_COLOR`] and closed in [`CLOSED_LAKE_COLOR`], painted over
-//! everything else ([`paint_lakes`]) and keyed only when the map holds them
-//! ([`draw_lake_keys`]). The river map ([`crate::rivers`]) draws them.
+//! A run's lakes ([`fms_hydro::Lakes`]) in a table and on its maps:
+//!
+//! - `lakes.csv` ([`lakes_csv`], with the lakes only): one row per lake, the
+//!   largest by area first, then one per dry pan, by its basin's area
+//!   ([`LAKES_HEADER`]).
+//!
+//! The river map ([`crate::rivers`]) draws the lakes: the cells drawn as
+//! lake ([`Lakes::drawn`], [`drawn_kinds`]), open in [`OPEN_LAKE_COLOR`] and
+//! closed in [`CLOSED_LAKE_COLOR`], painted over everything else
+//! ([`paint_lakes`]) and keyed only when the map holds them
+//! ([`draw_lake_keys`]).
+//!
+//! Numbers in the table have seven significant digits ([`significant`]).
 
-use fms_hydro::{LakeKind, Lakes};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use fms_grid::coords::to_lat_lon;
+use fms_hydro::{Drainage, End, LakeKind, Lakes};
+use fms_sim::World;
 use rayon::prelude::*;
 
+use crate::climate_outputs::significant;
 use crate::colormap::BLACK;
 use crate::font::{draw_text, text_width};
 use crate::render::CellRaster;
@@ -15,6 +30,12 @@ use crate::render::CellRaster;
 pub const OPEN_LAKE_COLOR: [u8; 3] = [0, 190, 210];
 /// The colour of a closed lake, on the river and basins maps.
 pub const CLOSED_LAKE_COLOR: [u8; 3] = [40, 140, 120];
+/// The header of `lakes.csv`.
+pub const LAKES_HEADER: &str = "lake,kind,cell,latitude_deg,longitude_deg,cells,area_km2,\
+     level_m,depth_m,volume_km3,inflow_m3s,loss_m3s,outflow_m3s,months_spilling,exit,into,end,\
+     end_cell,basin_area_km2,in01,in02,in03,in04,in05,in06,in07,in08,in09,in10,in11,in12,out01,\
+     out02,out03,out04,out05,out06,out07,out08,out09,out10,out11,out12";
+
 const TEXT_SCALE: usize = 2;
 /// The kind of lake each terrain cell is drawn as ([`Lakes::drawn`]);
 /// `None` where no lake is drawn.
@@ -78,6 +99,153 @@ pub fn draw_lake_keys(
         x += text_width(label, TEXT_SCALE) + 16;
     }
     x
+}
+
+/// Latitude and longitude of a terrain cell's centre, in degrees.
+fn lat_lon(world: &World, cell: u32) -> (f64, f64) {
+    let (lat, lon) = to_lat_lon(world.terrain.mesh.cell_centers()[cell as usize]);
+    (lat.to_degrees(), lon.to_degrees())
+}
+
+/// A number to seven significant digits, `-0` printed as `0`.
+fn num(v: f64) -> String {
+    significant(v + 0.0)
+}
+
+/// `lakes.csv` of `lakes` on `drainage` (`world`'s network, routed on
+/// `heights`, m), [`LAKES_HEADER`]:
+///
+/// - the lakes by flooded area, the largest first (equal areas by the lower
+///   pool index, as the summary lists them), then the dry pans by their
+///   basin's area, the largest first (equal areas by the lower pit index);
+///   `lake` numbers the rows from 1;
+/// - `kind`: `open`, `closed` or `pan`; `cell` and its latitude and
+///   longitude: a lake's lowest cell ([`Lakes::lowest`]), a pan's pit;
+/// - `cells` the lake's wet cells, `area_km2` and `volume_km3` its wet area
+///   and water, `level_m` its level, `depth_m` the level less its lowest
+///   cell's height; `inflow_m3s`, `loss_m3s` and `outflow_m3s` the year's;
+///   `months_spilling` the months whose outflow is above 0; `in01` to `in12`
+///   and `out01` to `out12` each month's inflow and outflow, `01` the month
+///   that begins at the March equinox. A pan: all 0 but `level_m`, its pit's
+///   height;
+/// - `exit` and `into`: an open lake's exit cell ([`Lakes::exit`]) and the
+///   cell its outflow enters; empty otherwise;
+/// - `end` and `end_cell`: where the lake's water ends ([`Lakes::lake_end`]):
+///   `sea` and the mouth, `lake` and that closed lake's lowest cell, or
+///   `pan` and its pit; a closed lake's is `lake` and its own lowest cell, a
+///   pan's `pan` and its own pit;
+/// - `basin_area_km2`: the area of the basin ending in a closed lake or a
+///   pan ([`Lakes::basins`]); empty for an open lake.
+///
+/// # Panics
+/// If `heights` does not have one value per terrain cell, or `drainage` is
+/// not the network `lakes` were made on.
+pub fn lakes_csv(world: &World, drainage: &Drainage, lakes: &Lakes, heights: &[f64]) -> String {
+    let routing = &drainage.routing;
+    assert_eq!(heights.len(), routing.outlet.len(), "one height per cell");
+    let pools = &lakes.fill.pools;
+    let basin_area: BTreeMap<End, f64> = lakes.basins.iter().map(|b| (b.end, b.area)).collect();
+    let end_of = |e: End| -> (&'static str, u32) {
+        match e {
+            End::Sea(m) => ("sea", m),
+            End::Lake(q) => ("lake", lakes.lowest[q as usize]),
+            End::Pan(i) => ("pan", routing.pits[i as usize].cell),
+        }
+    };
+    let mut by_area: Vec<usize> = (0..pools.len()).collect();
+    by_area.sort_by(|&a, &b| pools[b].area.total_cmp(&pools[a].area).then(a.cmp(&b)));
+    let pan_area = |i: u32| basin_area.get(&End::Pan(i)).copied().unwrap_or(0.0);
+    let mut pans = lakes.dry.clone();
+    pans.sort_by(|&a, &b| pan_area(b).total_cmp(&pan_area(a)).then(a.cmp(&b)));
+
+    let mut csv = format!("{LAKES_HEADER}\n");
+    let mut row = 0;
+    for &p in &by_area {
+        row += 1;
+        let pool = &pools[p];
+        let cell = lakes.lowest[p];
+        let (lat, lon) = lat_lon(world, cell);
+        let months = &lakes.months[p];
+        let spilling = months.outflow.iter().filter(|&&q| q > 0.0).count();
+        let (kind, exit, into, basin) = if pool.full {
+            (
+                "open",
+                lakes
+                    .exit(routing, p)
+                    .map_or_else(String::new, |e| e.to_string()),
+                pool.into.to_string(),
+                String::new(),
+            )
+        } else {
+            (
+                "closed",
+                String::new(),
+                String::new(),
+                basin_area
+                    .get(&End::Lake(p as u32))
+                    .map_or_else(String::new, |a| num(a / 1e6)),
+            )
+        };
+        let (end, end_cell) = end_of(lakes.lake_end(routing, p));
+        let _ = write!(
+            csv,
+            "{row},{kind},{cell},{},{},{},{},{},{},{},{},{},{},{spilling},{exit},{into},{end},\
+             {end_cell},{basin}",
+            num(lat),
+            num(lon),
+            pool.cells.len(),
+            num(pool.area / 1e6),
+            num(pool.level),
+            num(pool.level - (heights[cell as usize] + 0.0)),
+            num(pool.volume / 1e9),
+            num(pool.inflow),
+            num(pool.loss),
+            num(pool.outflow),
+        );
+        for q in months.inflow.iter().chain(&months.outflow) {
+            let _ = write!(csv, ",{}", num(*q));
+        }
+        csv.push('\n');
+    }
+    for &i in &pans {
+        row += 1;
+        let cell = routing.pits[i as usize].cell;
+        let (lat, lon) = lat_lon(world, cell);
+        let (end, end_cell) = end_of(End::Pan(i));
+        let basin = basin_area
+            .get(&End::Pan(i))
+            .map_or_else(String::new, |a| num(a / 1e6));
+        let _ = write!(
+            csv,
+            "{row},pan,{cell},{},{},0,0,{},0,0,0,0,0,0,,,{end},{end_cell},{basin}",
+            num(lat),
+            num(lon),
+            num(heights[cell as usize]),
+        );
+        for _ in 0..24 {
+            csv.push_str(",0");
+        }
+        csv.push('\n');
+    }
+    csv
+}
+
+/// Write `lakes.csv` into `dir` ([`lakes_csv`]) with `lakes`, and nothing
+/// without; `heights` are those `drainage` was routed on.
+pub fn write(
+    world: &World,
+    drainage: &Drainage,
+    lakes: Option<&Lakes>,
+    heights: &[f64],
+    dir: &Path,
+) -> Result<(), String> {
+    if let Some(l) = lakes {
+        let path = dir.join("lakes.csv");
+        std::fs::write(&path, lakes_csv(world, drainage, l, heights))
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        println!("lakes' table -> {}", path.display());
+    }
+    Ok(())
 }
 
 /// Synthetic worlds with lakes of known kinds, shared by the river map's
@@ -302,12 +470,129 @@ pub mod test_worlds {
             coast,
         }
     }
+
+    /// SplitMix64: a small seeded generator, the same on every platform.
+    pub struct SplitMix(pub u64);
+
+    impl SplitMix {
+        pub fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        }
+
+        /// Uniform on [0, 1).
+        pub fn unit(&mut self) -> f64 {
+            (self.next() >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    /// A pseudo-random world on `world`'s grids: smooth heights of a few
+    /// thousand metres with noise (`noise` m), the sea below 0; each land
+    /// cell's runoff pseudo-random (a share dry all year, a fifth of the
+    /// rest dry each month) and its open-water balance of both signs, scaled
+    /// by `open_scale`.
+    pub fn random_world(
+        mut world: World,
+        seed: u64,
+        noise: f64,
+        open_scale: f64,
+    ) -> (World, Drainage, Vec<f64>, Discharge, Lakes) {
+        let mut rng = SplitMix(seed);
+        let h: Vec<f64> = world
+            .terrain
+            .mesh
+            .cell_centers()
+            .iter()
+            .map(|p| {
+                1500.0 * fms_math::sin(2.0 * p.x + 1.0 - p.y) * fms_math::cos(3.0 * p.z)
+                    + 700.0 * fms_math::sin(5.0 * p.y + 2.0 * p.z)
+                    + 300.0
+                    + noise * rng.unit()
+            })
+            .collect();
+        world.set_elevation(h);
+        let heights = world.fields.read(world.core.terrain.elevation).to_vec();
+        let drainage = fms_sim::drainage::build(&world);
+        let outlet = &drainage.routing.outlet;
+        let n = outlet.len();
+        let desert: Vec<bool> = (0..n).map(|_| rng.unit() < 0.15).collect();
+        let mut runoff = vec![vec![0.0; n]; 12];
+        let mut open = vec![vec![0.0; n]; 12];
+        for m in 0..12 {
+            for c in 0..n {
+                let (r, o, s) = (rng.unit(), rng.unit(), rng.unit());
+                if outlet[c] {
+                    continue;
+                }
+                runoff[m][c] = if r < 0.2 || desert[c] { 0.0 } else { 20.0 * s };
+                open[m][c] = open_scale * 20.0 * (o - 0.3);
+            }
+        }
+        let annual_runoff: Vec<f64> = (0..n)
+            .map(|c| runoff.iter().map(|m| m[c]).sum::<f64>() / 12.0)
+            .collect();
+        let discharge = Discharge {
+            flow: runoff.iter().map(|r| drainage.accumulate(r)).collect(),
+            annual_flow: drainage.accumulate(&annual_runoff),
+            runoff,
+            annual_runoff,
+            stranded: [0.0; 12],
+        };
+        let r2 = world.planet.params().radius.powi(2);
+        let areas: Vec<f64> = world
+            .terrain
+            .geometry
+            .cell_areas
+            .iter()
+            .map(|a| a * r2)
+            .collect();
+        let lakes = Lakes::new(
+            &world.terrain.mesh,
+            &drainage,
+            &heights,
+            &areas,
+            &discharge,
+            &open,
+        );
+        (world, drainage, heights, discharge, lakes)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::test_worlds::{LakeWorld, Spot, lake_world};
+    use super::test_worlds::{LakeWorld, RUNOFF, Spot, lake_world, random_world};
+    use super::*;
+    use crate::ImageArgs;
     use fms_hydro::NONE;
+    use fms_sim::WorldConfig;
+
+    fn image_args(width: usize) -> ImageArgs {
+        ImageArgs {
+            width,
+            range: None,
+            out_dir: std::path::PathBuf::new(),
+            smooth: false,
+            vectors: None,
+            no_arrows: false,
+            arrow_spacing: 28,
+        }
+    }
+
+    /// Two numbers agree to the seven significant digits printed.
+    fn agrees(printed: &str, value: f64) -> bool {
+        let printed: f64 = printed.parse().unwrap();
+        (printed - value).abs() <= 1e-6 * value.abs()
+    }
+
+    /// The FNV-1a hash of `bytes`.
+    fn fnv1a(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    }
 
     /// The world with an open lake spilling into land, a closed lake, a
     /// one-cell closed lake, a dry pan and an open lake spilling into the
@@ -356,5 +641,233 @@ mod tests {
         let pool = &l.fill.pools[p];
         assert!(pool.full && r.outlet[pool.into as usize]);
         assert_eq!(l.exit(r, p), Some(sill));
+    }
+
+    #[test]
+    fn the_lakes_table_reads_the_lakes() {
+        let lw = every_kind();
+        let (w, d, l) = (&lw.world, &lw.drainage, &lw.lakes);
+        let r = &d.routing;
+        let pools = &l.fill.pools;
+        let csv = lakes_csv(w, d, l, &lw.heights);
+        let mut lines = csv.lines();
+        assert_eq!(lines.next().unwrap(), LAKES_HEADER);
+        assert_eq!(
+            LAKES_HEADER,
+            "lake,kind,cell,latitude_deg,longitude_deg,cells,area_km2,level_m,depth_m,\
+             volume_km3,inflow_m3s,loss_m3s,outflow_m3s,months_spilling,exit,into,end,end_cell,\
+             basin_area_km2,in01,in02,in03,in04,in05,in06,in07,in08,in09,in10,in11,in12,out01,\
+             out02,out03,out04,out05,out06,out07,out08,out09,out10,out11,out12"
+        );
+        let rows: Vec<Vec<&str>> = lines.map(|line| line.split(',').collect()).collect();
+        assert_eq!(rows.len(), pools.len() + l.dry.len());
+        assert_eq!((pools.len(), l.dry.len()), (4, 1));
+        let mut by_area: Vec<usize> = (0..pools.len()).collect();
+        by_area.sort_by(|&a, &b| pools[b].area.total_cmp(&pools[a].area).then(a.cmp(&b)));
+        let basin = |e: End| l.basins.iter().find(|b| b.end == e).unwrap().area / 1e6;
+        for (k, row) in rows.iter().enumerate() {
+            assert_eq!(row.len(), 43, "{row:?}");
+            assert_eq!(row[0], (k + 1).to_string());
+            let cell: u32 = row[2].parse().unwrap();
+            let (lat, lon) = lat_lon(w, cell);
+            assert!(agrees(row[3], lat) && agrees(row[4], lon), "{row:?}");
+            let months: Vec<f64> = row[19..].iter().map(|v| v.parse().unwrap()).collect();
+            if k >= pools.len() {
+                // The pan.
+                let i = l.dry[0];
+                assert_eq!(row[1], "pan");
+                assert_eq!(cell, r.pits[i as usize].cell);
+                assert!(agrees(row[7], lw.heights[cell as usize]), "{row:?}");
+                for f in [5, 6, 8, 9, 10, 11, 12, 13] {
+                    assert_eq!(row[f], "0", "{row:?}");
+                }
+                assert_eq!((row[14], row[15]), ("", ""));
+                assert_eq!((row[16], row[17]), ("pan", row[2]));
+                assert!(agrees(row[18], basin(End::Pan(i))), "{row:?}");
+                assert!(months.iter().all(|&v| v == 0.0));
+                continue;
+            }
+            let p = by_area[k];
+            let pool = &pools[p];
+            let m = &l.months[p];
+            assert_eq!(row[1], if pool.full { "open" } else { "closed" });
+            assert_eq!(cell, l.lowest[p]);
+            assert_eq!(row[5], pool.cells.len().to_string());
+            let depth = pool.level - lw.heights[cell as usize];
+            for (f, v) in [
+                (6, pool.area / 1e6),
+                (7, pool.level),
+                (8, depth),
+                (9, pool.volume / 1e9),
+                (10, pool.inflow),
+                (11, pool.loss),
+                (12, pool.outflow),
+            ] {
+                assert!(agrees(row[f], v), "column {f}: {row:?}");
+            }
+            // A closed lake's level is its marginal cell's height: a lake of
+            // one cell in part wet has no depth.
+            assert!(depth >= 0.0);
+            assert_eq!(depth == 0.0, pool.cells.len() == 1 && !pool.full);
+            let spilling = m.outflow.iter().filter(|&&q| q > 0.0).count();
+            assert_eq!(row[13], spilling.to_string());
+            for k in 0..12 {
+                assert!(agrees(row[19 + k], m.inflow[k]), "{row:?}");
+                assert!(agrees(row[31 + k], m.outflow[k]), "{row:?}");
+            }
+            let out: f64 = months[12..].iter().sum();
+            let outflow: f64 = row[12].parse().unwrap();
+            assert!((out - 12.0 * outflow).abs() <= 1e-5 * outflow, "{row:?}");
+            if pool.full {
+                let exit = l.exit(r, p).unwrap();
+                assert_eq!(
+                    (row[14], row[15]),
+                    (&*exit.to_string(), &*pool.into.to_string())
+                );
+                assert_eq!(row[18], "");
+                assert_eq!(spilling, 12);
+                if r.outlet[pool.into as usize] {
+                    // The coastal hollow: by its sill into the sea.
+                    assert_eq!(Some((pool.cells[0], exit)), lw.coast);
+                    assert_eq!((row[16], row[17]), ("sea", &*exit.to_string()));
+                } else {
+                    let mouth = d.mouth[pool.into as usize];
+                    assert_eq!((row[16], row[17]), ("sea", &*mouth.to_string()));
+                }
+                // Lossless: it passes on its catchment's runoff.
+                let roots = r.roots();
+                let catchment = (0..roots.len())
+                    .filter(|&c| roots[c] == l.lowest[p])
+                    .count();
+                assert!(agrees(row[12], RUNOFF * catchment as f64), "{row:?}");
+            } else {
+                assert_eq!((row[14], row[15]), ("", ""));
+                assert_eq!((row[16], row[17]), ("lake", row[2]));
+                assert!(agrees(row[18], basin(End::Lake(p as u32))), "{row:?}");
+                assert_eq!(spilling, 0);
+                assert!(months[12..].iter().all(|&v| v == 0.0));
+            }
+        }
+        // The lakes by area, the largest first.
+        let areas: Vec<f64> = rows[..pools.len()]
+            .iter()
+            .map(|r| r[6].parse().unwrap())
+            .collect();
+        assert!(areas.windows(2).all(|a| a[0] >= a[1]));
+
+        // Every lake and pan has one row.
+        let mut listed: Vec<(&str, u32)> =
+            rows.iter().map(|r| (r[1], r[2].parse().unwrap())).collect();
+        listed.sort_unstable();
+        let mut expected: Vec<(&str, u32)> = (0..pools.len())
+            .map(|p| (if pools[p].full { "open" } else { "closed" }, l.lowest[p]))
+            .chain(l.dry.iter().map(|&i| ("pan", r.pits[i as usize].cell)))
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(listed, expected);
+
+        // The rows' areas and losses sum to the summary's.
+        let summary = crate::drainage::lakes_summary(w, d, Some(l));
+        let line = summary.lines().next().unwrap();
+        let numbers: Vec<f64> = line
+            .split([' ', ','])
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        // open, km², m³/s; closed, km², m³/s; pans; km²; percent.
+        let sum = |kind: &str, f: usize| -> f64 {
+            rows.iter()
+                .filter(|r| r[1] == kind)
+                .map(|r| r[f].parse::<f64>().unwrap())
+                .sum()
+        };
+        let near = |a: f64, b: f64| (a - b).abs() <= 2e-6 * b.abs();
+        assert_eq!(numbers[0] as usize, 2, "{line}");
+        assert!(near(sum("open", 6), numbers[1]), "{line}");
+        assert!(near(sum("open", 11), numbers[2]), "{line}");
+        assert_eq!(numbers[3] as usize, 2, "{line}");
+        assert!(near(sum("closed", 6), numbers[4]), "{line}");
+        assert!(near(sum("closed", 11), numbers[5]), "{line}");
+        assert_eq!(numbers[6] as usize, 1, "{line}");
+    }
+
+    #[test]
+    fn the_lakes_table_of_the_test_world_is_pinned() {
+        // The pinned table of `every_kind`, taken when the table was first
+        // written (M3 step 6.4). Re-pinned only when the routing, the lakes
+        // or the table's rules change.
+        const PINNED: u64 = 0x9b1d_ef79_ddec_6fde;
+        let lw = every_kind();
+        let csv = lakes_csv(&lw.world, &lw.drainage, &lw.lakes, &lw.heights);
+        let hash = fnv1a(csv.as_bytes());
+        assert_eq!(hash, PINNED, "lakes.csv hashes to {hash:#018x}\n{csv}");
+    }
+
+    /// The pseudo-random worlds: seed, noise (m), open water's scale.
+    const RANDOM: [(u64, f64, f64); 5] = [
+        (11, 300.0, 1.0),
+        (12, 3000.0, 0.3),
+        (13, 300.0, 4.0),
+        (14, 1000.0, 0.0),
+        (15, 3000.0, 2.0),
+    ];
+
+    /// `make` of one pseudo-random world, run in a pool of `threads`
+    /// threads, the world made there too (it is not shared between threads).
+    fn in_pool<R: Send>(
+        threads: usize,
+        (seed, noise, scale): (u64, f64, f64),
+        make: impl Fn(&World, &Drainage, &[f64], &fms_hydro::Discharge, &Lakes) -> R + Sync,
+    ) -> R {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| {
+                let world = World::new(WorldConfig {
+                    terrain_frequency: 20,
+                    climate_frequency: 8,
+                    ..WorldConfig::default()
+                });
+                let (w, d, heights, q, l) = random_world(world, seed, noise, scale);
+                make(&w, &d, &heights, &q, &l)
+            })
+    }
+
+    type Map = (Vec<u8>, usize, [[u8; 3]; 256]);
+
+    #[test]
+    fn every_pseudo_random_world_gives_its_river_maps_and_table_the_same_on_any_thread_count() {
+        let image = image_args(256);
+        // The river maps with and without lakes and the table, at two
+        // thresholds; and the lakes' kinds.
+        let outputs =
+            |w: &World, d: &Drainage, heights: &[f64], q: &fms_hydro::Discharge, l: &Lakes| {
+                let ice: Vec<bool> = (0..q.annual_flow.len()).map(|c| c % 7 == 0).collect();
+                let csv = lakes_csv(w, d, l, heights);
+                assert_eq!(csv.lines().count(), 1 + l.fill.pools.len() + l.dry.len());
+                let maps: Vec<(Map, Map, String)> = [20.0, 500.0]
+                    .iter()
+                    .map(|&t| {
+                        (
+                            crate::rivers::lake_rivers_image(w, d, l, &ice, t, &image),
+                            crate::rivers::rivers_image(w, d, &q.annual_flow, &ice, t, &image),
+                            lakes_csv(w, d, l, heights),
+                        )
+                    })
+                    .collect();
+                let full = l.fill.pools.iter().filter(|p| p.full).count();
+                (maps, [full, l.fill.pools.len() - full, l.dry.len()])
+            };
+        let mut total = [0; 3];
+        for world in RANDOM {
+            let one = in_pool(1, world, outputs);
+            assert!(one == in_pool(4, world, outputs), "{world:?}");
+            for (t, c) in total.iter_mut().zip(one.1) {
+                *t += c;
+            }
+        }
+        let [open, closed, pans] = total;
+        eprintln!("open {open}, closed {closed}, pans {pans}");
+        assert!(open > 0 && closed > 0 && pans > 0);
     }
 }

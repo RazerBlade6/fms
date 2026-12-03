@@ -964,3 +964,40 @@ fn on_the_continent_with_no_hollow_the_lakes_change_no_river() {
     };
     assert_eq!(rivers(&with), rivers(&without));
 }
+
+/// `run` on the continent with the lakes and with `--no-lakes`, from a year
+/// of normals, in `dir`'s `lakes` and `none`.
+fn lakes_and_none(dir: &TempDir) {
+    let lakes: Vec<String> = [
+        "--continent",
+        "--normal-years",
+        "1",
+        "--river-flow",
+        "1000",
+        "--years",
+        "1.1",
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    let mut none = lakes.clone();
+    none.push("--no-lakes".into());
+    run_all(&[(dir.join("lakes"), lakes), (dir.join("none"), none)]);
+}
+
+#[test]
+fn with_the_lakes_the_run_writes_their_table() {
+    // On the continent, which has no hollow: with the lakes the run writes a
+    // table of no lake; with `--no-lakes`, none.
+    let dir = TempDir::new("table");
+    lakes_and_none(&dir);
+    let climate = |run: &str, name: &str| dir.join(run).join("climate").join(name);
+    assert_eq!(
+        text(&climate("lakes", "lakes.csv")),
+        "lake,kind,cell,latitude_deg,longitude_deg,cells,area_km2,level_m,depth_m,volume_km3,\
+         inflow_m3s,loss_m3s,outflow_m3s,months_spilling,exit,into,end,end_cell,basin_area_km2,\
+         in01,in02,in03,in04,in05,in06,in07,in08,in09,in10,in11,in12,out01,out02,out03,out04,\
+         out05,out06,out07,out08,out09,out10,out11,out12\n"
+    );
+    assert!(!climate("none", "lakes.csv").exists());
+}
