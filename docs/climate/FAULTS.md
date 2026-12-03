@@ -65,7 +65,8 @@ mechanisms stay off by default until adopted.
   without a cause.
 - **23. The land's seasons are too flat: winters too mild, by 6 to 11 K in North
   America.** Open, without a cause.
-- **24. Tibet carries an ice sheet.** Seeded at the start; traced, not tested.
+- **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
+  seed.
 - **25. The surface air temperature is not a 2 m temperature.** A diagnostic; open.
 
 ## The faults
@@ -487,10 +488,12 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   reference run, 10 with the sea prescribed. The warmest month is 6.9 K too cold coupled
   and 2.4 K prescribed (against ERA5, over 3,000 m). The plateau's albedo is 0.59 and
   0.48.
-- **Cause (traced, not tested):** land that starts below 267 K starts as a sheet (O-39),
-  and the start temperature falls with height. The two cells so seeded at 2,562 cells
-  melt; at 10,242 cells they stay.
-- **State:** open. A run without the seed on the plateau has not been made.
+- **Cause:** land that starts below 267 K starts as a sheet (O-39), and the start
+  temperature falls with height. The two cells so seeded at 2,562 cells melt; at 10,242
+  cells the rule seeds 40 of the 48 and about half stay.
+- **Shown (2026-12-03):** a cold start with no land seeded leaves the plateau bare in
+  summer, its skin at +7.7 °C in the warmest three months against −6.5 °C with the seed.
+- **State:** open. The mend is a change to the seeding rule, not decided.
 - **Entries:** O-39, O-113.
 
 ### 25. The surface air temperature is not a 2 m temperature

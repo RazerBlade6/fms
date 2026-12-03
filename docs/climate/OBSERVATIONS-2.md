@@ -111,7 +111,7 @@ normals, 10,242 cells) against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
 
 ### O-113: Tibet carries an ice sheet at 10,242 cells
 
-_Open; traced on 2026-12-03 in the runs of steps 1 to 4, not tested by a run without it.
+_Open; traced on 2026-12-03 and shown by a run without the seed. Its mend is not decided.
 Fault 24._
 
 - Land that starts below 267 K starts as an ice sheet (O-39). The start temperature falls
@@ -124,8 +124,17 @@ Fault 24._
   cold coupled (+1.2 °C against ERA5's +8.1 °C) and 2.4 K prescribed. Coupled, half of it
   is frost climate (EF) where ERA5 has tundra (ET) on 73%.
 - The plateau's classes match ERA5's on 31% of its area coupled and 73% prescribed.
+- **The test:** two cold starts of one year at 10,242 cells, with the rule and with no
+  land seeded.
+  - The rule seeds 40 of the plateau's 48 cells over 3,000 m.
+  - With the seed those cells keep 830 kg/m² of snow through the summer, and their skin
+    is at −6.5 °C in the warmest three months (their air at +0.3 °C).
+  - Without it they are bare from spring to autumn, their skin at +7.7 °C and their air at
+    +7.0 °C; the winter's snow stays under 40 kg/m². ERA5's warmest month there is
+    +8.1 °C.
 - Not tested: what the plateau's missing summer heat does to the monsoon (India is 3.9 K
-  too cold coupled, fault 7).
+  too cold coupled, fault 7). In that one year India's summer rain is 6.9 mm/day with the
+  seed and 8.3 without, which a single year cannot settle.
 - A seed that asked for the cold to outlast the summer, not for a cold start, would leave
   Tibet bare. That is a change to the model's physics.
 
