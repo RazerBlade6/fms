@@ -259,6 +259,17 @@ These are currently only for the `fms-climate` module.
   [doi:10.1016/j.cageo.2013.04.024](https://doi.org/10.1016/j.cageo.2013.04.024)
   — the flood of the flow routing, its Algorithm 4 with the total order of its §4
   (`fms-routing`).
+- **Barnes, R., Callaghan, K. L. & Wickert, A. D. (2020).** Computing water flow through
+  complex landscapes – Part 2: Finding hierarchies in depressions and morphological
+  segmentations. _Earth Surf. Dynam._ 8, 431–445.
+  [doi:10.5194/esurf-8-431-2020](https://doi.org/10.5194/esurf-8-431-2020)
+  — the hierarchy of hollows built from the saddles between catchments (`fms-routing`).
+- **Barnes, R., Callaghan, K. L. & Wickert, A. D. (2021).** Computing water flow through
+  complex landscapes – Part 3: Fill–Spill–Merge: flow routing in depression hierarchies.
+  _Earth Surf. Dynam._ 9, 105–121.
+  [doi:10.5194/esurf-9-105-2021](https://doi.org/10.5194/esurf-9-105-2021)
+  — filling, spilling and merging in that hierarchy; here for a steady supply and loss
+  instead of a volume (`fms-routing`).
 - **Dai, A. & Trenberth, K. E. (2002).** Estimates of freshwater discharge from
   continents: Latitudinal and seasonal variations. _J. Hydrometeorol._ 3(6), 660–687.
   [doi:10.1175/1525-7541(2002)003<0660:EOFDFC>2.0.CO;2](<https://doi.org/10.1175/1525-7541(2002)003%3C0660:EOFDFC%3E2.0.CO;2>)

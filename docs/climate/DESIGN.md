@@ -839,6 +839,94 @@ exactly one height; its **exits** are its cells that rules 1 and 2 gave a receiv
   cells reached from the pit through cells strictly below it, breadth-first, with `cells`,
   `area` and `volume` (`Σ area × (spill − height)`).
 
+**Hollows that join.** `Hollows::new(mesh, routing, heights)` builds the pits' hollows as
+a forest (Barnes, Callaghan & Wickert 2020); `Hollows::fill(..)` gives the standing water
+they hold for a steady supply and loss. Nothing in the climate model calls them yet.
+
+- **Labels**: a land cell's label is the pit at the root of its receiver tree, or the sea
+  when that root is an outlet.
+- **Saddles**: two neighbouring land cells with different labels. Its weight is the
+  higher of their two heights.
+- **Order**: saddles in increasing (weight, lower rank, higher rank), the ranks of its
+  two cells. Each joins two sets of labels, by Kruskal's algorithm. A saddle inside one
+  set, or between two sets already linked to the sea, is skipped.
+- **A join**: two sets not yet linked to the sea become one hollow above the saddle.
+  - Both children take the weight as their `top` and the join takes it as its `floor`.
+  - The first child is the one on the side of the saddle's cell of lower rank.
+  - Each child overflows into the saddle's cell on the other's side (`Way::Join`).
+- **A root**: a set that meets the sea's set takes the weight as its `top`, and its
+  overflow leaves for ground already linked to the sea. `roots` are kept in the order
+  they were linked.
+  - `Way::Sill`: when a pit of the set has a sill that is a cell of the saddle at the
+    weight's height and a target in linked ground, the overflow enters that target. The
+    lowest-index such pit is taken.
+  - `Way::Saddle`: otherwise it enters the saddle's cell on the linked side.
+  - **Why the sill rule**: when every hollow is full, the water leaves by the pits'
+    targets as it does in the routing above.
+- **`floor` and `top`**: a leaf's floor is its pit's height; a join's is its children's
+  top. A hollow is full at its top and overflows. A **degenerate** join has floor equal
+  to top: its children meet at one height, and it holds no cells.
+- **Own cells**: a land cell that drains to a pit belongs to the first hollow up from that
+  pit's leaf whose top is above the cell's height; to none if there is no such hollow.
+  `cell_hollow` has it, and each hollow lists its own cells by (height, rank).
+- **Order of hollows**: leaves first in the pits' order, then joins in the order made, so
+  a child's index is lower than its parent's. `post_order(x)` lists a subtree with the
+  first child's, then the second's, then `x`, on an explicit stack.
+
+**Standing water (`fill`).** `supply` is what a land cell yields while dry. `loss` is what
+it loses of that supply while under water. Both are in one unit (m³/s, say) and are
+ignored at outlets.
+
+- **Capacity**: a hollow's loss when full: its own cells' losses plus its children's
+  capacities. A level covers the cells strictly below it.
+- **Water**: what reaches its pits down the receivers alone, plus the overflows that
+  enter its ground. A hollow is **full** when its water is above 0 and at least its
+  capacity. It then overflows the rest.
+- **A join that is not full**:
+  - One child full: it overflows into the other child, which is then settled with that
+    water. If that child is full too, see the next case.
+  - Both children full: if their excesses together are above 0 and the join is not
+    degenerate, the join is a pool in part, and the excesses fill its own range. If they
+    are 0, or the join is degenerate, each child overflows by its own `entry`.
+  - Neither full: the children are settled on their own.
+- **Degenerate join**: it has no range of its own to fill, so it never becomes a pool.
+  - A child full while the other is not overflows into the other.
+  - Children full at the end overflow where the join would (its `entry`).
+  - A degenerate join that is full is never a pool itself; its children are.
+- **Order of trees**: settled in the reverse of the order their roots were linked to the
+  sea, so a tree's overflow reaches the tree it enters before that tree is settled. The
+  settling runs on an explicit stack.
+- **Pools**: every full hollow that is not degenerate is one pool at its `top`. A
+  hollow that is not full and holds water is a pool too, at a level below its top.
+  - Its wet cells are each descendant hollow's own cells, children before parents, then
+    its own.
+  - **Not full**: its water is spent on its own cells in their order. The cell that
+    spends the last of it is the marginal cell, wet in part. Its `wet` fraction is the
+    water left over its loss, and its height is the level.
+- **Per pool**: `area` and `volume` (`Σ wet × area × (level − height)`); `inflow`, the
+  water that reaches its pits; `loss`, the capacity when full and the inflow when not;
+  `outflow`, `inflow − loss` when full and 0 when not; `into`, the cell the outflow
+  enters (it may be an outlet), `NONE` when not full.
+- **`flow`**: the supply and the full pools' outflows, passed down the receivers alone. An
+  outlet holds what arrives.
+- **Conservation**: the land's supply equals the pools' losses plus what reaches the
+  outlets.
+
+**What the tests establish.**
+
+- The hierarchy is checked against a breadth-first search from each hollow's pit through
+  the cells below its top (at or below it, for a degenerate join).
+- The steady state is checked against an independent recount, with known answers on built
+  bowls, swapped hemispheres, limits and monotonicity.
+- Two pinned results: one on a small world, one on the world of the swapped-hemispheres
+  test. In the second, pools sit on joins, full pools spill into siblings, full roots
+  overflow and a full degenerate join splits.
+
+**Hollows cost.** On 40,962 cells with noise heights and one outlet (5,889 pits, 11,400
+hollows, 378 roots, the deepest tree 491 levels), `Hollows::new` took 10.5 ms and `fill`
+0.94 ms, with 367 pools. These are one run of a test build on one thread
+(`a_deep_world_needs_no_recursion`).
+
 **Swapped world and cost.** Everything on land is the swapped result; a coastal cell with
 several outlet neighbours takes the lowest-index one, so the sea cell named can differ.
 Routing takes about 0.03 s for 256,002 cells, on one thread.
