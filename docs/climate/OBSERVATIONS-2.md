@@ -13,15 +13,16 @@ expectations until the step named in each has measured them.
 
 ### O-90: The model's Earth has half the observed arid land
 
-_Open; measured at step 3 at 10,242 cells on three-year normals; a candidate for step 7's
-week. Fault 20._
+_Open; measured at step 3 at 10,242 cells; a candidate for step 7's week. Fault 20. The
+coupled scores are the reference run's of 2026-12-03 (twelve years, five-year normals);
+the regions' figures and the prescribed sea's are from three-year normals._
 
-- **Score.** The model's Köppen classes match ERA5's on 44 to 46% of the land with the
-  ocean coupled and 48 to 50% with the sea prescribed; the first letter on 75 to 77% and
-  79 to 80%. The climate grid's ceiling is 90% and 96% (ERA5 through the same grid).
-- **Against Peel et al.'s own map** the same runs score 40 to 41% coupled and 41 to 42%
-  prescribed; the first letter 68 to 70% and 73%. ERA5 through the same grid scores 70%
-  and 87% there, which is what a faultless model would get (O-105).
+- **Score.** The reference run's Köppen classes match ERA5's on 46.0% of the land and its
+  first letter on 75.9%. With the sea prescribed: 48 to 50% and 79 to 80%. The climate
+  grid's ceiling is 90% and 96% (ERA5 through the same grid).
+- **Against Peel et al.'s own map** the reference run scores 40.7% and 69.3%; the
+  prescribed sea 41 to 42% and 73%. ERA5 through the same grid scores 70% and 87% there,
+  which is what a faultless model would get (O-105).
 - **Arid land.** The arid group covers 11% of the land coupled and 14% prescribed, where
   ERA5 has 26.5% and Peel et al.'s map 30%. The Sahara is 56% desert, 33% steppe and 11%
   savanna (all desert in ERA5), on 0.8 to 1.1 mm/day of rain against 0.09. The Sahel is
@@ -81,32 +82,32 @@ the window is five (the user's decision, 2026-12-03)._
 
 ### O-112: Where the classes miss: the dry belts, the seasons of the rain, the high ground
 
-_Open; measured after step 3.4 on the coupled run's three-year normals at 10,242 cells,
-against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
+_Open; measured on the reference run of 2026-12-03 (coupled, twelve years, five-year
+normals, 10,242 cells) against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
 
 - **By region** (the same class, the same first letter). ERA5 scores 59 to 82% and 82 to
   95% on the same regions.
-  - Antarctica 92% and 100%; Greenland 84% and 98%.
-  - North America 43% and 65%; Africa 43% and 66%; South America 39% and 72%.
-  - Europe 33% and 70%; Asia 26% and 67%; the Middle East and Arabia 24% and 71%.
-  - Australia 18% and 27%.
-- **Arid land** is the largest loss in every region: North America 0.1% of its land
-  against 15%, South America 0.8% against 15%, Asia 8% against 24%, Africa 31% against
-  57%, the Middle East 58% against 83%, Australia 5% against 78%.
-  - Hot desert is found on a third of its area, the steppes on a tenth, cold desert on 1%.
+  - Antarctica 91% and 100%; Greenland 84% and 98%.
+  - North America 45% and 66%; South America 42% and 73%; Africa 39% and 65%.
+  - Europe 35% and 72%; Asia 27% and 69%; the Middle East and Arabia 23% and 70%.
+  - Australia 18% and 24%.
+- **Arid land** is the largest loss in every region: North America 0.2% of its land
+  against 15%, South America 0.9% against 15%, Asia 8% against 24%, Africa 31% against
+  57%, the Middle East 58% against 83%, Australia 1.5% against 78%.
+  - Hot desert is found on 30% of its area, the steppes on a tenth, cold desert on 3%.
   - Where the run does say hot desert, it is right on 99%.
 - **The seasons of the rain.** Dry-summer classes (Cs, Ds) cover 11% of the land against
-  3% and are right on 1 to 11% of it. Dry-winter Dwc covers 4.7% and is right on 18%
+  3% and are right on 1 to 15% of it. Dry-winter Dwc covers 4.4% and is right on 18%
   (Siberia). Fault 22.
-- **Winters.** Temperate classes stand where cold ones are observed: Cfb for Dfb on 8% of
-  Europe, Cfa and Cfb for Dfa in North America. Fault 23.
-- **Tropics.** The first letter is right on 89 to 94% of tropical land. Rainforest (Af)
-  keeps its class on 39%; the rest is monsoon and savanna.
-- **Height.** The same class on 41% of the land under 500 m, 17% at 1,000 to 2,000 m and
-  3% over 3,000 m. The map is part of that (O-105): against ERA5 the run scores 42%, 27%
-  and 35% on those heights. Tibet is O-113.
-- **Latitude.** The weakest belts are 30° to 45° N (17% and 43%) and 15° to 30° S (20%
-  and 34%), each with two thirds more rain than observed.
+- **Winters.** Temperate classes stand where cold ones are observed: Cfb for Dfb on 5% of
+  Europe, Cfa for Dfa on 3% of North America. Fault 23.
+- **Tropics.** The first letter is right on 88 to 93% of tropical land. Rainforest (Af)
+  keeps its class on 46%; the rest is monsoon and savanna.
+- **Height.** The same class on 42% of the land under 500 m, 16% at 1,000 to 2,000 m and
+  3% over 3,000 m. The map is part of that (O-105): against ERA5 the run scores 44%, 29%
+  and 37% on those heights. Tibet is O-113.
+- **Latitude.** The weakest belts are 30° to 45° N (20% and 47%) and 15° to 30° S (20%
+  and 33%), each with two thirds more rain than observed.
 
 ### O-113: Tibet carries an ice sheet at 10,242 cells
 
@@ -116,13 +117,13 @@ Fault 24._
 - Land that starts below 267 K starts as an ice sheet (O-39). The start temperature falls
   with height, so the rule seeds the Tibetan plateau. At 2,562 cells it seeds two cells,
   which melt; at 10,242 cells the plateau stands higher and the sheets stay.
-- Coupled, 24 of the plateau's 48 climate cells over 3,000 m are sheets in the final year,
-  under 900 to 3,300 kg/m² of snow; with the sea prescribed, 10. No other land outside
-  Antarctica and Greenland has one.
-- The plateau's albedo is 0.60 coupled and 0.48 prescribed. Its warmest month is 7.3 K too
-  cold coupled (+0.8 °C against ERA5's +8.1 °C) and 2.4 K prescribed. Coupled, half of it
+- In the reference run 23 of the plateau's 48 climate cells over 3,000 m are sheets in the
+  final year, under some 900 to 3,300 kg/m² of snow; with the sea prescribed, 10. No other
+  land outside Antarctica and Greenland has one.
+- The plateau's albedo is 0.59 coupled and 0.48 prescribed. Its warmest month is 6.9 K too
+  cold coupled (+1.2 °C against ERA5's +8.1 °C) and 2.4 K prescribed. Coupled, half of it
   is frost climate (EF) where ERA5 has tundra (ET) on 73%.
-- The plateau's classes match ERA5's on 28% of its area coupled and 73% prescribed.
+- The plateau's classes match ERA5's on 31% of its area coupled and 73% prescribed.
 - Not tested: what the plateau's missing summer heat does to the monsoon (India is 3.9 K
   too cold coupled, fault 7).
 - A seed that asked for the cold to outlast the summer, not for a cold start, would leave
@@ -130,14 +131,15 @@ Fault 24._
 
 ### O-114: Gaps beside the rain's amount and the high ground: candidates for step 7
 
-_Open; gathered on 2026-12-03 from the coupled and prescribed-sea runs' three-year normals
-against ERA5, before step 7's week. None is traced to a cause._
+_Open; gathered on 2026-12-03 before step 7's week, against ERA5: the coupled figures are
+the reference run's, the prescribed sea's from three-year normals. None is traced to a
+cause._
 
 - **Continental winters are too mild, most of all in North America** (fault 23).
-  - East of the Rockies at 42° to 52° N the coldest month is 6 to 11 K too warm coupled
+  - East of the Rockies at 42° to 52° N the coldest month is 6 to 10 K too warm coupled
     and 6 to 9 K with the sea prescribed.
-  - Across Eurasia at 48° to 58° N the excess grows eastward to 4.9 K at 50° to 70° E.
-  - Boreal Canada's yearly range is 22 to 24 K against 34. No land has a month under
+  - Across Eurasia at 48° to 58° N the excess grows eastward to 5.4 K at 50° to 90° E.
+  - Boreal Canada's yearly range is 21 to 24 K against 34. No land has a month under
     −38 °C, where ERA5 has 0.4% of it.
   - Candidates: the barrier the air meets (the Rockies' crest is 1,620 m in the model
     against 2,520 m in ERA5, the Andes' 1,570 m against 3,800 m, O-30); snow that lies on
@@ -154,23 +156,23 @@ against ERA5, before step 7's week. None is traced to a cause._
 - **Two errors cancel in the coupled summer.**
   - With the sea prescribed the warmest month is 2 to 4 K too warm in the continents'
     interiors: the US Midwest +3.9 K, eastern Europe +3.6, Central Asia +4.1.
-  - Coupled, the northern seas are 1.5 to 2.6 K too cold and the warmest month at 15° to
-    45° N is 2 to 3 K too cool. Land with a warmest month over 22 °C is 56% against 62%,
-    and tundra spreads south.
+  - Coupled, the northern seas are 1 to 2 K too cold and the warmest month at 15° to
+    45° N is 2 K too cool. Land with a warmest month over 22 °C is 57% against 62%, and
+    tundra spreads south.
   - Mending the ocean will show the first.
-- **East Asia's winter is too cold when coupled:** East China's coldest month by 6.6 K,
-  South-East Asia's by 3.5 K. Neither with the sea prescribed (fault 7).
+- **East Asia's winter is too cold when coupled:** East China's coldest month by 5.0 K,
+  South-East Asia's by 2.4 K. Neither with the sea prescribed (fault 7).
 - **Equatorial land is too dry, against the rain's general excess** (fault 3). The
-  maritime continent gets 5.5 to 6.5 mm/day against 9.0, the Amazon 5.1 against 6.7
+  maritime continent gets 5.5 to 6.2 mm/day against 9.0, the Amazon 5.1 against 6.7
   coupled, the Congo 3.8 to 4.1 against 4.4. A mend that only dries the land worsens it.
-- **Dry seasons are not dry** (fault 22). India's winter gets 1.6 to 2.0 mm/day against
-  0.4, South-East Asia's 2.6 to 3.5 against 1.1, northern Australia's dry season 0.8 to
-  1.1 against 0.07. The Sahel's rains begin three months early. Western and boreal North
-  America get 2.5 times the observed rain from December to March.
+- **Dry seasons are not dry** (fault 22). India's winter gets 1.6 to 1.9 mm/day against
+  0.4, South-East Asia's 2.6 to 3.6 against 1.1, northern Australia's dry season 0.8 to
+  0.9 against 0.07. The Sahel's rains begin three months early. Western and boreal North
+  America get about twice the observed rain from December to March.
 - **The soil's store empties in the tropical dry season.** The Congo's soil falls from 80%
-  of its 150 kg/m² to 9 to 14%, and 91 to 93% of its rain evaporates. So the biome rule
+  of its 150 kg/m² to 9 to 15%, and 91 to 95% of its rain evaporates. So the biome rule
   finds no rainforest where the rain is near the observed (O-104, O-31).
-- **Snow.** The northern land's snow outside Greenland covers 38 to 39 million km² at its
+- **Snow.** The northern land's snow outside Greenland covers 37 to 40 million km² at its
   peak and 1 million at its least. No record of snow cover is held to judge it by.
 
 ## Statistics and classification

@@ -121,12 +121,12 @@ mechanisms stay off by default until adopted.
     mm/day).
 - **What moved it:** the surface air's humidity (O-86) took it from 3.34 to 2.98; the
   calm-air wind of 4 m/s over the sea (O-88) brought back 0.2.
-- **Over land (coupled, three-year normals, against ERA5's 1991 to 2020):** North America
-  3.0 mm/day against 2.2, Europe 2.6 against 2.1, the Middle East and Arabia 1.7 against
-  0.7, Africa 2.6 against 1.9, Asia 2.8 against 2.4, Australia 2.9 against 1.2; South
-  America 4.4 against 4.8. At 30° to 60° the land at 1,000 to 2,000 m gets 1.8 times the
-  observed.
-- **The other sign:** equatorial land is too dry. The maritime continent gets 5.5 to 6.5
+- **Over land (the reference run of 2026-12-03, against ERA5's 1991 to 2020):** North
+  America 2.9 mm/day against 2.2, Europe 2.6 against 2.1, the Middle East and Arabia 1.6
+  against 0.7, Africa 2.7 against 1.9, Asia 2.8 against 2.4, Australia 3.0 against 1.2;
+  South America 4.4 against 4.8. At 30° to 60° the land at 1,000 to 2,000 m gets 1.8 times
+  the observed.
+- **The other sign:** equatorial land is too dry. The maritime continent gets 5.5 to 6.2
   mm/day against 9.0, the Amazon 5.1 against 6.7 coupled, the Congo 3.8 to 4.1 against
   4.4.
 - **Priority:** the first subject of M3 step 7's week (the user's decision, 2026-12-03).
@@ -197,8 +197,8 @@ mechanisms stay off by default until adopted.
   2,562 cells Tibet is +5.5 K.
 - **Where (coupled):** Tibet −5.8 K, India −3.9, the Sahel −3.5, South-East Asia −2.2.
   30° S to 30° N is 1.3 to 1.7 K too cold in every month. East China's coldest month is
-  6.6 K too cold and South-East Asia's 3.5 K (air temperature against ERA5, three-year
-  normals); neither with the sea prescribed.
+  5.0 K too cold and South-East Asia's 2.4 K (air temperature against ERA5, the reference
+  run); neither with the sea prescribed.
 - **High ground (three-year normals, against ERA5 on the terrain grid):** between 30° S
   and 30° N the land over 3,000 m is 4.8 K too cold coupled and 2.8 K with the sea
   prescribed. Of that, 1.3 K is the downscaling's rate (O-97). Tibet is fault 24.
@@ -366,10 +366,10 @@ Not Earth: the reference aquaplanet with its day halved.
   dries): the Sahara's rain falls 1.78 to 1.10 mm/day, so the lever is real. The soil's
   wetness of the moment is the wrong carrier: the forests stay bright, India loses its
   monsoon and the land map's error rises from 3.3 to 3.8 K. On an unmerged branch.
-- **In classes (coupled, against Peel et al.'s map):** arid classes cover 11% of the land
-  against 30%. Australia has them on 5% of its land against 78%, North America on 0.1%
-  against 15%, South America on 0.8% against 15%, Asia on 8% against 24%, Africa on 31%
-  against 57%. Hot desert is found on a third of its area and cold desert on 1%.
+- **In classes (the reference run, against Peel et al.'s map):** arid classes cover 11% of
+  the land against 30%. Australia has them on 1.5% of its land against 78%, North America
+  on 0.2% against 15%, South America on 0.9% against 15%, Asia on 8% against 24%, Africa
+  on 31% against 57%. Hot desert is found on 30% of its area and cold desert on 3%.
 - **Cause (reading, untested):** land's albedo follows its vegetation, a slow state. M3
   plans vegetation as an output; this says its albedo should feed back.
 - **State:** recorded; a question for M3.
@@ -443,15 +443,15 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 ### 22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia
 
-- **Now (coupled, three-year normals, against Peel et al.'s map):** dry-summer classes
-  (Cs, Ds) cover 11% of the land against 3% and are right on 1 to 11% of it. Europe has
-  them on 14% of its land, where cold and humid Dfb is observed.
-- **Siberia:** dry-winter Dwc covers 4.7% of the land and is right on 18%. The winter's
+- **Now (the reference run, against Peel et al.'s map):** dry-summer classes (Cs, Ds)
+  cover 11% of the land against 3% and are right on 1 to 15% of it. Europe has them on 16%
+  of its land, where cold and humid Dfb is observed.
+- **Siberia:** dry-winter Dwc covers 4.4% of the land and is right on 18%. The winter's
   rain there is half the observed (O-90).
-- **Dry seasons are not dry (against ERA5, both runs):** India's winter gets 1.6 to 2.0
-  mm/day against 0.4, South-East Asia's 2.6 to 3.5 against 1.1, northern Australia's dry
-  season 0.8 to 1.1 against 0.07. The Sahel's rains begin three months early.
-- **Cold-season rain:** western and boreal North America get 2.5 times the observed from
+- **Dry seasons are not dry (against ERA5, both runs):** India's winter gets 1.6 to 1.9
+  mm/day against 0.4, South-East Asia's 2.6 to 3.6 against 1.1, northern Australia's dry
+  season 0.8 to 0.9 against 0.07. The Sahel's rains begin three months early.
+- **Cold-season rain:** western and boreal North America get about twice the observed from
   December to March.
 - **Cause:** not traced. The classes compare the driest and wettest months of the two
   halves of the year, so an excess in one season makes the other read as dry.
@@ -460,20 +460,21 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 ### 23. The land's seasons are too flat: winters too mild, worst in North America
 
-- **Now (three-year normals, air temperature against ERA5, land under 1,000 m):**
-  - North America east of the Rockies, 42° to 52° N: the coldest month is 6 to 11 K too
+- **Now (air temperature against ERA5, land under 1,000 m; coupled is the reference run,
+  the prescribed sea three-year normals):**
+  - North America east of the Rockies, 42° to 52° N: the coldest month is 6 to 10 K too
     warm coupled and 6 to 9 K with the sea prescribed.
-  - Eurasia, 48° to 58° N: the excess grows eastward, from 1 K at 5° to 20° E to 4.9 K at
-    50° to 70° E (3.4 K prescribed).
-  - All land at 30° to 60°: 1.8 to 4.0 K coupled, 1.3 to 3.1 K prescribed.
-- **The range:** boreal Canada's yearly range is 22 to 24 K against 34. North of 45° N
-  the land's range is 4 K short, and its cycle peaks 6 to 15 days late. No land has a
-  month under −38 °C.
+  - Eurasia, 48° to 58° N: the excess grows eastward, from 1 K at 5° to 20° E to 5.4 K at
+    50° to 90° E (3.4 K prescribed).
+  - All land at 30° to 60°: 2.4 to 4.3 K coupled, 1.3 to 3.1 K prescribed.
+- **The range:** boreal Canada's yearly range is 21 to 24 K against 34. North of 45° N
+  the land's range is 4 to 5 K short, and its cycle peaks 6 to 15 days late. No land has
+  a month under −38 °C.
 - **Summers:** with the sea prescribed the warmest month is 2 to 4 K too warm in the
-  continents' interiors; coupled it is 2 to 3 K too cool at 15° to 45° N, under northern
-  seas 1.5 to 2.6 K too cold.
-- **In classes:** temperate where cold is observed. Cfb for Dfb on 8% of Europe, Cfa and
-  Cfb for Dfa in North America; cold classes cover 48% of Europe against 69%.
+  continents' interiors; coupled it is 2 K too cool at 15° to 45° N, under northern seas
+  1 to 2 K too cold.
+- **In classes:** temperate where cold is observed. Cfb for Dfb on 5% of Europe, Cfa for
+  Dfa on 3% of North America; cold classes cover 51% of Europe against 69%.
 - **Cause:** not traced. Candidates: the lowered barriers (the Rockies' crest is 1,620 m
   against 2,520 m, O-30); snow on a one-metre slab of soil; the air temperature's
   diagnostic (fault 25).
@@ -482,9 +483,10 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 ### 24. Tibet carries an ice sheet
 
-- **Now:** 24 of the plateau's 48 climate cells over 3,000 m are ice sheets coupled, 10
-  with the sea prescribed. The warmest month is 7.3 K too cold coupled and 2.4 K
-  prescribed (against ERA5, over 3,000 m). The plateau's albedo is 0.60 and 0.48.
+- **Now:** 23 of the plateau's 48 climate cells over 3,000 m are ice sheets in the
+  reference run, 10 with the sea prescribed. The warmest month is 6.9 K too cold coupled
+  and 2.4 K prescribed (against ERA5, over 3,000 m). The plateau's albedo is 0.59 and
+  0.48.
 - **Cause (traced, not tested):** land that starts below 267 K starts as a sheet (O-39),
   and the start temperature falls with height. The two cells so seeded at 2,562 cells
   melt; at 10,242 cells they stay.
@@ -495,8 +497,9 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 - **Now:** the field is the lowest layer's mean temperature brought down the convective
   lapse rate, whatever the air's stability. It stands 9 to 10 K above the skin over
-  Antarctica for most of the year, 7 to 8 K over Greenland, 3 to 4 K at 60° to 75° N in
-  winter, and 1.3 K below it over the tropical sea.
+  Antarctica for most of the year, 8 K over Greenland, 3 to 4 K at 60° to 75° N in winter,
+  and 1.3 K below it over the tropical sea. ERA5's 2 m temperature stands 2.0 K above its
+  skin over Antarctica, 2.8 K over Greenland and under 1 K over Canada in winter.
 - **Against ERA5's 2 m temperature:** Antarctica's air is 13 K too warm, where its skin is
   6 K too warm (fault 1).
 - **What reads it:** the monthly normals, and so the Köppen classes and the biomes. The
