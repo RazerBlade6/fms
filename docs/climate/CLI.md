@@ -277,7 +277,10 @@ Earth's largest rivers are compared with Dai and Trenberth's (2002) Table 2 by
 `python3 -I scripts/river_basins.py output/drainage/drainage.csv [--radius KM]` (150 km by
 default). It prints, per river, the model's drainage area at the station and at the
 mouth against the paper's, counts the station and mouth ratios within 20% and 50%, and
-asserts nothing; `--self-test` checks the script.
+asserts nothing; `--self-test` checks the script. A run's `output/climate/land_rivers.csv`
+works too, and adds a table of flows: the model's flow at the station cell and at its
+mouth beside the paper's, their ratios, the counts within 20% and 50%, and the summed
+mouth flows.
 
 ### Shallow-water test cases
 
@@ -528,6 +531,7 @@ means `--no-ocean-ekman`, `--no-ocean-eddies` and
 | `--normal-years N` | 5 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them. A run of the default length has five true-time years after its last jump |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--routing-height HEIGHT` | `low` | The height each terrain cell is routed at for the rivers made from the normals' runoff, as [`drainage`](#drainage) takes it: `low` or `mean` |
+| `--river-flow M3S` | 100 | A land cell is river where its yearly mean flow is at least this (m³/s); the same on every world; positive and finite, or refused |
 | `--all-images` | off | Also write the charts, the other maps and the GIF (see Outputs) |
 | `--movie-days D`, `--frames N`, `--fps N` | 30, 121, 12 | GIF of the last days, with `--all-images` |
 
@@ -634,10 +638,11 @@ What each parameter does is in [DESIGN.md](DESIGN.md).
 final-year mean maps (`rad.surface_temperature`, `atm.precipitation`, `atm.evaporation` and
 `land.ice_sheet`) and, once the monthly normals hold every month, the four maps of the
 climate on the terrain grid (`climate.temperature.png`, `climate.precipitation.png`,
-`climate.koppen.png` and `climate.biome.png`). `--all-images` adds every other image named below: the charts
+`climate.koppen.png` and `climate.biome.png`) and `hydro.rivers.png`. `--all-images` adds every other image named below: the charts
 (`zonal_mean.png`, `overturning.png`, `rain_belt.png`, `ocean_heat_transport.png`), the
 ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
-GIF and the maps of the final state. The blow-up dump is written either way.
+GIF, the maps of the final state and the maps of `hydro.drainage_area`, `hydro.fill_depth`,
+`hydro.runoff` and `hydro.discharge`. The blow-up dump is written either way.
 
 - `world.txt`: the world as a world file, as `fms-climate world` prints it.
 - `summary.txt`: its second line is the world's `sea:` line;
@@ -746,9 +751,16 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   mean runoff on the climate grid (m³/s, and mm/day over the model's land) and on the
   terrain grid, their ratio, the stranded runoff and what reaches the sea; the five
   largest river mouths by annual discharge (latitude, longitude, m³/s, basin km²); the
-  routing height. The run publishes `hydro.drainage_area`, `hydro.fill_depth`,
-  `hydro.runoff` and `hydro.discharge` as fields and draws no map of them, with or
-  without `--all-images`;
+  routing height; a rivers line precedes the mouths: the threshold, the river cells and
+  their share of the land's area, the river mouths. The run publishes
+  `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff` and `hydro.discharge` as fields;
+- `hydro.rivers.png`: the land, ice, sea and the rivers from `--river-flow` in four
+  classes of yearly flow (1, 10, 100 and 1,000 times it, 1 to 4 pixels), a pit's overflow
+  in red;
+- `rivers.csv`: one row per river mouth, largest first: its basin, yearly flow, months
+  flowing and each month's flow (`m01` begins at the March equinox); `land_rivers.csv`:
+  one row per land cell: its next cell, mouth, drainage area, runoff, yearly flow and
+  whether it is a river;
 - `imprint.csv` and its maps (with `--imprint-block`), as for `held-suarez`, for the seven
   fields of the check;
 - `bottom_budget.csv` (with `--bottom-budget`): one row per step and cell, the bottom
@@ -1033,6 +1045,7 @@ fms-climate held-suarez --terrain-frequency 64 --climate-frequency 32
 # Print a world as a world file; a run on Earth's terrain from the shipped one
 fms-climate world --solar-day 30 --radius 3390 > small.world
 fms-climate run --world worlds/earth.world
+python3 -I scripts/river_basins.py output/climate/land_rivers.csv
 
 # Earth's basins with the sea 120 m lower; a continent world with half ocean
 fms-climate basins --world worlds/earth.world --sea-level -120

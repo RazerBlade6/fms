@@ -984,17 +984,56 @@ terrain cells, not saved:
 - **`hydro.runoff`** (mm/day): the year's mean runoff over the cell's own area; 0 at sea.
 - **`hydro.discharge`** (m³/s): `annual_flow` at land; 0 at sea.
 
+**Rivers.** A land cell is river where its yearly mean flow is at least `--river-flow`
+(m³/s, 100 by default), the same on every world. A pit whose flow is a river overflows
+along its path.
+
+- **`river_mouths(drainage, discharge, threshold)`**: the mouths whose yearly flow is at
+  least the threshold, the largest first, equal flows by the lower mouth cell.
+- **`RiverMouth`**: `mouth`, `basin_area` (m²), `flow` (the year's, m³/s), `monthly` (the
+  twelve months' flow, month 0 beginning at the March equinox) and `months_flowing`, the
+  months whose flow is at least the threshold.
+- **`hydro.rivers.png`**: the land pale cream, land whose biome is ice white (the biome
+  of the terrain-grid climate), the sea pale blue.
+  - Each river cell is a segment from its centre to its downstream cell's centre; a pit's
+    overflow is red.
+  - Four classes by yearly flow: from the threshold 1 pixel and light blue; from 10 times
+    it 2 pixels and mid blue; from 100 times 3 pixels and dark blue; from 1,000 times 4
+    pixels and the darkest blue.
+  - Drawn class by class from the smallest; within a class the rivers, then the overflow
+    reaches, the smallest flow first (equal flows by the lower cell), so the larger lie on
+    top.
+  - The legend gives the threshold and a key to the four classes in m³/s.
+- **`rivers.csv`**: one row per river mouth, the largest first, areas in km², flows in
+  m³/s, `m01` to `m12` the mouth's flow each month, `m01` the month that begins at the
+  March equinox:
+  `river,mouth,latitude_deg,longitude_deg,basin_area_km2,discharge_m3s,months_flowing,m01,…,m12`.
+- **`land_rivers.csv`**: one row per land cell, `downstream` the next cell (a pit's
+  target), `runoff_mm_day` the published `hydro.runoff`, `discharge_m3s` the year's flow
+  out of the cell, `river` 1 or 0:
+  `cell,latitude_deg,longitude_deg,area_km2,downstream,mouth,drainage_area_km2,runoff_mm_day,discharge_m3s,river`.
+- **Summary line**: the threshold, the river cells and their share of the land's area, and
+  the number of river mouths.
+- **Against Earth**: `scripts/river_basins.py` also reads a run's `land_rivers.csv`. Where
+  it has `discharge_m3s`, a second table gives, per river, the model's flow out of the
+  station cell beside the paper's and at the mouth beside the paper's (the paper's km³/year
+  over 365.25 days), with ratios; then the counts of station and mouth flow ratios within
+  20% and 50% and the rivers' summed mouth flow, the model's (also over its distinct
+  mouths) beside the paper's. Nothing is asserted. Earth's figures: O-91 and O-118 in
+  [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
+
 **In a run.** `run` builds the drainage and the discharge when the monthly normals hold
 every month, the same condition as the terrain-grid climate, after it.
 
 - **Routing height**: `--routing-height`, `low` by default, as for `drainage`.
 - **Fields**: the run publishes `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff`
-  and `hydro.discharge`. It draws no map of them.
+  and `hydro.discharge`. It draws `hydro.rivers.png` and writes `rivers.csv` and
+  `land_rivers.csv`; `--all-images` also draws the four fields' ordinary maps.
 - **Summary**, three groups of lines:
   - the land's annual mean runoff on the climate grid (m³/s, and mm/day over the model's
     land), on the terrain grid, their ratio, the stranded runoff and what reaches the sea;
-  - the five largest mouths by annual discharge: latitude, longitude, m³/s and the
-    basin's km²;
+  - the rivers line, then the five largest mouths by annual discharge: latitude,
+    longitude, m³/s and the basin's km²;
   - the routing height, as the `drainage` summary gives it.
 - **Earth's figures**: O-91 in [OBSERVATIONS-2.md](OBSERVATIONS-2.md).
 
