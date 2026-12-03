@@ -427,6 +427,7 @@ name = "fms-routing"
 version = "0.1.0"
 dependencies = [
  "fms-grid",
+ "fms-math",
 ]
 
 [[package]]
