@@ -68,7 +68,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   soil water and snow, as a map and tables
 - [ ] 5. Flow routing, depression filling, river extraction (routing in the
   crate shared with `fms-geo`)
-  - [ ] 5.1 The routing crate (`fms-routing`), on terrain alone: descent, depressions,
+  - [x] 5.1 The routing crate (`fms-routing`), on terrain alone: descent, depressions,
     pits and where each overflows
   - [ ] 5.2 A world's network from its terrain and sea mask: drainage areas, Earth's
     largest basins and mouths reported against Dai & Trenberth (2002)
