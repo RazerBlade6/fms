@@ -276,6 +276,13 @@ These are currently only for the `fms-climate` module.
   (DOI from Crossref; the paper doesn't print it.)
   — the world's 50 largest rivers, its Table 2: drainage areas and flows at the mouth and
   at the farthest-downstream station (`reference/earth/rivers_dai_trenberth_2002.csv`).
+- **Penman, H. L. (1948).** Natural evaporation from open water, bare soil and grass.
+  _Proc. R. Soc. Lond. A_ 193(1032), 120–145.
+  [doi:10.1098/rspa.1948.0037](https://doi.org/10.1098/rspa.1948.0037)
+  (DOI from Crossref; the paper doesn't print it.)
+  — the combination of a surface's energy balance with turbulent transfer for open water.
+  The model's open-water balance is the same balance without the linearisation, and is
+  tested against it (`fms-atmos`).
 - **Peel, M. C., Finlayson, B. L. & McMahon, T. A. (2007).** Updated world map
   of the Köppen–Geiger climate classification. _Hydrol. Earth Syst. Sci._
   11, 1633–1644.

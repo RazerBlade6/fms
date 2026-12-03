@@ -583,9 +583,10 @@ in legs or a changed setting can start from a spun-up climate.
   - `restored exactly, A to B years held per month (window W years)`
   - `none in the file, the window starts empty` (a file from before the normals)
   - `adapted: TEXT` (another window keeps the newest years that fit; a file for another
-    number of steps in the year or lacking a field, as a file from before the runoff's normal
-    does, starts empty; a file with every field but no `climatology.runoff_before` is
-    refused and starts empty)
+    number of steps in the year or lacking a field, as a file from before the runoff's or the
+    open water's normal does, starts empty; a file with every field but no
+    `climatology.runoff_before` or no `climatology.open_water_before` is refused and
+    starts empty)
   - `not restored (REASON), the window starts empty`
   - `not carried over a warm start, the window starts empty`
 
@@ -642,7 +643,8 @@ climate on the terrain grid (`climate.temperature.png`, `climate.precipitation.p
 (`zonal_mean.png`, `overturning.png`, `rain_belt.png`, `ocean_heat_transport.png`), the
 ocean's maps, the other final-year mean maps, the grid-imprint maps, the surface-pressure
 GIF, the maps of the final state and the maps of `hydro.drainage_area`, `hydro.fill_depth`,
-`hydro.runoff` and `hydro.discharge`. The blow-up dump is written either way.
+`hydro.runoff` and `hydro.discharge`, and the map of `land.open_water_evaporation`. The
+blow-up dump is written either way.
 
 - `world.txt`: the world as a world file, as `fms-climate world` prints it.
 - `summary.txt`: its second line is the world's `sea:` line;
@@ -726,10 +728,11 @@ GIF, the maps of the final state and the maps of `hydro.drainage_area`, `hydro.f
   `rad.clear_absorbed_shortwave`, `rad.shortwave_cloud_effect`,
   `rad.longwave_cloud_effect`, `atm.surface_net_heat`, `land.snow`, `land.soil_water` and
   `ocean.ice_fraction`; `cell` is the index in the order of `annual_cells.csv`;
-- `monthly_normals.csv`: `month,cell,years`, then each of the seven normals' fields
+- `monthly_normals.csv`: `month,cell,years`, then each of the eight normals' fields
   (`atm.surface_air_temperature` in K, `atm.precipitation` and `atm.evaporation` in
   mm/day, `atm.snowfall`, `land.soil_water`, `land.snow` and `land.runoff` in mm/day per
-  unit area of the whole cell); `month` is 1 to 12 from the
+  unit area of the whole cell, and `land.open_water_evaporation` in mm/day per unit area
+  of open water); `month` is 1 to 12 from the
   March equinox, `cell` a climate cell and `years` the years held of that month; rows by
   month, then cell; written only when every month holds a year;
 - `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty Köppen–Geiger
@@ -754,6 +757,15 @@ GIF, the maps of the final state and the maps of `hydro.drainage_area`, `hydro.f
   routing height; a rivers line precedes the mouths: the threshold, the river cells and
   their share of the land's area, the river mouths. The run publishes
   `hydro.drainage_area`, `hydro.fill_depth`, `hydro.runoff` and `hydro.discharge` as fields;
+- the open water's line in `summary.txt`, after the rivers' first line (the land's runoff),
+  when the normals hold every month: `Open-water evaporation at land cells, annual mean of
+  the monthly normals: X mm/day (land-area mean); least Y, most Z mm/day` on one line (the
+  land-area mean weighs each cell by its area times its land fraction; least and most are
+  over the cells with land, in mm/day, three decimals), or `Open-water evaporation at land
+  cells: no land` where no cell has land;
+- `land.open_water_evaporation.png` (`--all-images`): the map of what open water with no
+  heat store would evaporate at each cell with land, the annual mean of the monthly
+  normals, on the climate grid;
 - `hydro.rivers.png`: the land, ice, sea and the rivers from `--river-flow` in four
   classes of yearly flow (1, 10, 100 and 1,000 times it, 1 to 4 pixels), a pit's overflow
   in red;

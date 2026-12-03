@@ -306,6 +306,38 @@ cover, each with its own temperature, albedo, roughness and fluxes.
   50% bottom-layer humidity. The spread also adds a drag (a simplified Lott &
   Miller) whose energy heats the boundary layer.
 
+**Open water at land** (`open_water`). What open water would evaporate at each cell with
+land. A diagnostic, for lakes: nothing in the model reads it.
+
+- **Balance.** Open water with no heat store and no conduction. Its absorbed power is
+  the sunlight the ocean tile's albedo lets in plus the downward longwave. That equals
+  black-body emission plus the turbulent loss: sensible heat with the ocean tile's
+  exchange, and latent heat at wetness 1 with the latent heat of vaporisation.
+- **Solve.** The skin's secant iteration (`solve_skin_within`) from the surface air's
+  temperature, to the skin's tolerance (1 mK), in at most 50 passes. It has no state, so
+  it is solved on every surface-flux pass, with or without a step length for the skins.
+- **Rate.** The evaporation at the solved temperature (kg m⁻² s⁻¹), per unit area of open
+  water and not scaled by the land fraction; 0 where a cell has no land. It is held with
+  the surface fluxes, and each step adds the held rate times the step to a total since
+  the run's start.
+- **No freezing.** Water's albedo and one saturation curve hold at every temperature.
+  The rate is negative where dew forms.
+- **State.** `physics.open_water_rate` (the held rate) and `physics.open_water_cells` (the
+  total), `n` each; a file without them loads with zeros. The total is the cell field
+  `land.open_water_evaporation_total` (kg m⁻²), which feeds the monthly normal
+  `land.open_water_evaporation`.
+- **Tests.**
+  - The balance closes to under 0.5 W/m² over a grid of air temperatures, humidities,
+    winds and absorbed powers, and water in balance with saturated air stays at the air's
+    temperature.
+  - It agrees with Penman's (1948) combination to the linearisations when Penman's
+    exchange is the one at the water's temperature. The gap is bounded by
+    `k s α ΔT² + 0.1 W/m²` (`k = ρ L C_E U`, `s = dq*/dT` and `α = L/(R_v T²)` at the
+    air's temperature, `ΔT` the water's excess over the air), the linearisations' leading
+    term with a factor of two or more to spare plus the skin tolerance's flux.
+  - With Penman's exchange at the air's temperature the two differ by the stability of
+    the air; the test prints that gap and does not assert it.
+
 ## Ocean (`fms-ocean`)
 
 `fms-climate run --fixed-sea-temperature` does without it on an all-ocean world:
@@ -522,8 +554,8 @@ beside the target and renames it.
   water budgets, the solver totals, the time step, the step count), then its forcing's
   state. The column physics saves under `physics.` (its clock and counters, the radiation,
   physics and ocean-transport intervals, the surface pressure the moist physics last ran
-  at, budget totals, land temperatures, soil water, snow, each cell's runoff since the run's
-  start, the last radiation call, surface
+  at, budget totals, land temperatures, soil water, snow, each cell's runoff and its open
+  water's evaporation since the run's start, the last radiation call, surface
   fluxes and moist physics, and the ocean at the start of a year being measured for a
   jump), the ocean under `ocean.` (which components it has, both layers' temperatures, the
   wind stress and its running mean, the gyres' streamfunction, the latest mass fluxes, the
@@ -560,22 +592,26 @@ beside the target and renames it.
 
 ## Monthly normals (`fms-climatology`, `fms-sim`)
 
-A run keeps rolling monthly normals of seven fields on the climate grid. They are read from
+A run keeps rolling monthly normals of eight fields on the climate grid. They are read from
 the run's samples and never fed back, so they cannot change a run (O-96).
 
 - **Fields** (`NORMAL_FIELDS`): `atm.surface_air_temperature`, `atm.precipitation`,
-  `atm.snowfall`, `atm.evaporation`, `land.soil_water`, `land.snow` and `land.runoff`
-  (mm/day, per unit area of the whole climate cell). The first, second, fifth and sixth
-  are what the terrain-grid climate reads.
+  `atm.snowfall`, `atm.evaporation`, `land.soil_water`, `land.snow`, `land.runoff` and
+  `land.open_water_evaporation`. The runoff is in mm/day per unit area of the whole climate
+  cell; open water's is per unit area of open water, 0 where a cell has no land, negative
+  where dew forms. The first, second, fifth and sixth are what the terrain-grid climate
+  reads.
 - **Sampling.** The run's sample loop (four samples a solar day, or as near as whole steps
-  allow, and the run's last step) adds one sample of the seven fields to the month open. The
+  allow, and the run's last step) adds one sample of the eight fields to the month open. The
   normals sit outside the stepper: a run is the same with or without them, on any window.
-- **Runoff** is not sampled from an instantaneous field: the soil bucket overflows in
-  bursts. The physics sums each cell's runoff (overflow × land fraction) over every step
-  since the run's start, published as the cell field `land.runoff_total` (kg m⁻²); the
-  physics never reads it. A sample's value is the mean rate since the sample before:
-  (total − total at the last sample) / the seconds between, in mm/day. Every step's runoff
-  is counted, while rain, snowfall and evaporation stay means of the samples.
+- **Runoff and open water's evaporation** are not sampled from instantaneous fields: the
+  soil bucket overflows in bursts, and open water's rate is held between surface-flux
+  passes. The physics sums each over every step since the run's start (`TOTALS`): the
+  runoff (overflow × land fraction) as the cell field `land.runoff_total`, open water's
+  evaporation as `land.open_water_evaporation_total` (kg m⁻²); it never reads them. A
+  sample's value is the mean rate since the sample before: (total − total at the last
+  sample) / the seconds between, in mm/day. Every step's amount is counted, while rain,
+  snowfall and evaporation stay means of the samples.
 - **Months.** A year is 12 equal months by steps, counted from the run's first step (the
   March equinox): month `m` ends at step `round(m × steps_per_year / 12)`. This is the rule
   of `monthly_zonal.csv`. A sample is added to the open month, then the month closes if the
@@ -603,11 +639,11 @@ them into a run built with the same grid.
   open month's sums) and `climatology.<field>.years` (the year-means, month by month,
   oldest first, unused slots zero); `climatology.run_clock` (steps in the year, the step of
   the last sample taken, months closed, and 1 if the month in progress is left out, else
-  0); `climatology.runoff_before` (the runoff since the start at the clock's step, one
-  value a cell).
+  0); `climatology.runoff_before` and `climatology.open_water_before` (each total since the
+  start at the clock's step, one value a cell).
 - **Exact continuation only.** The normals are loaded only when the stepper loads with no
   adaptation. A warm start begins an empty window, as does a file with no normals (an older
-  file). Where the window starts empty, the runoff's total at the clock's step is taken
+  file). Where the window starts empty, each total at the clock's step is taken
   from the fields at the run's start, after any restart is loaded.
 - **Bit for bit.** A run that saves and goes on gives the normals of one that never
   stopped, wherever it was split.
@@ -615,19 +651,21 @@ them into a run built with the same grid.
   state is saved after its sample; otherwise before it, so the file holds what a run going
   on past that step would hold.
 - **Loading an exact continuation.**
-  - A file saved for another number of steps in the year, or lacking one of the seven fields
-    (a file from before the runoff's normal), gives an empty window, reported as adapted.
+  - A file saved for another number of steps in the year, or lacking one of the eight fields
+    (a file with six or seven, from before the runoff's or the open water's normal), gives
+    an empty window, reported as adapted.
   - A file with another window keeps, for every month, the newest years that fit. Extra
     fields in the file are ignored.
   - The clock must square with the run's start: the same steps in the year, a step at or
     before the start by less than the shortest month, and the months closed those that end
     by it. A clock that does not, a clock without its normals (or the reverse), a file
-    holding all seven fields without `climatology.runoff_before`, another format version
+    holding all eight fields without `climatology.runoff_before` or
+    `climatology.open_water_before`, another format version
     or cell count, and an array of the wrong length are refused. The window
     then starts empty.
   - A clock of three values (an older file) leaves nothing out.
 
-**`monthly_normals.csv`**: `month,cell,years,<the seven fields>`. `month` is 1 to 12 from the
+**`monthly_normals.csv`**: `month,cell,years,<the eight fields>`. `month` is 1 to 12 from the
 March equinox, `cell` a climate cell, `years` the years held of that month; each field's
 normal has 7 significant digits. Rows run by month, then cell.
 
