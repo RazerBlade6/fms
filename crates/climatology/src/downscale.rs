@@ -564,12 +564,14 @@ mod tests {
         // tolerances about ten times them: temperature 2.0e-12 K on a 60 K
         // range (2e-11); Conserving 1.3e-17 on values up to 1e-4
         // (1.5e-16); land_tile 5.3e-13 on values up to 0.2 (5e-12). The cells
-        // tested are 62% and 68% of the terrain cells.
+        // tested are 95% and 68% of the terrain cells.
         //
-        // A terrain centre on a climate cell's boundary gets its parent in
-        // `TwoLevelMap` by round-off, so the parents do not all mirror. For
-        // Conserving, cells whose climate parent, or whose mirror's climate
-        // parent, has such a tie-moved child are left out. For land_tile,
+        // `TwoLevelMap` breaks a terrain centre's tie between climate centres
+        // by a rule that commutes with the mirror, except for a centre on the
+        // equator tied between a climate cell and that cell's own mirror
+        // image (16 here), so those parents do not mirror. For Conserving,
+        // cells whose climate parent, or whose mirror's climate parent, has
+        // such a tie-moved child are left out. For land_tile,
         // cells whose stencil holds almost no land (1e-6 or less, here or in
         // the mirror) are left out: there the value jumps with the stencil.
         let w = world();
@@ -657,7 +659,7 @@ mod tests {
         assert!(dt < 2e-11, "{dt:e}");
         assert!(dr < 1.5e-16, "{dr:e}");
         assert!(dl < 5e-12, "{dl:e}");
-        assert!(share_r > 0.5 && share_l > 0.5, "{share_r} {share_l}");
+        assert!(share_r > 0.9 && share_l > 0.5, "{share_r} {share_l}");
     }
 
     // 11.
@@ -697,7 +699,9 @@ mod tests {
     // 12.
     #[test]
     fn the_pinned_results_are_unchanged() {
-        // Taken when the operator was built (M3 step 1.1).
+        // Taken when the operator was built (M3 step 1.1); the conserving
+        // spread's re-taken when `TwoLevelMap` began to break parent ties by
+        // position (M3, 2026-12-03).
         let w = world();
         let t = of_centres(&w.coarse, |x, y, z| {
             288.0 - 45.0 * z * z + 4.0 * fms_math::sin(3.0 * x - y)
@@ -720,6 +724,6 @@ mod tests {
         let ht = hash(&down_temperature(&t, &rate, &ch, &fh));
         let hr = hash(&down(Spread::Conserving, &rain));
         assert_eq!(ht, 0x6642_4e54_1f98_3cab);
-        assert_eq!(hr, 0x91f3_0582_a632_f9ec);
+        assert_eq!(hr, 0xa0bc_bbaf_1448_853f);
     }
 }

@@ -523,16 +523,19 @@ mod tests {
         // Hashes of `terrain.land_fraction` (blank ocean, then the idealized
         // continent) and of the continent's other climate-grid statistics,
         // taken before the sea mask existed, when land was `elevation > 0`.
+        // The continent's were re-taken when `TwoLevelMap` began to break
+        // parent ties by position (M3, 2026-12-03); the blank ocean's are as
+        // first taken.
         const BEFORE: [(u32, u32, [u64; 5]); 2] = [
             (
                 20,
                 8,
                 [
                     0xb877_cbdc_903d_31ed,
-                    0x2518_e739_7557_d01c,
-                    0xdc91_5ce8_fa65_39a8,
-                    0xe9a2_232a_b0c9_0e50,
-                    0x013c_64ef_8368_c7ea,
+                    0xb5c6_8fc3_ddde_4342,
+                    0x9a55_5bbc_c016_b542,
+                    0x0cac_29ff_8d01_2511,
+                    0xffd8_9d4f_b535_5fcc,
                 ],
             ),
             (
@@ -540,10 +543,10 @@ mod tests {
                 16,
                 [
                     0xdc0e_1f65_c1aa_77ed,
-                    0xc7ae_3e7b_e31b_71ae,
-                    0x489c_6ced_db80_b77c,
-                    0xa377_8449_8eb2_d0d7,
-                    0x6ae5_2bdf_e449_0a2b,
+                    0x7454_55e5_cd2c_c71a,
+                    0xa2bb_ac27_978f_1af8,
+                    0xbbf3_5652_34e8_0047,
+                    0xe44e_7ab3_5a41_2a58,
                 ],
             ),
         ];
@@ -574,8 +577,9 @@ mod tests {
     fn the_turned_continents_land_fraction_is_pinned() {
         // The idealized continent turned so that its 0° N 0° E is the north
         // pole (`north-pole = 0,0`), on the small world; taken when the turn
-        // was built (M3 step 0.3).
-        const PINNED: u64 = 0x66e4_bc24_abc9_a667;
+        // was built (M3 step 0.3) and re-taken when `TwoLevelMap` began to
+        // break parent ties by position (M3, 2026-12-03).
+        const PINNED: u64 = 0xf14f_f395_e33c_bb0e;
         let mut w = world(20, 8, 6.371e6);
         let turn = NorthPole::new(0.0, 0.0).unwrap().turn();
         assert!(turn.is_some());

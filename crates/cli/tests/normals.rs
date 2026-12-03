@@ -490,9 +490,11 @@ fn the_run_writes_its_terrain_climate() {
     // land (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --continent --years 2.5`, the default window of two
     // years), taken when the run first wrote the table with its biome
-    // columns (M3 steps 1.3, 3.2 and 4.2). Re-pinned only when the model's
-    // physics, the downscaling or the biome rule changes.
-    const PINNED: u64 = 0x2657_85f8_eb35_7e2e;
+    // columns (M3 steps 1.3, 3.2 and 4.2), and re-taken when `TwoLevelMap`
+    // began to break parent ties by position (2026-12-03). Re-pinned only
+    // when the model's physics, the downscaling, the biome rule or the
+    // terrain cells' parents change.
+    const PINNED: u64 = 0x765e_466a_07df_29bc;
     let hash = fnv1a(&read(&climate("unsplit", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
 }
