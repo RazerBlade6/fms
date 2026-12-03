@@ -447,6 +447,29 @@ _Open; built at step 5.4, measured at 5.6 on five-year normals._
 - River water reaching the sea is not given to the model's ocean, which has no salinity
   and no limit to its water: no run changes.
 
+### O-119: Open water has no ice, no heat store and no effect on the air
+
+_Open; built at step 6.1. Earth's figures are from the reference run continued two years
+(10,242 cells, one year of normals)._
+
+- The measure is a water surface in balance with each step's radiation and air. It
+  follows the day and the season at once, never freezes and keeps water's albedo all
+  year.
+- The air above it is the land's own: a lake neither cools nor moistens it. Lakes as
+  water surfaces in the GCM are a stretch item.
+- What it evaporates is in no budget of the model's water.
+- **Earth:**
+  - Over the land it is 3.8 mm/day, 1.38 m a year, against the land's own 2.2 mm/day and
+    its rain's 2.8. The most is 7.3 mm/day, in the Sahara.
+  - It is more than the rain on 71% of the all-land cells, and less than the land's own
+    evaporation on 3.6% of them.
+  - Chad's cell gives 2.3 m a year, Victoria's 1.5, Eyre's 2.1; Superior's 1.05, Baikal's
+    0.86, with 5 to 6 mm/day in their summer.
+- Against figures recalled for those lakes, the warm ones are near and the cold ones 1.5
+  to 2 times too high. The figures are not yet from a source: step 6.5 brings the table.
+- The solve costs 2.4% of a 2,562-cell run's loop, and nothing measurable at 10,242 cells.
+- The map `land.open_water_evaporation.png` draws the sea in the colour of zero.
+
 ## Worlds
 
 ### O-102: The turned Earth has nothing to be compared with
