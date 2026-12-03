@@ -453,6 +453,35 @@ pub fn normals_summary(
     line
 }
 
+/// The summary's line on open water's evaporation at the land
+/// ([`fms_sim::OPEN_WATER`]), from complete `normals` over cells of `areas`
+/// and land fractions `land`: the annual mean of the monthly normals, its
+/// mean over the land's area (each cell weighed by its area times its land
+/// fraction), and its least and greatest over the cells with land.
+pub fn open_water_summary(normals: &MonthlyNormals, areas: &[f64], land: &[f64]) -> String {
+    let field = normals
+        .field(fms_sim::OPEN_WATER)
+        .unwrap_or_else(|| panic!("the normals hold {}", fms_sim::OPEN_WATER));
+    let annual = annual_normal(normals, field);
+    let [_, mean, _] = global_land_sea(areas, land, &annual);
+    let on_land = || {
+        annual
+            .iter()
+            .zip(land)
+            .filter(|(_, f)| **f > 0.0)
+            .map(|(v, _)| *v)
+    };
+    match mean {
+        Some(mean) => format!(
+            "Open-water evaporation at land cells, annual mean of the monthly normals: {mean:.3} \
+             mm/day (land-area mean); least {:.3}, most {:.3} mm/day\n",
+            on_land().fold(f64::INFINITY, f64::min),
+            on_land().fold(f64::NEG_INFINITY, f64::max),
+        ),
+        None => "Open-water evaporation at land cells: no land\n".to_string(),
+    }
+}
+
 /// The summary's line of the new global means, from `g`, the global mean
 /// of a field by name.
 pub fn summary_line(g: impl Fn(&str) -> f64) -> String {
@@ -528,7 +557,7 @@ mod tests {
         assert_eq!(unique.len(), names.len());
     }
 
-    /// Normals of the seven fields over 2 cells, `months` months closed from
+    /// Normals of the eight fields over 2 cells, `months` months closed from
     /// month 0, each sample's values `base + field + cell`.
     fn normals(months: usize) -> MonthlyNormals {
         let names = fms_sim::NORMAL_FIELDS;
@@ -572,12 +601,12 @@ mod tests {
         assert_eq!(
             rows[0],
             "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
-             atm.evaporation,land.soil_water,land.snow,land.runoff"
+             atm.evaporation,land.soil_water,land.snow,land.runoff,land.open_water_evaporation"
         );
         // Month 1: the mean of 280 and 292.
-        assert_eq!(rows[1], "1,0,2,286,287,288,289,290,291,292");
-        assert_eq!(rows[2], "1,1,2,287,288,289,290,291,292,293");
-        assert_eq!(rows[24], "12,1,1,292,293,294,295,296,297,298");
+        assert_eq!(rows[1], "1,0,2,286,287,288,289,290,291,292,293");
+        assert_eq!(rows[2], "1,1,2,287,288,289,290,291,292,293,294");
+        assert_eq!(rows[24], "12,1,1,292,293,294,295,296,297,298,299");
         // Annual means: cell 0 is (286 + 281 + ... + 291) / 12, cell 1 one
         // more; global weights 1 and 3, land only cell 1.
         let annual0 = (286.0 + (281..=291).map(f64::from).sum::<f64>()) / 12.0;
@@ -592,5 +621,40 @@ mod tests {
         );
         assert_eq!(line, expect);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_open_water_line_weighs_the_land_and_spans_its_cells() {
+        // Open water's normals are the month (from 0) plus the cell, over
+        // cells with land fractions 0, 1 and 0.5: the first, with no land,
+        // is left out of the least and the most.
+        let k = fms_sim::NORMAL_FIELDS
+            .iter()
+            .position(|&f| f == fms_sim::OPEN_WATER)
+            .unwrap();
+        let mut n = MonthlyNormals::new(&fms_sim::NORMAL_FIELDS, 3, 1);
+        for m in 0..12 {
+            let values: Vec<Vec<f64>> = (0..fms_sim::NORMAL_FIELDS.len())
+                .map(|f| {
+                    (0..3)
+                        .map(|c| if f == k { m as f64 + c as f64 } else { 0.0 })
+                        .collect()
+                })
+                .collect();
+            let sample: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
+            n.add(&sample);
+            n.close_month(m);
+        }
+        let (areas, land) = ([1.0, 2.0, 4.0], [0.0, 1.0, 0.5]);
+        // Annual means 5.5, 6.5, 7.5; the land mean (2 × 6.5 + 2 × 7.5) / 4.
+        assert_eq!(
+            open_water_summary(&n, &areas, &land),
+            "Open-water evaporation at land cells, annual mean of the monthly normals: 7.000 \
+             mm/day (land-area mean); least 6.500, most 7.500 mm/day\n"
+        );
+        assert_eq!(
+            open_water_summary(&n, &areas, &[0.0; 3]),
+            "Open-water evaporation at land cells: no land\n"
+        );
     }
 }

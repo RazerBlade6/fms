@@ -32,6 +32,11 @@
 //!   overflows its capacity runs off; evaporation falls in proportion to its
 //!   water below a critical level. Runoff leaves the planet's water until
 //!   rivers (M3).
+//! - **Open water at land** (a diagnostic, for lakes): at each cell with
+//!   land, open water with no heat store, the ocean tile's albedo and
+//!   exchange, is balanced against the cell's radiation and air on every
+//!   surface-flux step (`open_water`), and its evaporation is summed since
+//!   the run's start. Nothing in the physics reads it.
 //! - **Snow**: what falls on land piles up, brightening the tile as it
 //!   covers it. A skin that would rise above freezing under snow stays at
 //!   freezing, and the surplus melts the snow into the bucket. Evaporation
@@ -112,6 +117,10 @@
 //! - `physics.runoff_cells` (`n`): the runoff from each cell's land since
 //!   the run's start, per unit area of the whole cell (kg m⁻²); a file
 //!   without it loads with zeros;
+//! - `physics.open_water_rate` and `physics.open_water_cells` (`n` each):
+//!   the evaporation of open water at each cell with land, held from the
+//!   last surface fluxes (kg m⁻² s⁻¹), and since the run's start (kg m⁻²),
+//!   per unit area of open water; a file without them loads with zeros;
 //! - while a year is measured for an ocean jump,
 //!   `physics.year_start.{mixed,deep}` (`n` each), the ocean at its start.
 //!
@@ -146,8 +155,9 @@ use crate::radiation::{
     open_water_direct_albedo, saturation_pressure, sky_fluxes_into, specific_humidity,
 };
 use crate::surface_layer::{
-    RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection, convective_velocity,
-    entrainment_velocity, exchange, exchange_over, supply, surface_air, surface_air_humidity,
+    Exchange, RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection,
+    convective_velocity, entrainment_velocity, exchange, exchange_over, supply, surface_air,
+    surface_air_humidity,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -917,7 +927,8 @@ where
 /// estimate of its slope (W m⁻² K⁻¹). A secant iteration from `start`, safe
 /// against overshooting: the exchange coefficients change with stability, so
 /// a slope that holds them fixed is out by a factor of two or more in light
-/// winds and at night. Whatever imbalance is left goes to the soil.
+/// winds and at night. Whatever imbalance is left goes to the soil. At most
+/// [`SKIN_ITERATIONS`] passes ([`solve_skin_within`]).
 fn solve_skin(
     start: f64,
     absorbed: f64,
@@ -925,12 +936,48 @@ fn solve_skin(
     conductance: f64,
     turbulent: impl Fn(f64) -> (f64, f64),
 ) -> f64 {
+    solve_skin_within(
+        start,
+        absorbed,
+        soil,
+        conductance,
+        turbulent,
+        SKIN_ITERATIONS,
+    )
+    .temperature
+}
+
+/// What [`solve_skin_within`] returns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SkinSolve {
+    /// The skin temperature (K).
+    temperature: f64,
+    /// Passes made.
+    iterations: usize,
+    /// Whether the last pass changed the temperature by less than
+    /// [`SKIN_TOLERANCE`].
+    converged: bool,
+}
+
+/// [`solve_skin`] with at most `cap` passes, saying how many it made and
+/// whether it converged.
+fn solve_skin_within(
+    start: f64,
+    absorbed: f64,
+    soil: f64,
+    conductance: f64,
+    turbulent: impl Fn(f64) -> (f64, f64),
+    cap: usize,
+) -> SkinSolve {
     let mut t = start;
     // The root lies above any skin that gains heat and below any that loses
     // it. A step outside those bounds bisects them instead.
     let (mut low, mut high) = (f64::NEG_INFINITY, f64::INFINITY);
     let mut previous = (f64::NAN, f64::NAN);
-    for _ in 0..SKIN_ITERATIONS {
+    let mut iterations = 0;
+    let mut converged = false;
+    for _ in 0..cap {
+        iterations += 1;
         let (flux, slope) = turbulent(t);
         let residual = absorbed - black_body(t) - flux - conductance * (t - soil);
         if residual >= 0.0 {
@@ -956,10 +1003,106 @@ fn solve_skin(
         let change = next - t;
         t = next;
         if change.abs() < SKIN_TOLERANCE {
+            converged = true;
             break;
         }
     }
-    t
+    SkinSolve {
+        temperature: t,
+        iterations,
+        converged,
+    }
+}
+
+/// Most passes of [`open_water`]'s balance: no heat store takes up an
+/// imbalance left over, so it runs on to [`SKIN_TOLERANCE`].
+const OPEN_WATER_ITERATIONS: usize = 50;
+
+/// The air over one cell, as its surface fluxes see it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CellAir {
+    /// The surface air's temperature (K) and specific humidity (kg kg⁻¹).
+    temperature: f64,
+    humidity: f64,
+    /// The surface air's density (kg m⁻³) and heat capacity (J kg⁻¹ K⁻¹).
+    density: f64,
+    heat_capacity: f64,
+}
+
+impl CellAir {
+    /// A surface's turbulent heat loss (W m⁻², upward) at temperature `t`
+    /// under exchange `x`, with `wetness` ([`supply`]) and latent heat
+    /// `latent` (J kg⁻¹) per kilogram evaporated, and an estimate of its
+    /// slope (W m⁻² K⁻¹), the exchange coefficients frozen.
+    fn losses(&self, x: &Exchange, t: f64, wetness: f64, latent: f64) -> (f64, f64) {
+        let (air, q_air, density) = (self.temperature, self.humidity, self.density);
+        let heat = density * self.heat_capacity * x.heat * x.speed;
+        let water = latent * density * x.moisture * x.speed;
+        let qs = x.surface_saturation;
+        let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
+        let water = water * supply(qs - q_air, wetness);
+        (heat * (t - air) + water * (qs - q_air), heat + water * dqs)
+    }
+
+    /// Sensible heat (W m⁻², upward) from a surface at `ts` under exchange
+    /// `x`.
+    fn sensible(&self, x: &Exchange, ts: f64) -> f64 {
+        self.density * self.heat_capacity * x.heat * x.speed * (ts - self.temperature)
+    }
+
+    /// Evaporation (kg m⁻² s⁻¹) from a surface of `wetness` under exchange
+    /// `x`, at the surface temperature `x` was made for.
+    fn evaporation(&self, x: &Exchange, wetness: f64) -> f64 {
+        let deficit = x.surface_saturation - self.humidity;
+        self.density
+            * x.moisture
+            * x.speed
+            * deficit
+            // Dew condenses whatever the soil holds.
+            * supply(deficit, wetness)
+    }
+}
+
+/// Open water with no heat store under a cell's air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct OpenWater {
+    /// Its temperature (K).
+    temperature: f64,
+    /// Sensible heat (W m⁻², upward) and evaporation (kg m⁻² s⁻¹; negative
+    /// where dew forms).
+    sensible: f64,
+    evaporation: f64,
+    /// The balance's passes, and whether it converged.
+    iterations: usize,
+    converged: bool,
+}
+
+/// Open water with no heat store that absorbs `absorbed` (W m⁻²) under
+/// `air`, `exchange(t)` its exchange at a surface temperature `t`: the
+/// temperature where the absorbed radiation balances black-body emission and
+/// the turbulent loss, wetness 1 and the latent heat of vaporisation
+/// ([`solve_skin_within`], no conduction, from the air's temperature, at
+/// most [`OPEN_WATER_ITERATIONS`] passes), and its fluxes there. Water's
+/// albedo and one saturation curve hold at every temperature: it never
+/// freezes.
+fn open_water(absorbed: f64, air: &CellAir, exchange: impl Fn(f64) -> Exchange) -> OpenWater {
+    let solve = solve_skin_within(
+        air.temperature,
+        absorbed,
+        air.temperature,
+        0.0,
+        |t| air.losses(&exchange(t), t, 1.0, LATENT_HEAT),
+        OPEN_WATER_ITERATIONS,
+    );
+    let t = solve.temperature;
+    let x = exchange(t);
+    OpenWater {
+        temperature: t,
+        sensible: air.sensible(&x, t),
+        evaporation: air.evaporation(&x, 1.0),
+        iterations: solve.iterations,
+        converged: solve.converged,
+    }
 }
 
 /// The surface radiation of one cell's tiles (W m⁻²): sunlight absorbed and
@@ -1459,6 +1602,14 @@ pub struct ColumnPhysics<'a> {
     /// the land fraction. Published, saved and loaded; the physics never
     /// reads it.
     runoff_cells: Vec<f64>,
+    /// The evaporation of open water with no heat store at each cell with
+    /// land (kg m⁻² s⁻¹ per unit area of open water; 0 where the cell has
+    /// none), from the last surface fluxes ([`open_water`]): held with them.
+    open_water_rate: Vec<f64>,
+    /// That evaporation since the run's start (kg m⁻² per unit area of open
+    /// water): every step's held rate times the step. Like `runoff_cells`,
+    /// published, saved and loaded, and read by nothing in the physics.
+    open_water_cells: Vec<f64>,
     /// The unbroken cover that makes land an ice sheet (s).
     ice_sheet_age: f64,
     /// Last radiation call, all-sky and clear-sky, and its division between
@@ -1614,6 +1765,8 @@ impl<'a> ColumnPhysics<'a> {
             snow: vec![0.0; n],
             cover_age: vec![0.0; n],
             runoff_cells: vec![0.0; n],
+            open_water_rate: vec![0.0; n],
+            open_water_cells: vec![0.0; n],
             ice_sheet_age: params.land.ice_sheet_years * planet.year_seconds(),
             ocean,
             next_year: time + planet.year_seconds(),
@@ -2138,7 +2291,9 @@ impl<'a> ColumnPhysics<'a> {
 
     /// The surface fluxes for the coming physics step of `dt` seconds, first
     /// solving the land and ice skins' balance over it; with no `dt` the skins
-    /// stay where they are.
+    /// stay where they are. With them, the evaporation of open water at each
+    /// cell with land ([`open_water`]), which has no state, so is solved with
+    /// or without `dt`.
     fn update_surface_fluxes(&mut self, state: &LayeredState, dt: Option<f64>) {
         let n = self.levels.count();
         let bottom = n - 1;
@@ -2162,6 +2317,7 @@ impl<'a> ColumnPhysics<'a> {
         );
         let mut surface = std::mem::take(&mut self.surface);
         let mut land_temperature = std::mem::take(&mut self.land_temperature);
+        let mut open_water_rates = std::mem::take(&mut self.open_water_rate);
         let this = &*self;
         let (mesh, geometry) = (this.ops.mesh(), this.ops.geometry());
         let centers = mesh.cell_centers();
@@ -2170,9 +2326,10 @@ impl<'a> ColumnPhysics<'a> {
         surface
             .par_iter_mut()
             .zip(land_temperature.par_iter_mut())
+            .zip(open_water_rates.par_iter_mut())
             .enumerate()
             .with_min_len(PHYSICS_COLUMNS)
-            .for_each(|(i, (flux, land_skin))| {
+            .for_each(|(i, ((flux, land_skin), open_water_rate))| {
                 let wind_vector =
                     geometry.reconstruct_vector(mesh, i as CellId, |e| u_bottom[e as usize]);
                 let (e, nn) = east_north(centers[i], wind_vector);
@@ -2223,18 +2380,18 @@ impl<'a> ColumnPhysics<'a> {
                         None => exchange(sl, Surface::Ocean, &air_over(ts, wetness)),
                         Some(rough) => exchange_over(sl, rough, &air_over(ts, wetness)),
                     };
+                let cell_air = CellAir {
+                    temperature: air,
+                    humidity: q_air,
+                    density,
+                    heat_capacity: cp,
+                };
                 let tile = |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| {
                     let x = exchange_at(ts, surface, wetness);
-                    let deficit = x.surface_saturation - q_air;
                     let momentum = x.momentum(density);
                     TileFlux {
-                        sensible: density * cp * x.heat * x.speed * (ts - air),
-                        evaporation: density
-                            * x.moisture
-                            * x.speed
-                            * deficit
-                            // Dew condenses whatever the soil holds.
-                            * supply(deficit, wetness),
+                        sensible: cell_air.sensible(&x, ts),
+                        evaporation: cell_air.evaporation(&x, wetness),
                         drag: g * momentum * x.wind_ratio / (ps * ds[bottom]),
                         wind: x.wind,
                         stress: momentum * x.wind,
@@ -2246,13 +2403,7 @@ impl<'a> ColumnPhysics<'a> {
                 // Exchange coefficients are frozen in the slope only.
                 let losses =
                     |t: f64, surface: Option<&RoughnessLogs>, wetness: f64, latent: f64| {
-                        let x = exchange_at(t, surface, wetness);
-                        let heat = density * cp * x.heat * x.speed;
-                        let water = latent * density * x.moisture * x.speed;
-                        let qs = x.surface_saturation;
-                        let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
-                        let water = water * supply(qs - q_air, wetness);
-                        (heat * (t - air) + water * (qs - q_air), heat + water * dqs)
+                        cell_air.losses(&exchange_at(t, surface, wetness), t, wetness, latent)
                     };
                 let fraction = this.land_fraction[i];
                 let mut tiles = [TileFlux::default(); 3];
@@ -2286,6 +2437,16 @@ impl<'a> ColumnPhysics<'a> {
                     }
                     tiles[LAND] = tile(skin, rough, wetness);
                 }
+                // What open water with no heat store would evaporate here,
+                // with the ocean tile's albedo and exchange: read by nothing
+                // in the physics.
+                *open_water_rate = if fraction > 0.0 {
+                    let absorbed =
+                        this.tile_radiation[i].shortwave[OCEAN] + this.radiation[i].surface_down;
+                    open_water(absorbed, &cell_air, |t| exchange_at(t, None, 1.0)).evaporation
+                } else {
+                    0.0
+                };
                 let ice = this.ocean.ice_fraction(i);
                 let mut ice_skin = this.ocean.ice_temperature(i);
                 if ice > 0.0 {
@@ -2396,6 +2557,7 @@ impl<'a> ColumnPhysics<'a> {
             });
         self.surface = surface;
         self.land_temperature = land_temperature;
+        self.open_water_rate = open_water_rates;
     }
 
     /// Radiation for the interval starting now, with sunlight averaged over
@@ -2795,16 +2957,18 @@ impl Forcing for ColumnPhysics<'_> {
             self.timings.add(Phase::OceanSurface, clock.lap());
         }
         // Per cell, side by side on a grid whose loops are split: the land's
-        // snow, cover, soil and runoff since the start, and the cell's terms
+        // snow, cover, soil, and runoff and open water's evaporation since
+        // the start, and the cell's terms
         // of the budgets (zero where it has none), which are then added up
         // in order, as one pass over the cells would.
         let (ocean, land_params) = (&self.ocean, &self.params.land);
+        let open_water_rate = &self.open_water_rate;
         let cell = |i: usize,
                     snow: &mut f64,
                     cover_age: &mut f64,
                     soil_temperature: &mut f64,
                     soil_water: &mut f64,
-                    runoff_total: &mut f64| {
+                    (runoff_total, open_water_total): (&mut f64, &mut f64)| {
             let a = areas[i];
             let (f, falling) = (land[i], moist[i].rain + moist[i].snow);
             let mut terms = [0.0; BUDGET_TERMS];
@@ -2842,6 +3006,7 @@ impl Forcing for ColumnPhysics<'_> {
                 *soil_water = water;
                 terms[RUNOFF] = a * f * overflow;
                 *runoff_total += f * overflow;
+                *open_water_total += dt * open_water_rate[i];
             }
             terms[ABSORBED] = a * radiation[i].absorbed;
             terms[OUTGOING] = a * radiation[i].outgoing;
@@ -2852,7 +3017,7 @@ impl Forcing for ColumnPhysics<'_> {
         let terms = &mut self.budget_terms;
         let (snow, cover_age) = (&mut self.snow, &mut self.cover_age);
         let (soil_temperature, soil_water) = (&mut self.soil_temperature, &mut self.soil_water);
-        let runoff_cells = &mut self.runoff_cells;
+        let (runoff_cells, open_water_cells) = (&mut self.runoff_cells, &mut self.open_water_cells);
         if splits(terms.len()) {
             (
                 terms.par_iter_mut(),
@@ -2861,12 +3026,13 @@ impl Forcing for ColumnPhysics<'_> {
                 soil_temperature.par_iter_mut(),
                 soil_water.par_iter_mut(),
                 runoff_cells.par_iter_mut(),
+                open_water_cells.par_iter_mut(),
             )
                 .into_par_iter()
                 .with_min_len(SPLIT_CHUNK)
                 .enumerate()
-                .for_each(|(i, (terms, snow, age, t, w, r))| {
-                    *terms = cell(i, snow, age, t, w, r);
+                .for_each(|(i, (terms, snow, age, t, w, r, o))| {
+                    *terms = cell(i, snow, age, t, w, (r, o));
                 });
         } else {
             for (i, terms) in terms.iter_mut().enumerate() {
@@ -2876,7 +3042,7 @@ impl Forcing for ColumnPhysics<'_> {
                     &mut cover_age[i],
                     &mut soil_temperature[i],
                     &mut soil_water[i],
-                    &mut runoff_cells[i],
+                    (&mut runoff_cells[i], &mut open_water_cells[i]),
                 );
             }
         }
@@ -3007,6 +3173,8 @@ impl Forcing for ColumnPhysics<'_> {
             snow,
             cover_age,
             runoff_cells,
+            open_water_rate,
+            open_water_cells,
             radiation,
             clear,
             tile_radiation,
@@ -3097,6 +3265,8 @@ impl Forcing for ColumnPhysics<'_> {
         });
         out.put(MOIST_PS, moist_ps);
         out.put(RUNOFF_CELLS, runoff_cells);
+        out.put(OPEN_WATER_RATE, open_water_rate);
+        out.put(OPEN_WATER_CELLS, open_water_cells);
         if let Some(start) = year_start {
             start.save_restart(out, YEAR_START);
         }
@@ -3183,13 +3353,19 @@ impl Forcing for ColumnPhysics<'_> {
         } else {
             vec![ShortwaveSplit::default(); n]
         };
-        // Read by nothing in the physics: a file saved without it loads with
-        // zeros, the runoff counted from there.
-        let runoff_cells = if from.contains(RUNOFF_CELLS) {
-            Some(from.get(RUNOFF_CELLS, n)?)
-        } else {
-            None
+        // Read by nothing in the physics: a file saved without one loads with
+        // zeros, the runoff counted from there, and open water's evaporation
+        // too (its held rate zero until the next physics step).
+        let optional = |name| -> Result<Option<&[f64]>, RestartError> {
+            if from.contains(name) {
+                Ok(Some(from.get(name, n)?))
+            } else {
+                Ok(None)
+            }
         };
+        let runoff_cells = optional(RUNOFF_CELLS)?;
+        let open_water_rate = optional(OPEN_WATER_RATE)?;
+        let open_water_cells = optional(OPEN_WATER_CELLS)?;
         // All or nothing itself.
         let ocean_notes = self.ocean.load_restart(from)?;
 
@@ -3228,9 +3404,15 @@ impl Forcing for ColumnPhysics<'_> {
         {
             to.copy_from_slice(from);
         }
-        match runoff_cells {
-            Some(r) => self.runoff_cells.copy_from_slice(r),
-            None => self.runoff_cells.fill(0.0),
+        for (to, from) in [
+            (&mut self.runoff_cells, runoff_cells),
+            (&mut self.open_water_rate, open_water_rate),
+            (&mut self.open_water_cells, open_water_cells),
+        ] {
+            match from {
+                Some(values) => to.copy_from_slice(values),
+                None => to.fill(0.0),
+            }
         }
         self.radiation = radiation;
         for (s, f) in self.stratosphere.iter_mut().zip(&self.radiation) {
@@ -3357,6 +3539,13 @@ impl Forcing for ColumnPhysics<'_> {
                 "Runoff from the land since the run's start, per unit area of the whole cell",
                 "kg m-2",
                 self.runoff_cells.clone(),
+            ),
+            field(
+                "land.open_water_evaporation_total",
+                "Evaporation of open water with no heat store at the cell's land since the run's \
+                 start, per unit area of open water (0 where the cell has no land)",
+                "kg m-2",
+                self.open_water_cells.clone(),
             ),
             field(
                 "land.ice_sheet",
@@ -3882,6 +4071,8 @@ const SURFACE: &str = "physics.surface";
 const MOIST: &str = "physics.moist";
 const MOIST_PS: &str = "physics.moist_ps";
 const RUNOFF_CELLS: &str = "physics.runoff_cells";
+const OPEN_WATER_RATE: &str = "physics.open_water_rate";
+const OPEN_WATER_CELLS: &str = "physics.open_water_cells";
 const SHORTWAVE: &str = "physics.shortwave_split";
 const YEAR_START: &str = "physics.year_start.";
 
@@ -4708,6 +4899,129 @@ mod tests {
         assert!((run(900.0, 960) - continuous).abs() < 0.03);
     }
 
+    /// The surface pressure of the open-water cases (Pa).
+    const WATER_PS: f64 = 1e5;
+
+    /// Open water absorbing `absorbed` (W m⁻²) under air at `air` (K) of
+    /// relative humidity `rh` with a bottom-layer wind of `wind` (m s⁻¹), at
+    /// [`WATER_PS`]; with the air, and the ocean's exchange as the surface
+    /// fluxes make it.
+    fn water(
+        absorbed: f64,
+        air: f64,
+        rh: f64,
+        wind: f64,
+    ) -> (OpenWater, CellAir, impl Fn(f64) -> Exchange) {
+        let sl = SurfaceLayerParams::default();
+        let exner = GAS.exner(WATER_PS);
+        let q = rh * SaturationTable::get().humidity(air, WATER_PS);
+        let cell = CellAir {
+            temperature: air,
+            humidity: q,
+            density: WATER_PS / (GAS.gas_constant * air),
+            heat_capacity: GAS.heat_capacity,
+        };
+        let x_at = move |t: f64| {
+            exchange(
+                &sl,
+                Surface::Ocean,
+                &SurfaceAir {
+                    wind,
+                    height: 700.0,
+                    theta: air / exner,
+                    humidity: q,
+                    surface_temperature: t,
+                    ps: WATER_PS,
+                    surface_exner: exner,
+                    convective_velocity: 0.5,
+                    gravity: 9.81,
+                    wetness: 1.0,
+                },
+            )
+        };
+        (open_water(absorbed, &cell, x_at), cell, x_at)
+    }
+
+    /// What the balance of `w`, absorbing `absorbed`, leaves (W m⁻²).
+    fn water_residual(absorbed: f64, w: &OpenWater) -> f64 {
+        absorbed - black_body(w.temperature) - w.sensible - LATENT_HEAT * w.evaporation
+    }
+
+    #[test]
+    fn open_water_balances_what_it_absorbs() {
+        let (mut worst, mut most) = (0.0f64, 0);
+        for air in [240.0, 260.0, 280.0, 290.0, 300.0, 310.0] {
+            for rh in [0.15, 0.5, 0.8, 1.0] {
+                for wind in [0.5, 3.0, 10.0, 20.0] {
+                    for gain in [-150.0, -50.0, 0.0, 100.0, 300.0, 600.0] {
+                        let absorbed = black_body(air) + gain;
+                        let (w, _, _) = water(absorbed, air, rh, wind);
+                        let residual = water_residual(absorbed, &w);
+                        assert!(
+                            w.converged && residual.abs() < 0.5,
+                            "{air} K, {rh}, {wind} m/s, {gain:+} W/m²: {w:?}, {residual}"
+                        );
+                        worst = worst.max(residual.abs());
+                        most = most.max(w.iterations);
+                    }
+                }
+            }
+        }
+        eprintln!("open water: largest residual {worst:.2e} W/m², most passes {most}");
+    }
+
+    #[test]
+    fn open_water_in_balance_with_saturated_air_stays_at_its_temperature() {
+        for air in [250.0, 275.0, 300.0] {
+            for wind in [0.5, 5.0, 15.0] {
+                let (w, _, _) = water(black_body(air), air, 1.0, wind);
+                assert!((w.temperature - air).abs() < SKIN_TOLERANCE, "{w:?}");
+                assert!(w.sensible.abs() < 0.5, "{w:?}");
+                assert!((LATENT_HEAT * w.evaporation).abs() < 0.5, "{w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn open_water_evaporates_more_under_more_light_and_drier_air() {
+        for (air, wind) in [(270.0, 3.0), (290.0, 6.0), (305.0, 2.0)] {
+            // More absorbed: warmer, and more evaporation.
+            let mut last: Option<OpenWater> = None;
+            for gain in [-100.0, 0.0, 100.0, 300.0, 600.0] {
+                let (w, _, _) = water(black_body(air) + gain, air, 0.7, wind);
+                if let Some(l) = last {
+                    assert!(w.temperature > l.temperature, "{w:?} after {l:?}");
+                    assert!(w.evaporation > l.evaporation, "{w:?} after {l:?}");
+                }
+                last = Some(w);
+            }
+            // Drier air: cooler, and more evaporation.
+            let mut last: Option<OpenWater> = None;
+            for rh in [1.0, 0.8, 0.5, 0.2] {
+                let (w, _, _) = water(black_body(air) + 150.0, air, rh, wind);
+                if let Some(l) = last {
+                    assert!(w.temperature < l.temperature, "{w:?} after {l:?}");
+                    assert!(w.evaporation > l.evaporation, "{w:?} after {l:?}");
+                }
+                last = Some(w);
+            }
+        }
+    }
+
+    #[test]
+    fn cold_open_water_evaporates_or_gathers_dew_a_little() {
+        for rh in [0.3, 0.7, 1.0] {
+            for gain in [-40.0, 0.0, 40.0] {
+                let (w, _, _) = water(black_body(240.0) + gain, 240.0, rh, 5.0);
+                let latent = LATENT_HEAT * w.evaporation;
+                assert!(
+                    latent.is_finite() && latent.abs() < 10.0,
+                    "{rh}, {gain:+}: {w:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn splitting_radiation_between_tiles_conserves_it() {
         let s = mixed_surface();
@@ -4820,6 +5134,39 @@ mod tests {
             assert_eq!(t.shortwave[tile], 180.0);
             assert_eq!(t.longwave_up[tile], 400.0);
         }
+    }
+
+    #[test]
+    fn a_cell_all_land_gives_open_water_what_its_albedo_absorbs() {
+        // The ocean tile's share of the sunlight, which open water at land
+        // absorbs, is made on a cell with no sea too: in each band its
+        // co-albedo over the land's, of the light the land absorbs; with a
+        // beam, the light reaching the surface with water's albedo for it.
+        let s = TiledSurface {
+            fraction: 1.0,
+            albedo: [[0.06, 0.1], [0.5, 0.3], [0.57, 0.31]],
+            ..mixed_surface()
+        };
+        let (visible, infrared) = (110.0, 70.0);
+        let t = s.split(visible + infrared, visible, 400.0);
+        let expected = visible * (0.94 / 0.5) + infrared * (0.9 / 0.7);
+        assert!(t.shortwave[OCEAN].is_finite());
+        assert!((t.shortwave[OCEAN] - expected).abs() < 1e-12, "{t:?}");
+        let light = [[40.0, 70.0, 0.6], [20.0, 50.0, 0.8]];
+        let mu = 0.5;
+        let t = s.split_beam(visible + infrared, visible, 400.0, light, mu);
+        let direct = s.direct_albedo(mu);
+        let mut expected = 0.0;
+        for (b, (&[diffuse, beam, f], band)) in light.iter().zip([visible, infrared]).enumerate() {
+            let absorbed = |tile: usize| {
+                let a = s.albedo[tile][b];
+                (1.0 - a) * diffuse + (1.0 - (f * direct[tile][b] + (1.0 - f) * a)) * beam
+            };
+            expected += band * absorbed(OCEAN) / absorbed(LAND);
+        }
+        assert!(t.shortwave[OCEAN].is_finite());
+        assert!((t.shortwave[OCEAN] - expected).abs() < 1e-12, "{t:?}");
+        assert_eq!(t.shortwave[LAND], visible + infrared);
     }
 
     #[test]

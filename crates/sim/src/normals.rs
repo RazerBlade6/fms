@@ -22,15 +22,17 @@
 //! close records nothing. A start on a month's end (step 0 included) records
 //! its first month. Normals only read the fields; they never change a run.
 //!
-//! The runoff's normal ([`RUNOFF`]) is not sampled from a field of its own:
-//! the bucket overflows in bursts, which a few samples a day would catch
-//! only by chance. Each sample is handed the physics' runoff since the run's
-//! start ([`RUNOFF_TOTAL`]), summed over every step, and the sample's value
-//! is the mean rate since the sample before (or the start):
-//! `(total − total before) / ((step − clock's step) × step length)`, in mm
-//! a day. The total at the clock's step is kept: [`RunNormals::resolve`]
-//! takes it from the fields at the run's start, or [`RunNormals::load`] from
-//! a restart file (`climatology.runoff_before`) with the clock.
+//! Two normals are not sampled from a field of their own, but made from a
+//! total since the run's start that the physics sums over every step
+//! ([`TOTALS`]): the land's runoff ([`RUNOFF`], from [`RUNOFF_TOTAL`]; the
+//! bucket overflows in bursts, which a few samples a day would catch only by
+//! chance), and open water's evaporation at the land ([`OPEN_WATER`], from
+//! [`OPEN_WATER_TOTAL`]). A sample's value is the mean rate since the sample
+//! before (or the start): `(total − total before) / ((step − clock's step) ×
+//! step length)`, in mm a day. Each total at the clock's step is kept:
+//! [`RunNormals::resolve`] takes it from the fields at the run's start, or
+//! [`RunNormals::load`] from a restart file (`climatology.runoff_before`,
+//! `climatology.open_water_before`) with the clock.
 
 use fms_atmos::CellField;
 use fms_climatology::monthly::{MonthlyNormals, Restored};
@@ -40,8 +42,9 @@ use crate::terrain_climate;
 /// The monthly normals a run keeps, in order: of the physics' cell fields of
 /// these names, the four the terrain-grid climate reads
 /// ([`crate::terrain_climate`]'s names) and snowfall and evaporation; and
-/// the land's runoff ([`RUNOFF`]), made from [`RUNOFF_TOTAL`].
-pub const NORMAL_FIELDS: [&str; 7] = [
+/// the two made from totals ([`TOTALS`]), the land's runoff ([`RUNOFF`]) and
+/// open water's evaporation ([`OPEN_WATER`]).
+pub const NORMAL_FIELDS: [&str; 8] = [
     terrain_climate::TEMPERATURE,
     terrain_climate::PRECIPITATION,
     "atm.snowfall",
@@ -49,6 +52,7 @@ pub const NORMAL_FIELDS: [&str; 7] = [
     terrain_climate::SOIL_WATER,
     terrain_climate::SNOW,
     RUNOFF,
+    OPEN_WATER,
 ];
 
 /// The runoff's normal: the land's runoff per unit area of the whole climate
@@ -59,9 +63,49 @@ pub const RUNOFF: &str = "land.runoff";
 /// since the run's start, per unit area of the whole cell (kg m⁻²).
 pub const RUNOFF_TOTAL: &str = "land.runoff_total";
 
-/// The cell fields a sample reads, in order: those of the first six of
-/// [`NORMAL_FIELDS`], and [`RUNOFF_TOTAL`] for the seventh.
-const SOURCES: [&str; 7] = [
+/// The normal of open water's evaporation at the land: what open water with
+/// no heat store would evaporate at each cell with land (mm day⁻¹ per unit
+/// area of open water; 0 where the cell has none, and negative where dew
+/// forms), each sample the mean rate since the sample before.
+pub const OPEN_WATER: &str = "land.open_water_evaporation";
+
+/// The physics' cell field open water's samples are made from: its
+/// evaporation since the run's start, per unit area of open water (kg m⁻²).
+pub const OPEN_WATER_TOTAL: &str = "land.open_water_evaporation_total";
+
+/// A normal made from a total since the run's start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Total {
+    /// The normal's name, one of [`NORMAL_FIELDS`].
+    pub normal: &'static str,
+    /// The physics' cell field of the total since the start.
+    pub total: &'static str,
+    /// The restart file's array of the total at the clock's step.
+    pub before: &'static str,
+}
+
+/// The normals made from totals, in their order in [`NORMAL_FIELDS`], where
+/// they come last.
+pub const TOTALS: [Total; 2] = [
+    Total {
+        normal: RUNOFF,
+        total: RUNOFF_TOTAL,
+        before: "climatology.runoff_before",
+    },
+    Total {
+        normal: OPEN_WATER,
+        total: OPEN_WATER_TOTAL,
+        before: "climatology.open_water_before",
+    },
+];
+
+/// How many of [`NORMAL_FIELDS`] are sampled from fields of their own: the
+/// first, before [`TOTALS`]'.
+const SAMPLED: usize = NORMAL_FIELDS.len() - TOTALS.len();
+
+/// The cell fields a sample reads, in order: those of the first
+/// [`SAMPLED`] of [`NORMAL_FIELDS`], then each of [`TOTALS`]' totals.
+const SOURCES: [&str; 8] = [
     terrain_climate::TEMPERATURE,
     terrain_climate::PRECIPITATION,
     "atm.snowfall",
@@ -69,16 +113,16 @@ const SOURCES: [&str; 7] = [
     terrain_climate::SOIL_WATER,
     terrain_climate::SNOW,
     RUNOFF_TOTAL,
+    OPEN_WATER_TOTAL,
 ];
-/// Where [`RUNOFF_TOTAL`] sits in [`SOURCES`].
-const TOTAL: usize = 6;
+
+/// Each of [`TOTALS`]' totals at a step, one value a cell each.
+type Before = [Vec<f64>; TOTALS.len()];
 
 /// Name of the clock's array in a restart file.
 const CLOCK: &str = "climatology.run_clock";
 /// Name of the normals' meta array ([`MonthlyNormals::save`]).
 const META: &str = "climatology.meta";
-/// Name of the array of the runoff since the start at the clock's step.
-const RUNOFF_BEFORE: &str = "climatology.runoff_before";
 /// Seconds in a day.
 const DAY: f64 = 86_400.0;
 /// Months in a year.
@@ -124,9 +168,10 @@ pub struct RunNormals {
     months_done: u64,
     /// Where each of [`SOURCES`] sits in the fields given to
     /// [`RunNormals::sample`], once found.
-    positions: Option<[usize; 7]>,
-    /// Each cell's [`RUNOFF_TOTAL`] at the clock's step, once known.
-    runoff_before: Option<Vec<f64>>,
+    positions: Option<[usize; SOURCES.len()]>,
+    /// Each cell's total of each of [`TOTALS`] at the clock's step, once
+    /// known.
+    before: Option<Before>,
     /// Samples taken by this run.
     taken: u64,
     /// The month in progress is left out: the window started empty in its
@@ -163,7 +208,7 @@ impl RunNormals {
             clock: start_step,
             months_done,
             positions: None,
-            runoff_before: None,
+            before: None,
             taken: 0,
             leave_out: month_end_step(months_done, steps_per_year) != start_step,
         }
@@ -192,45 +237,50 @@ impl RunNormals {
         self.clock
     }
 
-    /// The runoff since the start at the clock's step, per cell (kg m⁻²), once
-    /// known: from [`RunNormals::resolve`], or a file's with its clock.
-    pub fn runoff_before(&self) -> Option<&[f64]> {
-        self.runoff_before.as_deref()
+    /// The total since the start of the field `total` (one of [`TOTALS`]'
+    /// totals) at the clock's step, per cell (kg m⁻²), once known: from
+    /// [`RunNormals::resolve`], or a file's with its clock.
+    pub fn before(&self, total: &str) -> Option<&[f64]> {
+        let k = TOTALS.iter().position(|t| t.total == total)?;
+        self.before.as_ref().map(|b| b[k].as_slice())
     }
 
     /// Find the fields the samples read in `fields`, by name, and keep their
-    /// positions for the samples to come; and, unless a file's was loaded,
-    /// take the runoff since the start at the clock's step from their
-    /// [`RUNOFF_TOTAL`]. `fields` are the physics' fields at the run's start
-    /// step, after any [`RunNormals::load`] and before the first sample. An
-    /// error naming the first field missing, or one with the wrong number of
-    /// values; nothing is changed then.
+    /// positions for the samples to come; and, unless a file's were loaded,
+    /// take each of [`TOTALS`]' totals at the clock's step from their fields.
+    /// `fields` are the physics' fields at the run's start step, after any
+    /// [`RunNormals::load`] and before the first sample. An error naming the
+    /// first field missing, or one with the wrong number of values; nothing
+    /// is changed then.
     pub fn resolve(&mut self, fields: &[CellField]) -> Result<(), String> {
         let positions = find(fields)?;
-        if self.runoff_before.is_none() {
-            let total = &fields[positions[TOTAL]].values;
+        if self.before.is_none() {
             let cells = self.normals.cells();
-            if total.len() != cells {
-                return Err(format!(
-                    "the field {RUNOFF_TOTAL} has {} values, the monthly normals {cells}",
-                    total.len()
-                ));
+            for (&p, name) in positions[SAMPLED..].iter().zip(&SOURCES[SAMPLED..]) {
+                let values = fields[p].values.len();
+                if values != cells {
+                    return Err(format!(
+                        "the field {name} has {values} values, the monthly normals {cells}"
+                    ));
+                }
             }
-            self.runoff_before = Some(total.clone());
+            self.before = Some(std::array::from_fn(|k| {
+                fields[positions[SAMPLED + k]].values.clone()
+            }));
         }
         self.positions = Some(positions);
         Ok(())
     }
 
-    /// Add one sample, taken at `step`, to the month open: of the first six
-    /// of [`NORMAL_FIELDS`], the fields of those names in `fields`; of the
-    /// runoff, the mean rate since the clock's step, from `fields`'
-    /// [`RUNOFF_TOTAL`], which then becomes the total at the clock's step.
-    /// Then close that month if `step` has reached its end. An error, adding
-    /// nothing, if a field is missing or has the wrong number of values, if
-    /// `step` is not after the clock's, or if the runoff at the clock's step
-    /// is not known ([`RunNormals::resolve`] was never given the start's
-    /// fields).
+    /// Add one sample, taken at `step`, to the month open: of the
+    /// [`NORMAL_FIELDS`] before [`TOTALS`]', the fields of those names in
+    /// `fields`; of each of [`TOTALS`], the mean rate since the clock's step,
+    /// from its total in `fields`, which then becomes the total at the clock's
+    /// step. Then close that month if `step` has reached its end. An error,
+    /// adding nothing, if a field is missing or has the wrong number of
+    /// values, if `step` is not after the clock's, or if the totals at the
+    /// clock's step are not known ([`RunNormals::resolve`] was never given
+    /// the start's fields).
     pub fn sample(&mut self, step: u64, fields: &[CellField]) -> Result<(), String> {
         if step <= self.clock {
             return Err(format!(
@@ -238,14 +288,14 @@ impl RunNormals {
                 self.clock
             ));
         }
-        let Some(before) = self.runoff_before.as_deref() else {
+        let Some(before) = self.before.as_ref() else {
             return Err(format!(
-                "a monthly-normals sample at step {step} without the runoff at step {}: the \
+                "a monthly-normals sample at step {step} without the totals at step {}: the \
                  fields at the run's start were never resolved",
                 self.clock
             ));
         };
-        let fits = |p: &[usize; 7]| {
+        let fits = |p: &[usize; SOURCES.len()]| {
             p.iter()
                 .zip(SOURCES)
                 .all(|(&k, name)| fields.get(k).is_some_and(|f| f.name == name))
@@ -263,24 +313,28 @@ impl RunNormals {
                 ));
             }
         }
-        let total = fields[positions[TOTAL]].values.as_slice();
         let seconds = (step - self.clock) as f64 * self.step_seconds;
-        let runoff: Vec<f64> = total
-            .iter()
-            .zip(before)
-            .map(|(now, then)| (now - then) / seconds * DAY)
+        let rates: Vec<Vec<f64>> = (0..TOTALS.len())
+            .map(|k| {
+                fields[positions[SAMPLED + k]]
+                    .values
+                    .iter()
+                    .zip(&before[k])
+                    .map(|(now, then)| (now - then) / seconds * DAY)
+                    .collect()
+            })
             .collect();
-        let mut sample: Vec<&[f64]> = positions[..TOTAL]
+        let mut sample: Vec<&[f64]> = positions[..SAMPLED]
             .iter()
             .map(|&k| fields[k].values.as_slice())
             .collect();
-        sample.push(&runoff);
+        sample.extend(rates.iter().map(Vec::as_slice));
         self.normals.add(&sample);
         self.positions = Some(positions);
-        self.runoff_before
-            .as_mut()
-            .expect("known")
-            .copy_from_slice(total);
+        let before = self.before.as_mut().expect("known");
+        for (k, to) in before.iter_mut().enumerate() {
+            to.copy_from_slice(&fields[positions[SAMPLED + k]].values);
+        }
         self.clock = step;
         self.taken += 1;
         if step >= month_end_step(self.months_done + 1, self.steps_per_year) {
@@ -300,8 +354,8 @@ impl RunNormals {
 
     /// The whole state as named arrays, for a restart file: the normals'
     /// (`climatology.*`), the clock's (`climatology.run_clock`) and, once
-    /// known, the runoff since the start at the clock's step
-    /// (`climatology.runoff_before`).
+    /// known, each of [`TOTALS`]' totals at the clock's step (their `before`
+    /// arrays: `climatology.runoff_before`, `climatology.open_water_before`).
     pub fn save(&self) -> Vec<(String, Vec<f64>)> {
         let mut out = self.normals.save();
         out.push((
@@ -313,8 +367,10 @@ impl RunNormals {
                 f64::from(u8::from(self.leave_out)),
             ],
         ));
-        if let Some(before) = &self.runoff_before {
-            out.push((RUNOFF_BEFORE.to_string(), before.clone()));
+        if let Some(before) = &self.before {
+            for (total, values) in TOTALS.iter().zip(before) {
+                out.push((total.before.to_string(), values.clone()));
+            }
         }
         out
     }
@@ -327,15 +383,15 @@ impl RunNormals {
     /// before the start by less than the shortest month, with the months
     /// closed those that end by it. A file saved for another length of year
     /// is [`Restored::Adapted`] with the window empty, as is a file without
-    /// one of [`NORMAL_FIELDS`] (one written before the runoff's normal
-    /// existed). A clock that does not square, or normals that
+    /// one of [`NORMAL_FIELDS`] (one written before the runoff's normal, or
+    /// open water's, existed). A clock that does not square, or normals that
     /// [`MonthlyNormals::load`] refuses, are errors, with the window left
     /// empty. The file's clock is taken only with every field; with it are
-    /// taken whether the month in progress is left out and the runoff since
-    /// the start at the clock's step (`climatology.runoff_before`), which
+    /// taken whether the month in progress is left out and each of
+    /// [`TOTALS`]' totals at the clock's step (its `before` array), which
     /// must then be there, one value a cell, or the load is an error with the
     /// window left empty. Otherwise the month left out stays as
-    /// [`RunNormals::new`] set it, and the runoff at the clock's step is left
+    /// [`RunNormals::new`] set it, and the totals at the clock's step are left
     /// for [`RunNormals::resolve`].
     ///
     /// # Panics
@@ -409,34 +465,35 @@ impl RunNormals {
             ));
         }
         let cells = self.normals.cells();
-        let before = match get(RUNOFF_BEFORE) {
-            Some(values) if values.len() == cells => values.to_vec(),
-            Some(values) => {
-                self.normals.clear();
-                return Err(format!(
-                    "{RUNOFF_BEFORE} holds {} values, not {cells}",
-                    values.len()
-                ));
+        let mut before = Vec::with_capacity(TOTALS.len());
+        for total in &TOTALS {
+            let name = total.before;
+            match get(name) {
+                Some(values) if values.len() == cells => before.push(values.to_vec()),
+                Some(values) => {
+                    self.normals.clear();
+                    return Err(format!("{name} holds {} values, not {cells}", values.len()));
+                }
+                None => {
+                    self.normals.clear();
+                    return Err(format!(
+                        "the file holds the monthly normals and their clock without {name}"
+                    ));
+                }
             }
-            None => {
-                self.normals.clear();
-                return Err(format!(
-                    "the file holds the monthly normals and their clock without {RUNOFF_BEFORE}"
-                ));
-            }
-        };
+        }
         self.clock = step;
         self.months_done = done;
         self.leave_out = leave_out;
-        self.runoff_before = Some(before);
+        self.before = Some(before.try_into().expect("one per total"));
         Ok(restored)
     }
 }
 
 /// Where each of [`SOURCES`] sits in `fields`, by name: an error naming the
 /// first missing.
-fn find(fields: &[CellField]) -> Result<[usize; 7], String> {
-    let mut positions = [0; 7];
+fn find(fields: &[CellField]) -> Result<[usize; SOURCES.len()], String> {
+    let mut positions = [0; SOURCES.len()];
     for (p, name) in positions.iter_mut().zip(SOURCES) {
         *p = fields
             .iter()
@@ -454,10 +511,10 @@ mod tests {
     /// The step's length (s).
     const DT: f64 = 1800.0;
 
-    /// The seven fields a sample reads, each cell's value `base + 1000 ×
-    /// field + cell` (the runoff since the start the seventh), with a decoy
-    /// field first so that positions are not trivial, and a decoy named as
-    /// the runoff's normal last, which no sample reads.
+    /// The eight fields a sample reads, each cell's value `base + 1000 ×
+    /// field + cell` (the totals since the start the last two), with a decoy
+    /// field first so that positions are not trivial, and decoys named as
+    /// the totals' normals last, which no sample reads.
     fn fields(base: f64) -> Vec<CellField> {
         let mut out = vec![CellField {
             name: "atm.decoy",
@@ -475,13 +532,20 @@ mod tests {
                     .collect(),
             });
         }
-        out.push(CellField {
-            name: RUNOFF,
-            description: "",
-            units: "",
-            values: vec![f64::NAN; CELLS],
-        });
+        for total in &TOTALS {
+            out.push(CellField {
+                name: total.normal,
+                description: "",
+                units: "",
+                values: vec![f64::NAN; CELLS],
+            });
+        }
         out
+    }
+
+    /// Each of [`TOTALS`]' totals at the clock's step in `n`.
+    fn befores(n: &RunNormals) -> Vec<Option<&[f64]>> {
+        TOTALS.iter().map(|t| n.before(t.total)).collect()
     }
 
     /// Normals started at `start`, resolved with [`fields`]`(start)`.
@@ -766,7 +830,7 @@ mod tests {
                 assert_eq!(second.load(lookup(&saved)), Ok(Restored::Exact));
                 second.resolve(&fields(start as f64 * 0.37)).unwrap();
                 assert_eq!(second.months_done(), first.months_done());
-                assert_eq!(second.runoff_before(), first.runoff_before());
+                assert_eq!(befores(&second), befores(&first));
                 for &s in &steps[split..] {
                     second.sample(s, &fields(s as f64 * 0.37)).unwrap();
                 }
@@ -816,103 +880,124 @@ mod tests {
         assert!(matches!(n.load(lookup(&saved)), Ok(Restored::Adapted(_))));
         assert_eq!(n.months_done(), src.months_done());
         assert_eq!(n.clock_step(), 498);
-        assert_eq!(n.runoff_before(), src.runoff_before());
+        assert_eq!(befores(&n), befores(&src));
     }
 
-    /// [`fields`]`(0)` with the runoff since the start `totals`.
-    fn with_totals(totals: [f64; CELLS]) -> Vec<CellField> {
+    /// [`fields`]`(0)` with the total `name` since the start `totals`.
+    fn with_totals(name: &str, totals: [f64; CELLS]) -> Vec<CellField> {
         let mut f = fields(0.0);
-        f.iter_mut()
-            .find(|c| c.name == RUNOFF_TOTAL)
-            .unwrap()
-            .values = totals.to_vec();
+        f.iter_mut().find(|c| c.name == name).unwrap().values = totals.to_vec();
         f
     }
 
-    /// Where the runoff's normal sits among [`NORMAL_FIELDS`].
-    fn runoff_index() -> usize {
-        NORMAL_FIELDS.iter().position(|&f| f == RUNOFF).unwrap()
+    /// Where the normal `name` sits among [`NORMAL_FIELDS`].
+    fn index(name: &str) -> usize {
+        NORMAL_FIELDS.iter().position(|&f| f == name).unwrap()
     }
 
     #[test]
-    fn the_runoff_normal_is_the_mean_rate_since_the_sample_before() {
-        assert_eq!(SOURCES[..TOTAL], NORMAL_FIELDS[..TOTAL]);
+    fn the_totals_normals_are_the_mean_rate_since_the_sample_before() {
+        assert_eq!(SOURCES[..SAMPLED], NORMAL_FIELDS[..SAMPLED]);
+        for (k, total) in TOTALS.iter().enumerate() {
+            assert_eq!(
+                (NORMAL_FIELDS[SAMPLED + k], SOURCES[SAMPLED + k]),
+                (total.normal, total.total)
+            );
+        }
         assert_eq!(
-            (NORMAL_FIELDS[TOTAL], SOURCES[TOTAL]),
-            (RUNOFF, RUNOFF_TOTAL)
+            TOTALS.map(|t| (t.normal, t.total)),
+            [(RUNOFF, RUNOFF_TOTAL), (OPEN_WATER, OPEN_WATER_TOTAL)]
         );
         // Steps of 2048 s and samples every 4 steps, 8192 s (a power of two,
         // so that the rates are exact), with one gap of 8 steps. Cell 0 has
-        // run off 1000 kg/m² at the start and runs off 0.75 kg/m² a step:
-        // 31.640625 mm/day at every sample, whatever its gap. Cell 1 runs off
-        // 8 kg/m² in a burst before the samples at steps 8 and 28 only:
-        // 84.375 mm/day at each of them, a mean of 18.75 over the month's
-        // nine samples. Cell 2 runs off nothing.
+        // 1000 kg/m² at the start and gains 0.75 kg/m² a step: 31.640625
+        // mm/day at every sample, whatever its gap. Cell 1 gains 8 kg/m² in a
+        // burst before the samples at steps 8 and 28 only: 84.375 mm/day at
+        // each of them, a mean of 18.75 over the month's nine samples. Cell 2
+        // gains nothing, or (open water's dew) loses 0.25 kg/m² a step:
+        // −10.546875 mm/day. The other total, held, has a normal of 0.
         let spy = 480;
-        let mut n = RunNormals::new(CELLS, 2, spy, 0, 2048.0);
-        let total = |s: u64| {
-            let bursts = [8, 28].iter().filter(|&&b| b <= s).count() as f64;
-            [1000.0 + 0.75 * s as f64, 8.0 * bursts, 0.0]
-        };
-        n.resolve(&with_totals(total(0))).unwrap();
-        assert_eq!(n.runoff_before().unwrap(), total(0));
-        for s in [4, 8, 16, 20, 24, 28, 32, 36, 40] {
-            n.sample(s, &with_totals(total(s))).unwrap();
-        }
-        assert_eq!(n.months_done(), 1);
-        assert_eq!(
-            n.normals().normal(runoff_index(), 0).unwrap(),
-            [31.640625, 18.75, 0.0]
-        );
-        assert_eq!(n.runoff_before().unwrap(), total(40));
-    }
-
-    #[test]
-    fn a_window_started_empty_in_mid_run_takes_the_runoff_at_its_start_from_resolve() {
-        // Cell 0 has run off 1000 kg/m² at step 0 and 0.75 kg/m² a step since.
-        // Started on month 7's end (step 280), the first month recorded
-        // (index 7) holds the rates from there. Started in the middle of
-        // month 8 (step 300), that month is left out, yet each of its samples
-        // moves the runoff on: month 9 (index 8) holds only its own rates.
-        let spy = 480;
-        let total = |s: u64| [1000.0 + 0.75 * s as f64, 0.0, 0.0];
-        for (start, month) in [(280, 7), (300, 8)] {
-            let mut n = RunNormals::new(CELLS, 2, spy, start, 2048.0);
-            assert_eq!(n.runoff_before(), None);
-            n.resolve(&with_totals(total(start))).unwrap();
-            assert_eq!(n.runoff_before().unwrap(), total(start));
-            for s in (start + 4..=360).step_by(4) {
-                n.sample(s, &with_totals(total(s))).unwrap();
+        for (k, total) in TOTALS.iter().enumerate() {
+            let falls = total.normal == OPEN_WATER;
+            let mut n = RunNormals::new(CELLS, 2, spy, 0, 2048.0);
+            let values = |s: u64| {
+                let bursts = [8, 28].iter().filter(|&&b| b <= s).count() as f64;
+                let dew = if falls { -0.25 * s as f64 } else { 0.0 };
+                [1000.0 + 0.75 * s as f64, 8.0 * bursts, dew]
+            };
+            n.resolve(&with_totals(total.total, values(0))).unwrap();
+            assert_eq!(n.before(total.total).unwrap(), values(0));
+            for s in [4, 8, 16, 20, 24, 28, 32, 36, 40] {
+                n.sample(s, &with_totals(total.total, values(s))).unwrap();
             }
-            assert_eq!(n.normals().years(month), 1, "start {start}");
+            assert_eq!(n.months_done(), 1);
+            let last = if falls { -10.546875 } else { 0.0 };
             assert_eq!(
-                n.normals().normal(runoff_index(), month).unwrap(),
-                [31.640625, 0.0, 0.0],
-                "start {start}"
+                n.normals().normal(index(total.normal), 0).unwrap(),
+                [31.640625, 18.75, last],
+                "{}",
+                total.normal
+            );
+            assert_eq!(n.before(total.total).unwrap(), values(40));
+            let other = TOTALS[1 - k];
+            assert_eq!(
+                n.normals().normal(index(other.normal), 0).unwrap(),
+                [0.0; CELLS]
             );
         }
     }
 
     #[test]
-    fn a_sample_without_the_runoff_at_the_start_is_an_error() {
+    fn a_window_started_empty_in_mid_run_takes_the_totals_at_its_start_from_resolve() {
+        // Cell 0 has 1000 kg/m² at step 0 and gains 0.75 kg/m² a step since.
+        // Started on month 7's end (step 280), the first month recorded
+        // (index 7) holds the rates from there. Started in the middle of
+        // month 8 (step 300), that month is left out, yet each of its samples
+        // moves the totals on: month 9 (index 8) holds only its own rates.
+        let spy = 480;
+        let values = |s: u64| [1000.0 + 0.75 * s as f64, 0.0, 0.0];
+        for total in &TOTALS {
+            for (start, month) in [(280, 7), (300, 8)] {
+                let mut n = RunNormals::new(CELLS, 2, spy, start, 2048.0);
+                assert_eq!(befores(&n), [None, None]);
+                n.resolve(&with_totals(total.total, values(start))).unwrap();
+                assert_eq!(n.before(total.total).unwrap(), values(start));
+                for s in (start + 4..=360).step_by(4) {
+                    n.sample(s, &with_totals(total.total, values(s))).unwrap();
+                }
+                assert_eq!(n.normals().years(month), 1, "start {start}");
+                assert_eq!(
+                    n.normals().normal(index(total.normal), month).unwrap(),
+                    [31.640625, 0.0, 0.0],
+                    "{} start {start}",
+                    total.normal
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_sample_without_the_totals_at_the_start_is_an_error() {
         let mut n = RunNormals::new(CELLS, 2, 480, 0, DT);
         let e = n.sample(6, &fields(1.0)).unwrap_err();
         assert!(e.contains("never resolved"), "{e}");
         assert_eq!(n.normals().open_samples(), 0);
         assert_eq!(n.clock_step(), 0);
-        // A resolve that fails leaves it unknown: without the total, or with
+        // A resolve that fails leaves them unknown: without a total, or with
         // one of the wrong length.
-        let mut f = fields(0.0);
-        f.retain(|c| c.name != RUNOFF_TOTAL);
-        assert!(n.resolve(&f).unwrap_err().contains(RUNOFF_TOTAL));
-        let mut f = fields(0.0);
-        f.iter_mut()
-            .find(|c| c.name == RUNOFF_TOTAL)
-            .unwrap()
-            .values
-            .pop();
-        assert!(n.resolve(&f).unwrap_err().contains(RUNOFF_TOTAL));
-        assert_eq!(n.runoff_before(), None);
+        for total in &TOTALS {
+            let mut f = fields(0.0);
+            f.retain(|c| c.name != total.total);
+            assert!(n.resolve(&f).unwrap_err().contains(total.total));
+            let mut f = fields(0.0);
+            f.iter_mut()
+                .find(|c| c.name == total.total)
+                .unwrap()
+                .values
+                .pop();
+            assert!(n.resolve(&f).unwrap_err().contains(total.total));
+            assert_eq!(befores(&n), [None, None]);
+        }
         assert!(n.sample(6, &fields(1.0)).is_err());
         assert_eq!(bits(&n), bits(&RunNormals::new(CELLS, 2, 480, 0, DT)));
         // Resolved, it samples.
@@ -922,45 +1007,58 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_six_fields_starts_empty_and_says_so() {
-        // A file written before the runoff's normal: the six fields' normals,
-        // three months closed and one sample of the fourth, and the clock at
-        // step 126, as the run saved them then.
+    fn files_with_six_or_seven_fields_start_empty_and_say_so() {
+        // Files written before the runoff's normal, and before open water's:
+        // the six or seven fields' normals, three months closed and one
+        // sample of the fourth, and the clock at step 126 (with the runoff at
+        // it for seven), as the run saved them then.
         let spy = 480;
-        let mut old = MonthlyNormals::new(&NORMAL_FIELDS[..6], CELLS, 2);
-        let values: Vec<Vec<f64>> = (0..6).map(|k| vec![k as f64; CELLS]).collect();
-        let sample: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
-        for m in 0..3 {
+        for fields_then in [6, 7] {
+            let mut old = MonthlyNormals::new(&NORMAL_FIELDS[..fields_then], CELLS, 2);
+            let values: Vec<Vec<f64>> = (0..fields_then).map(|k| vec![k as f64; CELLS]).collect();
+            let sample: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
+            for m in 0..3 {
+                old.add(&sample);
+                old.close_month(m);
+            }
             old.add(&sample);
-            old.close_month(m);
+            let mut saved = old.save();
+            saved.push((CLOCK.to_string(), vec![spy as f64, 126.0, 3.0, 0.0]));
+            if fields_then == 7 {
+                saved.push((TOTALS[0].before.to_string(), vec![5.0; CELLS]));
+            }
+            // Loaded at step 130: adapted, naming the fields it lacks, with
+            // the window empty and the clock at the run's start, which is in
+            // the middle of month 4 (ending at 160), so that month is left
+            // out.
+            let fresh = || RunNormals::new(CELLS, 2, spy, 130, DT);
+            let mut n = fresh();
+            let Ok(Restored::Adapted(note)) = n.load(lookup(&saved)) else {
+                panic!("a file with {fields_then} fields is adapted");
+            };
+            for missing in &NORMAL_FIELDS[fields_then..] {
+                assert!(
+                    note.contains(missing) && note.contains("start empty"),
+                    "{note}"
+                );
+            }
+            assert_eq!(bits(&n), bits(&fresh()));
+            assert_eq!((n.clock_step(), n.months_done()), (130, 3));
+            assert!(n.leaves_out_month());
+            assert_eq!(befores(&n), [None, None]);
+            // The totals at the start are then the fields'.
+            n.resolve(&fields(130.0)).unwrap();
+            assert_eq!(n.before(RUNOFF_TOTAL).unwrap(), [6130.0, 6131.0, 6132.0]);
+            assert_eq!(
+                n.before(OPEN_WATER_TOTAL).unwrap(),
+                [7130.0, 7131.0, 7132.0]
+            );
+            n.sample(136, &fields(136.0)).unwrap();
         }
-        old.add(&sample);
-        let mut saved = old.save();
-        saved.push((CLOCK.to_string(), vec![spy as f64, 126.0, 3.0, 0.0]));
-        // Loaded at step 130: adapted, naming the field it lacks, with the
-        // window empty and the clock at the run's start, which is in the
-        // middle of month 4 (ending at 160), so that month is left out.
-        let fresh = || RunNormals::new(CELLS, 2, spy, 130, DT);
-        let mut n = fresh();
-        let Ok(Restored::Adapted(note)) = n.load(lookup(&saved)) else {
-            panic!("a file with six fields is adapted");
-        };
-        assert!(
-            note.contains(RUNOFF) && note.contains("start empty"),
-            "{note}"
-        );
-        assert_eq!(bits(&n), bits(&fresh()));
-        assert_eq!((n.clock_step(), n.months_done()), (130, 3));
-        assert!(n.leaves_out_month());
-        assert_eq!(n.runoff_before(), None);
-        // The runoff at the start is then the fields'.
-        n.resolve(&fields(130.0)).unwrap();
-        assert_eq!(n.runoff_before().unwrap(), [6130.0, 6131.0, 6132.0]);
-        n.sample(136, &fields(136.0)).unwrap();
     }
 
     #[test]
-    fn a_file_with_seven_fields_but_no_runoff_at_its_clock_is_refused() {
+    fn a_file_with_every_field_but_a_total_at_its_clock_is_refused() {
         let spy = 480;
         let mut src = started(2, spy, 0);
         for s in (6..=126).step_by(6) {
@@ -969,24 +1067,18 @@ mod tests {
         let saved = src.save();
         let fresh = || RunNormals::new(CELLS, 2, spy, 130, DT);
         assert_eq!(fresh().load(lookup(&saved)), Ok(Restored::Exact));
-        let missing: Vec<_> = saved
-            .iter()
-            .filter(|(k, _)| k != RUNOFF_BEFORE)
-            .cloned()
-            .collect();
-        let mut short = saved.clone();
-        short
-            .iter_mut()
-            .find(|(k, _)| k == RUNOFF_BEFORE)
-            .unwrap()
-            .1
-            .pop();
-        for (file, what) in [(missing, "missing"), (short, "short")] {
-            let mut n = fresh();
-            let e = n.load(lookup(&file)).unwrap_err();
-            assert!(e.contains(RUNOFF_BEFORE), "{what}: {e}");
-            assert_eq!(bits(&n), bits(&fresh()), "{what}");
-            assert_eq!(n.clock_step(), 130, "{what}");
+        for total in &TOTALS {
+            let name = total.before;
+            let missing: Vec<_> = saved.iter().filter(|(k, _)| k != name).cloned().collect();
+            let mut short = saved.clone();
+            short.iter_mut().find(|(k, _)| k == name).unwrap().1.pop();
+            for (file, what) in [(missing, "missing"), (short, "short")] {
+                let mut n = fresh();
+                let e = n.load(lookup(&file)).unwrap_err();
+                assert!(e.contains(name), "{name} {what}: {e}");
+                assert_eq!(bits(&n), bits(&fresh()), "{name} {what}");
+                assert_eq!(n.clock_step(), 130, "{name} {what}");
+            }
         }
     }
 }

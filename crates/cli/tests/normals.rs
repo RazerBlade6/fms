@@ -4,7 +4,8 @@
 //! 40): a run made in two legs gives the unsplit run's normals byte for byte,
 //! wherever it is split; a file from before the normals continues the model
 //! exactly with an empty window; the normals never change the model's state;
-//! with land, a run split between two samples gives the same runoff's normal.
+//! with land, a run split between two samples gives the same normals of the
+//! runoff and of open water's evaporation.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -142,6 +143,17 @@ fn model_arrays(path: &Path) -> (u64, u64, Vec<(String, Vec<u64>)>) {
         .map(|(n, v)| (n.to_owned(), v.iter().map(|x| x.to_bits()).collect()))
         .collect();
     (r.grid(), r.step(), arrays)
+}
+
+/// `csv` with only the first `columns` of its fields' columns (after
+/// `month,cell,years`) on each line.
+fn leading(csv: &str, columns: usize) -> String {
+    csv.lines()
+        .map(|line| {
+            let kept: Vec<&str> = line.split(',').take(3 + columns).collect();
+            format!("{}\n", kept.join(","))
+        })
+        .collect()
 }
 
 /// The 64-bit FNV-1a hash of `bytes`.
@@ -291,20 +303,22 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
         first.lines().nth(1).unwrap().starts_with("1,0,2,"),
         "{first}"
     );
-    // Three years held of every month, or one; no runoff without land.
+    // Three years held of every month, or one; no runoff and no open water
+    // at the land without land.
     for (window, years) in [("5", "3"), ("1", "1")] {
         let csv = text(&normals_csv(&dir.join(&unsplit(window))));
         let mut lines = csv.lines();
         assert_eq!(
             lines.next().unwrap(),
             "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
-             atm.evaporation,land.soil_water,land.snow,land.runoff"
+             atm.evaporation,land.soil_water,land.snow,land.runoff,land.open_water_evaporation"
         );
         let rows: Vec<&str> = lines.collect();
         assert_eq!(rows.len(), 12 * 162);
         assert!(rows.iter().all(|r| r.split(',').nth(2) == Some(years)));
         assert!(rows[0].starts_with("1,0,") && rows[12 * 162 - 1].starts_with("12,161,"));
         assert!(rows.iter().all(|r| r.split(',').nth(9) == Some("0")));
+        assert!(rows.iter().all(|r| r.split(',').nth(10) == Some("0")));
     }
 
     // 2. The older file continues the model exactly, with an empty window.
@@ -370,17 +384,15 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     // five years (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --years 3 --normal-years 5`), taken when the normals
     // were built (M3 step 2.2). Re-pinned only when the model's physics
-    // changes. The runoff's column, the last, came after (M3 step 5.3): the
-    // hash is of the file without it, the six fields' columns as they were.
+    // changes. The runoff's column and open water's came after (M3 steps 5.3
+    // and 6.1): the hash is of the file without them, the six fields'
+    // columns as they were.
     const PINNED: u64 = 0x4604_e42e_342c_202f;
-    let six: String = text(&normals_csv(&dir.join(&unsplit("5"))))
-        .lines()
-        .map(|line| format!("{}\n", &line[..line.rfind(',').unwrap()]))
-        .collect();
+    let six = leading(&text(&normals_csv(&dir.join(&unsplit("5")))), 6);
     let hash = fnv1a(six.as_bytes());
     assert_eq!(
         hash, PINNED,
-        "monthly_normals.csv without its last column hashes to {hash:#018x}"
+        "monthly_normals.csv's first six fields hash to {hash:#018x}"
     );
 }
 
@@ -596,6 +608,18 @@ fn the_run_writes_its_terrain_climate() {
         );
     }
     assert_eq!(printed("stranded "), "0", "{rivers}");
+    // Open water's evaporation at the land follows the runoff's line.
+    let after = summary
+        .lines()
+        .skip_while(|l| *l != rivers)
+        .nth(1)
+        .unwrap_or_default();
+    assert!(
+        after.starts_with(
+            "Open-water evaporation at land cells, annual mean of the monthly normals: "
+        ),
+        "{summary}"
+    );
     assert_eq!(printed("(ratio "), "1),", "{rivers}");
     let mouths = summary
         .split("Largest river mouths by annual discharge (latitude, longitude: m³/s, basin km²):\n")
@@ -643,7 +667,7 @@ fn the_run_writes_its_terrain_climate() {
         summary.contains(
             "Land runoff, annual mean of the monthly normals: climate grid 0 m³/s (no land over \
              the model's land), terrain grid 0 m³/s (ratio none), stranded 0 m³/s; reaching the \
-             sea 0 m³/s"
+             sea 0 m³/s\nOpen-water evaporation at land cells: no land\n"
         ),
         "{summary}"
     );
@@ -782,12 +806,103 @@ fn split_runs_with_land_give_the_unsplit_runoff_normals() {
         "the normals' runoff {normals:e} kg, the budget's {budget:e} kg"
     );
 
+    // Open water's evaporation at the land over year 3 in the same way: each
+    // month's normal (mm/day per unit area of open water) over each cell's
+    // area and the month's seconds, against the change in its total since
+    // the start (`physics.open_water_cells`, kg/m² per unit area of open
+    // water) over each cell's area.
+    let column = header
+        .iter()
+        .position(|&h| h == "land.open_water_evaporation")
+        .unwrap();
+    let mut normals = 0.0;
+    let mut annual = vec![0.0; areas.len()];
+    let mut land_evaporation = vec![0.0; areas.len()];
+    let evaporation = header.iter().position(|&h| h == "atm.evaporation").unwrap();
+    for line in csv.lines().skip(1) {
+        let row: Vec<&str> = line.split(',').collect();
+        let month: u64 = row[0].parse().unwrap();
+        let cell: usize = row[1].parse().unwrap();
+        let rate: f64 = row[column].parse().unwrap();
+        let m = first_month + month;
+        let seconds = (closed_at(m) - closed_at(m - 1)) as f64 * dt;
+        normals += rate / 86_400.0 * areas[cell] * radius * radius * seconds;
+        annual[cell] += rate / 12.0;
+        land_evaporation[cell] += row[evaporation].parse::<f64>().unwrap() / 12.0;
+    }
+    let (end_total, start_total) = (
+        file_array(&file("unsplit"), "physics.open_water_cells"),
+        file_array(&file("year"), "physics.open_water_cells"),
+    );
+    let total: f64 = (0..areas.len())
+        .map(|c| (end_total[c] - start_total[c]) * areas[c] * radius * radius)
+        .sum();
+    eprintln!(
+        "open water over year 3: normals {normals:.9e} kg, totals {total:.9e} kg, ratio - 1 {:.2e}",
+        normals / total - 1.0
+    );
+    assert!(total > 0.0, "no open-water evaporation");
+    assert!(
+        (normals / total - 1.0).abs() <= 1e-5,
+        "the normals' open water {normals:e} kg, the totals' {total:e} kg"
+    );
+    // Reported, not asserted: the annual means at the land's cells.
+    let land = file_array(&file("unsplit"), "physics.land_fraction");
+    let spread = |values: &[f64], cells: &[usize]| {
+        let (mut least, mut most, mut sum, mut weight) =
+            (f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0);
+        for &c in cells {
+            least = least.min(values[c]);
+            most = most.max(values[c]);
+            sum += values[c] * areas[c] * land[c];
+            weight += areas[c] * land[c];
+        }
+        format!(
+            "least {least:.3}, land-area mean {:.3}, most {most:.3}",
+            sum / weight
+        )
+    };
+    for (what, cells) in [
+        (
+            "cells with land",
+            (0..land.len())
+                .filter(|&c| land[c] > 0.0)
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "cells all land",
+            (0..land.len()).filter(|&c| land[c] == 1.0).collect(),
+        ),
+    ] {
+        let below = cells
+            .iter()
+            .filter(|&&c| annual[c] < land_evaporation[c])
+            .count();
+        eprintln!(
+            "{what} ({}): open water {} mm/day; atm.evaporation {} mm/day; open water below \
+             atm.evaporation at {below}",
+            cells.len(),
+            spread(&annual, &cells),
+            spread(&land_evaporation, &cells),
+        );
+    }
+
     // The pinned normals of the unsplit three-year run with land
     // (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
-    // --ocean-jumps 0 --continent --normal-years 1 --years 3`), all seven
-    // fields, taken when the runoff's normal was built (M3 step 5.3).
-    // Re-pinned only when the model's physics changes.
+    // --ocean-jumps 0 --continent --normal-years 1 --years 3`), the first
+    // seven fields, taken when the runoff's normal was built (M3 step 5.3);
+    // and all eight, taken when open water's was (M3 step 6.1). Re-pinned
+    // only when the model's physics changes.
     const PINNED: u64 = 0x7346_2ba5_6508_ebd6;
+    let hash = fnv1a(leading(&csv, 7).as_bytes());
+    assert_eq!(
+        hash, PINNED,
+        "monthly_normals.csv's first seven fields hash to {hash:#018x}"
+    );
+    const PINNED_EIGHT: u64 = 0x3ed0_ea35_aedb_dedc;
     let hash = fnv1a(csv.as_bytes());
-    assert_eq!(hash, PINNED, "monthly_normals.csv hashes to {hash:#018x}");
+    assert_eq!(
+        hash, PINNED_EIGHT,
+        "monthly_normals.csv hashes to {hash:#018x}"
+    );
 }

@@ -118,6 +118,7 @@ fn a_default_run_writes_four_maps_and_all_images_writes_the_rest() {
         "hydro.fill_depth.png",
         "hydro.runoff.png",
         "hydro.discharge.png",
+        "land.open_water_evaporation.png",
     ]) {
         assert!(all.contains(name), "--all-images wrote no {name}: {all:?}");
     }

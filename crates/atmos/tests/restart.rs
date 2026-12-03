@@ -760,14 +760,31 @@ fn a_world_with_land_resumes_bit_for_bit_across_a_jump() {
             .any(|&r| r > 0.0),
         "no runoff before the save"
     );
+    // So had open water's evaporation at the land: finite where there is
+    // land, and zero where there is none.
+    let open_water = field(&run.saved_fields, "land.open_water_evaporation_total");
+    assert!(
+        open_water.iter().any(|&e| e > 0.0),
+        "no open water before the save"
+    );
+    for (&e, &f) in open_water.iter().zip(land) {
+        assert!(
+            e.is_finite() && (f > 0.0 || e == 0.0),
+            "{e} at land fraction {f}"
+        );
+    }
 }
 
 #[test]
 fn a_file_without_the_runoff_per_cell_loads_with_zeros() {
-    // A file saved before the runoff was kept per cell: it loads with no
-    // note, the runoff since the start zero in every cell, and the run goes
-    // on bit for bit; only that array differs at the end. Saved after ten
-    // days of the continent with a ridge, when the soil has overflowed.
+    // A file saved before the runoff was kept per cell, or before open
+    // water's evaporation at the land was: it loads with no note, the total
+    // since the start zero in every cell, and the run goes on bit for bit;
+    // only those arrays differ at the end. Saved after ten days of the
+    // continent with a ridge, when the soil has overflowed. Counted from
+    // zero at the load, a total is the straight run's less what it held
+    // before; without open water's held rate too, it is counted from the
+    // next physics step.
     let world = World {
         planet: short_year,
         land: continent,
@@ -781,38 +798,51 @@ fn a_file_without_the_runoff_per_cell_loads_with_zeros() {
     run_to(&mut a, steps);
     let mut b = world.build();
     run_to(&mut b, saved_at);
-    let before = field(&fields(&b), "land.runoff_total").to_vec();
-    assert!(before.iter().any(|&r| r > 0.0), "no runoff before the save");
-    let file = edited(&through_bytes(&b.save_restart()), |name, v| {
-        (name != "physics.runoff_cells").then(|| v.to_vec())
-    });
-    let mut c = world.build();
-    let notes = c.load_restart(&file).unwrap();
-    assert!(notes.is_empty(), "{notes:?}");
-    assert!(
-        field(&fields(&c), "land.runoff_total")
-            .iter()
-            .all(|&r| r == 0.0)
-    );
-    run_to(&mut c, steps);
-    let without = |r: &Restart| {
-        edited(r, |name, v| {
-            (name != "physics.runoff_cells").then(|| v.to_vec())
-        })
-    };
-    assert_identical(&without(&a.save_restart()), &without(&c.save_restart()));
-    assert_eq!(budget_bits(&a), budget_bits(&c));
-    let (ra, rc) = (
-        field(&fields(&a), "land.runoff_total").to_vec(),
-        field(&fields(&c), "land.runoff_total").to_vec(),
-    );
-    // Counted from zero at the load: with what ran off before, the
-    // straight run's, to round-off.
-    for ((c, a), b) in rc.iter().zip(&ra).zip(&before) {
+    let saved = through_bytes(&b.save_restart());
+    let cases: [(&str, &[&str], bool); 3] = [
+        ("land.runoff_total", &["physics.runoff_cells"], true),
+        (
+            "land.open_water_evaporation_total",
+            &["physics.open_water_cells"],
+            true,
+        ),
+        (
+            "land.open_water_evaporation_total",
+            &["physics.open_water_cells", "physics.open_water_rate"],
+            false,
+        ),
+    ];
+    for (total, stripped, exact) in cases {
+        let before = field(&fields(&b), total).to_vec();
         assert!(
-            *c >= 0.0 && (c + b - a).abs() <= 1e-12 * a,
-            "{c} + {b} vs {a}"
+            before.iter().any(|&r| r > 0.0),
+            "no {total} before the save"
         );
+        let without =
+            |r: &Restart| edited(r, |name, v| (!stripped.contains(&name)).then(|| v.to_vec()));
+        let file = without(&saved);
+        let mut c = world.build();
+        let notes = c.load_restart(&file).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(field(&fields(&c), total).iter().all(|&r| r == 0.0));
+        run_to(&mut c, steps);
+        assert_identical(&without(&a.save_restart()), &without(&c.save_restart()));
+        assert_eq!(budget_bits(&a), budget_bits(&c));
+        let (ra, rc) = (
+            field(&fields(&a), total).to_vec(),
+            field(&fields(&c), total).to_vec(),
+        );
+        assert!(rc.iter().all(|r| r.is_finite()), "{stripped:?}");
+        if exact {
+            // The runoff never falls; open water's may (dew).
+            let runoff = total == "land.runoff_total";
+            for ((c, a), b) in rc.iter().zip(&ra).zip(&before) {
+                assert!(
+                    (*c >= 0.0 || !runoff) && (c + b - a).abs() <= 1e-12 * a.abs().max(b.abs()),
+                    "{stripped:?}: {c} + {b} vs {a}"
+                );
+            }
+        }
     }
 }
 
@@ -851,6 +881,12 @@ fn a_coupled_run_saved_on_one_thread_resumes_on_four() {
     let [_, solves] = file.get_array("ocean.gyres.clock").unwrap();
     assert_eq!(solves, 0.0);
     assert!(a.model().forcing().unwrap().cell_fields().len() > 10);
+    assert!(
+        field(&fields(&a), "land.open_water_evaporation_total")
+            .iter()
+            .any(|&e| e != 0.0),
+        "no open water at the land"
+    );
     let [_, solves] = a.save_restart().get_array("ocean.gyres.clock").unwrap();
     assert!(solves >= 1.0);
 }
@@ -920,6 +956,13 @@ fn a_run_with_the_physics_on_a_longer_step_resumes_bit_for_bit_from_a_held_step(
     assert!(
         array(&run.file, "ice.fraction").iter().any(|&f| f > 0.0),
         "no sea ice at the save point"
+    );
+    // Open water's evaporation at the land is held with the fluxes.
+    assert!(
+        array(&run.file, "physics.open_water_rate")
+            .iter()
+            .any(|&e| e > 0.0),
+        "no open water held at the save point"
     );
     // The moist physics ran on every second step, besides the calls of the
     // stepper's start.

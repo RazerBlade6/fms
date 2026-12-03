@@ -937,6 +937,20 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             0.0,
         )
         .map_err(|e| e.to_string())?;
+    // The map of open water's evaporation at the land, from the normals.
+    let open_water_id = world
+        .fields
+        .register(
+            FieldSpec {
+                description: "Evaporation of open water with no heat store at the cell's land, \
+                              per unit area of open water (0 where the cell has none)",
+                color_scale: ColorScale::Moisture,
+                persistent: false,
+                ..FieldSpec::new(fms_sim::OPEN_WATER, "mm day-1", Location::CLIMATE_CELLS)
+            },
+            0.0,
+        )
+        .map_err(|e| e.to_string())?;
     // The terrain-grid climate's fields, written at the end from the normals.
     let climate_fields =
         fms_sim::terrain_climate::register(&mut world.fields).map_err(|e| e.to_string())?;
@@ -1941,14 +1955,42 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         fms_sim::drainage::publish_on(&world, &drainage, &drainage_fields, &routed.heights);
         let discharge = fms_sim::discharge::build(&world, &drainage, normals.normals())?;
         fms_sim::discharge::publish(&world, &discharge, &discharge_fields);
-        summary.push_str(&crate::drainage::rivers_summary(
+        let rivers = crate::drainage::rivers_summary(
             &world,
             &drainage,
             &discharge,
             normals.normals(),
             args.river_flow,
             &routed.description(),
-        )?);
+        )?;
+        // Open water's evaporation at the land follows the runoff's line,
+        // the rivers' first.
+        let mut lines = rivers.split_inclusive('\n');
+        summary.extend(lines.next());
+        summary.push_str(&crate::climate_outputs::open_water_summary(
+            normals.normals(),
+            &geometry.cell_areas,
+            &land,
+        ));
+        summary.extend(lines);
+        if args.all_images {
+            let k = normals
+                .normals()
+                .field(fms_sim::OPEN_WATER)
+                .expect("the normals hold open water");
+            world
+                .fields
+                .write(open_water_id)
+                .copy_from_slice(&crate::climate_outputs::annual_normal(normals.normals(), k));
+            write_map(
+                &world,
+                open_water_id.key(),
+                None,
+                &out.dir,
+                "ANNUAL MEAN OF THE MONTHLY NORMALS",
+                &args.image,
+            )?;
+        }
         let runoff = world.fields.read(discharge_fields.runoff).to_vec();
         let ice: Vec<bool> = terrain
             .biome
