@@ -76,7 +76,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     beside the mean; the routing reads it by default
   - [x] 5.3 Runoff per cell in the model, as a seventh monthly normal
   - [x] 5.4 Runoff on the terrain grid, and discharge by year and by month
-  - [ ] 5.5 Rivers extracted: the discharge field, the river map, the table of mouths
+  - [x] 5.5 Rivers extracted: the discharge field, the river map, the table of mouths
   - [ ] 5.6 Shown on Earth and the turned Earth
 - [ ] 6. Lakes and basins on the map
 - [ ] 9. A 2 m air temperature diagnosed for the maps alone, before step 7: the normals,

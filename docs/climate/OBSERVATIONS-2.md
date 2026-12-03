@@ -42,8 +42,8 @@ the regions' figures and the prescribed sea's are from three-year normals._
 
 ### O-91: Rivers carry less water than observed, and the Amazon a third
 
-_Open; measured at step 5.4 on one year of normals after the reference run (10,242 cells,
-coupled); a candidate for step 7's week. Faults 3 and 8._
+_Open; measured at steps 5.4 and 5.5 on one year of normals after the reference run
+(10,242 cells, coupled); a candidate for step 7's week. Faults 3 and 8._
 
 - The land's runoff is 0.60 mm/day, 32,500 km³ a year: 22% of the land's rain. Dai &
   Trenberth (2002) give 37,288 km³ a year reaching the sea, 35% of the land's rain. The
@@ -53,6 +53,14 @@ coupled); a candidate for step 7's week. Faults 3 and 8._
   - The Changjiang carries 1.4 times its flow and the Plata 1.06.
   - The Mississippi carries 1.3 times, with the upper Great Lakes (O-116).
   - The Niger carries four times, with Lake Chad's overflow and the Sahel's excess rain.
+- Of their 50 largest rivers, 6 have a mouth flow within 20% and 13 within 50%
+  (`scripts/river_basins.py`). The 50 sum to 415,000 m³/s over the model's 46 mouths
+  against 670,000.
+  - Starved: the humid tropics and the north's wet rivers. The Congo carries 0.16 of its
+    flow, the Orinoco 0.30, the Yenisey 0.35, the Mekong 0.37.
+  - Too full: the Indus 2.8 times, the Zambezi 2.2, the Mackenzie 2.0, the Amur 1.9, the
+    Yukon 1.6.
+- At 100 m³/s, rivers cover 17% of the land's area and reach the sea at 1,099 mouths.
 - A river threshold or a lake rule fitted to the model's Earth would hide this and be
   wrong on every other world. Thresholds come from outside the model's runoff.
 
@@ -412,15 +420,25 @@ _Open; seen at step 5.4. Ice sheets are under Later._
 - Snow on land grows by 3,060 km³ a year in the reference run's continuation
   (97,000 m³/s). It falls on the ice sheets and never becomes runoff: there is no ice
   flow, calving or melt at the base.
-- The sea receives no water from Antarctica or Greenland. Tibet's seeded ice sheet (fault
-  24) holds its snow the same way.
+- Tibet's seeded ice sheet (fault 24) holds its snow the same way.
+- The ice sheets' edges do run off, as rain and melt: 129 river mouths south of 60° S
+  carry 38,900 m³/s, 1,230 km³ a year, where Antarctica's observed runoff is near zero.
+  The coupled Southern Ocean is 8 K too warm (fault 1), and a climate cell's runoff is
+  spread evenly over its land, ice included.
 
 ### O-118: What the discharge leaves out
 
-_Watching; built at step 5.4._
+_Open; built at step 5.4, measured at 5.5._
 
 - A month's runoff is that month's flow at the mouth: nothing is delayed. A long river's
   monthly peak comes weeks to months early.
+- Runoff is the soil bucket's overflow and nothing else: there is no groundwater to feed
+  a river through its dry season. With no delay either, rivers stop:
+  - 1,047 of Earth's 1,099 river mouths fall below 100 m³/s in at least one month, and 80
+    of the 122 above 1,000 m³/s.
+  - The Mississippi's months run from 105,000 m³/s down to 28; the Niger is dry for four.
+  - `rivers.csv`'s `months_flowing` reports this as it is. The yearly means are not
+    affected.
 - Every hollow overflows until step 6 (O-116).
 - On a world with no sea the routing's one outlet is a land cell: its own share of the
   runoff is in no flow.
