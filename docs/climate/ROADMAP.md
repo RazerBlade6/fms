@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 3.4, which needs Peel et al.'s map; then step 5.
+**Next:** M3 step 5.
 
 ## M1 — Foundations
 
@@ -61,11 +61,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   rain with each climate cell's mean kept; measured on ERA5 (`fms-climate observed`)
 - [x] 2. Rolling monthly normals of six fields, kept beside the run and carried in
   restart files (`--normal-years`)
-- [ ] 3. Köppen–Geiger classification, with agreement against Peel et al. 2007
-  - [x] 3.1 to 3.3 The classifier by Peel et al.'s criteria; classes on the terrain grid
-    as a map and tables; Earth's classes from ERA5, and the model's agreement with them
-    (`scripts/koppen_agreement.py`)
-  - [ ] 3.4 Agreement against Peel et al.'s own map
+- [x] 3. Köppen–Geiger classification by Peel et al.'s (2007) criteria, on the terrain
+  grid as a map and tables; the model's agreement with Earth's classes from ERA5 and with
+  Peel et al.'s own map (`scripts/koppen_agreement.py`, `scripts/build_peel_koppen.py`)
 - [x] 4. Vegetation from the climate, as an output: twelve biomes from the growing season,
   soil water and snow, as a map and tables
 - [ ] 5. Flow routing, depression filling, river extraction (routing in the

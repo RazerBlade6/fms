@@ -788,6 +788,16 @@ is known. It runs no model.
   values).
 - **The reference.** `land_climate.csv` is what `scripts/koppen_agreement.py` scores a
   run's `land_climate.csv` against, cell by cell and by area, on the same terrain grid.
+- **Peel et al.'s map** is the second reference. `scripts/build_peel_koppen.py` reads the
+  0.1° map of the paper's supplement (an ArcInfo binary grid, class numbers in Table 1's
+  order) and writes a table in `land_climate.csv`'s format for the land cells that the
+  given tables name.
+  - The reader stops unless each value's pixel count equals the grid's own value table.
+    The map's land shares are printed beside the paper's.
+  - A pixel goes to the nearest named cell, within the circumradius of a hexagon of that
+    cell's area. A cell takes the class holding the most pixel area in it.
+  - The map is of calendar months and of station records, so a table of ERA5's classes
+    scored against it gives what two references agree on.
 
 ## Climate run and spin-up (`fms-cli`)
 

@@ -729,6 +729,12 @@ GIF and the maps of the final state. The blow-up dump is written either way.
   each class's share in A and in B. `--column biome` compares the biomes of two runs;
   `--pairs N` (12) sets the pairs listed. Two runs of one model give the noise floor; a
   run against the file of `observed` gives its score.
+- `.venv/bin/python -I scripts/build_peel_koppen.py --cells A.csv --out FILE`: Peel et
+  al.'s (2007) own Köppen map on the terrain cells that the `land_climate.csv` files given
+  by `--cells` name (the option may be repeated), as a table `koppen_agreement.py` reads.
+  `--raster DIR` names the supplement's grid (default under `docs/sources/M3/`). It prints
+  the check of its reader, the map's land shares beside the paper's, and how much of the
+  cells' area their classes hold.
 - `.venv/bin/python -I scripts/earth_chain.py run --params FILE --out DIR`: the
   refit-and-check sequence as one command, ending in `DIR/report.txt`. Exit status 3 means
   a fit ended within 2% of a bound, 1 a failed run, 2 an `--out` that already holds a
@@ -1005,4 +1011,11 @@ fms-climate run --terrain-frequency 32 --climate-frequency 16 \
 fms-climate observed
 python3 -I scripts/koppen_agreement.py output/climate/land_climate.csv \
     output/observed/land_climate.csv
+
+# The same run against Peel et al.'s own map (the paper's supplement, unpacked under
+# docs/sources/M3/)
+.venv/bin/python -I scripts/build_peel_koppen.py --cells output/climate/land_climate.csv \
+    --out output/peel/land_climate.csv
+python3 -I scripts/koppen_agreement.py output/climate/land_climate.csv \
+    output/peel/land_climate.csv
 ```

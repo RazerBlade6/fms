@@ -263,8 +263,9 @@ These are currently only for the `fms-climate` module.
   11, 1633–1644.
   [doi:10.5194/hess-11-1633-2007](https://doi.org/10.5194/hess-11-1633-2007)
   — the Köppen–Geiger criteria (its Table 1), with its worked example and its land shares
-  as checks of the classifier (M3). Its own map, the Earth map to score against, is not
-  held.
+  as checks of the classifier (M3). Its own map at 0.1°, from the paper's supplement, is
+  the second Earth map a run is scored against (`scripts/build_peel_koppen.py`); the map
+  is not in the repository.
 - **Prentice, I. C., Cramer, W., Harrison, S. P., Leemans, R., Monserud, R. A. &
   Solomon, A. M. (1992).** A global biome model based on plant physiology and dominance,
   soil properties and climate. _J. Biogeogr._ 19(2), 117.

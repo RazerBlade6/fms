@@ -19,10 +19,13 @@ week. Fault 20._
 - **Score.** The model's Köppen classes match ERA5's on 44 to 46% of the land with the
   ocean coupled and 48 to 50% with the sea prescribed; the first letter on 75 to 77% and
   79 to 80%. The climate grid's ceiling is 90% and 96% (ERA5 through the same grid).
+- **Against Peel et al.'s own map** the same runs score 40 to 41% coupled and 41 to 42%
+  prescribed; the first letter 68 to 70% and 73%. ERA5 through the same grid scores 70%
+  and 87% there, which is what a faultless model would get (O-105).
 - **Arid land.** The arid group covers 11% of the land coupled and 14% prescribed, where
-  ERA5 has 26%. The Sahara is 56% desert, 33% steppe and 11% savanna (all desert in ERA5),
-  on 0.8 to 1.1 mm/day of rain against 0.09. The Sahel is 78% savanna on 2.3 to 3.0 mm/day
-  against 1.1.
+  ERA5 has 26.5% and Peel et al.'s map 30%. The Sahara is 56% desert, 33% steppe and 11%
+  savanna (all desert in ERA5), on 0.8 to 1.1 mm/day of rain against 0.09. The Sahel is
+  78% savanna on 2.3 to 3.0 mm/day against 1.1.
 - **Inner Australia** is temperate (Cfa, Cwa, Csa) where desert is observed: 2.3 mm/day
   against 0.76.
 - **The excess is the summer's.** The Sahara gets about 3 mm/day in the two months after
@@ -54,7 +57,8 @@ _Open; measured at step 3. Which run is Earth's reference for M3 is not decided.
   (faults 1 and 7).
 - In Köppen classes the prescribed sea scores about four points more against ERA5 (48 to
   50% against 44 to 46%), which is about twice the scatter between two three-year windows
-  of one run. The two runs agree with each other on 57 to 59% of the land, 86 to 87% by
+  of one run. Against Peel et al.'s map it gains one point by class and four by first
+  letter. The two runs agree with each other on 57 to 59% of the land, 86 to 87% by
   first letter.
 - An imagined world can only run coupled. Agreement measured on the prescribed-sea run
   flatters what such a world gets.
@@ -74,7 +78,8 @@ _Open; measured at steps 2.3 and 3. The window's default (two years) is not deci
   biome, on the turned Earth as on Earth.
 - The score against ERA5 rises with the window: 37% of the land at one year, 44% at
   three, 46 to 47% at fifteen and thirty. The first letter's score does not move (75 to
-  76%).
+  76%). Against Peel et al.'s map the same: 34%, 39%, and 40 to 41%, the first letter 70%
+  throughout.
 - So a default run's class map is good to its first letter. Its full classes need about
   fifteen years of normals, which a default run does not hold, and a change in the score
   under about two points is not a gain.
@@ -96,7 +101,9 @@ _Watching; measured at step 3.3 on ERA5._
   letter. The loss is inside the cold group: the model's months give two points more Dfb
   and 2.4 fewer Dfc, through the count of months above 10 °C.
 - The model is scored against ERA5 classified by the model's months, so this is not
-  charged to it. Against a calendar-month map such as Peel et al.'s it is.
+  charged to it. Against Peel et al.'s map, which is of calendar months, it is: ERA5 by
+  calendar months matches that map on 72.2% of the land and by the model's months on
+  70.1% (the first letter on 87% either way).
 - On an eccentric orbit equal slices of time are not equal slices of season: months 1 to
   6 are not the half-year between the equinoxes.
 
@@ -362,15 +369,26 @@ _Open; built at step 4. The list and the limits wait for the user and for the pa
 
 ### O-105: Reference data and its licences
 
-_Open; steps 3 and 7._
+_Open for steps 5 to 7; the Köppen map measured at step 3.4._
 
 - `reference/earth/` holds committed tables derived from data. A Köppen map, river
   discharges or lake areas go there only if the licence allows redistribution. Otherwise
   they stay in `data/` behind a fetch script.
-- Candidates, licences unchecked: Peel et al. 2007 and Beck et al. 2018 (Köppen maps), Dai
-  & Trenberth 2002 (river discharge), HydroLAKES.
-- Two reference Köppen maps differ from each other. Their agreement with each other is the
-  ceiling for the model's.
+- Peel et al.'s map is held with the paper under `docs/sources/M3/`, outside the
+  repository: the paper names "a Creative Commons License" without its terms. Only scores
+  and shares derived from it are written down.
+- Candidates, licences unchecked: Beck et al. 2018 (a Köppen map), Dai & Trenberth 2002
+  (river discharge), HydroLAKES.
+- **Two reference maps differ.** ERA5's classes of 1991 to 2020 and Peel et al.'s map of
+  station records agree on 72% of the land by class and 87% by first letter, on the
+  terrain grid and by calendar months. Brought through the climate grid by the model's
+  months, ERA5 scores 70% and 87% at 10,242 cells and 68% and 86% at 2,562. That is the
+  ceiling of a run's score against Peel et al.'s map.
+- They differ in the mountains (the Andes, the Rockies, Tibet and Central Asia), on
+  Africa's plateaus (Aw in ERA5, Cwa in Peel et al.), in eastern Siberia (Dfc against
+  Dfd) and at the deserts' margins. ERA5 has 26.6% arid land on the land both hold, where
+  Peel et al. have 30.1%.
+- The terrain grid is no limit here: one class per cell holds 96% of the 0.1° map's area.
 
 ### O-106: The time-boxed week can reopen the tuning loop
 
