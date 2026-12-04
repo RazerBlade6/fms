@@ -1,11 +1,13 @@
-//! `fms-climate run --climate-temperature 2m` (M3 step 9), run as the real
-//! binary on the smallest world with a continent (162 cells, a 20-day year
-//! of 480 steps): the run is the run without it bit for bit, its normals
-//! gain the land's 2 m temperature, which the terrain-grid climate reads;
-//! the summary says so and gives the 2 m temperature's gap from the skin;
-//! a run split in two legs continues it bit for bit, on any thread count;
+//! `fms-climate run --climate-temperature 2m` (M3 step 9, the default since
+//! 2026-12-04), run as the real binary on the smallest world with a
+//! continent (162 cells, a 20-day year of 480 steps): the run is the run
+//! with `--climate-temperature surface-air` bit for bit, its normals gain
+//! the land's 2 m temperature, which the terrain-grid climate reads; the
+//! summary says so and gives the 2 m temperature's gap from the skin; a run
+//! split in two legs continues it bit for bit, on any thread count;
 //! changing the temperature between legs follows the normals' rule for
-//! changed fields; and the terrain-grid climate it gives is pinned.
+//! changed fields; a run with neither option is the `2m` run; and the
+//! terrain-grid climate of each reading is pinned.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -68,6 +70,9 @@ const SMALL: [&str; 20] = [
 ];
 
 const TWO_METRES: [&str; 2] = ["--climate-temperature", "2m"];
+
+/// The surface air's reading, which is not the default.
+const SURFACE_AIR: [&str; 2] = ["--climate-temperature", "surface-air"];
 
 /// `fms-climate run` on the small world with `args`, its output in `out`,
 /// which must succeed; returns its standard error.
@@ -183,30 +188,29 @@ fn with_the_2m_temperature_the_run_is_the_same_and_its_climate_reads_it() {
     let save = |name: &str| ["--save-restart".to_owned(), arg(&file(name)).to_owned()];
     let leg = |years: &str, two: bool, name: &str| {
         let mut a = args(&[&["--years", years]]);
-        if two {
-            a.extend(args(&[&TWO_METRES]));
-        }
+        a.extend(args(&[if two { &TWO_METRES } else { &SURFACE_AIR }]));
         a.extend(save(name));
         (dir.join(name), a)
     };
     // Two and a half years without and with; with on four threads (one by
-    // default on this grid); and each one's first leg, to step 504, in
-    // the middle of month 13.
+    // default on this grid); each one's first leg, to step 504, in the
+    // middle of month 13; and two and a half years with neither option.
     let mut four = leg("2.5", true, "four");
     four.1.extend(args(&[&["--threads", "4"]]));
+    let mut default = args(&[&["--years", "2.5"]]);
+    default.extend(save("default"));
     run_all(&[
         leg("2.5", false, "off"),
         leg("2.5", true, "on"),
         four,
         leg("1.05", true, "on-1"),
         leg("1.05", false, "off-1"),
+        (dir.join("default"), default),
     ]);
     // Second legs: with from with, with from without, without from with.
     let second = |from: &str, two: bool, name: &str| {
         let mut a = args(&[&["--years", "1.45", "--restart", arg(&file(from))]]);
-        if two {
-            a.extend(args(&[&TWO_METRES]));
-        }
+        a.extend(args(&[if two { &TWO_METRES } else { &SURFACE_AIR }]));
         a.extend(save(name));
         (dir.join(name), a)
     };
@@ -312,6 +316,11 @@ fn with_the_2m_temperature_the_run_is_the_same_and_its_climate_reads_it() {
         &climate("on-off", "monthly_normals.csv"),
     );
 
+    // With neither option, the run is the `2m` run: the default.
+    for name in ["monthly_normals.csv", "land_climate.csv"] {
+        assert_same(&climate("on", name), &climate("default", name));
+    }
+
     // The pinned terrain-grid climate of the two-and-a-half-year run with
     // the 2 m temperature (`--terrain-frequency 8 --year-days 20
     // --climate-frequency 4 --ocean-jumps 0 --continent --normal-years 2
@@ -322,4 +331,15 @@ fn with_the_2m_temperature_the_run_is_the_same_and_its_climate_reads_it() {
     const PINNED: u64 = 0xe567_23cc_271e_6362;
     let hash = fnv1a(&read(&climate("on", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
+    // And of the same run with `--climate-temperature surface-air`, the
+    // default before 2026-12-04: the pin `normals.rs` held for the run's
+    // terrain-grid climate from M3 steps 1.3, 3.2 and 4.2, as re-taken on
+    // 2026-12-03, moved here. Re-pinned only when the model's physics, the
+    // downscaling, the biome rule or the terrain cells' parents change.
+    const PINNED_SURFACE_AIR: u64 = 0x765e_466a_07df_29bc;
+    let hash = fnv1a(&read(&climate("off", "land_climate.csv")));
+    assert_eq!(
+        hash, PINNED_SURFACE_AIR,
+        "the surface air's land_climate.csv hashes to {hash:#018x}"
+    );
 }

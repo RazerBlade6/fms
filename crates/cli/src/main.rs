@@ -1073,7 +1073,7 @@ mod tests {
     }
 
     #[test]
-    fn the_climate_temperature_parses_on_run_and_defaults_to_the_surface_air() {
+    fn the_climate_temperature_parses_on_run_and_defaults_to_the_2m_air() {
         let parsed = |value: Option<&str>| {
             let mut argv = vec!["fms-climate", "run"];
             argv.extend(
@@ -1087,7 +1087,7 @@ mod tests {
                 _ => panic!("not run"),
             })
         };
-        assert!(!parsed(None).unwrap());
+        assert!(parsed(None).unwrap());
         assert!(!parsed(Some("surface-air")).unwrap());
         assert!(parsed(Some("2m")).unwrap());
         for other in ["2", "skin", "2M", ""] {

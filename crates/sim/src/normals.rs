@@ -36,9 +36,9 @@
 //!
 //! A run may keep normals of further fields after [`NORMAL_FIELDS`]
 //! ([`RunNormals::with_extra`]), each sampled as the first are from the
-//! field of its name: with `fms-climate run --climate-temperature 2m`, the
-//! land's 2 m air temperature ([`TEMPERATURE_2M`]), which the terrain-grid
-//! climate then reads.
+//! field of its name: by default in `fms-climate run` (its
+//! `--climate-temperature 2m`), the land's 2 m air temperature
+//! ([`TEMPERATURE_2M`]), which the terrain-grid climate then reads.
 
 use fms_atmos::CellField;
 use fms_climatology::monthly::{MonthlyNormals, Restored};
@@ -71,8 +71,9 @@ pub const RUNOFF_TOTAL: &str = "land.runoff_total";
 
 /// The normal of the 2 m air temperature over the land (K; the climate
 /// cell's where it has no land), from the physics' cell field of that name:
-/// kept on request ([`RunNormals::with_extra`]) for the terrain-grid climate
-/// to read in place of the surface air's ([`terrain_climate::TEMPERATURE`]).
+/// kept as a further normal ([`RunNormals::with_extra`], as `fms-climate run`
+/// does by default) for the terrain-grid climate to read in place of the
+/// surface air's ([`terrain_climate::TEMPERATURE`]).
 pub const TEMPERATURE_2M: &str = "land.temperature_2m";
 
 /// The normal of open water's evaporation at the land: what open water with

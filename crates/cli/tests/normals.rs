@@ -304,14 +304,16 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
         "{first}"
     );
     // Three years held of every month, or one; no runoff and no open water
-    // at the land without land.
+    // at the land without land; and the 2 m temperature's column, which the
+    // terrain-grid climate reads by default.
     for (window, years) in [("5", "3"), ("1", "1")] {
         let csv = text(&normals_csv(&dir.join(&unsplit(window))));
         let mut lines = csv.lines();
         assert_eq!(
             lines.next().unwrap(),
             "month,cell,years,atm.surface_air_temperature,atm.precipitation,atm.snowfall,\
-             atm.evaporation,land.soil_water,land.snow,land.runoff,land.open_water_evaporation"
+             atm.evaporation,land.soil_water,land.snow,land.runoff,land.open_water_evaporation,\
+             land.temperature_2m"
         );
         let rows: Vec<&str> = lines.collect();
         assert_eq!(rows.len(), 12 * 162);
@@ -384,8 +386,9 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     // five years (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --years 3 --normal-years 5`), taken when the normals
     // were built (M3 step 2.2). Re-pinned only when the model's physics
-    // changes. The runoff's column and open water's came after (M3 steps 5.3
-    // and 6.1): the hash is of the file without them, the six fields'
+    // changes. The runoff's column, open water's and the 2 m temperature's
+    // came after (M3 steps 5.3, 6.1 and 9, the last kept by default since
+    // 2026-12-04): the hash is of the file without them, the six fields'
     // columns as they were.
     const PINNED: u64 = 0x4604_e42e_342c_202f;
     let six = leading(&text(&normals_csv(&dir.join(&unsplit("5")))), 6);
@@ -659,7 +662,7 @@ fn the_run_writes_its_terrain_climate() {
     assert_eq!(sea.lines().count(), 1, "{sea}");
     let summary = text(&climate("sea", "summary.txt"));
     assert!(
-        summary.contains("Land surface air temperature: no land")
+        summary.contains("Land 2 m air temperature: no land")
             && summary.contains("Köppen classes and biomes: no land"),
         "{summary}"
     );
@@ -676,11 +679,14 @@ fn the_run_writes_its_terrain_climate() {
     // land (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --continent --years 2.5`, the default window of two
     // years), taken when the run first wrote the table with its biome
-    // columns (M3 steps 1.3, 3.2 and 4.2), and re-taken when `TwoLevelMap`
-    // began to break parent ties by position (2026-12-03). Re-pinned only
-    // when the model's physics, the downscaling, the biome rule or the
+    // columns (M3 steps 1.3, 3.2 and 4.2), re-taken when `TwoLevelMap`
+    // began to break parent ties by position (2026-12-03), and re-taken when
+    // the terrain-grid climate came to read the 2 m air temperature by
+    // default (2026-12-04; the surface air's reading is pinned in
+    // `temperature_2m.rs`). Re-pinned only when the model's physics, the 2 m
+    // temperature's diagnosis, the downscaling, the biome rule or the
     // terrain cells' parents change.
-    const PINNED: u64 = 0x765e_466a_07df_29bc;
+    const PINNED: u64 = 0xe567_23cc_271e_6362;
     let hash = fnv1a(&read(&climate("unsplit", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
 }
@@ -891,18 +897,20 @@ fn split_runs_with_land_give_the_unsplit_runoff_normals() {
     // (`--terrain-frequency 8 --year-days 20 --climate-frequency 4
     // --ocean-jumps 0 --continent --normal-years 1 --years 3`), the first
     // seven fields, taken when the runoff's normal was built (M3 step 5.3);
-    // and all eight, taken when open water's was (M3 step 6.1). Re-pinned
-    // only when the model's physics changes.
+    // and all nine, with open water's (M3 step 6.1) and the 2 m
+    // temperature's, taken when the run came to keep the 2 m temperature's
+    // normal by default (2026-12-04). Re-pinned only when the model's physics
+    // or the 2 m temperature's diagnosis changes.
     const PINNED: u64 = 0x7346_2ba5_6508_ebd6;
     let hash = fnv1a(leading(&csv, 7).as_bytes());
     assert_eq!(
         hash, PINNED,
         "monthly_normals.csv's first seven fields hash to {hash:#018x}"
     );
-    const PINNED_EIGHT: u64 = 0x3ed0_ea35_aedb_dedc;
+    const PINNED_NINE: u64 = 0x284a_8a7b_e3a7_2b35;
     let hash = fnv1a(csv.as_bytes());
     assert_eq!(
-        hash, PINNED_EIGHT,
+        hash, PINNED_NINE,
         "monthly_normals.csv hashes to {hash:#018x}"
     );
 }

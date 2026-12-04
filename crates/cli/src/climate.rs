@@ -12,10 +12,11 @@
 //! ([`fms_sim::lakes`], [`crate::rivers`]; with `--no-lakes` every hollow is
 //! taken as full and overflowing), and the basins' map and the lakes' table
 //! ([`crate::lakes`]; the table not with `--no-lakes`). The terrain-grid
-//! climate reads the normals' surface air temperature, or with
-//! `--climate-temperature 2m` the land's 2 m air temperature, which the
+//! climate reads by default the land's 2 m air temperature, which the
 //! physics then diagnoses for the maps alone
-//! ([`ColumnPhysics::with_temperature_2m`]). Every step it
+//! ([`ColumnPhysics::with_temperature_2m`]), or with
+//! `--climate-temperature surface-air` the normals' surface air
+//! temperature. Every step it
 //! watches the inversions over the bottom layer ([`crate::inversions`]). On
 //! request, the sea temperatures
 //! are prescribed (`--fixed-sea-temperature`), the run is checked for a
@@ -338,15 +339,16 @@ pub struct ClimateArgs {
     all_images: bool,
     /// The temperature the climate on the terrain grid reads from the
     /// monthly normals (and with it the Köppen classes, the biomes,
-    /// `climate.temperature.png` and `land_climate.csv`): `surface-air`, the
-    /// bottom layer's air brought down to the surface, or `2m`, the air 2 m
-    /// above the land, diagnosed on every surface-flux step from each tile's
-    /// skin and the surface air along the surface layer's profile (Geleyn
-    /// 1988), which changes nothing in the run. With `2m` the normals keep
-    /// `land.temperature_2m` too, `--all-images` draws
-    /// `atm.temperature_2m.png`, and the summary gives the 2 m temperature
-    /// less the skin temperature over the land, the sea and the ice sheets.
-    #[arg(long, value_enum, value_name = "TEMPERATURE", default_value_t = ClimateTemperature::SurfaceAir)]
+    /// `climate.temperature.png` and `land_climate.csv`): `2m` (the
+    /// default), the air 2 m above the land, diagnosed on every surface-flux
+    /// step from each tile's skin and the surface air along the surface
+    /// layer's profile (Geleyn 1988), which changes nothing in the run; or
+    /// `surface-air`, the bottom layer's air brought down to the surface.
+    /// With `2m` the normals keep `land.temperature_2m` too, `--all-images`
+    /// draws `atm.temperature_2m.png`, and the summary gives the 2 m
+    /// temperature less the skin temperature over the land, the sea and the
+    /// ice sheets.
+    #[arg(long, value_enum, value_name = "TEMPERATURE", default_value_t = ClimateTemperature::TwoMetres)]
     climate_temperature: ClimateTemperature,
     #[command(flatten)]
     dynamics: DynamicsArgs,
@@ -425,7 +427,7 @@ fn preset(currents: bool) -> (OceanSpinUp, f64) {
 
 impl ClimateArgs {
     /// Whether the terrain-grid climate reads the 2 m air temperature
-    /// (`--climate-temperature 2m`).
+    /// (`--climate-temperature 2m`, the default).
     pub(crate) fn reads_2m_temperature(&self) -> bool {
         self.climate_temperature == ClimateTemperature::TwoMetres
     }
