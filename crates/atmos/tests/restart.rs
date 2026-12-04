@@ -49,6 +49,13 @@ fn coarse_mesh() -> &'static Mesh {
     mesh_of(&M, 8)
 }
 
+/// 10,242 cells: enough for the column physics' per-cell loops to be split
+/// between threads.
+fn split_mesh() -> &'static Mesh {
+    static M: OnceLock<Mesh> = OnceLock::new();
+    mesh_of(&M, 32)
+}
+
 fn model_on(mesh: &'static Mesh, mountain: bool, levels: Levels) -> LayeredModel<'static> {
     let (m, g) = mesh;
     let phi_s = if mountain {
@@ -435,6 +442,8 @@ fn ridge(p: DVec3) -> (f64, f64) {
 /// again.
 #[derive(Clone, Copy)]
 struct World {
+    /// The mesh, [`coarse_mesh`] by default.
+    mesh: fn() -> &'static Mesh,
     planet: fn() -> &'static Planet,
     params: PhysicsParams,
     land: fn(DVec3) -> f64,
@@ -457,6 +466,7 @@ impl World {
     /// An aquaplanet over the default ocean, with currents and ice.
     fn aquaplanet() -> Self {
         Self {
+            mesh: coarse_mesh,
             planet: earth,
             params: PhysicsParams::default(),
             land: sea,
@@ -470,7 +480,7 @@ impl World {
     }
 
     fn build(&self) -> Stepper {
-        let (m, g) = coarse_mesh();
+        let (m, g) = (self.mesh)();
         let planet = (self.planet)();
         let centers = m.cell_centers();
         let model = LayeredModel::new(
@@ -843,6 +853,126 @@ fn a_file_without_the_runoff_per_cell_loads_with_zeros() {
                 );
             }
         }
+    }
+}
+
+/// Each cell's water since the start: its cell field and its restart
+/// array.
+const WATER_TOTALS: [(&str, &str); 3] = [
+    ("atm.precipitation_total", "physics.precipitation_cells"),
+    ("atm.snowfall_total", "physics.snowfall_cells"),
+    ("atm.evaporation_total", "physics.evaporation_cells"),
+];
+
+/// The continent with a ridge under a 20-day year, its start warmer at the
+/// equator: rain, snow on the cold land, and dew.
+fn wet_world() -> World {
+    World {
+        planet: short_year,
+        land: continent,
+        relief: ridge,
+        sea_level: Some(282.0),
+        ..World::aquaplanet()
+    }
+}
+
+#[test]
+fn the_water_per_cell_resumes_bit_for_bit() {
+    // Saved after ten days and a step, resumed to eleven days: every array
+    // and cell field ends as the straight run's (`resume_coupled`). The
+    // file's arrays are the saved run's fields bit for bit, and so are the
+    // straight run's at its end; each had begun before the save.
+    let world = wet_world();
+    let per_day = (DAY / world.build().dt()).round() as u64;
+    let run = resume_coupled(|| world.build(), 10 * per_day + 1, 11 * per_day);
+    let at_end = run.straight.save_restart();
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for (name, stored) in WATER_TOTALS {
+        let saved = field(&run.saved_fields, name);
+        assert!(bits(saved) == bits(array(&run.file, stored)), "{name}");
+        assert!(
+            bits(field(&fields(&run.straight), name)) == bits(array(&at_end, stored)),
+            "{name} at the end"
+        );
+        assert!(saved.iter().any(|&w| w > 0.0), "no {name} before the save");
+    }
+}
+
+#[test]
+fn a_file_without_the_water_per_cell_loads_with_zeros() {
+    // A file saved before the physics kept each cell's precipitation,
+    // snowfall and evaporation: it loads with no note, each total since the
+    // start zero in every cell, and the run goes on bit for bit; only those
+    // arrays differ at the end. Counted from zero at the load, a total is
+    // the straight run's less what it held before, to the rounding of the
+    // two sums (of ten days' steps and a day's, within 1e-12 of the larger,
+    // as the runoff's in the test above).
+    let world = wet_world();
+    let per_day = (DAY / world.build().dt()).round() as u64;
+    let (saved_at, steps) = (10 * per_day + 1, 11 * per_day);
+    let mut a = world.build();
+    run_to(&mut a, steps);
+    let mut b = world.build();
+    run_to(&mut b, saved_at);
+    let saved = through_bytes(&b.save_restart());
+    let stripped: Vec<&str> = WATER_TOTALS.iter().map(|(_, s)| *s).collect();
+    let without =
+        |r: &Restart| edited(r, |name, v| (!stripped.contains(&name)).then(|| v.to_vec()));
+    let mut c = world.build();
+    let notes = c.load_restart(&without(&saved)).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    for (name, _) in WATER_TOTALS {
+        assert!(field(&fields(&c), name).iter().all(|&w| w == 0.0), "{name}");
+    }
+    run_to(&mut c, steps);
+    assert_identical(&without(&a.save_restart()), &without(&c.save_restart()));
+    assert_eq!(budget_bits(&a), budget_bits(&c));
+    for (name, _) in WATER_TOTALS {
+        let before = field(&fields(&b), name).to_vec();
+        assert!(
+            before.iter().any(|&w| w != 0.0),
+            "no {name} before the save"
+        );
+        let (ra, rc) = (
+            field(&fields(&a), name).to_vec(),
+            field(&fields(&c), name).to_vec(),
+        );
+        for ((c, a), b) in rc.iter().zip(&ra).zip(&before) {
+            assert!(
+                (c + b - a).abs() <= 1e-12 * a.abs().max(b.abs()),
+                "{name}: {c} + {b} vs {a}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_water_per_cell_is_the_same_on_one_thread_and_four() {
+    // On 10,242 cells, where the per-cell loop that sums it is split
+    // between threads: a few steps on one thread and on four end with the
+    // same restart file, byte for byte, and the same fields.
+    let world = World {
+        mesh: split_mesh,
+        ..wet_world()
+    };
+    let pool = |n| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build()
+            .unwrap()
+    };
+    let run = || {
+        let mut si = world.build();
+        run_to(&mut si, 4);
+        (si.save_restart().to_bytes(), fields(&si))
+    };
+    let (one, four) = (pool(1).install(run), pool(4).install(run));
+    assert!(one.0 == four.0, "the restarts differ");
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for (name, _) in WATER_TOTALS {
+        let (a, b) = (field(&one.1, name), field(&four.1, name));
+        assert!(bits(a) == bits(b), "{name}");
+        assert!(a.iter().any(|&w| w != 0.0), "no {name}");
     }
 }
 

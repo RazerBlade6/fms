@@ -408,6 +408,102 @@ fn the_runoff_per_cell_adds_up_to_the_budgets_runoff() {
 }
 
 #[test]
+fn the_cells_precipitation_and_evaporation_add_up_to_the_budgets() {
+    // Each cell's precipitation and evaporation since the start (per unit
+    // area of the whole cell), summed over the planet's area, is the
+    // budget's own sum of them, after every step of 30 days over the
+    // continent and the sea, and so over any span of steps: the change of
+    // the cells' sum from step 6 to the end is the budget's change. Both
+    // sides add the same products of area, step and rate, the cells' per
+    // cell over the steps and then over the cells, the budget's over the
+    // cells and then over the steps: they differ by the rounding of the two
+    // orders of summation alone, at most about (steps + cells) × 1.1e-16 of
+    // the sum (here 629 steps and 642 cells, 1.4e-13), which 1e-12 bounds
+    // (the runoff's own test's bound; evaporation's dew, of the other sign,
+    // is too small a share to matter). The
+    // snowfall has no term of its own in the budget: in every cell it is
+    // never negative and never more than the precipitation.
+    let days = 30.0;
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    let names = [
+        "atm.precipitation_total",
+        "atm.evaporation_total",
+        "atm.snowfall_total",
+    ];
+    let mut at_six = None;
+    let mut last = None;
+    let mut checked = 0;
+    run_with(
+        8,
+        days,
+        levels,
+        continent_fraction,
+        FLAT,
+        |si, geometry, _| {
+            let forcing = si.model().forcing().unwrap();
+            let fields = forcing.cell_fields();
+            let total = |name: &str| {
+                &fields
+                    .iter()
+                    .find(|f| f.name == name)
+                    .unwrap_or_else(|| panic!("the physics reports {name} per cell"))
+                    .values
+            };
+            let over_cells = |name: &str| -> f64 {
+                total(name)
+                    .iter()
+                    .zip(&geometry.cell_areas)
+                    .map(|(r, a)| r * a * RADIUS * RADIUS)
+                    .sum()
+            };
+            let budget = forcing.budget().unwrap();
+            let sums = [
+                (over_cells(names[0]), budget.precipitated),
+                (over_cells(names[1]), budget.evaporated),
+            ];
+            for ((cells, budget), name) in sums.iter().zip(names) {
+                assert!(
+                    (cells - budget).abs() <= 1e-12 * budget.abs(),
+                    "step {}: {name}: the cells' {cells:e} kg, the budget's {budget:e} kg",
+                    si.steps()
+                );
+            }
+            let (precipitation, snowfall) = (total(names[0]), total(names[2]));
+            for (s, p) in snowfall.iter().zip(precipitation) {
+                assert!(
+                    (0.0..=*p).contains(s),
+                    "step {}: snowfall {s} kg/m², precipitation {p}",
+                    si.steps()
+                );
+            }
+            if si.steps() == 6 {
+                at_six = Some(sums);
+            }
+            last = Some((sums, snowfall.iter().any(|&s| s > 0.0)));
+            checked += 1;
+        },
+    );
+    let (sums, snowed) = last.unwrap();
+    let six = at_six.unwrap();
+    for (((cells, budget), (cells_six, budget_six)), name) in sums.iter().zip(six).zip(names) {
+        let (cells, budget) = (cells - cells_six, budget - budget_six);
+        eprintln!(
+            "{name} after step 6 to day {days}: {cells:.9e} kg from the cells, {budget:.9e} kg in \
+             the budget, ratio - 1 {:.2e}",
+            cells / budget - 1.0
+        );
+        assert!(budget > 0.0, "no {name}");
+        assert!(
+            (cells - budget).abs() <= 1e-12 * budget,
+            "{name} after step 6: the cells' {cells:e} kg, the budget's {budget:e} kg"
+        );
+    }
+    eprintln!("checked after each of {checked} steps");
+    assert!(snowed, "no snow fell");
+    assert!(checked > 6);
+}
+
+#[test]
 fn an_ocean_jump_moves_the_sea_and_stays_out_of_the_energy_budget() {
     let (planet, _) = Planet::new(PlanetParams {
         year_days: 20.0,

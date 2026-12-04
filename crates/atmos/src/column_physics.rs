@@ -124,6 +124,12 @@
 //! - `physics.runoff_cells` (`n`): the runoff from each cell's land since
 //!   the run's start, per unit area of the whole cell (kg m⁻²); a file
 //!   without it loads with zeros;
+//! - `physics.precipitation_cells`, `physics.snowfall_cells` and
+//!   `physics.evaporation_cells` (`n` each): each cell's precipitation
+//!   (rain and snow), snowfall and evaporation (the mean over its tiles)
+//!   since the run's start, per unit area of the whole cell (kg m⁻²), summed
+//!   from the very terms of the water budget; a file without one loads it
+//!   with zeros;
 //! - `physics.open_water_rate` and `physics.open_water_cells` (`n` each):
 //!   the evaporation of open water at each cell with land, held from the
 //!   last surface fluxes (kg m⁻² s⁻¹), and since the run's start (kg m⁻²),
@@ -846,6 +852,18 @@ const ABSORBED: usize = 2;
 const OUTGOING: usize = 3;
 const EVAPORATED: usize = 4;
 const PRECIPITATED: usize = 5;
+
+/// One cell's totals since the run's start that
+/// [`ColumnPhysics::advance`] adds each step's water to (kg m⁻²): the
+/// land's runoff and open water's evaporation, and the cell's
+/// precipitation, snowfall and evaporation.
+struct Totals<'t> {
+    runoff: &'t mut f64,
+    open_water: &'t mut f64,
+    precipitation: &'t mut f64,
+    snowfall: &'t mut f64,
+    evaporation: &'t mut f64,
+}
 
 /// Black-body emission (W m⁻²) at temperature `t`.
 fn black_body(t: f64) -> f64 {
@@ -1635,6 +1653,15 @@ pub struct ColumnPhysics<'a> {
     /// the land fraction. Published, saved and loaded; the physics never
     /// reads it.
     runoff_cells: Vec<f64>,
+    /// Each cell's water since the run's start, per unit area of the whole
+    /// cell (kg m⁻²), every step's rate times the step, from the very
+    /// quantities the budget's terms are made of: precipitation (rain and
+    /// snow, as [`PRECIPITATED`]'s), snowfall, and evaporation (the mean
+    /// over the tiles, as [`EVAPORATED`]'s). Like `runoff_cells`, published,
+    /// saved and loaded, and read by nothing in the physics.
+    precipitation_cells: Vec<f64>,
+    snowfall_cells: Vec<f64>,
+    evaporation_cells: Vec<f64>,
     /// The evaporation of open water with no heat store at each cell with
     /// land (kg m⁻² s⁻¹ per unit area of open water; 0 where the cell has
     /// none), from the last surface fluxes ([`open_water`]): held with them.
@@ -1806,6 +1833,9 @@ impl<'a> ColumnPhysics<'a> {
             snow: vec![0.0; n],
             cover_age: vec![0.0; n],
             runoff_cells: vec![0.0; n],
+            precipitation_cells: vec![0.0; n],
+            snowfall_cells: vec![0.0; n],
+            evaporation_cells: vec![0.0; n],
             open_water_rate: vec![0.0; n],
             open_water_cells: vec![0.0; n],
             screen: false,
@@ -3037,9 +3067,10 @@ impl Forcing for ColumnPhysics<'_> {
         }
         // Per cell, side by side on a grid whose loops are split: the land's
         // snow, cover, soil, and runoff and open water's evaporation since
-        // the start, and the cell's terms
-        // of the budgets (zero where it has none), which are then added up
-        // in order, as one pass over the cells would.
+        // the start; the cell's precipitation, snowfall and evaporation since
+        // the start; and the cell's terms of the budgets (zero where it has
+        // none), which are then added up in order, as one pass over the cells
+        // would.
         let (ocean, land_params) = (&self.ocean, &self.params.land);
         let open_water_rate = &self.open_water_rate;
         let cell = |i: usize,
@@ -3047,7 +3078,14 @@ impl Forcing for ColumnPhysics<'_> {
                     cover_age: &mut f64,
                     soil_temperature: &mut f64,
                     soil_water: &mut f64,
-                    (runoff_total, open_water_total): (&mut f64, &mut f64)| {
+                    totals: Totals| {
+            let Totals {
+                runoff: runoff_total,
+                open_water: open_water_total,
+                precipitation: precipitation_total,
+                snowfall: snowfall_total,
+                evaporation: evaporation_total,
+            } = totals;
             let a = areas[i];
             let (f, falling) = (land[i], moist[i].rain + moist[i].snow);
             let mut terms = [0.0; BUDGET_TERMS];
@@ -3089,14 +3127,26 @@ impl Forcing for ColumnPhysics<'_> {
             }
             terms[ABSORBED] = a * radiation[i].absorbed;
             terms[OUTGOING] = a * radiation[i].outgoing;
-            terms[EVAPORATED] = a * surface[i].evaporation;
-            terms[PRECIPITATED] = a * (moist[i].rain + moist[i].snow);
+            // The cell's totals since the start, from the very rates these
+            // two terms are made of.
+            let (evaporation, precipitation) =
+                (surface[i].evaporation, moist[i].rain + moist[i].snow);
+            terms[EVAPORATED] = a * evaporation;
+            terms[PRECIPITATED] = a * precipitation;
+            *precipitation_total += dt * precipitation;
+            *snowfall_total += dt * moist[i].snow;
+            *evaporation_total += dt * evaporation;
             terms
         };
         let terms = &mut self.budget_terms;
         let (snow, cover_age) = (&mut self.snow, &mut self.cover_age);
         let (soil_temperature, soil_water) = (&mut self.soil_temperature, &mut self.soil_water);
         let (runoff_cells, open_water_cells) = (&mut self.runoff_cells, &mut self.open_water_cells);
+        let (precipitation_cells, snowfall_cells, evaporation_cells) = (
+            &mut self.precipitation_cells,
+            &mut self.snowfall_cells,
+            &mut self.evaporation_cells,
+        );
         if splits(terms.len()) {
             (
                 terms.par_iter_mut(),
@@ -3106,22 +3156,39 @@ impl Forcing for ColumnPhysics<'_> {
                 soil_water.par_iter_mut(),
                 runoff_cells.par_iter_mut(),
                 open_water_cells.par_iter_mut(),
+                precipitation_cells.par_iter_mut(),
+                snowfall_cells.par_iter_mut(),
+                evaporation_cells.par_iter_mut(),
             )
                 .into_par_iter()
                 .with_min_len(SPLIT_CHUNK)
                 .enumerate()
-                .for_each(|(i, (terms, snow, age, t, w, r, o))| {
-                    *terms = cell(i, snow, age, t, w, (r, o));
+                .for_each(|(i, (terms, snow, age, t, w, r, o, p, s, e))| {
+                    let totals = Totals {
+                        runoff: r,
+                        open_water: o,
+                        precipitation: p,
+                        snowfall: s,
+                        evaporation: e,
+                    };
+                    *terms = cell(i, snow, age, t, w, totals);
                 });
         } else {
             for (i, terms) in terms.iter_mut().enumerate() {
+                let totals = Totals {
+                    runoff: &mut runoff_cells[i],
+                    open_water: &mut open_water_cells[i],
+                    precipitation: &mut precipitation_cells[i],
+                    snowfall: &mut snowfall_cells[i],
+                    evaporation: &mut evaporation_cells[i],
+                };
                 *terms = cell(
                     i,
                     &mut snow[i],
                     &mut cover_age[i],
                     &mut soil_temperature[i],
                     &mut soil_water[i],
-                    (&mut runoff_cells[i], &mut open_water_cells[i]),
+                    totals,
                 );
             }
         }
@@ -3252,6 +3319,9 @@ impl Forcing for ColumnPhysics<'_> {
             snow,
             cover_age,
             runoff_cells,
+            precipitation_cells,
+            snowfall_cells,
+            evaporation_cells,
             open_water_rate,
             open_water_cells,
             screen,
@@ -3348,6 +3418,9 @@ impl Forcing for ColumnPhysics<'_> {
         out.put(RUNOFF_CELLS, runoff_cells);
         out.put(OPEN_WATER_RATE, open_water_rate);
         out.put(OPEN_WATER_CELLS, open_water_cells);
+        out.put(PRECIPITATION_CELLS, precipitation_cells);
+        out.put(SNOWFALL_CELLS, snowfall_cells);
+        out.put(EVAPORATION_CELLS, evaporation_cells);
         if *screen {
             for (k, name) in SCREEN.into_iter().enumerate() {
                 let values: Vec<f64> = temperature_2m.iter().map(|t| t[k]).collect();
@@ -3442,7 +3515,8 @@ impl Forcing for ColumnPhysics<'_> {
         };
         // Read by nothing in the physics: a file saved without one loads with
         // zeros, the runoff counted from there, and open water's evaporation
-        // too (its held rate zero until the next physics step).
+        // too (its held rate zero until the next physics step), and the
+        // precipitation, snowfall and evaporation since the start.
         let optional = |name| -> Result<Option<&[f64]>, RestartError> {
             if from.contains(name) {
                 Ok(Some(from.get(name, n)?))
@@ -3453,6 +3527,9 @@ impl Forcing for ColumnPhysics<'_> {
         let runoff_cells = optional(RUNOFF_CELLS)?;
         let open_water_rate = optional(OPEN_WATER_RATE)?;
         let open_water_cells = optional(OPEN_WATER_CELLS)?;
+        let precipitation_cells = optional(PRECIPITATION_CELLS)?;
+        let snowfall_cells = optional(SNOWFALL_CELLS)?;
+        let evaporation_cells = optional(EVAPORATION_CELLS)?;
         // With the 2 m temperatures, theirs: a file saved without them gives
         // the surface air's temperature until the next surface-flux step.
         let screen = if self.screen {
@@ -3502,6 +3579,9 @@ impl Forcing for ColumnPhysics<'_> {
             (&mut self.runoff_cells, runoff_cells),
             (&mut self.open_water_rate, open_water_rate),
             (&mut self.open_water_cells, open_water_cells),
+            (&mut self.precipitation_cells, precipitation_cells),
+            (&mut self.snowfall_cells, snowfall_cells),
+            (&mut self.evaporation_cells, evaporation_cells),
         ] {
             match from {
                 Some(values) => to.copy_from_slice(values),
@@ -3650,6 +3730,25 @@ impl Forcing for ColumnPhysics<'_> {
                  start, per unit area of open water (0 where the cell has no land)",
                 "kg m-2",
                 self.open_water_cells.clone(),
+            ),
+            field(
+                "atm.precipitation_total",
+                "Precipitation (rain and snow) since the run's start, per unit area of the whole \
+                 cell",
+                "kg m-2",
+                self.precipitation_cells.clone(),
+            ),
+            field(
+                "atm.snowfall_total",
+                "Snowfall (water equivalent) since the run's start, per unit area of the whole cell",
+                "kg m-2",
+                self.snowfall_cells.clone(),
+            ),
+            field(
+                "atm.evaporation_total",
+                "Evaporation since the run's start, per unit area of the whole cell",
+                "kg m-2",
+                self.evaporation_cells.clone(),
             ),
             field(
                 "land.ice_sheet",
@@ -4191,6 +4290,11 @@ const MOIST_PS: &str = "physics.moist_ps";
 const RUNOFF_CELLS: &str = "physics.runoff_cells";
 const OPEN_WATER_RATE: &str = "physics.open_water_rate";
 const OPEN_WATER_CELLS: &str = "physics.open_water_cells";
+/// Each cell's precipitation, snowfall and evaporation since the run's
+/// start.
+const PRECIPITATION_CELLS: &str = "physics.precipitation_cells";
+const SNOWFALL_CELLS: &str = "physics.snowfall_cells";
+const EVAPORATION_CELLS: &str = "physics.evaporation_cells";
 /// The 2 m air temperatures, the tiles' mean and the land's
 /// ([`ColumnPhysics::with_temperature_2m`]).
 const SCREEN: [&str; 2] = ["physics.temperature_2m", "physics.land_temperature_2m"];
