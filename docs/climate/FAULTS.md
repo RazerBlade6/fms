@@ -260,13 +260,25 @@ mechanisms stay off by default until adopted.
   - **At 2,562 cells, coupled, 0, 70 and 140 s/m:** the land's rain 2.79, 2.58 and
     2.43 mm/day; latent heat 66, 54 and 48 W/m²; the rivers' flow 547,000, 704,000 and
     837,000 m³/s; the same class as ERA5 on 43.1, 47.1 and 47.0%.
+  - **Doubled CO₂ (2,562 cells), without it and with it:** the forcing with the sea
+    prescribed 3.87 ± 0.03 and 3.82 ± 0.11 W/m², the feedback 1.74 W/m² per K both; the
+    coupled warming 3.17 and 2.69 K.
+  - **The targets kept from M2.16, sea prescribed (O-106):** at 10,242 cells the land's
+    temperature leaves its tolerance (0.55 K over its aim, 0.5 allowed). At 2,562 cells
+    three leave theirs: the land's temperature (0.2 to 0.7 K over), absorbed sunlight
+    (241.9 to 243.0 W/m²) and the shortwave cloud effect (−45.2 to −44.2 W/m²).
+  - **The biomes get wetter while the classes get drier (O-104):** deserts and xeric
+    shrubland go from 22 to 14% of Earth's land and temperate forest from 13.5 to 22%.
+  - **As the default** it changes two tests that assert a default of 0 and the pinned
+    results of four more; no invariant fails and the slow test tier passes.
   - **What it does not move:** Australia's rain (3.0 mm/day against 1.2) and the arid
     classes' share (11 to 12% against 26%). A reading, not traced: the dry belts' rain
     is brought in from the sea (faults 3, 4 and 20).
   - An earlier test (2026-11-28, sea prescribed) warmed the land 0.75 K, out of its
     tolerance; land's radiation was then about 10 W/m² over CERES's (faults 19 and 21).
 - **Tested and rejected:** `land.critical_wetness`: not the lever (fault 3).
-- **State:** open. Whether the resistance is adopted is a decision for M3 step 7's week.
+- **State:** open. Whether the resistance is adopted is decided together with Tibet's
+  seed rule (fault 24), once that is measured (the user's decision, 2026-12-04).
 - **Entries:** O-61, O-85, O-86, O-88.
 
 ### 9. Layer 4 too warm

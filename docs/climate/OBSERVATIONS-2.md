@@ -705,6 +705,10 @@ in [FMSMAP.md](../FMSMAP.md) (the user's decision, 2026-12-03)._
   and 8) are at fault.
 - **Names.** A dry boreal place is "temperate grassland"; a warm place under snow all year
   is ice.
+- **The index reads the soil, not the evaporation.** With `land.surface_resistance` at
+  70 s/m the soil stays wetter, and the rule gives wetter biomes where the Köppen classes
+  get drier (fault 8): deserts and xeric shrubland go from 22 to 14% of Earth's land and
+  temperate forest from 13.5 to 22%. The turned Earth moves the same way.
 - The biome list is a contract with `fms-editor` and `fms-civ`
   ([FMSMAP.md](../FMSMAP.md)). Changing it touches three modules.
 - Without feedback land keeps one albedo, and O-90 stands.
@@ -756,6 +760,9 @@ _Watching; step 7._
   for the chain's refit.
 - The week needs its subject, its measure and its end fixed before it starts. What is not
   mended is listed, as at M2.16's close.
+- **Measured on the land's evaporation resistance (fault 8):** with the sea prescribed
+  the land's temperature leaves its tolerance at 10,242 cells, and at 2,562 cells
+  absorbed sunlight and the shortwave cloud effect leave theirs too. Nothing was refitted.
 
 ### O-111: The pinned hash sees whole numbers only in its top bits
 

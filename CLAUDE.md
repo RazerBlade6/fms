@@ -71,7 +71,7 @@ the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
 | `cargo t1`   | Unit tests                                                        |
 | `cargo m3`   | Every test but `fms-atmos`'s own: 51 s, 676 tests (2026-12-04)    |
 | `cargo t2`   | The whole suite: 4 minutes, 971 tests (2026-12-04)                |
-| `cargo t3`   | The slow tier: ten long model runs, 40 to 100 minutes (not timed) |
+| `cargo t3`   | The slow tier: 27 minutes at full speed, 12 tests (2026-12-04)    |
 | `cargo gaps` | Tests of known gaps, which are expected to fail                   |
 
 - **No test is deleted, weakened or ignored.** If we return to the GCM, its tests are
@@ -212,6 +212,9 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
     et al.'s, the arid classes' share, the land's rain, its split of rain and heat, the
     rivers' flow, the land's temperature error, and the M2 scorecard's costs.
   - **End:** 2026-12-11, or sooner when both subjects are settled.
+  - **Adoption (the user, 2026-12-04):** the resistance has been through its staged
+    checks and stays off by default. Whether it is adopted is decided together with
+    Tibet's seed rule, after that rule is measured (roadmap step 7.4).
 - Monthly normals of rain, snowfall and evaporation are made from each step's totals
   before step 7 (roadmap step 10).
 - Terrain smoothing as a lever on the continental winter (fault 23) is only noted for

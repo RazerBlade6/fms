@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 7.3.
+**Next:** M3 step 7.4.
 
 ## M1 — Foundations
 
@@ -85,9 +85,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   evaporation first, Tibet's seed rule second
   - [x] 7.1 The resistance on `dev`, off by default
   - [x] 7.2 Measured with the sea prescribed and coupled, on Earth and the turned Earth
-  - [ ] 7.3 Rechecked with doubled CO₂ and by `cargo t3`; brought for adoption
+  - [x] 7.3 Rechecked with doubled CO₂ and by `cargo t3`; brought for adoption
   - [ ] 7.4 Tibet's seed rule, off by default, measured on Earth and the turned Earth;
-    brought for adoption
+    brought for adoption together with the resistance
   - [ ] 7.5 The benchmark reported: classes, rivers and basins against the observed
 - [ ] 8. The climate run as a library in `fms-sim`, with the climate results
   as fields the viewer reads; a cold run's summed
