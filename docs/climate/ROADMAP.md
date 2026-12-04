@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 10.
+**Next:** M3 step 7.
 
 ## M1 — Foundations
 
@@ -77,12 +77,8 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
 - [x] 9. A 2 m air temperature diagnosed for the maps alone, from the surface layer's own
   exchange: a ninth monthly normal that the Köppen classes and the biomes read
   (`--climate-temperature`); the run's physics does not
-- [ ] 10. Monthly normals of rain, snowfall and evaporation made from each step's totals,
-  before step 7
-  - [x] 10.1 The physics sums each cell's rain, snowfall and evaporation since the run's
-    start, carried in restart files
-  - [x] 10.2 The three normals made from the totals
-  - [ ] 10.3 Shown on Earth and the turned Earth: each cell's water balance
+- [x] 10. Monthly normals of rain, snowfall and evaporation made from totals the physics
+  sums over every step and carries in restart files
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
   and with Peel et al.'s map measured and reported, with no threshold; rivers and basins
   plausible; one week, time-boxed, ending 2026-12-11: a resistance to the land's

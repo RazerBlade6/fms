@@ -286,9 +286,20 @@ evaporation from totals at step 10._
   differs from the final year's by about 0.001 K.
 - Air temperature and rain are the whole cell's, there being one column of air. Soil water
   and snow are the land tile's.
-- Sampled, the rain less the evaporation less the runoff of an all-land cell with no snow
-  was off by 0.17 mm/day rms on five years of normals (3.4% of a cell's rain at the
-  median); the cell's balance on the summed normals is to be shown on Earth (step 10.3).
+- **Every all-land cell's water balances** (twelve years at 10,242 cells, from the
+  restart file's totals): rain and snow less evaporation less runoff is the change of the
+  cell's soil water and snow to 4 × 10⁻⁹ kg/m², 1 part in 10¹³ of its rain. That holds
+  on each of Earth's 1,554 all-land cells and the turned Earth's 1,517, ice sheets among
+  them, with the start's seeded snow counted (O-39).
+- On five years of normals the rain less the evaporation less the runoff of an all-land
+  cell with no snow is 0.018 mm/day rms on Earth and 0.019 on the turned Earth, 0.2% of
+  a cell's rain at the median. The largest is 0.072 and 0.080 mm/day, within the 0.082
+  that the bucket's 150 kg/m² allows over the window. Sampled, the rms was 0.17 and 0.16
+  (3.4% and 3.1%).
+- Made from totals, the three normals give another class on 6.0% of Earth's land and
+  7.4% of the turned Earth's; on Earth the commonest moves are between the tropical
+  classes. Earth's agreement with ERA5 and Peel et al. does not move (44.4% and 40.5%;
+  sampled 44.5% and 40.4%).
 - **A cold run's first month misses its first step.** The model takes step 1 as it is
   built, and the totals are first read then, while the normals' clock stands at step 0.
   Month 1 of year 1 is short by that step's water (0.06 kg/m² of evaporation at one cell
@@ -527,23 +538,23 @@ normals are the same._
 - What the lakes lose is in no budget of the model's water and does not reach its air
   (O-119).
 - **Earth:**
-  - 383 open lakes on 2.23 million km² lose 28,200 m³/s; 148 closed lakes on 0.71 million
-    km² lose 20,800; 102 dry pans. The sea receives 962,200 m³/s of 1,011,200 of runoff,
-    4.8% less.
-  - Closed basins are 17.5% of the land. Earth's cover a fifth of its land (Wang et al.
+  - 384 open lakes on 2.25 million km² lose 28,700 m³/s; 147 closed lakes on 0.70 million
+    km² lose 20,300; 102 dry pans. The sea receives 962,100 m³/s of 1,011,200 of runoff,
+    4.9% less.
+  - Closed basins are 17.4% of the land. Earth's cover a fifth of its land (Wang et al.
     2018).
   - The land's excess rain (fault 3) shows as lakes. The hollow of Turpan and the eastern
-    Tarim holds a closed lake of 277,000 km². Chad stands closed at 89,600 km², on 4,400
+    Tarim holds a closed lake of 276,000 km². Chad stands closed at 86,300 km², on 4,300
     m³/s, below an open lake of 48,500 km². The Makgadikgadi pans are an open lake of
     62,500 km².
   - The Great Lakes are one open lake of 303,000 km², against the five lakes' 244,000
-    (Herdendorf 1984). It loses 2,590 m³/s, 0.27 m a year, where the real lakes gain 0.23
+    (Herdendorf 1984). It loses 2,600 m³/s, 0.27 m a year, where the real lakes gain 0.23
     m a year of rain over evaporation (Do et al. 2020): the cold lakes' excess of O-119.
     Its outflow leaves by the Mississippi (O-116), which loses 14% of its flow.
-  - Baikal passes on 820 m³/s of the 1,520 it receives, against the Angara's 1,870
+  - Baikal passes on 830 m³/s of the 1,520 it receives, against the Angara's 1,870
     (Fedotov et al. 2021).
   - The Niger's mouth falls from 20,300 to 12,600 m³/s as Chad's basin leaves it (6,100
-    in Dai & Trenberth). The Indus loses 20%, the Zambeze 12% and the Amur 6%.
+    in Dai & Trenberth). The Indus loses 20%, the Zambeze 13% and the Amur 6%.
   - The Nile never reaches the sea. The routing turns it west out of its valley into the
     Western Desert's hollows (O-116); 4,900 m³/s enter a lake at 25° N, 31° E, and the
     last 900 end in a closed lake at 27° N, 28° E. Its 3.19 million km² count as a
@@ -586,8 +597,8 @@ _Watching._
     melt month, seven times its yearly mean.
   - What was Antarctica drains outward down the ice surface on every side.
 - Its lakes at step 6.5 (twelve years, five of normals) read as a world's:
-  - 378 open lakes on 3.68 million km² lose 43,400 m³/s; 173 closed lakes on 0.39 million
-    km² lose 13,700; 56 dry pans. Closed basins are 19.1% of the land. The sea receives
+  - 378 open lakes on 3.68 million km² lose 43,600 m³/s; 173 closed lakes on 0.39 million
+    km² lose 14,000; 56 dry pans. Closed basins are 19.1% of the land. The sea receives
     4.6% less than the runoff.
   - The two largest lakes, 453,000 and 367,000 km², lie north of 60° N, lose 0.2 m a year
     and pass on four fifths of their inflow.
