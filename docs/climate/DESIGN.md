@@ -259,7 +259,9 @@ air is the bottom layer's mean temperature brought down to the surface along a l
 rate of 0.0065 K/m (`surface_layer.air_lapse_rate`). The surface air's humidity in the
 exchange is the bottom layer's relative humidity taken at the surface air's temperature
 and pressure, not the layer's mean humidity, because a layer 150 hPa thick is drier in the
-mean than the air at its bottom (`surface_layer.air_humidity_profile`).
+mean than the air at its bottom (`surface_layer.air_humidity_profile`). The land's vapour
+can take a further resistance in series with the exchange's (`vapour_conductance`; see
+surface tiles and land).
 
 The layer above is entrained at `w_e = A w*³/(h Δb)` (A = 0.2), exchanging dry
 static energy, water and momentum. Where surface air saturates below the top and
@@ -321,6 +323,15 @@ cover, each with its own temperature, albedo, roughness and fluxes.
   skin is solved just before the new sunlight arrives.
 - **Soil water.** A 150 mm Manabe bucket, evaporating freely above 75% full.
   Overflow runs off and leaves the planet's water until rivers (M3).
+- **Surface resistance.** `land.surface_resistance` (s/m, 0 or more, default 0 for none)
+  is a resistance `r` in series with the air's conductance `g` for the vapour leaving
+  the land: `g / (1 + r g)` while the surface evaporates, the air's alone under dew.
+  - It acts on the snow-free share of the land, `r × (1 − snow cover)`, so land under
+    full snow and ice sheets take none.
+  - It acts on the land tile's evaporation and on the latent loss in the skin's solve.
+    The ocean tile, the sea-ice tile, open water at land and the 2 m air temperature
+    take none.
+  - At 0 every result is bit for bit what it is without the mechanism.
 - **Snow.** A pack per land tile, brightening land to 0.65 at 10 kg/m². A skin
   reaching freezing stays there and its surplus melts the pack into the bucket.
   Evaporation takes snow first. The pack counts as a heat deficit, `−L_f × snow`.
@@ -338,7 +349,8 @@ land. A diagnostic, for lakes: nothing in the model reads it.
 - **Balance.** Open water with no heat store and no conduction. Its absorbed power is
   the sunlight the ocean tile's albedo lets in plus the downward longwave. That equals
   black-body emission plus the turbulent loss: sensible heat with the ocean tile's
-  exchange, and latent heat at wetness 1 with the latent heat of vaporisation.
+  exchange, and latent heat at wetness 1 with the latent heat of vaporisation. It takes no
+  surface resistance.
 - **Solve.** The skin's secant iteration (`solve_skin_within`) from the surface air's
   temperature, to the skin's tolerance (1 mK), in at most 50 passes. It has no state, so
   it is solved on every surface-flux pass, with or without a step length for the skins.
@@ -844,7 +856,8 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
      - Boreal: forest from `forest`, else grassland.
 - **Moisture index** `M`: the mean over the growing months of
   `min(1, soil wetness / free_evaporation)`, the share of the atmosphere's demand the soil
-  can meet. It is NaN where a land cell has no growing month.
+  can meet. It reads the soil's wetness alone, not `land.surface_resistance`. It is NaN
+  where a land cell has no growing month.
 - **Dry summer** is the Köppen class's second letter being `s` (Cs and Ds). The rule takes
   from Köppen only that flag and the thermal limits.
 - **No half-years.** Rotating the twelve months leaves the biome and `M` unchanged,
