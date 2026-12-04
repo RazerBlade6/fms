@@ -79,9 +79,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   (`--climate-temperature`); the run's physics does not
 - [ ] 10. Monthly normals of rain, snowfall and evaporation made from each step's totals,
   before step 7
-  - [ ] 10.1 The physics sums each cell's rain, snowfall and evaporation since the run's
+  - [x] 10.1 The physics sums each cell's rain, snowfall and evaporation since the run's
     start, carried in restart files
-  - [ ] 10.2 The three normals made from the totals
+  - [x] 10.2 The three normals made from the totals
   - [ ] 10.3 Shown on Earth and the turned Earth: each cell's water balance
 - [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
   and with Peel et al.'s map measured and reported, with no threshold; rivers and basins

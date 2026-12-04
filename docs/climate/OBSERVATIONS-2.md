@@ -269,32 +269,30 @@ _Watching; the choices of step 3.1 are Claude's, for review._
 
 ### O-96: Statistics kept beside the model must not change the run
 
-_Watching; built at step 2.2. Runoff per cell is built at step 5.3._
+_Watching; built at step 2.2. Runoff per cell is built at step 5.3, and rain, snowfall and
+evaporation from totals at step 10._
 
 - The monthly normals are kept outside the stepper (`fms_sim::RunNormals`), fed from the
   run's samples. The model's state is the same to the bit whatever the window.
-- Restart files gain the `climatology.*` arrays: 7 fields × cells × (1 + 12 × the window's
-  years) × 8 bytes, 35 MB at 10,242 cells with the default window of five years. A file
-  from before them
-  loads with an empty window. A run split anywhere by a restart gives the same normals as
+- Restart files gain the `climatology.*` arrays: 9 fields × cells × (1 + 12 × the window's
+  years) × 8 bytes, 45 MB at 10,242 cells with the default window of five years. A file
+  from before them loads with an empty window, as does one whose rain, snowfall and
+  evaporation were sampled. A run split anywhere by a restart gives the same normals as
   one that never stopped; they cross only an exact continuation.
-- The normals are means of about four samples a day, not of every step. Each month weighs
-  the same, so their annual mean differs from the final year's by about 0.001 K.
+- **Fluxes are summed, states are sampled.** Rain, snowfall, evaporation, runoff and open
+  water's evaporation are made from totals the physics sums over every step, so they
+  count every kilogram. The temperatures, the soil water and the snow are means of about
+  four samples a day. Each month weighs the same, so the annual mean of a sampled field
+  differs from the final year's by about 0.001 K.
 - Air temperature and rain are the whole cell's, there being one column of air. Soil water
   and snow are the land tile's.
-- Runoff per cell is the seventh normal, summed over every step; rain, snowfall and
-  evaporation are still means of about four samples a day.
-- **What the four samples cost, measured on Earth (2026-12-04):** on an all-land cell
-  with no snow, rain less evaporation less runoff should vanish over whole years.
-  - On five-year normals it is 0.17 mm/day rms: 3.4% of a cell's rain at the median, 8.7%
-    at the 90th percentile, 0.65 mm/day at the worst cell. The soil can hold 0.08 of it.
-  - On one-year normals it is 0.41 mm/day rms, 2.4 times more, as the square root of the
-    years gives.
-  - The land as a whole balances to 0.001 mm/day: the error is each cell's, not the
-    land's.
-  - Rain and evaporation made from totals, as the runoff is, would balance cell by cell.
-    The Köppen classes, the biomes and the lakes read the sampled rain; part of O-93's
-    scatter between windows is this.
+- Sampled, the rain less the evaporation less the runoff of an all-land cell with no snow
+  was off by 0.17 mm/day rms on five years of normals (3.4% of a cell's rain at the
+  median); the cell's balance on the summed normals is to be shown on Earth (step 10.3).
+- **A cold run's first month misses its first step.** The model takes step 1 as it is
+  built, and the totals are first read then, while the normals' clock stands at step 0.
+  Month 1 of year 1 is short by that step's water (0.06 kg/m² of evaporation at one cell
+  of a test world), for all five summed normals. No default window holds that month.
 - A month ends on the first sample at or after its end, so months cover unequal spans and
   the yearly mean weighs the twelve equally. Yearly runoff from the normals is therefore
   not exactly the budget's:
