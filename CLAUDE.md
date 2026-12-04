@@ -203,10 +203,21 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
 - The time-boxed week of step 7 has its subject, its measure and its end fixed before it
   starts. Its first priority is the land's excess rain (fault 3); its second is Tibet's
   seeded ice sheet (fault 24).
+- **Step 7's week, fixed on 2026-12-04:**
+  - **Subject:** first a resistance to the land's evaporation (`land.surface_resistance`
+    at 70 s/m, FAO-56's reference grass), taken through the staged checks (sea
+    prescribed, coupled, the turned Earth, doubled CO₂, `cargo t3`) and brought for
+    adoption. Second, Tibet's seed rule.
+  - **Measure, reported with no threshold:** the classes' agreement with ERA5's and Peel
+    et al.'s, the arid classes' share, the land's rain, its split of rain and heat, the
+    rivers' flow, the land's temperature error, and the M2 scorecard's costs.
+  - **End:** 2026-12-11, or sooner when both subjects are settled.
+- Monthly normals of rain, snowfall and evaporation are made from each step's totals
+  before step 7 (roadmap step 10).
 - Terrain smoothing as a lever on the continental winter (fault 23) is only noted for
   step 7. Its cost on the surface winds is measured before it is tested.
 - A 2 m air temperature for the maps alone (fault 25) is its own small step before step 7
-  (roadmap step 9). It changes no run.
+  (roadmap step 9). It changes no run. The maps read it by default.
 
 ## Claude's readings, not confirmed by the user
 
