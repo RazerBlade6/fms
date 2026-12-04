@@ -727,10 +727,10 @@ them into a run built with the same grid.
   - The clock must square with the run's start: the same steps in the year, a step at or
     before the start by less than the shortest month, and the months closed those that end
     by it. A clock that does not, a clock without its normals (or the reverse), a file
-    holding all eight fields without one or more of the five `before` arrays (but for the
-    case below), another format version or cell count, and an array of the wrong length
-    are refused. The window then starts empty.
-  - A file holding all eight fields and `climatology.runoff_before` and
+    holding every field the run keeps without one or more of the five `before` arrays (but
+    for the case below), another format version or cell count, and an array of the wrong
+    length are refused. The window then starts empty.
+  - A file holding every field the run keeps and `climatology.runoff_before` and
     `climatology.open_water_before`, but none of `climatology.precipitation_before`,
     `climatology.snowfall_before` and `climatology.evaporation_before`, held those three
     normals as samples: it gives an empty window, reported as adapted with a message that
