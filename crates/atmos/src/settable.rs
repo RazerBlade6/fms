@@ -394,6 +394,7 @@ settable!(LandParams {
     skin_conductance,
     soil_water_capacity,
     critical_wetness,
+    surface_resistance,
     snow_albedo,
     snow_covering,
     ice_sheet_albedo,
@@ -824,6 +825,23 @@ mod tests {
     }
 
     #[test]
+    fn the_lands_surface_resistance_sets_and_reads_back() {
+        let name = "land.surface_resistance";
+        let mut p = PhysicsParams::default();
+        assert_eq!(p.land.surface_resistance, 0.0);
+        assert_eq!(get(&p, name).as_deref(), Some("0.0"));
+        set(&mut p, name, "70").unwrap();
+        assert_eq!(p.land.surface_resistance, 70.0);
+        assert_eq!(get(&p, name).as_deref(), Some("70.0"));
+        let text = list_text(&p);
+        let mut back = PhysicsParams::default();
+        apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{p:?}"));
+        set(&mut p, name, "0").unwrap();
+        assert_eq!(p, PhysicsParams::default());
+    }
+
+    #[test]
     fn the_single_columns_lapse_rate_with_gravity_sets_and_reads_back() {
         let name = "lapse_rate_with_gravity";
         let mut p = PhysicsParams::default();
@@ -1020,14 +1038,14 @@ mod tests {
         assert_eq!(count("moisture.clouds."), 10);
         assert_eq!(count("moisture."), 10 + 10);
         assert_eq!(count("surface_layer."), 14);
-        assert_eq!(count("land."), 14);
+        assert_eq!(count("land."), 15);
         assert_eq!(count("orography."), 5);
         assert_eq!(count("ocean.ice."), 24);
         assert_eq!(count("ocean.ekman."), 2);
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 24 + 20 + 14 + 14 + 5 + 42 + 6);
+        assert_eq!(names.len(), 24 + 20 + 14 + 15 + 5 + 42 + 6);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

@@ -503,6 +503,106 @@ fn the_cells_precipitation_and_evaporation_add_up_to_the_budgets() {
     assert!(checked > 6);
 }
 
+/// The default physics with `land.surface_resistance` at `resistance`
+/// (s m⁻¹).
+fn with_surface_resistance(params: PhysicsParams, resistance: f64) -> PhysicsParams {
+    PhysicsParams {
+        land: LandParams {
+            surface_resistance: resistance,
+            ..params.land
+        },
+        ..params
+    }
+}
+
+#[test]
+fn a_land_surface_resistance_leaves_the_aquaplanet_bit_for_bit() {
+    // [`run`] with `land.surface_resistance` at 70 s/m: no land, no effect.
+    let params = PhysicsParams {
+        ocean: OceanParams::slab(10.0),
+        ..PhysicsParams::default()
+    };
+    let params = with_surface_resistance(params, 70.0);
+    let mut hash = 0;
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    run_over(
+        params,
+        8,
+        5.0,
+        levels,
+        |_| 0.0,
+        FLAT,
+        |si, _, _| hash = state_hash(si.state()),
+    );
+    assert_eq!(hash, AQUAPLANET_GOLDEN, "new hash: {hash:#018x}");
+}
+
+#[test]
+fn the_planets_energy_and_water_budgets_close_with_a_land_surface_resistance() {
+    // [`the_planets_energy_and_water_budgets_close_with_land_tiles`] with
+    // `land.surface_resistance` at 70 s/m, to the same tolerances.
+    let params = with_surface_resistance(PhysicsParams::default(), 70.0);
+    budgets_close_with(params, 16, 90.0, continent_fraction, FLAT, |_, _, _| ());
+}
+
+#[test]
+fn the_cells_evaporation_adds_up_to_the_budgets_with_a_land_surface_resistance() {
+    // [`the_cells_precipitation_and_evaporation_add_up_to_the_budgets`]'s
+    // identity for the evaporation, with `land.surface_resistance` at 70
+    // s/m: the cells' sum of `atm.evaporation_total` is the budget's
+    // evaporated water after every step, and its change from step 6 to the
+    // end is the budget's, to that test's 1e-12.
+    let days = 30.0;
+    let params = with_surface_resistance(PhysicsParams::default(), 70.0);
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    let mut at_six = None;
+    let mut last = None;
+    run_over(
+        params,
+        8,
+        days,
+        levels,
+        continent_fraction,
+        FLAT,
+        |si, geometry, _| {
+            let forcing = si.model().forcing().unwrap();
+            let fields = forcing.cell_fields();
+            let total = &fields
+                .iter()
+                .find(|f| f.name == "atm.evaporation_total")
+                .expect("the physics reports the evaporation per cell")
+                .values;
+            let cells: f64 = total
+                .iter()
+                .zip(&geometry.cell_areas)
+                .map(|(r, a)| r * a * RADIUS * RADIUS)
+                .sum();
+            let budget = forcing.budget().unwrap().evaporated;
+            assert!(
+                (cells - budget).abs() <= 1e-12 * budget.abs(),
+                "step {}: the cells' {cells:e} kg, the budget's {budget:e} kg",
+                si.steps()
+            );
+            if si.steps() == 6 {
+                at_six = Some((cells, budget));
+            }
+            last = Some((cells, budget));
+        },
+    );
+    let ((cells, budget), (cells_six, budget_six)) = (last.unwrap(), at_six.unwrap());
+    let (cells, budget) = (cells - cells_six, budget - budget_six);
+    eprintln!(
+        "evaporation after step 6 to day {days}: {cells:.9e} kg from the cells, {budget:.9e} kg \
+         in the budget, ratio - 1 {:.2e}",
+        cells / budget - 1.0
+    );
+    assert!(budget > 0.0, "no evaporation");
+    assert!(
+        (cells - budget).abs() <= 1e-12 * budget,
+        "after step 6: the cells' {cells:e} kg, the budget's {budget:e} kg"
+    );
+}
+
 #[test]
 fn an_ocean_jump_moves_the_sea_and_stays_out_of_the_energy_budget() {
     let (planet, _) = Planet::new(PlanetParams {

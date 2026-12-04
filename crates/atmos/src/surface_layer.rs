@@ -570,6 +570,19 @@ pub fn supply(deficit: f64, wetness: f64) -> f64 {
     if deficit > 0.0 { wetness } else { 1.0 }
 }
 
+/// The conductance (m s⁻¹) for water vapour leaving a surface whose own
+/// `resistance` (s m⁻¹) is in series with the air's `conductance`, under a
+/// humidity `deficit` (as [`supply`]'s): `g / (1 + r g)` while it
+/// evaporates, and the air's alone with no resistance or when dew
+/// condenses. Scaling `conductance` by `k` and `resistance` by `1 / k`
+/// scales the result by `k`, so a flux coefficient may stand in for it.
+pub fn vapour_conductance(conductance: f64, resistance: f64, deficit: f64) -> f64 {
+    if resistance == 0.0 || deficit <= 0.0 {
+        return conductance;
+    }
+    conductance / (1.0 + resistance * conductance)
+}
+
 /// Exchange between the surface and the bottom layer.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Exchange {
@@ -921,6 +934,24 @@ pub fn entrainment_velocity(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vapour_conductance_adds_the_resistance_in_series() {
+        let g = 0.0123;
+        // No resistance: the air's conductance, exactly.
+        assert_eq!(vapour_conductance(g, 0.0, 1.0e-3).to_bits(), g.to_bits());
+        // Evaporating: in series.
+        let r = 70.0;
+        assert_eq!(vapour_conductance(g, r, 1.0e-3), g / (1.0 + r * g));
+        assert!((1.0 / vapour_conductance(g, r, 1.0e-3) - (1.0 / g + r)).abs() < 1e-9);
+        // Dew, or no difference: unchanged.
+        assert_eq!(vapour_conductance(g, r, -1.0e-3).to_bits(), g.to_bits());
+        assert_eq!(vapour_conductance(g, r, 0.0).to_bits(), g.to_bits());
+        // A flux coefficient stands in for the conductance.
+        let k = 1.2 * 2.5e6;
+        let scaled = vapour_conductance(k * g, r / k, 1.0e-3);
+        assert!((scaled / (k * vapour_conductance(g, r, 1.0e-3)) - 1.0).abs() < 1e-12);
+    }
 
     fn air(wind: f64, theta: f64, ts: f64) -> SurfaceAir {
         let ps = 1.0e5;

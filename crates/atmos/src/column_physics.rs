@@ -175,7 +175,7 @@ use crate::radiation::{
 use crate::surface_layer::{
     Exchange, RoughnessLogs, Surface, SurfaceAir, SurfaceLayerParams, TopCorrection,
     convective_velocity, entrainment_velocity, exchange, exchange_over, screen_temperature, supply,
-    surface_air, surface_air_humidity,
+    surface_air, surface_air_humidity, vapour_conductance,
 };
 use crate::timing::{Phase, Stopwatch, Timings};
 
@@ -219,6 +219,11 @@ pub struct LandParams {
     pub soil_water_capacity: f64,
     /// Fraction of the capacity above which the soil evaporates freely.
     pub critical_wetness: f64,
+    /// A resistance (s m⁻¹, 0 or more) in series with the air's on the water
+    /// vapour leaving land, on the snow-free share alone
+    /// ([`vapour_conductance`]): it acts on the land tile's evaporation and
+    /// its skin's balance, and not on dew. 0, the default, is none.
+    pub surface_resistance: f64,
     /// Albedo of land fully covered by snow, a mean over fresh and old snow
     /// and what vegetation shows through.
     pub snow_albedo: f64,
@@ -249,6 +254,7 @@ impl Default for LandParams {
             skin_conductance: 7.0,
             soil_water_capacity: 150.0,
             critical_wetness: 0.75,
+            surface_resistance: 0.0,
             snow_albedo: 0.65,
             snow_covering: 10.0,
             ice_sheet_albedo: 0.82,
@@ -271,9 +277,23 @@ impl LandParams {
         self.critical_wetness * self.soil_water_capacity
     }
 
+    /// The share (0–1) of land that `snow` (kg m⁻²) covers.
+    fn snow_cover(&self, snow: f64) -> f64 {
+        (snow / self.snow_covering).min(1.0)
+    }
+
+    /// The resistance (s m⁻¹) to water vapour leaving land under `snow`
+    /// (kg m⁻²): [`Self::surface_resistance`] on the snow-free share.
+    fn vapour_resistance(&self, snow: f64) -> f64 {
+        if self.surface_resistance == 0.0 {
+            return 0.0;
+        }
+        self.surface_resistance * (1.0 - self.snow_cover(snow))
+    }
+
     /// The albedo of land under `snow` (kg m⁻²).
     fn albedo_under(&self, snow: f64) -> f64 {
-        let cover = (snow / self.snow_covering).min(1.0);
+        let cover = self.snow_cover(snow);
         self.albedo + cover * (self.snow_albedo - self.albedo)
     }
 
@@ -1082,14 +1102,28 @@ struct CellAir {
 
 impl CellAir {
     /// A surface's turbulent heat loss (W m⁻², upward) at temperature `t`
-    /// under exchange `x`, with `wetness` ([`supply`]) and latent heat
+    /// under exchange `x`, with `wetness` ([`supply`]), a `resistance`
+    /// (s m⁻¹) to its vapour ([`vapour_conductance`]) and latent heat
     /// `latent` (J kg⁻¹) per kilogram evaporated, and an estimate of its
-    /// slope (W m⁻² K⁻¹), the exchange coefficients frozen.
-    fn losses(&self, x: &Exchange, t: f64, wetness: f64, latent: f64) -> (f64, f64) {
+    /// slope (W m⁻² K⁻¹), the exchange coefficients and the conductance's own
+    /// dependence on `t` frozen.
+    fn losses(
+        &self,
+        x: &Exchange,
+        t: f64,
+        wetness: f64,
+        resistance: f64,
+        latent: f64,
+    ) -> (f64, f64) {
         let (air, q_air, density) = (self.temperature, self.humidity, self.density);
         let heat = density * self.heat_capacity * x.heat * x.speed;
-        let water = latent * density * x.moisture * x.speed;
         let qs = x.surface_saturation;
+        // Scaled to the flux coefficient.
+        let water = vapour_conductance(
+            latent * density * x.moisture * x.speed,
+            resistance / (latent * density),
+            qs - q_air,
+        );
         let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
         let water = water * supply(qs - q_air, wetness);
         (heat * (t - air) + water * (qs - q_air), heat + water * dqs)
@@ -1102,15 +1136,18 @@ impl CellAir {
     }
 
     /// Evaporation (kg m⁻² s⁻¹) from a surface of `wetness` under exchange
-    /// `x`, at the surface temperature `x` was made for.
-    fn evaporation(&self, x: &Exchange, wetness: f64) -> f64 {
+    /// `x`, at the surface temperature `x` was made for, with a `resistance`
+    /// (s m⁻¹) to its vapour ([`vapour_conductance`]).
+    fn evaporation(&self, x: &Exchange, wetness: f64, resistance: f64) -> f64 {
         let deficit = x.surface_saturation - self.humidity;
-        self.density
-            * x.moisture
-            * x.speed
-            * deficit
-            // Dew condenses whatever the soil holds.
-            * supply(deficit, wetness)
+        // Scaled to the flux coefficient.
+        let water = vapour_conductance(
+            self.density * x.moisture * x.speed,
+            resistance / self.density,
+            deficit,
+        );
+        // Dew condenses whatever the soil holds.
+        water * deficit * supply(deficit, wetness)
     }
 }
 
@@ -1142,7 +1179,7 @@ fn open_water(absorbed: f64, air: &CellAir, exchange: impl Fn(f64) -> Exchange) 
         absorbed,
         air.temperature,
         0.0,
-        |t| air.losses(&exchange(t), t, 1.0, LATENT_HEAT),
+        |t| air.losses(&exchange(t), t, 1.0, 0.0, LATENT_HEAT),
         OPEN_WATER_ITERATIONS,
     );
     let t = solve.temperature;
@@ -1150,7 +1187,7 @@ fn open_water(absorbed: f64, air: &CellAir, exchange: impl Fn(f64) -> Exchange) 
     OpenWater {
         temperature: t,
         sensible: air.sensible(&x, t),
-        evaporation: air.evaporation(&x, 1.0),
+        evaporation: air.evaporation(&x, 1.0, 0.0),
         iterations: solve.iterations,
         converged: solve.converged,
     }
@@ -2482,38 +2519,47 @@ impl<'a> ColumnPhysics<'a> {
                 };
                 // A tile's fluxes at `ts`, and with `screen` its 2 m air
                 // temperature from the same exchange (read by nothing in the
-                // physics).
-                let tile = |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64| {
-                    let x = exchange_at(ts, surface, wetness);
-                    let momentum = x.momentum(density);
-                    let flux = TileFlux {
-                        sensible: cell_air.sensible(&x, ts),
-                        evaporation: cell_air.evaporation(&x, wetness),
-                        drag: g * momentum * x.wind_ratio / (ps * ds[bottom]),
-                        wind: x.wind,
-                        stress: momentum * x.wind,
-                        stress_east: -momentum * x.wind_ratio * e,
-                        stress_north: -momentum * x.wind_ratio * nn,
+                // physics). `resistance` (s m⁻¹) slows the vapour leaving the
+                // surface ([`vapour_conductance`]); the 2 m temperature reads
+                // the exchange of heat alone.
+                let tile =
+                    |ts: f64, surface: Option<&RoughnessLogs>, wetness: f64, resistance: f64| {
+                        let x = exchange_at(ts, surface, wetness);
+                        let momentum = x.momentum(density);
+                        let flux = TileFlux {
+                            sensible: cell_air.sensible(&x, ts),
+                            evaporation: cell_air.evaporation(&x, wetness, resistance),
+                            drag: g * momentum * x.wind_ratio / (ps * ds[bottom]),
+                            wind: x.wind,
+                            stress: momentum * x.wind,
+                            stress_east: -momentum * x.wind_ratio * e,
+                            stress_north: -momentum * x.wind_ratio * nn,
+                        };
+                        let screen = if this.screen {
+                            screen_temperature(ts, air, &x, g, cp)
+                        } else {
+                            0.0
+                        };
+                        (flux, screen)
                     };
-                    let screen = if this.screen {
-                        screen_temperature(ts, air, &x, g, cp)
-                    } else {
-                        0.0
-                    };
-                    (flux, screen)
-                };
                 // A surface's turbulent heat loss at `t`, and its slope.
                 // Exchange coefficients are frozen in the slope only.
-                let losses =
-                    |t: f64, surface: Option<&RoughnessLogs>, wetness: f64, latent: f64| {
-                        cell_air.losses(&exchange_at(t, surface, wetness), t, wetness, latent)
-                    };
+                // The same `resistance` as [`tile`]'s, its conductance's own
+                // dependence on `t` frozen in the slope too.
+                let losses = |t: f64,
+                              surface: Option<&RoughnessLogs>,
+                              wetness: f64,
+                              resistance: f64,
+                              latent: f64| {
+                    let x = exchange_at(t, surface, wetness);
+                    cell_air.losses(&x, t, wetness, resistance, latent)
+                };
                 let fraction = this.land_fraction[i];
                 let mut tiles = [TileFlux::default(); 3];
                 let mut screen_tiles = [0.0; 3];
                 if fraction < 1.0 {
                     (tiles[OCEAN], screen_tiles[OCEAN]) =
-                        tile(this.ocean.mixed_temperature()[i], None, 1.0);
+                        tile(this.ocean.mixed_temperature()[i], None, 1.0, 0.0);
                 }
                 let mut skin = *land_skin;
                 if fraction > 0.0 {
@@ -2524,6 +2570,7 @@ impl<'a> ColumnPhysics<'a> {
                     let rough = Some(&rough);
                     let snow = this.snow[i];
                     let wetness = this.params.land.wetness(this.soil_water[i] + snow);
+                    let resistance = this.params.land.vapour_resistance(snow);
                     if let Some(dt) = dt {
                         let absorbed =
                             this.tile_radiation[i].shortwave[LAND] + this.radiation[i].surface_down;
@@ -2534,13 +2581,13 @@ impl<'a> ColumnPhysics<'a> {
                             absorbed,
                             this.soil_temperature[i],
                             this.params.land.step_conductance(dt),
-                            |t| losses(t, rough, wetness, latent),
+                            |t| losses(t, rough, wetness, resistance, latent),
                         );
                         if snow > 0.0 {
                             skin = skin.min(MELTING_POINT);
                         }
                     }
-                    (tiles[LAND], screen_tiles[LAND]) = tile(skin, rough, wetness);
+                    (tiles[LAND], screen_tiles[LAND]) = tile(skin, rough, wetness, resistance);
                 }
                 // What open water with no heat store would evaporate here,
                 // with the ocean tile's albedo and exchange: read by nothing
@@ -2564,11 +2611,11 @@ impl<'a> ColumnPhysics<'a> {
                             this.tile_radiation[i].shortwave[ICE] + this.radiation[i].surface_down;
                         let latent = LATENT_HEAT + FUSION_HEAT;
                         ice_skin = solve_skin(ice_skin, absorbed, interior, conductance, |t| {
-                            losses(t, rough, 1.0, latent)
+                            losses(t, rough, 1.0, 0.0, latent)
                         })
                         .min(p.melting);
                     }
-                    (tiles[ICE], screen_tiles[ICE]) = tile(ice_skin, rough, 1.0);
+                    (tiles[ICE], screen_tiles[ICE]) = tile(ice_skin, rough, 1.0, 0.0);
                 }
                 let sea = TileFlux::blend(tiles[OCEAN], tiles[ICE], ice);
                 let mean = TileFlux::blend(sea, tiles[LAND], fraction);
@@ -5036,6 +5083,117 @@ mod tests {
         );
         let half = land.albedo_under(0.5 * land.snow_covering);
         assert!((half - 0.5 * (land.albedo + land.snow_albedo)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_vapour_resistance_acts_on_the_snow_free_share_alone() {
+        // Off: none under any snow, exactly.
+        let off = LandParams::default();
+        assert_eq!(off.surface_resistance, 0.0);
+        for snow in [0.0, 0.5 * off.snow_covering, off.snow_covering, 500.0] {
+            assert_eq!(off.vapour_resistance(snow).to_bits(), 0.0f64.to_bits());
+        }
+        let land = LandParams {
+            surface_resistance: 70.0,
+            ..LandParams::default()
+        };
+        // Bare ground: the parameter itself.
+        assert_eq!(land.vapour_resistance(0.0), 70.0);
+        // Full cover, and deeper snow: none.
+        assert_eq!(land.vapour_resistance(land.snow_covering), 0.0);
+        assert_eq!(land.vapour_resistance(500.0), 0.0);
+        // Between: linear in the snow-free share 1 − snow / snow_covering.
+        for share in [0.1, 0.25, 0.5, 0.9] {
+            let snow = (1.0 - share) * land.snow_covering;
+            let r = land.vapour_resistance(snow);
+            assert!((r - 70.0 * share).abs() < 1e-12, "{share}: {r}");
+        }
+    }
+
+    /// Hand-made air and exchange for [`CellAir`]'s fluxes, with the
+    /// surface's saturation humidity `qs` (kg kg⁻¹).
+    fn hand_made(qs: f64) -> (CellAir, Exchange) {
+        let air = CellAir {
+            temperature: 288.0,
+            humidity: 8.0e-3,
+            density: 1.2,
+            heat_capacity: 1004.0,
+        };
+        let x = Exchange {
+            speed: 6.0,
+            heat: 1.3e-3,
+            moisture: 1.25e-3,
+            surface_saturation: qs,
+            ..Exchange::default()
+        };
+        (air, x)
+    }
+
+    #[test]
+    fn a_resistance_slows_evaporation_in_series_with_the_air() {
+        let (air, x) = hand_made(12.0e-3);
+        let (wetness, r) = (0.6, 70.0);
+        // The exchange's own conductance for moisture, g = C_q · V (m s⁻¹):
+        // E = ρ · g / (1 + r g) · Δq · wetness.
+        let g = x.moisture * x.speed;
+        let deficit = x.surface_saturation - air.humidity;
+        let known = air.density * g / (1.0 + r * g) * deficit * wetness;
+        let e = air.evaporation(&x, wetness, r);
+        assert!((e / known - 1.0).abs() < 1e-12, "{e} against {known}");
+        // Slower than with none: the air's own conductance alone.
+        assert!(e < air.evaporation(&x, wetness, 0.0));
+    }
+
+    #[test]
+    fn no_resistance_and_dew_leave_the_surface_fluxes_bit_for_bit() {
+        let t = 290.0;
+        let latent = LATENT_HEAT;
+        // Each flux as written before the resistance was an argument.
+        let evaporation = |air: &CellAir, x: &Exchange, wetness: f64| {
+            let deficit = x.surface_saturation - air.humidity;
+            air.density * x.moisture * x.speed * deficit * supply(deficit, wetness)
+        };
+        let losses = |air: &CellAir, x: &Exchange, wetness: f64| {
+            let (a, q_air, density) = (air.temperature, air.humidity, air.density);
+            let heat = density * air.heat_capacity * x.heat * x.speed;
+            let water = latent * density * x.moisture * x.speed;
+            let qs = x.surface_saturation;
+            let dqs = qs * LATENT_HEAT / (VAPOUR_GAS_CONSTANT * t * t);
+            let water = water * supply(qs - q_air, wetness);
+            (heat * (t - a) + water * (qs - q_air), heat + water * dqs)
+        };
+        let bits = |(a, b): (f64, f64)| (a.to_bits(), b.to_bits());
+        // Evaporating, and dew (a negative deficit).
+        for qs in [12.0e-3, 5.0e-3] {
+            let (air, x) = hand_made(qs);
+            for wetness in [0.0, 0.6, 1.0] {
+                let e = evaporation(&air, &x, wetness).to_bits();
+                let l = bits(losses(&air, &x, wetness));
+                assert_eq!(air.evaporation(&x, wetness, 0.0).to_bits(), e);
+                assert_eq!(bits(air.losses(&x, t, wetness, 0.0, latent)), l);
+                if qs < air.humidity {
+                    // Dew condenses as with no resistance.
+                    assert_eq!(air.evaporation(&x, wetness, 70.0).to_bits(), e);
+                    assert_eq!(bits(air.losses(&x, t, wetness, 70.0, latent)), l);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_latent_loss_is_the_latent_heat_of_the_resisted_evaporation() {
+        let t = 290.0;
+        let (air, x) = hand_made(12.0e-3);
+        let (wetness, r) = (0.6, 70.0);
+        for latent in [LATENT_HEAT, LATENT_HEAT + FUSION_HEAT] {
+            let (loss, _) = air.losses(&x, t, wetness, r, latent);
+            let latent_loss = loss - air.sensible(&x, t);
+            let expected = latent * air.evaporation(&x, wetness, r);
+            assert!(
+                (latent_loss / expected - 1.0).abs() < 1e-12,
+                "{latent_loss} against {expected}"
+            );
+        }
     }
 
     #[test]
