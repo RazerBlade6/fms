@@ -1515,7 +1515,8 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     let mut heating = crate::climate_outputs::HeatingSums::default();
     // The monthly normals' fields, found before the loop in the physics'
     // fields at the run's start step: after any restart was loaded, as the
-    // runoff's normal counts on from the runoff since the start there
+    // normals made from totals (the precipitation, snowfall, evaporation,
+    // runoff and open water) count on from the totals since the start there
     // (`fields_now` is the physics' as built, before loading).
     normals.resolve(
         &si.model()

@@ -325,18 +325,24 @@ fn with_the_2m_temperature_the_run_is_the_same_and_its_climate_reads_it() {
     // the 2 m temperature (`--terrain-frequency 8 --year-days 20
     // --climate-frequency 4 --ocean-jumps 0 --continent --normal-years 2
     // --years 2.5 --climate-temperature 2m`), taken when the 2 m
-    // temperature was added (M3 step 9.2). Re-pinned only when the model's
-    // physics, the 2 m temperature's diagnosis, the downscaling, the biome
-    // rule or the terrain cells' parents change.
-    const PINNED: u64 = 0xe567_23cc_271e_6362;
+    // temperature was added (M3 step 9.2), and re-taken when the
+    // precipitation's normal came to be made from its total (M3 step 10.2,
+    // 2026-12-04; before it, `0xe567_23cc_271e_6362`). Re-pinned only when
+    // the model's physics, the 2 m temperature's diagnosis, the downscaling,
+    // the biome rule, the terrain cells' parents or how the normals are made
+    // change.
+    const PINNED: u64 = 0x33c0_0bad_600a_6f91;
     let hash = fnv1a(&read(&climate("on", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
     // And of the same run with `--climate-temperature surface-air`, the
     // default before 2026-12-04: the pin `normals.rs` held for the run's
     // terrain-grid climate from M3 steps 1.3, 3.2 and 4.2, as re-taken on
-    // 2026-12-03, moved here. Re-pinned only when the model's physics, the
-    // downscaling, the biome rule or the terrain cells' parents change.
-    const PINNED_SURFACE_AIR: u64 = 0x765e_466a_07df_29bc;
+    // 2026-12-03, moved here, and re-taken when the precipitation's normal
+    // came to be made from its total (M3 step 10.2, 2026-12-04; before it,
+    // `0x765e_466a_07df_29bc`). Re-pinned only when the model's physics, the
+    // downscaling, the biome rule, the terrain cells' parents or how the
+    // normals are made change.
+    const PINNED_SURFACE_AIR: u64 = 0x1cba_bea2_8109_3c66;
     let hash = fnv1a(&read(&climate("off", "land_climate.csv")));
     assert_eq!(
         hash, PINNED_SURFACE_AIR,

@@ -389,8 +389,11 @@ fn split_runs_give_the_unsplit_normals_and_older_files_start_empty() {
     // changes. The runoff's column, open water's and the 2 m temperature's
     // came after (M3 steps 5.3, 6.1 and 9, the last kept by default since
     // 2026-12-04): the hash is of the file without them, the six fields'
-    // columns as they were.
-    const PINNED: u64 = 0x4604_e42e_342c_202f;
+    // columns as they were. Re-taken when the precipitation's, snowfall's and
+    // evaporation's normals came to be made from totals (M3 step 10.2,
+    // 2026-12-04; before it, `0x4604_e42e_342c_202f`), the other three
+    // columns unchanged.
+    const PINNED: u64 = 0xd35f_8d96_3d70_063e;
     let six = leading(&text(&normals_csv(&dir.join(&unsplit("5")))), 6);
     let hash = fnv1a(six.as_bytes());
     assert_eq!(
@@ -683,10 +686,12 @@ fn the_run_writes_its_terrain_climate() {
     // began to break parent ties by position (2026-12-03), and re-taken when
     // the terrain-grid climate came to read the 2 m air temperature by
     // default (2026-12-04; the surface air's reading is pinned in
-    // `temperature_2m.rs`). Re-pinned only when the model's physics, the 2 m
-    // temperature's diagnosis, the downscaling, the biome rule or the
-    // terrain cells' parents change.
-    const PINNED: u64 = 0xe567_23cc_271e_6362;
+    // `temperature_2m.rs`), and re-taken when the precipitation's normal came
+    // to be made from its total (M3 step 10.2, 2026-12-04; before it,
+    // `0xe567_23cc_271e_6362`). Re-pinned only when the model's physics, the
+    // 2 m temperature's diagnosis, the downscaling, the biome rule, the
+    // terrain cells' parents or how the normals are made change.
+    const PINNED: u64 = 0x33c0_0bad_600a_6f91;
     let hash = fnv1a(&read(&climate("unsplit", "land_climate.csv")));
     assert_eq!(hash, PINNED, "land_climate.csv hashes to {hash:#018x}");
 }
@@ -899,20 +904,144 @@ fn split_runs_with_land_give_the_unsplit_runoff_normals() {
     // seven fields, taken when the runoff's normal was built (M3 step 5.3);
     // and all nine, with open water's (M3 step 6.1) and the 2 m
     // temperature's, taken when the run came to keep the 2 m temperature's
-    // normal by default (2026-12-04). Re-pinned only when the model's physics
-    // or the 2 m temperature's diagnosis changes.
-    const PINNED: u64 = 0x7346_2ba5_6508_ebd6;
+    // normal by default (2026-12-04). Both re-taken when the precipitation's,
+    // snowfall's and evaporation's normals came to be made from totals (M3
+    // step 10.2, 2026-12-04; before it, `0x7346_2ba5_6508_ebd6` and
+    // `0x284a_8a7b_e3a7_2b35`), the other columns unchanged. Re-pinned only
+    // when the model's physics, the 2 m temperature's diagnosis or how the
+    // normals are made changes.
+    const PINNED: u64 = 0x5e20_73de_1f32_9615;
     let hash = fnv1a(leading(&csv, 7).as_bytes());
     assert_eq!(
         hash, PINNED,
         "monthly_normals.csv's first seven fields hash to {hash:#018x}"
     );
-    const PINNED_NINE: u64 = 0x284a_8a7b_e3a7_2b35;
+    const PINNED_NINE: u64 = 0x58b9_8681_eac6_187e;
     let hash = fnv1a(csv.as_bytes());
     assert_eq!(
         hash, PINNED_NINE,
         "monthly_normals.csv hashes to {hash:#018x}"
     );
+}
+
+/// The most a value printed to seven significant digits
+/// (`climate_outputs::significant`) can be from the value it was printed
+/// from: half a unit in its seventh digit, of the printed number's own
+/// order (an order too large where the rounding carried into the next);
+/// nothing for `0`, printed only for zero itself.
+fn half_seventh_digit(printed: &str) -> f64 {
+    let p: f64 = printed.parse().unwrap();
+    if p == 0.0 {
+        return 0.0;
+    }
+    0.5 * 10f64.powi(fms_math::log10(p.abs()).floor() as i32 - 6)
+}
+
+#[test]
+fn the_normals_of_rain_snowfall_and_evaporation_count_every_kilogram() {
+    // Three years with land and a window of one year, so that the normals
+    // hold year 3 alone, and the same run's first two years, which save the
+    // physics at their end (step 960; a run is longer than a year). Samples come every 6 steps, so each
+    // sample's rate is a total's change over 6 steps; a month's mean of its
+    // samples is its total's change over the steps from the sample that
+    // closed the month before to the sample that closed it, `N_m` steps,
+    // over `N_m × dt`. So, per cell, for the precipitation, the snowfall and
+    // the evaporation:
+    //
+    //   Σ_m normal_m × N_m × dt / 86,400 = total(1440) − total(960)
+    //
+    // (`physics.*_cells` of the two restart files), in kg/m², the normals in
+    // mm/day. The table prints seven significant digits: the two sides may
+    // differ by the sum of each term's weight times half a unit in its
+    // seventh digit, and by float rounding, which is below 1e-12 of the
+    // larger of the totals and the sum of the terms' sizes (about 20
+    // roundings of 1.1e-16 each per sample).
+    //
+    // Over a cold run's whole length the same sum is the total at the end
+    // less the total after step 1, which the stepper takes when it is built
+    // and no output gives: the normals' clock starts at step 0, the totals
+    // they start from are taken at step 1, and the first sample's rate
+    // spreads steps 2 to 6 over six steps.
+    let dir = TempDir::new("kilograms");
+    let file = |name: &str| dir.join(&format!("{name}.fmsrst"));
+    let leg = |name: &str, years: &str| {
+        (
+            dir.join(name),
+            with_file(
+                &[
+                    "--continent",
+                    "--normal-years",
+                    "1",
+                    "--years",
+                    years,
+                    "--save-restart",
+                ],
+                &file(name),
+            ),
+        )
+    };
+    run_all(&[leg("whole", "3"), leg("first", "2")]);
+    let csv = text(&normals_csv(&dir.join("whole")));
+    let mut lines = csv.lines();
+    let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
+    let (start, end) = (
+        Restart::load(&file("first")).unwrap().step(),
+        Restart::load(&file("whole")).unwrap().step(),
+    );
+    let per_year = end - start;
+    assert_eq!((start, end), (960, 1440));
+    let every = 6;
+    let closed_at = |month: u64| fms_sim::month_end_step(month, per_year).div_ceil(every) * every;
+    assert_eq!((closed_at(24), closed_at(36)), (start, end));
+    let dt = file_array(&file("whole"), "dynamics.dt")[0];
+    for (normal, stored) in [
+        ("atm.precipitation", "physics.precipitation_cells"),
+        ("atm.snowfall", "physics.snowfall_cells"),
+        ("atm.evaporation", "physics.evaporation_cells"),
+    ] {
+        let column = header.iter().position(|&h| h == normal).unwrap();
+        let (at_end, at_start) = (
+            file_array(&file("whole"), stored),
+            file_array(&file("first"), stored),
+        );
+        let mut sums = vec![0.0; at_end.len()];
+        let mut printing = vec![0.0; at_end.len()];
+        let mut sizes = vec![0.0; at_end.len()];
+        for row in &rows {
+            assert_eq!(row[2], "1", "{row:?}");
+            let month: u64 = row[0].parse().unwrap();
+            let cell: usize = row[1].parse().unwrap();
+            let m = 24 + month;
+            let weight = (closed_at(m) - closed_at(m - 1)) as f64 * dt / 86_400.0;
+            let rate: f64 = row[column].parse().unwrap();
+            sums[cell] += weight * rate;
+            printing[cell] += weight * half_seventh_digit(row[column]);
+            sizes[cell] += weight * rate.abs();
+        }
+        let mut worst: f64 = 0.0;
+        for c in 0..at_end.len() {
+            let total = at_end[c] - at_start[c];
+            let scale = at_end[c].abs().max(at_start[c].abs()).max(sizes[c]);
+            let bound = printing[c] + 1e-12 * scale;
+            let gap = (sums[c] - total).abs();
+            assert!(
+                gap <= bound,
+                "{normal} at cell {c}: the normals give {} kg/m² over year 3, {stored} {total} \
+                 kg/m², more apart than {bound:e}",
+                sums[c]
+            );
+            if bound > 0.0 {
+                worst = worst.max(gap / bound);
+            }
+        }
+        let most = (0..at_end.len()).fold(0.0f64, |m, c| m.max((at_end[c] - at_start[c]).abs()));
+        eprintln!(
+            "{normal} over year 3: per cell the normals and {stored} agree within {worst:.2} of \
+             the printing's bound; the largest change {most:.3} kg/m²"
+        );
+        assert!(most > 0.0, "no {normal}");
+    }
 }
 
 #[test]
