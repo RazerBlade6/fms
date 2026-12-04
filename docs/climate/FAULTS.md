@@ -225,9 +225,8 @@ mechanisms stay off by default until adopted.
   air too dry. `surface_layer.air_humidity_profile` took the globe's sensible heat from 9
   to 18 W/m² (O-86); with the calm-air wind over the sea it is 15 to 17 (O-88).
 - **Tested, not adopted:** `land.surface_resistance` at 70 s/m (FAO-56's reference
-  grass), in series with the air's on the vapour leaving snow-free land. On an unmerged
-  branch (`m3-7-resistance-test`); figures of 2026-12-04, on ice-free all-land cells
-  where they are the land's.
+  grass), in series with the air's on the vapour leaving snow-free land. It is off by
+  default. Figures of 2026-12-04, on ice-free all-land cells where they are the land's.
   - **Coupled (twelve years, against the same run without it):**
     - latent heat 69.0 to 55.5 W/m², sensible 22.9 to 32.4;
     - the land's rain 2.75 to 2.54 mm/day (ERA5: 2.25), the share of it evaporated 0.80
