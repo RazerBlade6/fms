@@ -215,6 +215,10 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
   - **Adoption (the user, 2026-12-04):** the resistance has been through its staged
     checks and stays off by default. Whether it is adopted is decided together with
     Tibet's seed rule, after that rule is measured (roadmap step 7.4).
+  - **Changed by the user on 2026-12-04:** step 7 is a tuning pass of about one to two
+    weeks, with time to explore, and it gets an exit rule. The rule and the new end date
+    are being settled and are written here when fixed; until then the measure above
+    stands.
 - Monthly normals of rain, snowfall and evaporation are made from each step's totals
   before step 7 (roadmap step 10).
 - Terrain smoothing as a lever on the continental winter (fault 23) is only noted for
