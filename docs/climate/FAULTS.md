@@ -69,8 +69,8 @@ mechanisms stay off by default until adopted.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
   seed. The second subject of M3 step 7's week.
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
-  surface's exchange feels. A 2 m temperature is diagnosed for the maps on request (M3
-  step 9); it halves the ice sheets' excess and shows the warm lands 2 K too cold.
+  surface's exchange feels. The maps read a diagnosed 2 m temperature (M3 step 9), which
+  halves the ice sheets' excess and shows the warm lands 2 K too cold.
 
 ## The faults
 
@@ -561,9 +561,10 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   above the skin over Antarctica, 8.7 K over Greenland and 0.8 K on ice-free land. ERA5's
   2 m temperature stands 2.0 K above its skin over Antarctica, 2.8 K over Greenland and
   0.5 K below it on the land north of 60° S.
-- **A 2 m temperature is diagnosed for the maps** (M3 step 9, `--climate-temperature 2m`;
-  not the default). It changes no run. On the twelve-year run of 2026-12-04, against
-  ERA5's 2 m temperature on the terrain grid, with the surface air's reading in brackets:
+- **A 2 m temperature is diagnosed for the maps** (M3 step 9), and they read it by
+  default; `--climate-temperature surface-air` keeps the old reading. It changes no run.
+  On the twelve-year run of 2026-12-04, against ERA5's 2 m temperature on the terrain
+  grid, with the surface air's reading in brackets:
   - the land's error is 4.03 K rms (4.86), its coldest month 1.0 K too warm (2.8);
   - Antarctica is 9.4 K too warm (13.6), Greenland 2.2 K (6.0), the land north of 70° N
     2.5 K (5.1), East Siberia's coldest month 0.05 K (3.7);
@@ -577,8 +578,8 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
     Greenland: the exchange it reads is fed by the surface air above. The model holds no
     inversion to bring down (fault 23).
   - Canada's coldest month is 9.8 K too warm (11.0 with the surface air).
-- **What still reads the surface air:** the surface's exchange of heat; and, by default,
-  the monthly normals, the Köppen classes and the biomes. The scorecard reads the skin.
-- **State:** open. Which temperature the maps read by default is the user's to decide; a
-  change to what the exchange feels is not scheduled.
+- **What still reads the surface air:** the surface's exchange of heat. The scorecard
+  reads the skin.
+- **State:** open for the exchange; a change to what it feels is not scheduled. The maps
+  read the 2 m temperature (the user's decision, 2026-12-04).
 - **Entries:** O-114, O-121.

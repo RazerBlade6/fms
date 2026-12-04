@@ -75,8 +75,8 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   and closed basins from the climate, on the river map, a basins map and a table
   (`--no-lakes`)
 - [x] 9. A 2 m air temperature diagnosed for the maps alone, from the surface layer's own
-  exchange: a ninth monthly normal that the Köppen classes and the biomes read on request
-  (`--climate-temperature 2m`); the run's physics does not
+  exchange: a ninth monthly normal that the Köppen classes and the biomes read
+  (`--climate-temperature`); the run's physics does not
 - [ ] 10. Monthly normals of rain, snowfall and evaporation made from each step's totals,
   before step 7
   - [ ] 10.1 The physics sums each cell's rain, snowfall and evaporation since the run's
