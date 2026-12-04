@@ -79,16 +79,22 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   (`--climate-temperature`); the run's physics does not
 - [x] 10. Monthly normals of rain, snowfall and evaporation made from totals the physics
   sums over every step and carries in restart files
-- [ ] 7. Earth benchmark, part 2: the coupled run's Köppen agreement with ERA5's classes
-  and with Peel et al.'s map measured and reported, with no threshold; rivers and basins
-  plausible; one week, time-boxed, ending 2026-12-11: a resistance to the land's
-  evaporation first, Tibet's seed rule second
+- [ ] 7. Earth benchmark, part 2, with a tuning pass ending 2026-12-18: the coupled run's
+  Köppen agreement with ERA5's classes and with Peel et al.'s map, its rivers and its
+  basins measured, tuned under an exit rule and reported
   - [x] 7.1 The resistance on `dev`, off by default
   - [x] 7.2 Measured with the sea prescribed and coupled, on Earth and the turned Earth
   - [x] 7.3 Rechecked with doubled CO₂ and by `cargo t3`; brought for adoption
   - [ ] 7.4 Tibet's seed rule, off by default, measured on Earth and the turned Earth;
     brought for adoption together with the resistance
-  - [ ] 7.5 The benchmark reported: classes, rivers and basins against the observed
+  - [ ] 7.5 The land's water: if the resistance is adopted, the closures refitted and a
+    biome moisture index that reads evaporation
+  - [ ] 7.6 The dry belts: a land albedo that follows the year's mean wetness, off by
+    default, measured and brought for adoption
+  - [ ] 7.7 The northern winter and the rain's seasons diagnosed; terrain smoothing
+    tested once its cost on the surface winds is measured
+  - [ ] 7.8 Equatorial land's rain diagnosed
+  - [ ] 7.9 The benchmark reported: classes, rivers and basins against the observed
 - [ ] 8. The climate run as a library in `fms-sim`, with the climate results
   as fields the viewer reads; a cold run's summed
   normals count its first step

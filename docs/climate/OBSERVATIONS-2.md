@@ -753,16 +753,8 @@ _Open; found on 2026-12-03 in a sensitivity run._
 
 ### O-106: The time-boxed week can reopen the tuning loop
 
-_Watching; step 7._
-
-- A change to land's albedo or evaporation moves the targets kept in
-  [FAULTS.md](FAULTS.md) (land temperature 282.41 ± 0.50 K, the net at the top) and calls
-  for the chain's refit.
-- The week needs its subject, its measure and its end fixed before it starts. What is not
-  mended is listed, as at M2.16's close.
-- **Measured on the land's evaporation resistance (fault 8):** with the sea prescribed
-  the land's temperature leaves its tolerance at 10,242 cells, and at 2,562 cells
-  absorbed sunlight and the shortwave cloud effect leave theirs too. Nothing was refitted.
+_Resolved 2026-12-04: the resistance moved the kept targets (fault 8), and the user made
+step 7 a tuning pass ending 2026-12-18, with the chain's refit after each adoption._
 
 ### O-111: The pinned hash sees whole numbers only in its top bits
 

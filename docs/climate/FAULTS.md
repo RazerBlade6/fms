@@ -36,8 +36,8 @@ mechanisms stay off by default until adopted.
 - **1. Southern Ocean 8 K too warm, almost no ice.** Accepted as a limit; the ocean's
   stage.
 - **2. Arctic winter too cold.** Inside the rule's 6 K, at its edge.
-- **3. Too much rain.** 3.21 mm/day against 2.69. Open; the sea's evaporation. The first
-  subject of M3 step 7's week.
+- **3. Too much rain.** 3.21 mm/day against 2.69. Open; the sea's evaporation. Over land
+  a subject of M3 step 7's tuning pass.
 - **4. Hadley cells weak and narrow.** The strength is accepted as a limit.
 - **5. Northern jet 7° to 10° too far north.** Open; the speeds are right.
 - **6. Arctic summer ice too little, winter ice too much.** 1.7 to 15.0 M km² against 4.3
@@ -45,7 +45,8 @@ mechanisms stay off by default until adopted.
 - **7. Land's regional pattern.** Inside the rule; Tibet, India and the Sahel cold when
   coupled; high ground cold.
 - **8. Land gives too little sensible heat, too much latent.** Open; a resistance to
-  evaporation is tested coupled (2026-12-04) and is a decision for M3 step 7's week.
+  evaporation is tested coupled (2026-12-04); its adoption is decided in M3 step 7's
+  tuning pass.
 - **9. Layer 4 is 2.5 K too warm.** Open, without a cause.
 - **10. The top layer's shape, and its mean at 10,242 cells.** The shape is a limit; the
   mean is 0.4 K outside its tolerance.
@@ -57,17 +58,17 @@ mechanisms stay off by default until adopted.
 - **18. A planet with a 12-hour day freezes its poles.** A known fault, not investigated.
 - **19. Beyond 30° the surface absorbs too much sunlight, the tropical sea too little.**
   Its mend freezes the coupled north until fault 14 is mended.
-- **20. Deserts too wet: one albedo for all land.** A question for M3's vegetation. Arid
-  classes on a third of the observed arid land.
+- **20. Deserts too wet: one albedo for all land.** A subject of M3 step 7's tuning pass.
+  Arid classes on a third of the observed arid land.
 - **21. Downward longwave at the surface: all-sky 5 W/m² over its aim, clear-sky under.**
   Outside the exit rule; the references disagree.
 - **22. The rain's seasons: dry summers in mid-latitudes, a dry winter in Siberia.** Open,
-  without a cause.
+  without a cause. A subject of M3 step 7's tuning pass, with fault 23.
 - **23. The land's seasons are too flat: winters too mild, by 6 to 10 K in North
   America.** Open; the winter's pressure pattern is wrong, its root not traced. Terrain
   smoothing is a lever noted for M3 step 7.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
-  seed. The second subject of M3 step 7's week.
+  seed. The first subject of M3 step 7's tuning pass.
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
   surface's exchange feels. The maps read a diagnosed 2 m temperature (M3 step 9), which
   halves the ice sheets' excess and shows the warm lands 2 K too cold.
@@ -133,7 +134,9 @@ mechanisms stay off by default until adopted.
 - **The other sign:** equatorial land is too dry. The maritime continent gets 5.5 to 6.2
   mm/day against 9.0, the Amazon 5.1 against 6.7 coupled, the Congo 3.8 to 4.1 against
   4.4.
-- **Priority:** the first subject of M3 step 7's week (the user's decision, 2026-12-03).
+- **Priority:** subjects of M3 step 7's tuning pass (the user's decisions, 2026-12-03 and
+  2026-12-04): the land's rain through the resistance (fault 8), the dry belts through
+  the land's albedo (fault 20), equatorial land's rain by diagnosis.
 - **State:** open.
 - **Entries:** O-22, O-24, O-85, O-86, O-88, O-91, O-112.
 
@@ -427,7 +430,8 @@ Not Earth: the reference aquaplanet with its day halved.
   on 31% against 57%. Hot desert is found on 30% of its area and cold desert on 3%.
 - **Cause (reading, untested):** land's albedo follows its vegetation, a slow state. M3
   plans vegetation as an output; this says its albedo should feed back.
-- **State:** recorded; a question for M3.
+- **State:** open. A subject of M3 step 7's tuning pass: a land albedo that follows the
+  year's mean wetness (the user's decision, 2026-12-04).
 - **Entries:** O-88, O-90, O-112.
 
 ### 21. Downward longwave at the surface: all-sky over its aim, clear-sky under
@@ -556,8 +560,9 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
     raises the globe's rain from 3.18 to 3.41 mm/day.
 - **Cause:** the winter's circulation; its root is not traced. The northern jet stands 7°
   to 10° too far north (fault 5).
-- **For M3 step 7 (the user's decision, 2026-12-03):** terrain smoothing is noted as a
-  lever, not scheduled. Its cost on the surface winds is measured before it is tested.
+- **For M3 step 7's tuning pass (the user's decisions, 2026-12-03 and 2026-12-04):** a
+  subject with fault 22, diagnosed first. Terrain smoothing is the lever noted; its cost
+  on the surface winds is measured before it is tested.
 - **State:** open.
 - **Entries:** O-112, O-114.
 
@@ -572,8 +577,8 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   cells the rule seeds 40 of the 48 and about half stay.
 - **Shown (2026-12-03):** a cold start with no land seeded leaves the plateau bare in
   summer, its skin at +7.7 °C in the warmest three months against −6.5 °C with the seed.
-- **Priority:** the second subject of M3 step 7's week, after the rain (the user's
-  decision, 2026-12-03).
+- **Priority:** the first subject of M3 step 7's tuning pass (the user's decision,
+  2026-12-04).
 - **State:** open. The mend is a change to the seeding rule.
 - **Entries:** O-39, O-113.
 

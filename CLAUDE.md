@@ -80,7 +80,7 @@ the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
   on (`ocean`, `grid`, `fields`, `sched`, `planet`, `math`, `restart`) runs `cargo m3`. A
   commit that does, and every push, runs `cargo t2`.
 - **`cargo t3` runs at three points in M3:** at step 8 (the run's move into `fms-sim`),
-  after each adopted change of step 7's week, and at M3's close.
+  after each adopted change of step 7's pass, and at M3's close.
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets` are clean on
   every commit.
 - **New tests in M3:**
@@ -175,7 +175,7 @@ Rules for every doc edit:
 ## Changing the model's physics
 
 M2 is closed: the model's Earth is not retuned unless the user asks. When physics does
-change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
+change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
 
 - **Anchor, don't compensate.** A constant is fixed against physics or observations
   outside any run. Only closures are fitted in runs, each against what it controls. A fit
@@ -200,29 +200,37 @@ change (M3's time-boxed week, the stretch items), the rules of M2.16 hold:
   ice sheets. Each step adds its own.
 - Earth's reference run is the coupled one. Its Köppen agreement is reported against both
   ERA5's classes and Peel et al.'s map.
-- The time-boxed week of step 7 has its subject, its measure and its end fixed before it
-  starts. Its first priority is the land's excess rain (fault 3); its second is Tibet's
-  seeded ice sheet (fault 24).
-- **Step 7's week, fixed on 2026-12-04:**
-  - **Subject:** first a resistance to the land's evaporation (`land.surface_resistance`
-    at 70 s/m, FAO-56's reference grass), taken through the staged checks (sea
-    prescribed, coupled, the turned Earth, doubled CO₂, `cargo t3`) and brought for
-    adoption. Second, Tibet's seed rule.
-  - **Measure, reported with no threshold:** the classes' agreement with ERA5's and Peel
-    et al.'s, the arid classes' share, the land's rain, its split of rain and heat, the
-    rivers' flow, the land's temperature error, and the M2 scorecard's costs.
-  - **End:** 2026-12-11, or sooner when both subjects are settled.
-  - **Adoption (the user, 2026-12-04):** the resistance has been through its staged
-    checks and stays off by default. Whether it is adopted is decided together with
-    Tibet's seed rule, after that rule is measured (roadmap step 7.4).
-  - **Changed by the user on 2026-12-04:** step 7 is a tuning pass of about one to two
-    weeks, with time to explore, and it gets an exit rule. The rule and the new end date
-    are being settled and are written here when fixed; until then the measure above
-    stands.
+- **Step 7 is a tuning pass** (the user's decisions of 2026-12-04, by menu). The rules of
+  "Changing the model's physics" hold in it.
+  - **End:** 2026-12-18. M3 still closes on 2026-12-27. What is not mended by then is
+    listed in FAULTS.md, and mechanisms not adopted stay off.
+  - **Subjects, in this order:**
+    1. Tibet's seed rule (fault 24).
+    2. The land's evaporation resistance (`land.surface_resistance` at 70 s/m, FAO-56's
+       reference grass). It has been through its staged checks and stays off by
+       default. Its adoption is decided together with Tibet's seed rule, once that rule
+       is measured.
+    3. The land's water: if the resistance is adopted, the closures refitted and a biome
+       moisture index that reads evaporation (faults 8 and 3, O-104).
+    4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
+       CERES (fault 20). It is the first slice of the vegetation stretch item, taken
+       into step 7; the rest of that item stays a stretch.
+    5. The northern winter and the rain's seasons (faults 23, 22 and 5): a time-boxed
+       diagnosis first. Terrain smoothing is the lever noted; its cost on the surface
+       winds is measured before it is tested.
+    6. Equatorial land's rain (fault 3): diagnosis only.
+  - **Measure:** the classes' agreement with ERA5's and Peel et al.'s, the arid classes'
+    share, the land's rain, its split of rain and heat, the rivers' flow, the land's
+    temperature error, and the M2 scorecard's costs.
+  - **Thresholds:** none yet. After two overnight passes Claude brings measured
+    candidates and the user fixes them; they are then written here.
+  - **Guard rails:** after each adoption the chain (`scripts/earth_chain.py`) refits the
+    closures. M2.16's exit rule must then hold (the targets kept with the sea
+    prescribed, the coupled limits, doubled CO₂), `cargo t3` must pass and the turned
+    Earth must run cleanly. Faults already listed as outside that rule stay listed.
+  - **Overnight passes:** what goes into each is settled with the user at its start.
 - Monthly normals of rain, snowfall and evaporation are made from each step's totals
   before step 7 (roadmap step 10).
-- Terrain smoothing as a lever on the continental winter (fault 23) is only noted for
-  step 7. Its cost on the surface winds is measured before it is tested.
 - A 2 m air temperature for the maps alone (fault 25) is its own small step before step 7
   (roadmap step 9). It changes no run. The maps read it by default.
 
