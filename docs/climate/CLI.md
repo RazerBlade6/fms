@@ -528,7 +528,7 @@ means `--no-ocean-ekman`, `--no-ocean-eddies` and
 | `--imprint-spinup D` | 200 | Days from the start left out of the imprint check |
 | `--bottom-budget LAT,LON,RADIUS` | none | Write the bottom layer's heat budget every step for cells within RADIUS degrees |
 | `--monthly-cells` | off | Also write `monthly_cells.csv` |
-| `--climate-temperature T` | `surface-air` | The temperature the climate on the terrain grid reads: `surface-air` (`atm.surface_air_temperature`) or `2m`, the air 2 m above the land (`land.temperature_2m`), diagnosed from each tile's skin and the surface air; it changes nothing in the run (see Outputs) |
+| `--climate-temperature T` | `2m` | The temperature the climate on the terrain grid reads: `2m`, the air 2 m above the land (`land.temperature_2m`), diagnosed from each tile's skin and the surface air, or `surface-air` (`atm.surface_air_temperature`); it changes nothing in the run (see Outputs) |
 | `--normal-years N` | 5 | The monthly normals average each month over the run's last N years of it (at least 1); restart files carry them. A run of the default length has five true-time years after its last jump |
 | `--bands N` | ~1 per grid spacing | Latitude bands for zonal means |
 | `--routing-height HEIGHT` | `low` | The height each terrain cell is routed at for the rivers made from the normals' runoff, as [`drainage`](#drainage) takes it: `low` or `mean` |
@@ -731,15 +731,17 @@ blow-up dump is written either way.
   `rad.clear_absorbed_shortwave`, `rad.shortwave_cloud_effect`,
   `rad.longwave_cloud_effect`, `atm.surface_net_heat`, `land.snow`, `land.soil_water` and
   `ocean.ice_fraction`; `cell` is the index in the order of `annual_cells.csv`;
-- `monthly_normals.csv`: `month,cell,years`, then each of the eight normals' fields
+- `monthly_normals.csv`: `month,cell,years`, then each normal's field
   (`atm.surface_air_temperature` in K, `atm.precipitation` and `atm.evaporation` in
   mm/day, `atm.snowfall`, `land.soil_water`, `land.snow` and `land.runoff` in mm/day per
-  unit area of the whole cell, and `land.open_water_evaporation` in mm/day per unit area
-  of open water); `month` is 1 to 12 from the
+  unit area of the whole cell, `land.open_water_evaporation` in mm/day per unit area
+  of open water and, by default, `land.temperature_2m` in K); `month` is 1 to 12 from the
   March equinox, `cell` a climate cell and `years` the years held of that month; rows by
   month, then cell; written only when every month holds a year;
-- with `--climate-temperature 2m`, which changes nothing in the run but what it adds:
-  - `monthly_normals.csv` has a ninth column, `land.temperature_2m` (K), after the eight;
+- by default (`--climate-temperature 2m`), which changes nothing in the run but what
+  it adds:
+  - `monthly_normals.csv` has `land.temperature_2m` (K) as its last column, the ninth
+    normal;
   - the terrain grid's climate reads that temperature in place of
     `atm.surface_air_temperature`: `climate.temperature.png`, the Köppen classes
     (`koppen.csv`, `climate.koppen.png`), the biomes (`biomes.csv`, `climate.biome.png`),
@@ -754,8 +756,10 @@ blow-up dump is written either way.
     in K, after the mapped fields' columns that precede the extra ones, as the other
     extra fields; `--all-images` also draws `atm.temperature_2m.png`;
   - a restart file saved with it carries `physics.temperature_2m`, `physics.land_temperature_2m`
-    and the ninth normal; resuming it without the option, or a file without them with it,
-    is adapted with its warning;
+    and the ninth normal;
+- with `--climate-temperature surface-air` none of that is added: eight normals, the
+  climate reads `atm.surface_air_temperature`, and a restart file carries neither 2 m
+  array. Resuming a file across a change of the option is adapted with its warning;
 - `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty Köppen–Geiger
   classes of the terrain grid's land by the normals; `biomes.csv`:
   `biome,key,name,land_share,area_km2`, the twelve biomes;

@@ -365,7 +365,9 @@ land. A diagnostic, for lakes: nothing in the model reads it.
     the air; the test prints that gap and does not assert it.
 
 **2 m air temperature** (`with_temperature_2m`). A diagnostic for the maps, off by
-default: the run, its fields and its restart files are as without it, bit for bit.
+default in `ColumnPhysics`, which `run` turns on unless
+`--climate-temperature surface-air`: the run, its fields and its restart files are as
+without it, bit for bit.
 
 - **Tiles.** On every surface-flux step each present tile (open water, sea ice, land)
   takes `screen_temperature` from its skin, the surface air and the exchange its fluxes
@@ -641,13 +643,14 @@ beside the target and renames it.
 
 ## Monthly normals (`fms-climatology`, `fms-sim`)
 
-A run keeps rolling monthly normals of eight fields on the climate grid. They are read from
-the run's samples and never fed back, so they cannot change a run (O-96).
+A run keeps rolling monthly normals on the climate grid: eight fields, and a ninth by
+default. They are read from the run's samples and never fed back, so they cannot change
+a run (O-96).
 
-- **A ninth normal** on request (`RunNormals::with_extra`): with
-  `run --climate-temperature 2m` the normals also keep `land.temperature_2m`
+- **A ninth normal** (`RunNormals::with_extra`): `run` keeps `land.temperature_2m`
   (`TEMPERATURE_2M`), the land's 2 m air temperature, after the eight and sampled as they
-  are. Without it there are eight.
+  are, unless `--climate-temperature surface-air`, which keeps eight. The library's
+  `RunNormals::new` keeps eight.
 
 - **Fields** (`NORMAL_FIELDS`): `atm.surface_air_temperature`, `atm.precipitation`,
   `atm.snowfall`, `atm.evaporation`, `land.soil_water`, `land.snow`, `land.runoff` and
@@ -656,7 +659,7 @@ the run's samples and never fed back, so they cannot change a run (O-96).
   where dew forms. The first, second, fifth and sixth are what the terrain-grid climate
   reads.
 - **Sampling.** The run's sample loop (four samples a solar day, or as near as whole steps
-  allow, and the run's last step) adds one sample of the eight fields to the month open. The
+  allow, and the run's last step) adds one sample of the fields to the month open. The
   normals sit outside the stepper: a run is the same with or without them, on any window.
 - **Runoff and open water's evaporation** are not sampled from instantaneous fields: the
   soil bucket overflows in bursts, and open water's rate is held between surface-flux
@@ -723,9 +726,10 @@ them into a run built with the same grid.
     the run does not keep restores the run's, reported as adapted too.
 
 **`monthly_normals.csv`**: `month,cell,years,<the eight fields>`, then
-`land.temperature_2m` (K) with the ninth normal. `month` is 1 to 12 from the March
-equinox, `cell` a climate cell, `years` the years held of that month; each field's normal
-has 7 significant digits. Rows run by month, then cell.
+`land.temperature_2m` (K), the ninth normal, unless `--climate-temperature surface-air`.
+`month` is 1 to 12 from the March equinox, `cell` a climate cell, `years` the years held
+of that month; each field's normal has 7 significant digits. Rows run by month, then
+cell.
 
 ## Climate on the terrain grid (`fms-climatology`, `fms-sim`)
 
@@ -747,13 +751,14 @@ weights.
   included, and 0 at sea. At `Γ = 0` this is plain interpolation bit for bit, and a
   field linear in height comes back exactly.
 - **Which temperature** `T_k` is: `TerrainClimateSettings::temperature` names the normal
-  the climate reads. By default `atm.surface_air_temperature`. With
-  `--climate-temperature 2m`, `land.temperature_2m`, the land's 2 m air temperature (the
+  the climate reads. `TerrainClimateSettings::new` names `atm.surface_air_temperature`;
+  `run` sets `land.temperature_2m` by default, the land's 2 m air temperature (the
   climate cell's where it has no land), which the lapse correction then brings to the
-  terrain cell's height as it does the surface air. The Köppen classes, the biomes,
+  terrain cell's height as it does the surface air, and keeps the surface air with
+  `--climate-temperature surface-air`. The Köppen classes, the biomes,
   `climate.temperature`, `land_climate.csv` and the summary's land temperature lines all
   follow it. The downscaling, the precipitation, soil water and snow are unchanged. With
-  the 2 m normal as the surface air's, the climate is bit for bit the default's.
+  the 2 m normal as the surface air's, the climate is bit for bit that of the surface air.
 - **The run's lapse rate** is one rate for every climate cell: `surface_layer.air_lapse_rate`
   (0.0065 K/m), the rate with which the model itself brings the bottom layer's air to the
   surface. Where that is 0 (the dry adiabat) it is `g / c_p`, the planet's gravity over the
@@ -864,21 +869,24 @@ savanna, xeric shrubland, hot desert and cold desert; sea is 0.
   is empty where there is no growing month. Numbers have 7 significant digits and areas
   use the planet's radius.
 - **Summary lines**: the terrain grid's cells and land share; the land's annual mean
-  surface air temperature on the climate grid (weighted by land fraction) and on the
-  terrain grid, and their difference; the global annual mean precipitation on each grid
-  with its own areas and their ratio; the five Köppen groups' land shares and the five
+  temperature the climate reads (the 2 m air by default, else the surface air) on the
+  climate grid (weighted by land fraction) and on the terrain grid, and their difference;
+  the global annual mean precipitation on each grid with its own areas and their ratio;
+  the five Köppen groups' land shares and the five
   largest classes; the biomes' land shares; the moisture index's area-weighted mean and
   the share of land with a growing month. Where there is no land, or the normals do not
   hold every month, a line says so.
-- **With `2m`**: the land's temperature lines and the normals' line name
+- **By default (`2m`)**: the land's temperature lines and the normals' line name
   `land.temperature_2m`, a line says that the climate reads it, and the final year's
   area-weighted 2 m temperature less the skin temperature follows over the land, the sea
-  and the ice sheets (`ScreenGaps`, from each sample of the final year).
+  and the ice sheets (`ScreenGaps`, from each sample of the final year). With
+  `surface-air` the lines name the surface air and none of this is added.
 - **Test.** The climate of normals whose 2 m air is below freezing under a tropical surface
   air is polar when it reads the 2 m temperature, and is bit for bit the climate of
   normals whose surface air is that 2 m air. A run of the binary on the smallest world with
-  a continent gives the same fields with and without the option, a pinned terrain-grid
-  climate with it, and resumes bit for bit across legs and thread counts.
+  a continent gives the same fields with `2m` and `surface-air`, a pinned terrain-grid
+  climate for each reading, the `2m` run's files when no option is given, and resumes bit
+  for bit across legs and thread counts.
 
 ## Flow routing (`fms-routing`)
 
