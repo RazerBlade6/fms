@@ -45,8 +45,8 @@ mechanisms stay off by default until adopted.
 - **7. Land's regional pattern.** Inside the rule; Tibet, India and the Sahel cold when
   coupled; high ground cold.
 - **8. Land gives too little sensible heat, too much latent.** Open; a resistance to
-  evaporation is tested coupled (2026-12-04); its adoption is decided in M3 step 7's
-  tuning pass.
+  evaporation is tested coupled (2026-12-04) and with the closures refitted (2026-12-05);
+  its adoption is decided in M3 step 7's tuning pass.
 - **9. Layer 4 is 2.5 K too warm.** Open, without a cause.
 - **10. The top layer's shape, and its mean at 10,242 cells.** The shape is a limit; the
   mean is 0.4 K outside its tolerance.
@@ -68,7 +68,7 @@ mechanisms stay off by default until adopted.
   America.** Open; the winter's pressure pattern is wrong, its root not traced. Terrain
   smoothing is a lever noted for M3 step 7.
 - **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
-  seed. The first subject of M3 step 7's tuning pass.
+  seed. A subject of M3 step 7's tuning pass, after the land's water.
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
   surface's exchange feels. The maps read a diagnosed 2 m temperature (M3 step 9), which
   halves the ice sheets' excess and shows the warm lands 2 K too cold.
@@ -221,7 +221,8 @@ mechanisms stay off by default until adopted.
 
 - **Now (globe, sea prescribed):** sensible heat 15.4 W/m² against 20.7; latent heat 92.8
   against 82.0 (Wild et al. 2015).
-- **Now (land, O-88):** sensible heat 18.6 W/m² against 32; latent heat 62.2 against 38.
+- **Now (all land with its ice sheets, as Wild et al. count it; O-88):** sensible heat
+  18.6 W/m² against 32; latent heat 62.2 against 38. Coupled: 16.3 and 63.8.
 - **Cause:** the soil bucket has no resistance to evaporation. Land's net radiation is
   near CERES's (91 against 85 W/m² on snow-free land); its split is the fault.
 - **Mended:** the surface air took the bottom layer's mean humidity, so evaporation saw
@@ -232,11 +233,17 @@ mechanisms stay off by default until adopted.
   default. Figures of 2026-12-04 at 10,242 cells, on ice-free all-land cells where they
   are the land's.
   - **Coupled (twelve years, against the same run without it):**
-    - latent heat 69.0 to 55.5 W/m², sensible 22.9 to 32.4;
+    - over all land with its ice sheets, latent heat 63.8 to 52.6 W/m² (38) and sensible
+      16.3 to 24.3 (32): latent stays 15 over, sensible 8 under;
+    - on ice-free land, latent heat 69.0 to 55.5 W/m², sensible 22.9 to 32.4;
     - the land's rain 2.75 to 2.54 mm/day (ERA5: 2.25), the share of it evaporated 0.80
       to 0.73, runoff 0.59 to 0.75 mm/day;
     - the fifty rivers' summed flow 550,000 to 686,000 m³/s (Dai & Trenberth: 670,000);
       the Amazon from 0.30 to 0.37 of the observed, the Congo from 0.16 to 0.35;
+    - over 41 gauged basins (35.4 million km²; ERA5's rain on the same cells, Dai &
+      Trenberth's flow at the stations): evaporation 2.57 to 2.13 mm/day (2.12), rain
+      3.20 to 2.93 (3.32), the share evaporated 0.80 to 0.73 (0.64). There the
+      evaporation is the observed and the rain is 12% short (fault 3);
     - the land 0.47 K too cold to 0.43 K too warm, its map's error 4.06 to 3.87 K; the
       land's skin at 30° S to 30° N from 2.6 to 2.7 K too cold to 1.5 to 1.9 K (fault 7);
     - the same Köppen class as ERA5 on 44.4 to 47.5% of the land, as Peel et al. on 40.5
@@ -270,6 +277,39 @@ mechanisms stay off by default until adopted.
     temperature leaves its tolerance (0.55 K over its aim, 0.5 allowed). At 2,562 cells
     three leave theirs: the land's temperature (0.2 to 0.7 K over), absorbed sunlight
     (241.9 to 243.0 W/m²) and the shortwave cloud effect (−45.2 to −44.2 W/m²).
+  - **With the closures refitted (a trial of 2026-12-05; no default changed):** the fit
+    is aimed at the default model's own values of its thirteen targets, so that it puts
+    back what the resistance moved and nothing else. It takes
+    `moisture.clouds.convective` from 0.047 to 0.245 and the other seven closures by 1 to
+    4%. A second fit, aimed at the template's values, reaches the same targets by other
+    constants and is not measured in long runs (O-122). Each figure below: the
+    resistance alone, then refitted by the first.
+    - **Sea prescribed, 2,562 cells (three members):** absorbed sunlight 243.0 to
+      242.0 W/m² and the shortwave cloud effect −44.2 to −45.0, back inside their
+      tolerances; the land's temperature 283.14 to 283.07 K, still out; the net at the
+      top −0.29 to −0.75 W/m², out; the forcing of doubled CO₂ 3.82 to 3.80 W/m², the
+      feedback 1.74 to 1.76 W/m² per K.
+    - **Sea prescribed, 10,242 cells:** absorbed sunlight 242.1 to 241.1 W/m², the
+      shortwave cloud effect −44.7 to −45.6, the net at the top +0.15 to −0.31; the land
+      stays 0.55 K over its aim.
+    - **Coupled:** the globe 1.08 to 0.60 K too warm (0.71 without the resistance) and
+      the land +0.43 to −0.14 K; the Arctic's ice at its least 1.3 to 1.8 million km²;
+      the 2 m air of Canada at 50° to 70° N 4.0 to 2.9 K too warm. The water keeps its
+      gains: the rivers' flow 686,000 to 664,000 m³/s, the share of the rain evaporated
+      0.73 both ways, the same class as ERA5 on 47.5 to 47.4% and as Peel et al. on 40.8
+      to 41.5%.
+    - **Its costs, coupled:** the tropical sea 0.6 to 1.1 K too cold (the exit rule
+      allows 1.5); the shortwave cloud effect −48.1 to −49.5 W/m² (−45.7), its map's
+      correlation 0.57 to 0.52; the rain map's correlation 0.61 to 0.58 (the rule's floor
+      is 0.55); the Amazon's rain 4.5 to 4.2 mm/day (7.0); the Great Lakes still do not
+      spill.
+    - **The turned Earth (coupled):** the globe's 0.43 K of warming goes to 0.03 K; the
+      land's rain 2.72 to 2.68 mm/day; the arid classes 21.3 to 21.9% of the land.
+    - **Doubled CO₂, coupled at 2,562 cells:** the warming 2.69 to 3.04 K (3.17 without
+      the resistance).
+    - **What the fit does not reach:** the land's cloud. Its shortwave cloud effect goes
+      from −28.7 to −26.4 W/m² with the resistance and back to −27.6 refitted (CERES:
+      −33.8); the sea's is made stronger in its place (−52.0, −51.5, −52.2).
   - **The biomes get wetter while the classes get drier (O-104):** deserts and xeric
     shrubland go from 22 to 14% of Earth's land and temperate forest from 13.5 to 22%.
   - **As the default** it changes two tests that assert a default of 0 and the pinned
@@ -577,8 +617,8 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   cells the rule seeds 40 of the 48 and about half stay.
 - **Shown (2026-12-03):** a cold start with no land seeded leaves the plateau bare in
   summer, its skin at +7.7 °C in the warmest three months against −6.5 °C with the seed.
-- **Priority:** the first subject of M3 step 7's tuning pass (the user's decision,
-  2026-12-04).
+- **Priority:** a subject of M3 step 7's tuning pass, after the resistance and the
+  land's water (the user's decision, 2026-12-04).
 - **State:** open. The mend is a change to the seeding rule.
 - **Entries:** O-39, O-113.
 

@@ -777,3 +777,31 @@ _Watching; step 8._
   logic in the CLI, so the move carries them unchanged.
 - The move is guarded by the CLI's pinned outputs and the slow test tier. It sits at the
   end of M3, where time is shortest, and M5 depends on it.
+
+### O-122: Two refits of the closures reach the same targets by different constants
+
+_Open; measured at step 7.4 (2026-12-05). It bears on step 7's guard rail, the chain's
+refit of the closures after each adoption._
+
+- **What is seen.** With `land.surface_resistance` at 70 s/m, the eight closures were
+  fitted twice from today's defaults, at 2,562 cells with the sea prescribed:
+  - aimed at the default model's own values of the thirteen targets (the mean of three
+    members): `moisture.clouds.convective` goes from 0.047 to 0.245, the rest move by 1 to
+    4%;
+  - aimed at the template's values (CERES's): the convective constant goes to 0.078, the
+    low cloud's albedo from 0.537 to 0.548, its critical humidity from 0.653 to 0.641,
+    the water vapour's absorption from 0.138 to 0.135.
+- **Both stay inside their bounds and land close together.** On three members each the
+  shortwave cloud effect is −45.0 and −45.7 W/m², the land's −27.6 and −27.8, the land's
+  temperature 283.07 and 283.10 K.
+- **They differ in what they cost.** The net at the top is −0.75 and −1.07 W/m² (−0.49 on
+  the defaults; −0.5 is the tolerance's edge). The forcing of doubled CO₂ is 3.80 and
+  3.67 W/m²; the second is outside its tolerance.
+- **Why it matters.** The targets do not say which constant should move; the fit's start
+  and its path do. A refit after an adoption is not one answer, and the long runs of step
+  7.4 measure the first fit only (fault 8).
+- **The template's fit also moves the defaults with nothing changed.** On 2026-11-28 it
+  lowered its cost from 15.9 to 8.2 from today's defaults and ended with the low cloud's
+  albedo on its bound; that result was not taken.
+- **When to revisit.** Before step 7's first adoption: which aims the guard rail's refit
+  uses, and which result is taken, is the user's decision.

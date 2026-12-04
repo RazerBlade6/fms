@@ -66,13 +66,13 @@ the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
 
 ## Tests
 
-| Alias        | Runs                                                              |
-| ------------ | ----------------------------------------------------------------- |
-| `cargo t1`   | Unit tests                                                        |
-| `cargo m3`   | Every test but `fms-atmos`'s own: 51 s, 676 tests (2026-12-04)    |
-| `cargo t2`   | The whole suite: 4 minutes, 971 tests (2026-12-04)                |
-| `cargo t3`   | The slow tier: 27 minutes at full speed, 12 tests (2026-12-04)    |
-| `cargo gaps` | Tests of known gaps, which are expected to fail                   |
+| Alias        | Runs                                                           |
+| ------------ | -------------------------------------------------------------- |
+| `cargo t1`   | Unit tests                                                     |
+| `cargo m3`   | Every test but `fms-atmos`'s own: 51 s, 676 tests (2026-12-04) |
+| `cargo t2`   | The whole suite: 4 minutes, 971 tests (2026-12-04)             |
+| `cargo t3`   | The slow tier: 27 minutes at full speed, 12 tests (2026-12-04) |
+| `cargo gaps` | Tests of known gaps, which are expected to fail                |
 
 - **No test is deleted, weakened or ignored.** If we return to the GCM, its tests are
   there.
@@ -167,7 +167,8 @@ Rules for every doc edit:
 - A paper that is used goes in `REFERENCES.md` with its DOI, confirmed with Crossref when
   the PDF prints none.
 - A target is checked against a paper before the model is aimed at it.
-- PDFs are read with a small Swift PDFKit program; this machine has no poppler.
+- PDFs before 2026-12-04 were read with a small Swift PDFKit program as this machine had no poppler.
+  `pdftotext` has since been installed, so either option can be used now onward.
 - `reference/earth/` holds committed tables derived from data. Raw data stays in `data/`
   (gitignored) behind a fetch script. Nothing is committed that its licence does not
   allow.
@@ -204,14 +205,16 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
   "Changing the model's physics" hold in it.
   - **End:** 2026-12-18. M3 still closes on 2026-12-27. What is not mended by then is
     listed in FAULTS.md, and mechanisms not adopted stay off.
-  - **Subjects, in this order:**
-    1. Tibet's seed rule (fault 24).
-    2. The land's evaporation resistance (`land.surface_resistance` at 70 s/m, FAO-56's
+  - **Subjects, in this order** (the first three are mended one after another, the
+    resistance and the land's water before Tibet: the user's decision of 2026-12-04):
+    1. The land's evaporation resistance (`land.surface_resistance` at 70 s/m, FAO-56's
        reference grass). It has been through its staged checks and stays off by
-       default. Its adoption is decided together with Tibet's seed rule, once that rule
-       is measured.
-    3. The land's water: if the resistance is adopted, the closures refitted and a biome
-       moisture index that reads evaporation (faults 8 and 3, O-104).
+       default. A trial refit with it, changing no default, comes first. Its adoption is
+       decided together with Tibet's seed rule, once that rule is measured.
+    2. The land's water: its split of rain measured like for like; if the resistance is
+       adopted, the closures refitted and a biome moisture index that reads evaporation
+       (faults 8 and 3, O-104).
+    3. Tibet's seed rule (fault 24).
     4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
        CERES (fault 20). It is the first slice of the vegetation stretch item, taken
        into step 7; the rest of that item stays a stretch.
@@ -229,6 +232,8 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
     prescribed, the coupled limits, doubled CO₂), `cargo t3` must pass and the turned
     Earth must run cleanly. Faults already listed as outside that rule stay listed.
   - **Overnight passes:** what goes into each is settled with the user at its start.
+    When its planned work is done Claude holds: nothing else starts before the user's
+    review.
 - Monthly normals of rain, snowfall and evaporation are made from each step's totals
   before step 7 (roadmap step 10).
 - A 2 m air temperature for the maps alone (fault 25) is its own small step before step 7
@@ -243,3 +248,6 @@ Strike or confirm these:
 - The cap of three unattended sub-steps, set for M2.16, holds for any unattended work.
 - Repo docs state the scope in neutral words, without saying why an item was moved.
 - Commit messages say whose decision a change was.
+- The hold after an overnight pass's planned work, said by the user of the pass of
+  2026-12-04, holds for every pass.
+- An overnight pass runs at full speed.
