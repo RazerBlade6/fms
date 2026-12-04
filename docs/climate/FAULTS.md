@@ -226,25 +226,37 @@ mechanisms stay off by default until adopted.
   to 18 W/m² (O-86); with the calm-air wind over the sea it is 15 to 17 (O-88).
 - **Tested, not adopted:** `land.surface_resistance` at 70 s/m (FAO-56's reference
   grass), in series with the air's on the vapour leaving snow-free land. It is off by
-  default. Figures of 2026-12-04, on ice-free all-land cells where they are the land's.
+  default. Figures of 2026-12-04 at 10,242 cells, on ice-free all-land cells where they
+  are the land's.
   - **Coupled (twelve years, against the same run without it):**
     - latent heat 69.0 to 55.5 W/m², sensible 22.9 to 32.4;
     - the land's rain 2.75 to 2.54 mm/day (ERA5: 2.25), the share of it evaporated 0.80
       to 0.73, runoff 0.59 to 0.75 mm/day;
     - the fifty rivers' summed flow 550,000 to 686,000 m³/s (Dai & Trenberth: 670,000);
+      the Amazon from 0.30 to 0.37 of the observed, the Congo from 0.16 to 0.35;
     - the land 0.47 K too cold to 0.43 K too warm, its map's error 4.06 to 3.87 K; the
       land's skin at 30° S to 30° N from 2.6 to 2.7 K too cold to 1.5 to 1.9 K (fault 7);
-    - the same Köppen class as ERA5 on 44.5 to 47.0% of the land, as Peel et al. on 40.4
-      to 40.6% (the 2 m reading; under two points is no gain, O-93).
-  - **Its costs, coupled:** the globe 0.71 to 1.08 K too warm; cloud cover 0.655 to
-    0.637 (0.674); Greenland 3.0 to 5.4 K too warm; the 2 m air of Canada at 50° to
-    70° N 2.6 to 4.0 K too warm and of the US east of the Rockies 1.0 to 2.8 K; the
-    Amazon's rain 5.2 to 4.5 mm/day (7.0).
+    - the same Köppen class as ERA5 on 44.4 to 47.5% of the land, as Peel et al. on 40.5
+      to 40.8% (under two points is no gain, O-93).
+  - **Its costs, coupled:**
+    - the globe 0.71 to 1.08 K too warm; cloud cover 0.655 to 0.637 (0.674);
+    - Greenland 3.0 to 5.4 K too warm; the 2 m air of Canada at 50° to 70° N 2.6 to
+      4.0 K too warm and of the US east of the Rockies 1.0 to 2.8 K;
+    - the Arctic's ice at its least 2.4 to 1.3 million km² (4.3; fault 6);
+    - the Amazon's rain 5.2 to 4.5 mm/day (7.0);
+    - rivers already over go further: at the mouth the Niger from 2.1 to 3.6 times the
+      observed, the Zambeze 2.1 to 4.3, the Paraná 1.5 to 2.1;
+    - the Great Lakes stop spilling, and Chad's closed lake grows from 86,000 to
+      247,000 km²; Turpan's shrinks from 276,000 to 45,000 km² (O-120).
   - **Sea prescribed (three years):** latent heat 66.5 to 55.5 W/m², sensible 26.0 to
     33.4; the land's rain 2.67 to 2.44 mm/day; the rivers' flow 574,000 to 659,000 m³/s.
     The land warms from 0.14 to 0.55 K too warm and its map's error rises from 2.73 to
     2.97 K; the Amazon's 2 m air goes from 0.2 to 1.5 K too warm. The classes' score
-    does not move beyond its noise (48.0 to 46.7% against ERA5).
+    does not move beyond its noise (48.4 to 47.4% against ERA5).
+  - **The turned Earth (coupled, twelve years):** the land's rain 3.01 to 2.72 mm/day,
+    the share of it evaporated 0.77 to 0.68, latent heat 66.5 to 52.6 W/m², sensible
+    27.3 to 37.3; the arid classes from 15.8 to 21.3% of the land; the globe 0.43 K
+    warmer.
   - **At 2,562 cells, coupled, 0, 70 and 140 s/m:** the land's rain 2.79, 2.58 and
     2.43 mm/day; latent heat 66, 54 and 48 W/m²; the rivers' flow 547,000, 704,000 and
     837,000 m³/s; the same class as ERA5 on 43.1, 47.1 and 47.0%.
