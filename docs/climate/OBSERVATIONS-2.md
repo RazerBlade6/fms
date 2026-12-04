@@ -293,6 +293,7 @@ evaporation from totals at step 10._
   built, and the totals are first read then, while the normals' clock stands at step 0.
   Month 1 of year 1 is short by that step's water (0.06 kg/m² of evaporation at one cell
   of a test world), for all five summed normals. No default window holds that month.
+  It is mended at step 8 (the user's decision, 2026-12-04).
 - A month ends on the first sample at or after its end, so months cover unequal spans and
   the yearly mean weighs the twelve equally. Yearly runoff from the normals is therefore
   not exactly the budget's:

@@ -94,7 +94,8 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     brought for adoption
   - [ ] 7.5 The benchmark reported: classes, rivers and basins against the observed
 - [ ] 8. The climate run as a library in `fms-sim`, with the climate results
-  as fields the viewer reads
+  as fields the viewer reads; a cold run's summed
+  normals count its first step
 - Stretch, not blocking:
   - [ ] Evolving vegetation, feeding back on albedo, roughness and soil water
   - [ ] Lakes become water surfaces in the GCM
