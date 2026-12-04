@@ -606,7 +606,9 @@ beside the target and renames it.
   state. The column physics saves under `physics.` (its clock and counters, the radiation,
   physics and ocean-transport intervals, the surface pressure the moist physics last ran
   at, budget totals, land temperatures, soil water, snow, each cell's runoff and its open
-  water's evaporation since the run's start, the last radiation call, surface
+  water's evaporation since the run's start, each cell's precipitation, snowfall and
+  evaporation since the run's start (`physics.precipitation_cells`,
+  `physics.snowfall_cells`, `physics.evaporation_cells`), the last radiation call, surface
   fluxes and moist physics, and the ocean at the start of a year being measured for a
   jump), the ocean under `ocean.` (which components it has, both layers' temperatures, the
   wind stress and its running mean, the gyres' streamfunction, the latest mass fluxes, the
@@ -659,16 +661,24 @@ a run (O-96).
   where dew forms. The first, second, fifth and sixth are what the terrain-grid climate
   reads.
 - **Sampling.** The run's sample loop (four samples a solar day, or as near as whole steps
-  allow, and the run's last step) adds one sample of the fields to the month open. The
+  allow, and the run's last step) adds one sample of the normals to the month open. The
   normals sit outside the stepper: a run is the same with or without them, on any window.
-- **Runoff and open water's evaporation** are not sampled from instantaneous fields: the
-  soil bucket overflows in bursts, and open water's rate is held between surface-flux
-  passes. The physics sums each over every step since the run's start (`TOTALS`): the
-  runoff (overflow × land fraction) as the cell field `land.runoff_total`, open water's
-  evaporation as `land.open_water_evaporation_total` (kg m⁻²); it never reads them. A
-  sample's value is the mean rate since the sample before: (total − total at the last
-  sample) / the seconds between, in mm/day. Every step's amount is counted, while rain,
-  snowfall and evaporation stay means of the samples.
+- **Normals made from totals.** Five normals, the water's flows, are not sampled from
+  instantaneous fields: rain falls and the soil bucket overflows in bursts, and open
+  water's rate is held between surface-flux passes. The physics sums each over every step
+  since the run's start (`TOTALS`), per unit area of the whole climate cell (kg m⁻²), in
+  the pass that makes the water budget's terms, from the very rates its precipitated and
+  evaporated terms use; it never reads them:
+  - precipitation (rain and snow), as the cell field `atm.precipitation_total`;
+  - snowfall, as `atm.snowfall_total`;
+  - evaporation (the mean over the cell's tiles), as `atm.evaporation_total`;
+  - runoff (overflow × land fraction), as `land.runoff_total`;
+  - open water's evaporation, as `land.open_water_evaporation_total`.
+
+  A sample's value is the mean rate since the sample before: (total − total at the last
+  sample) / the seconds between, in mm/day. Every step's amount is counted. The
+  temperature or temperatures, the soil water and the snow are states, sampled from the
+  fields of their names.
 - **Months.** A year is 12 equal months by steps, counted from the run's first step (the
   March equinox): month `m` ends at step `round(m × steps_per_year / 12)`. This is the rule
   of `monthly_zonal.csv`. A sample is added to the open month, then the month closes if the
@@ -696,8 +706,10 @@ them into a run built with the same grid.
   open month's sums) and `climatology.<field>.years` (the year-means, month by month,
   oldest first, unused slots zero); `climatology.run_clock` (steps in the year, the step of
   the last sample taken, months closed, and 1 if the month in progress is left out, else
-  0); `climatology.runoff_before` and `climatology.open_water_before` (each total since the
-  start at the clock's step, one value a cell).
+  0); five `before` arrays, `climatology.runoff_before`, `climatology.open_water_before`,
+  `climatology.precipitation_before`, `climatology.snowfall_before` and
+  `climatology.evaporation_before` (each total since the start at the clock's step, one
+  value a cell).
 - **Exact continuation only.** The normals are loaded only when the stepper loads with no
   adaptation. A warm start begins an empty window, as does a file with no normals (an older
   file). Where the window starts empty, each total at the clock's step is taken
@@ -709,17 +721,20 @@ them into a run built with the same grid.
   on past that step would hold.
 - **Loading an exact continuation.**
   - A file saved for another number of steps in the year, or lacking one of the eight fields
-    (a file with six or seven, from before the runoff's or the open water's normal), gives
-    an empty window, reported as adapted.
+    gives an empty window, reported as adapted.
   - A file with another window keeps, for every month, the newest years that fit. Extra
     fields in the file are ignored.
   - The clock must square with the run's start: the same steps in the year, a step at or
     before the start by less than the shortest month, and the months closed those that end
     by it. A clock that does not, a clock without its normals (or the reverse), a file
-    holding all eight fields without `climatology.runoff_before` or
-    `climatology.open_water_before`, another format version
-    or cell count, and an array of the wrong length are refused. The window
-    then starts empty.
+    holding all eight fields without one or more of the five `before` arrays (but for the
+    case below), another format version or cell count, and an array of the wrong length
+    are refused. The window then starts empty.
+  - A file holding all eight fields and `climatology.runoff_before` and
+    `climatology.open_water_before`, but none of `climatology.precipitation_before`,
+    `climatology.snowfall_before` and `climatology.evaporation_before`, held those three
+    normals as samples: it gives an empty window, reported as adapted with a message that
+    says so.
   - A clock of three values (an older file) leaves nothing out.
   - A file without a further field the run keeps (`land.temperature_2m`) gives an empty
     window, reported as adapted, as does a file lacking one of the eight. A file with one

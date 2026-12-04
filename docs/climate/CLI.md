@@ -585,10 +585,12 @@ in legs or a changed setting can start from a spun-up climate.
   - `restored exactly, A to B years held per month (window W years)`
   - `none in the file, the window starts empty` (a file from before the normals)
   - `adapted: TEXT` (another window keeps the newest years that fit; a file for another
-    number of steps in the year or lacking a field, as a file from before the runoff's or the
-    open water's normal does, starts empty; a file with every field but no
-    `climatology.runoff_before` or no `climatology.open_water_before` is refused and
-    starts empty)
+    number of steps in the year or lacking a field starts empty; so does a file with every
+    field and the `climatology.runoff_before` and `climatology.open_water_before` arrays
+    but none of `climatology.precipitation_before`, `climatology.snowfall_before` and
+    `climatology.evaporation_before`, whose rain, snowfall and evaporation normals were
+    sampled, with a message that says so; a file with every field and any other part of
+    the five `before` arrays is refused and starts empty)
   - `not restored (REASON), the window starts empty`
   - `not carried over a warm start, the window starts empty`
 
