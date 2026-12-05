@@ -67,8 +67,9 @@ mechanisms stay off by default until adopted.
 - **23. The land's seasons are too flat: winters too mild, by 6 to 10 K in North
   America.** Open; the winter's pressure pattern is wrong, its root not traced. Terrain
   smoothing is a lever noted for M3 step 7.
-- **24. Tibet carries an ice sheet.** Seeded at the start; shown by a run without the
-  seed. A subject of M3 step 7's tuning pass, after the land's water.
+- **24. Tibet carries an ice sheet.** Seeded at the start. A world's own ice (its
+  bedrock relief) leaves the plateau bare: built at M3 step 7.5, off by default; its
+  adoption is decided with the resistance (fault 8).
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
   surface's exchange feels. The maps read a diagnosed 2 m temperature (M3 step 9), which
   halves the ice sheets' excess and shows the warm lands 2 K too cold.
@@ -608,19 +609,74 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
 
 ### 24. Tibet carries an ice sheet
 
-- **Now:** 23 of the plateau's 48 climate cells over 3,000 m are ice sheets in the
-  reference run, 10 with the sea prescribed. The warmest month is 6.9 K too cold coupled
-  and 2.4 K prescribed (against ERA5, over 3,000 m). The plateau's albedo is 0.59 and
-  0.48.
-- **Cause:** land that starts below 267 K starts as a sheet (O-39), and the start
-  temperature falls with height. The two cells so seeded at 2,562 cells melt; at 10,242
-  cells the rule seeds 40 of the 48 and about half stay.
-- **Shown (2026-12-03):** a cold start with no land seeded leaves the plateau bare in
-  summer, its skin at +7.7 °C in the warmest three months against −6.5 °C with the seed.
-- **Priority:** a subject of M3 step 7's tuning pass, after the resistance and the
-  land's water (the user's decision, 2026-12-04).
-- **State:** open. The mend is a change to the seeding rule.
-- **Entries:** O-39, O-113.
+- **Now (10,242 cells, over 3,000 m at 27° to 40° N, 75° to 104° E: 2.59 million km²; the
+  maps' 2 m temperature against ERA5's):**
+  - 23 of the plateau's 48 climate cells over 3,000 m are ice sheets in the reference run,
+    12 with the sea prescribed.
+  - The warmest month is 9.3 K too cold coupled and 7.0 K with the sea prescribed (ERA5:
+    +8.1 °C); the year is 6.6 K too cold coupled.
+  - The classes agree with ERA5's on 20% of the plateau's area coupled and 28% with the
+    sea prescribed. The albedo is 0.59 coupled.
+- **Cause:**
+  - Land that starts below 267 K starts as a sheet (O-39), and the start temperature falls
+    with height. The two cells so seeded at 2,562 cells melt; at 10,242 cells the rule
+    seeds 40 of the 48 and about half stay.
+  - With nothing seeded the model grows no sheet there.
+- **The mend (M3 step 7.5, off by default; the user's decisions of 2026-12-05):** a world
+  gives its own starting land ice by its bedrock relief (`bedrock`, DESIGN.md); Earth's
+  comes from ETOPO 2022's bedrock file. Coupled, defaults against the bedrock's ice:
+  - Sheets on the plateau 23 against 0; Antarctica's 265 against 266, Greenland's 37
+    against 34 (ERA5's frost climate on the model grid: 271, 34, none on Tibet).
+  - Warmest month 9.3 against 4.1 K too cold; the year 6.6 against 2.8 K.
+  - Classes like ERA5's on 20 against 66% of the plateau; albedo 0.59 against 0.38.
+  - India's year 2.9 against 2.3 K too cold; its wettest four months' rain 6.6 against
+    6.5 mm/day: no change of the monsoon's rain is seen.
+  - Land at 30° to 50° N, the year: 1.7 against 1.2 K too cold.
+  - All land's classes like ERA5's 44.4 against 45.1%; like Peel et al.'s 40.5 against
+    40.2% (O-124).
+  - Scorecard: land map's error 4.06 against 3.78 K; rain map's correlation 0.600 against
+    0.619; the globe north of 50° S −0.35 against −0.31 K.
+  - Sea prescribed: sheets 12 against 0; warmest month 7.0 against 0.8 K too cold; classes
+    like ERA5's 28 against 73%; land's error 2.73 against 2.84 K.
+- **Costs of the mend:**
+  - The plateau's rain is 2.78 mm/day coupled and 3.07 with the sea prescribed (ERA5
+    2.05), from 1.86 and 1.75.
+  - The Arctic's worst month (surface north of 70.3° N less ERA5's skin, mean of the last
+    five years) is +6.3 K in autumn against the exit rule's 6 K; on the defaults that month
+    is +3.6 K. The spring's cold error, −5.5 K on the defaults, about halves. One run's
+    final year differs from its five-year mean by up to 1.5 K in a month.
+  - With the sea prescribed the land's temperature is 282.81 K against 282.55 K, nearer the
+    edge of the kept target (282.41 ± 0.5). The other kept targets do not move; faults 21
+    and 10 stay outside as before.
+  - The Indus's flow at its mouth, model over observed, is 1.40 against 2.02.
+- **With the resistance at 70 s/m (coupled):**
+  - Alone it leaves 22 sheets on the plateau; its warmest month is 8.4 K too cold, its
+    classes like ERA5's 26%.
+  - With the bedrock's ice: 0 sheets, warmest month 3.0 K too cold, year 1.6 K, classes
+    72%, albedo 0.35, rain 2.44 mm/day; all land's classes 49.9% (ERA5), 43.5% (Peel).
+  - The Arctic's autumn month is +5.9 K with the resistance and +6.8 K with both; the
+    Arctic's least ice 1.25 and 1.00 million km² (observed 4.25; defaults 2.36).
+  - The Indus's flow is 2.64 with the resistance and 1.06 with both.
+- **Nothing seeded (coupled, `land.ice_sheet_start_temperature=0`):**
+  - Tibet has none. The plateau's warmest month is 3.9 K too cold, its classes 67%: as
+    with the bedrock.
+  - The model glaciates Antarctica by itself (249 of its 271 half-land cells) and only
+    Greenland's upper half (17 of 57, all above 1,275 m; the other 40 melt out every
+    summer). A seed holds Greenland's lower flank; unseeded it is 4.0 K too warm against
+    2.2 K with the rule (O-123).
+- **Turned Earth (every run ended cleanly; mass and energy conserved as in the
+  reference):**
+  - With the rule: 13 sheet cells, all on the turned plateau (4,449 to 4,828 m). Nothing
+    seeded: 3, there, grown by themselves.
+  - Carrying Earth's ice turned with its terrain (379 land cells start as sheets on its
+    tropical plateaus): none of those is a sheet at year 12; its 6 sheets are on the turned
+    plateau and grew by themselves. A sheet the climate cannot hold fades.
+  - The globe's surface temperature is the same: 290.25, 290.36 and 290.44 K.
+- **Priority:** after the resistance and the land's water (the user's decision,
+  2026-12-04).
+- **State:** open; the mend is built and measured, not adopted. Its adoption is decided
+  together with the resistance (fault 8).
+- **Entries:** O-39, O-113, O-123, O-124, O-125.
 
 ### 25. The surface air temperature is not a 2 m temperature
 

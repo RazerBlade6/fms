@@ -128,19 +128,19 @@ normals, 10,242 cells) against Peel et al.'s map. Faults 3, 7, 20 and 22 to 24._
 
 ### O-113: Tibet carries an ice sheet at 10,242 cells
 
-_Open; traced on 2026-12-03 and shown by a run without the seed. Its mend is the second
-subject of step 7's week, after the rain (the user's decision, 2026-12-03). Fault 24._
+_Open; traced on 2026-12-03. A mend is built and measured at step 7.5 (2026-12-06), off by
+default; fault 24 holds its figures._
 
 - Land that starts below 267 K starts as an ice sheet (O-39). The start temperature falls
   with height, so the rule seeds the Tibetan plateau. At 2,562 cells it seeds two cells,
   which melt; at 10,242 cells the plateau stands higher and the sheets stay.
 - In the reference run 23 of the plateau's 48 climate cells over 3,000 m are sheets in the
-  final year, under some 900 to 3,300 kg/m² of snow; with the sea prescribed, 10. No other
+  final year, under some 900 to 3,300 kg/m² of snow; with the sea prescribed, 12. No other
   land outside Antarctica and Greenland has one.
-- The plateau's albedo is 0.59 coupled and 0.48 prescribed. Its warmest month is 6.9 K too
-  cold coupled (+1.2 °C against ERA5's +8.1 °C) and 2.4 K prescribed. Coupled, half of it
-  is frost climate (EF) where ERA5 has tundra (ET) on 73%.
-- The plateau's classes match ERA5's on 31% of its area coupled and 73% prescribed.
+- The plateau's albedo is 0.59 coupled. Its warmest month is 9.3 K too cold coupled and
+  7.0 K with the sea prescribed (2 m temperature against ERA5's +8.1 °C).
+- The plateau's classes match ERA5's on 20% of its area coupled and 28% with the sea
+  prescribed.
 - **The test:** two cold starts of one year at 10,242 cells, with the rule and with no
   land seeded.
   - The rule seeds 40 of the plateau's 48 cells over 3,000 m.
@@ -149,11 +149,13 @@ subject of step 7's week, after the rain (the user's decision, 2026-12-03). Faul
   - Without it they are bare from spring to autumn, their skin at +7.7 °C and their air at
     +7.0 °C; the winter's snow stays under 40 kg/m². ERA5's warmest month there is
     +8.1 °C.
-- Not tested: what the plateau's missing summer heat does to the monsoon (India is 3.9 K
-  too cold coupled, fault 7). In that one year India's summer rain is 6.9 mm/day with the
-  seed and 8.3 without, which a single year cannot settle.
-- A seed that asked for the cold to outlast the summer, not for a cold start, would leave
-  Tibet bare. That is a change to the model's physics.
+- **No local test of the climate tells Tibet from Greenland.** On bare ground in the first
+  unseeded year, the warmest month's air at the median is +9.0 °C over Greenland's seeded
+  cells and +6.5 °C over Tibet's. A rule that kept the seed where the cold outlasts the
+  summer would clear Tibet only by clearing Greenland's lower flank too (O-123).
+- **The monsoon (step 7.5, coupled):** India's wettest four months' rain is 6.6 mm/day
+  with the rule and 6.5 with a bare plateau: no change is seen. The one-year test's India
+  (6.9 with the seed, 8.3 without) is a single year and settles nothing.
 
 ### O-114: Gaps beside the rain's amount and the high ground: candidates for step 7
 
@@ -805,3 +807,49 @@ refit of the closures after each adoption._
   albedo on its bound; that result was not taken.
 - **When to revisit.** Before step 7's first adoption: which aims the guard rail's refit
   uses, and which result is taken, is the user's decision.
+
+### O-123: Unseeded, the model glaciates Antarctica and only Greenland's upper half
+
+_Open; measured at step 7.5 (2026-12-06). Which rule worlds without a bedrock get is the
+user's decision at step 7.5's review. Fault 24, O-39._
+
+- **Earth with nothing seeded (coupled, `land.ice_sheet_start_temperature=0`):**
+  - Antarctica: 249 of its 271 half-land cells are sheets at year 12.
+  - Greenland: 17 of 57, all above 1,275 m; the other 40 melt out every summer (warmest
+    month +5.5 °C at the median).
+  - Tibet and elsewhere: none.
+- **What it means.** A seed holds Greenland's lower flank (37 sheets with the rule, 34
+  with the bedrock). A world that gives no bedrock still needs a seed for a Greenland, and
+  the temperature rule that gives it is the one that seeds Tibet.
+- **The turned Earth:**
+  - With the rule: 13 sheet cells, all on the turned plateau at 4,449 to 4,828 m.
+  - With nothing seeded: 3, on the turned plateau at 4,706 to 4,828 m, grown by
+    themselves.
+  - Carrying Earth's ice turned with its terrain (379 land cells start as sheets on its
+    tropical plateaus): none of those is a sheet at year 12; its 6 sheets are on the
+    turned plateau and grew by themselves.
+  - All ended cleanly, mass and energy conserved as in the reference; the globe's surface
+    temperature is the same (290.25, 290.36 and 290.44 K).
+
+### O-124: The class score's run-to-run scatter (Claude's reading, not confirmed)
+
+_Open; seen at step 7.5 (2026-12-06). It bears on the thresholds of step 7's exit rule.
+O-93 gives the window's scatter; this is the run-to-run scatter._
+
+- The coupled runs with the bedrock's ice and with nothing seeded both have a bare Tibet
+  and differ only in polar ice. Their Köppen classes differ on 21% of the land.
+- Their all-land scores are 45.1% against 47.9% (ERA5's) and 40.2% against 43.0% (Peel et
+  al.'s).
+- The largest move is the BSh/BWh edge, 1.7% of the land.
+- Claude's reading: one pair of runs does not resolve an all-land score to better than
+  about three points.
+
+### O-125: The bedrock key's small limits
+
+_Watching; from step 7.5's implementation (2026-12-06). DESIGN.md holds the key._
+
+- The mask acts on a cold start only; with `--restart` the file is still read and not
+  used.
+- A bedrock raster of another size than the heightmap can show thin spurious ice at coasts;
+  ETOPO's two files share a grid.
+- The seeded pack is the rule's 1,000 kg/m² whatever the ice's real thickness.

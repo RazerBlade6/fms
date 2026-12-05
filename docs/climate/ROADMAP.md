@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 7.5.
+**Next:** M3 step 7.6.
 
 ## M1 — Foundations
 
@@ -88,8 +88,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   - [x] 7.4 The resistance's trial refit: the closures refitted with it, no default
     changed, measured on Earth and the turned Earth; the land's split of its rain
     measured like for like
-  - [ ] 7.5 Tibet's seed rule, off by default, measured on Earth and the turned Earth;
-    brought for adoption together with the resistance
+  - [x] 7.5 Tibet's ice: a world gives its starting land ice by its bedrock relief
+    (`bedrock`), off by default; measured on Earth and the turned Earth, with it and with
+    nothing seeded; brought for adoption together with the resistance
   - [ ] 7.6 The land's water: if the resistance is adopted, the closures refitted and a
     biome moisture index that reads evaporation
   - [ ] 7.7 The dry belts: a land albedo that follows the year's mean wetness, off by
