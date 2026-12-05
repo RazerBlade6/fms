@@ -94,6 +94,26 @@ fn run_on(
     levels: Levels,
     land: impl Fn(glam::DVec3) -> f64,
     relief: impl Fn(glam::DVec3) -> (f64, f64),
+    each: impl FnMut(&LayeredSemiImplicit, &MeshGeometry, f64),
+) {
+    run_on_with_ice(planet, params, k, days, levels, land, None, relief, each);
+}
+
+/// A cell's land starts as an ice sheet (`ColumnPhysics::with_land_and_ice`).
+type IceStart<'a> = &'a dyn Fn(glam::DVec3) -> bool;
+
+/// [`run_on`], with the land ice started where `ice` says, or by the
+/// temperature rule for `None` (`ColumnPhysics::with_land`).
+#[allow(clippy::too_many_arguments)]
+fn run_on_with_ice(
+    planet: &Planet,
+    params: PhysicsParams,
+    k: u32,
+    days: f64,
+    levels: Levels,
+    land: impl Fn(glam::DVec3) -> f64,
+    ice: Option<IceStart>,
+    relief: impl Fn(glam::DVec3) -> (f64, f64),
     mut each: impl FnMut(&LayeredSemiImplicit, &MeshGeometry, f64),
 ) {
     let (mesh, _) = SphereMesh::centroidal(k, LloydOptions::default());
@@ -117,15 +137,18 @@ fn run_on(
     let dt = LayeredSemiImplicit::stable_dt(&model, 120.0, 0.6);
     let dt = DAY / (DAY / dt).ceil();
     let diffusion = HyperdiffusionOptions::strongest_for_step(model.operators(), 4, dt);
-    let physics = ColumnPhysics::with_land(
-        &model,
-        planet,
-        params.with_step(dt, planet.solar_day()),
-        0.0,
-        &state,
-        vec![ts; mesh.n_cells()],
-        mesh.cell_centers().iter().map(|&p| land(p)).collect(),
-    )
+    let params = params.with_step(dt, planet.solar_day());
+    let start = vec![ts; mesh.n_cells()];
+    let land: Vec<f64> = mesh.cell_centers().iter().map(|&p| land(p)).collect();
+    let physics = match ice {
+        None => ColumnPhysics::with_land(&model, planet, params, 0.0, &state, start, land),
+        Some(ice) => {
+            let mask: Vec<bool> = mesh.cell_centers().iter().map(|&p| ice(p)).collect();
+            ColumnPhysics::with_land_and_ice(
+                &model, planet, params, 0.0, &state, start, land, &mask,
+            )
+        }
+    }
     .with_relief(
         mesh.cell_centers().iter().map(|&p| relief(p).0).collect(),
         &mesh
@@ -783,6 +806,51 @@ fn energy_and_water_close_with_a_seeded_ice_sheet() {
     );
     assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
     assert!(run.most_sheet > 0.1, "ice sheets {}", run.most_sheet);
+}
+
+#[test]
+fn energy_and_water_close_with_a_masked_ice_sheet_on_warm_land() {
+    // The world says where its land ice starts: the tropical half of the
+    // continent, which starts above freezing (the threshold of the
+    // temperature rule is put out of reach, so the rule would seed
+    // nothing). A pack this thin can melt away within the run.
+    let (planet, _) = Planet::new(PlanetParams {
+        year_days: 40.0,
+        ..PlanetParams::earth()
+    });
+    let params = PhysicsParams {
+        land: LandParams {
+            ice_sheet_start_temperature: 0.0,
+            ice_sheet_start_pack: 30.0,
+            ..LandParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let (mesh, _) = SphereMesh::centroidal(8, LloydOptions::default());
+    let geometry = MeshGeometry::new(&mesh);
+    let model = LayeredModel::new(
+        Operators::new(&mesh, &geometry, RADIUS),
+        GRAVITY,
+        Gas::EARTH_AIR,
+        Levels::new(&CLIMATE_LEVELS),
+        vec![0.0; mesh.vertices().len()],
+        vec![0.0; mesh.n_cells()],
+    );
+    let (_, start) = initial_state(&model, &planet, &params);
+    assert!(start > 273.15, "the land starts at {start} K");
+    let tropics = |p: glam::DVec3| p.z.abs() < 0.5;
+    let run = budget_run_with_ice(&planet, params, 45.0, continent_fraction, Some(&tropics));
+    eprintln!(
+        "energy residual {:+.5} W/m², water residual {:+.1e}, ice sheets on {:.3} of the planet",
+        run.energy, run.water, run.most_sheet
+    );
+    assert!(
+        run.energy.abs() < ENERGY_LIMIT,
+        "energy residual {} W/m²",
+        run.energy
+    );
+    assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+    assert!(run.most_sheet > 0.05, "ice sheets {}", run.most_sheet);
 }
 
 #[test]
@@ -1669,6 +1737,18 @@ fn budget_run(
     days: f64,
     land: impl Fn(glam::DVec3) -> f64,
 ) -> BudgetRun {
+    budget_run_with_ice(planet, params, days, land, None)
+}
+
+/// [`budget_run`], with the land ice started where `ice` says
+/// ([`run_on_with_ice`]).
+fn budget_run_with_ice(
+    planet: &Planet,
+    params: PhysicsParams,
+    days: f64,
+    land: impl Fn(glam::DVec3) -> f64,
+    ice: Option<IceStart>,
+) -> BudgetRun {
     let mut first = None;
     let mut last = None;
     let (mut previous, mut largest, mut when): (Option<Vec<f64>>, f64, f64) = (None, 0.0, 0.0);
@@ -1680,13 +1760,14 @@ fn budget_run(
     let mut most_gyre_heating = 0.0f64;
     let (mut steps, mut moisture_steps) = (0, 0);
     let levels = Levels::new(&CLIMATE_LEVELS);
-    run_on(
+    run_on_with_ice(
         planet,
         params,
         8,
         days,
         levels,
         land,
+        ice,
         FLAT,
         |si, geometry, dt| {
             let forcing = si.model().forcing().unwrap();

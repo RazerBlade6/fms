@@ -197,6 +197,16 @@ struct WorldOptions {
     /// Elevations (m) of black and white in a PNG heightmap, `MIN,MAX`.
     #[arg(long, value_parser = parse_range, allow_hyphen_values = true)]
     heightmap_range: Option<(f64, f64)>,
+    /// The relief under the land ice: a raster of the heightmap's kind (a
+    /// GeoTIFF, or a greyscale PNG read with --heightmap-range), in its
+    /// units and frame. Land whose surface stands more than 1 m above it is
+    /// ice, and a climate cell whose land is at least half ice starts as an
+    /// ice sheet, in place of the start's temperature rule; the surface
+    /// stays the heightmap's. Needs a heightmap terrain; only `run` reads
+    /// it, and only on a cold start. Replaces a world file's bedrock; a
+    /// --heightmap or --continent drops the file's.
+    #[arg(long, value_name = "FILE")]
+    bedrock: Option<PathBuf>,
     /// Use an idealized continent with a mountain ridge as the terrain.
     /// Replaces a world file's terrain.
     #[arg(long, conflicts_with = "heightmap")]
@@ -277,7 +287,7 @@ impl WorldOptions {
 
     /// The world these options give: Earth's defaults, then the world
     /// file, then each option given. A sea level that is not a finite
-    /// number is an error.
+    /// number is an error, and so is a bedrock without a heightmap terrain.
     fn settings(&self) -> Result<WorldSettings, String> {
         let mut settings = match &self.world {
             Some(path) => world_file::read(path).map_err(|e| format!("--world: {e}"))?,
@@ -291,6 +301,9 @@ impl WorldOptions {
             }
         }
         settings.override_terrain(self.heightmap.clone(), self.heightmap_range, self.continent);
+        settings
+            .override_bedrock(self.bedrock.clone())
+            .map_err(|e| format!("--{e}"))?;
         if let Some(pole) = self.north_pole {
             settings.north_pole = pole;
         }
@@ -1346,6 +1359,77 @@ radius = 3390
                 "{bad}"
             );
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_bedrock_option_replaces_the_files_and_needs_a_heightmap() {
+        let dir = std::env::temp_dir().join(format!("fms-cli-bedrock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("ice.world");
+        std::fs::write(
+            &file,
+            "heightmap = h.png\nheightmap-range = 0,1000\nbedrock = b.png\n",
+        )
+        .unwrap();
+        let continent = dir.join("c.world");
+        std::fs::write(&continent, "continent = true\n").unwrap();
+        let settings = |args: &[&str]| {
+            WorldOptions::parse_from(["world"].iter().copied().chain(args.iter().copied()))
+                .settings()
+        };
+        let (f, c) = (file.to_str().unwrap(), continent.to_str().unwrap());
+        let bedrock = |args: &[&str]| settings(args).unwrap().bedrock;
+
+        // The file's, relative to its directory.
+        assert_eq!(bedrock(&["--world", f]), Some(dir.join("b.png")));
+        // --bedrock replaces it, relative to the working directory.
+        assert_eq!(
+            bedrock(&["--world", f, "--bedrock", "rel/u.tif"]),
+            Some(PathBuf::from("rel/u.tif"))
+        );
+        // A range alone keeps it; --heightmap drops it, unless --bedrock is
+        // given too.
+        assert_eq!(
+            bedrock(&["--world", f, "--heightmap-range", "-5,5"]),
+            Some(dir.join("b.png"))
+        );
+        assert_eq!(bedrock(&["--world", f, "--heightmap", "e.tif"]), None);
+        assert_eq!(
+            bedrock(&["--world", f, "--heightmap", "e.tif", "--bedrock", "u.tif"]),
+            Some(PathBuf::from("u.tif"))
+        );
+        assert_eq!(
+            bedrock(&["--heightmap", "e.tif", "--bedrock", "u.tif"]),
+            Some(PathBuf::from("u.tif"))
+        );
+        // --continent drops it.
+        let s = settings(&["--world", f, "--continent"]).unwrap();
+        assert_eq!((s.terrain, s.bedrock), (fms_sim::Terrain::Continent, None));
+        // Without a heightmap, an error that names the option.
+        for (args, terrain) in [
+            (
+                vec!["--world", f, "--continent", "--bedrock", "u.tif"],
+                "continent",
+            ),
+            (vec!["--continent", "--bedrock", "u.tif"], "continent"),
+            (vec!["--world", c, "--bedrock", "u.tif"], "continent"),
+            (vec!["--bedrock", "u.tif"], "blank ocean"),
+        ] {
+            let e = settings(&args).unwrap_err();
+            assert!(
+                e.starts_with("--bedrock needs a heightmap terrain") && e.contains(terrain),
+                "{args:?}: {e}"
+            );
+        }
+        // A file's bedrock without a heightmap names the file and the key.
+        let bad = dir.join("bad.world");
+        std::fs::write(&bad, "continent = true\nbedrock = b.png\n").unwrap();
+        let e = settings(&["--world", bad.to_str().unwrap()]).unwrap_err();
+        assert!(
+            e.starts_with("--world: ") && e.contains("bad.world:2: `bedrock`"),
+            "{e}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

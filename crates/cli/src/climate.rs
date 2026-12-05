@@ -47,7 +47,10 @@ use fms_grid::operators::{for_each_mut, for_each_mut2, splits};
 use fms_ocean::{
     EddyParams, EkmanParams, GyreParams, IceParams, JumpLayers, OceanParams, WET_OCEAN_FRACTION,
 };
-use fms_sim::{RunNormals, TerrainClimate, TerrainClimateSettings, month_end_step};
+use fms_sim::{
+    LandIce, RunNormals, TerrainClimate, TerrainClimateSettings, World, WorldSettings,
+    month_end_step,
+};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -698,6 +701,44 @@ pub fn print_params(args: ClimateArgs) -> Result<(), String> {
     Ok(())
 }
 
+/// Where the land ice of `world`, built from `settings`, starts: from the
+/// settings' bedrock ([`WorldSettings::land_ice`]), with a line on stderr
+/// in the style of the heightmap's, or `None` without a bedrock. The mask
+/// acts on a cold start's first state alone: a run continued with
+/// `--restart` reads the bedrock too, but takes the saved snow and cover,
+/// so the mask has no effect there; the bedrock is not part of the
+/// restart's fingerprint.
+fn land_ice(settings: &WorldSettings, world: &World) -> Result<Option<LandIce>, String> {
+    let Some((ice, import)) = settings
+        .land_ice(world)
+        .map_err(|e| format!("bedrock: {e}"))?
+    else {
+        return Ok(None);
+    };
+    let land_cells = world
+        .fields
+        .read(world.core.terrain.land_fraction)
+        .iter()
+        .filter(|&&f| f > 0.0)
+        .count();
+    eprintln!(
+        "bedrock: {} read at {}×{} in {:.1}s, resampled in {:.2}s; land ice on {} of {} land \
+         cells of the climate grid",
+        settings
+            .bedrock
+            .as_deref()
+            .expect("a land ice comes from a bedrock")
+            .display(),
+        import.size.0,
+        import.size.1,
+        import.read_seconds,
+        import.resample_seconds,
+        ice.climate_cells(),
+        land_cells,
+    );
+    Ok(Some(ice))
+}
+
 pub fn run(args: ClimateArgs) -> Result<(), String> {
     let run_started = Instant::now();
     let ocean = args.ocean();
@@ -767,6 +808,10 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     );
     let world_settings = args.world.options.settings()?;
     let mut world = build_world_with(&args.world, &world_settings)?;
+    // Where the land ice starts, from the world's bedrock; without one the
+    // physics' temperature rule seeds it. A restart's saved snow and cover
+    // replace the start, so there the mask has no effect.
+    let land_ice = land_ice(&world_settings, &world)?;
     if let Some(path) = prescribed_sea
         && world_settings.turn().is_some()
     {
@@ -1097,15 +1142,27 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
     } else {
         initial_surface_temperature_by_latitude(&model, &world.planet, &params, surface_temperature)
     };
-    let physics = ColumnPhysics::with_land(
-        &model,
-        &world.planet,
-        params,
-        0.0,
-        &state,
-        start_surface,
-        land.clone(),
-    )
+    let physics = match &land_ice {
+        None => ColumnPhysics::with_land(
+            &model,
+            &world.planet,
+            params,
+            0.0,
+            &state,
+            start_surface,
+            land.clone(),
+        ),
+        Some(ice) => ColumnPhysics::with_land_and_ice(
+            &model,
+            &world.planet,
+            params,
+            0.0,
+            &state,
+            start_surface,
+            land.clone(),
+            &ice.climate,
+        ),
+    }
     .with_relief(relief, &surface_height);
     let physics = if screen {
         physics.with_temperature_2m()

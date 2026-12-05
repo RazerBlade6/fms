@@ -39,8 +39,8 @@ pub use normals::{
 };
 pub use probe::{Probe, ProbeError};
 pub use terrain::{
-    BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SURFACE_SMOOTHING_PASSES, Sea, SeaLevel,
-    TerrainFields,
+    BLANK_OCEAN_ELEVATION, HeightmapImport, ICE_MIN_SHARE, ICE_MIN_THICKNESS, LandIce, NorthPole,
+    SURFACE_SMOOTHING_PASSES, Sea, SeaLevel, TerrainFields,
 };
 pub use terrain_climate::{ClimateFields, TerrainClimate, TerrainClimateSettings};
 pub use world_file::{GridOptions, Terrain, WorldSettings};

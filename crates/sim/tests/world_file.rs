@@ -875,3 +875,175 @@ fn the_committed_larger_planet_is_the_turned_earth_on_a_larger_planet_of_a_dimme
         }
     );
 }
+
+#[test]
+fn a_bedrock_reads_relative_to_the_file_prints_and_reads_back() {
+    let text = "heightmap = maps/h.png\nheightmap-range = -50,77.5\nbedrock = maps/ice/b.png\n";
+    let s = read(text).unwrap();
+    assert_eq!(s.bedrock, Some(Path::new("base").join("maps/ice/b.png")));
+    assert_eq!(
+        s.terrain,
+        Terrain::Heightmap {
+            path: Path::new("base").join("maps/h.png"),
+            png_range: Some((-50.0, 77.5))
+        }
+    );
+    // In a file, relative to its directory, as the heightmap is; the key's
+    // place among the terrain's does not matter.
+    let dir = std::env::temp_dir().join(format!("fms-sim-bedrock-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("ice.world");
+    std::fs::write(&file, "bedrock = b.tif\nco2 = 280\nheightmap = h.tif\n").unwrap();
+    let from_file = world_file::read(&file).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(from_file.bedrock, Some(dir.join("b.tif")));
+    assert_eq!(from_file.planet.co2_ppm, 280.0);
+    // Printed with the terrain, after the heightmap's keys and before the
+    // turn, the sea and the planet, and read back to the same settings.
+    let printed = s.to_text();
+    let line = "\nbedrock = base/maps/ice/b.png ";
+    assert!(printed.contains(line), "no `{line}` in\n{printed}");
+    assert_eq!(printed.matches("\nbedrock = ").count(), 1);
+    let at = printed.find(line).unwrap();
+    assert!(at > printed.find("\nheightmap-range = ").unwrap());
+    assert!(at < printed.find("\nnorth-pole = ").unwrap());
+    assert!(at < printed.find("\nsea-level = ").unwrap());
+    assert_eq!(parse(&printed, "printed", Path::new("")).unwrap(), s);
+    // `fms-climate world` prints it absolute, as the heightmap.
+    let (resolved, _) = s.resolved_text().unwrap();
+    let absolute = std::path::absolute(Path::new("base").join("maps/ice/b.png")).unwrap();
+    assert!(
+        resolved.contains(&format!("\nbedrock = {} ", absolute.display())),
+        "{resolved}"
+    );
+    let back = parse(&resolved, "resolved", Path::new("")).unwrap();
+    assert_eq!(back.bedrock, Some(absolute));
+    // Given twice, an error naming the line.
+    let (line, message) = line_error("heightmap = h.tif\nbedrock = a.tif\nbedrock = b.tif\n");
+    assert_eq!(line, 3);
+    assert!(message.contains("line 2"), "{message}");
+}
+
+#[test]
+fn a_world_without_a_bedrock_prints_none() {
+    let terrains = [
+        Terrain::BlankOcean,
+        Terrain::Continent,
+        Terrain::Heightmap {
+            path: PathBuf::from("h.png"),
+            png_range: Some((0.0, 1.0)),
+        },
+    ];
+    for terrain in terrains {
+        let s = WorldSettings {
+            terrain,
+            ..WorldSettings::default()
+        };
+        assert_eq!(s.bedrock, None);
+        let text = s.to_text();
+        assert!(!text.contains("bedrock"), "{text}");
+        assert_eq!(parse(&text, "printed", Path::new("")).unwrap(), s);
+    }
+    // Nor do the committed worlds have one.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds");
+    for name in ["earth.world", "turned-earth.world", "larger-planet.world"] {
+        assert_eq!(world_file::read(&dir.join(name)).unwrap().bedrock, None);
+    }
+}
+
+#[test]
+fn a_bedrock_needs_a_heightmap_terrain() {
+    for (text, line, terrain) in [
+        ("bedrock = b.tif\n", 1, "a blank ocean"),
+        ("co2 = 280\nbedrock = b.tif\n", 2, "a blank ocean"),
+        (
+            "continent = true\nbedrock = b.tif\n",
+            2,
+            "the idealized continent",
+        ),
+        (
+            "bedrock = b.tif\ncontinent = true\n",
+            1,
+            "the idealized continent",
+        ),
+    ] {
+        let (at, message) = line_error(text);
+        assert_eq!(at, line, "{text:?}");
+        assert!(
+            message.starts_with("`bedrock` needs a heightmap terrain") && message.contains(terrain),
+            "{text:?}: {message}"
+        );
+    }
+    // A bedrock with a heightmap, and `continent = false`, is fine.
+    let s = read("bedrock = b.tif\ncontinent = false\nheightmap = h.tif\n").unwrap();
+    assert_eq!(s.bedrock, Some(Path::new("base").join("b.tif")));
+}
+
+#[test]
+fn command_line_terrain_and_bedrock_replace_the_files() {
+    let file =
+        || read("heightmap = file.png\nheightmap-range = 0,1\nbedrock = under.png\n").unwrap();
+    let files = Some(Path::new("base").join("under.png"));
+    assert_eq!(file().bedrock, files);
+    // A terrain replaced whole drops the file's bedrock.
+    let mut s = file();
+    s.override_terrain(None, None, true);
+    assert_eq!(
+        (s.terrain.clone(), s.bedrock.clone()),
+        (Terrain::Continent, None)
+    );
+    let mut s = file();
+    s.override_terrain(Some(PathBuf::from("cli.tif")), None, false);
+    assert_eq!(s.bedrock, None);
+    // A range alone, or nothing, keeps it.
+    let mut s = file();
+    s.override_terrain(None, Some((-5.0, 5.0)), false);
+    assert_eq!(s.bedrock, files);
+    let mut s = file();
+    s.override_terrain(None, None, false);
+    s.override_bedrock(None).unwrap();
+    assert_eq!(s, file());
+    // --bedrock replaces the file's, and with --heightmap is kept.
+    let mut s = file();
+    s.override_bedrock(Some(PathBuf::from("cli-under.tif")))
+        .unwrap();
+    assert_eq!(s.bedrock, Some(PathBuf::from("cli-under.tif")));
+    let mut s = file();
+    s.override_terrain(Some(PathBuf::from("cli.tif")), None, false);
+    s.override_bedrock(Some(PathBuf::from("cli-under.tif")))
+        .unwrap();
+    assert_eq!(s.bedrock, Some(PathBuf::from("cli-under.tif")));
+    // With the continent or a blank ocean, an error that begins with the
+    // key's name and leaves the settings.
+    for (terrain, words) in [
+        (Terrain::Continent, "the idealized continent"),
+        (Terrain::BlankOcean, "a blank ocean"),
+    ] {
+        let mut s = WorldSettings {
+            terrain,
+            ..WorldSettings::default()
+        };
+        let before = s.clone();
+        let e = s
+            .override_bedrock(Some(PathBuf::from("b.tif")))
+            .unwrap_err();
+        assert!(
+            e.starts_with("bedrock needs a heightmap terrain") && e.contains(words),
+            "{e}"
+        );
+        assert_eq!(s, before);
+    }
+    let mut s = file();
+    s.override_terrain(None, None, true);
+    assert!(s.override_bedrock(Some(PathBuf::from("b.tif"))).is_err());
+}
+
+#[test]
+fn a_world_without_a_bedrock_reads_none() {
+    // Nothing is read: the settings' land ice is `None` on any terrain.
+    for text in ["", "continent = true\n"] {
+        let s = read(text).unwrap();
+        let (world, _) = s.build(GRID).unwrap();
+        assert!(s.land_ice(&world).unwrap().is_none());
+    }
+}

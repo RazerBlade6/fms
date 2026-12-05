@@ -1829,10 +1829,81 @@ impl<'a> ColumnPhysics<'a> {
         surface_temperature: Vec<f64>,
         land_fraction: Vec<f64>,
     ) -> Self {
+        Self::build(
+            model,
+            planet,
+            params,
+            time,
+            state,
+            surface_temperature,
+            land_fraction,
+            None,
+        )
+    }
+
+    /// As [`with_land`](Self::with_land), with the world saying where its
+    /// land ice starts: exactly the cells of `ice_start` (one per cell) that
+    /// have land start as an ice sheet, with
+    /// [`ice_sheet_start_pack`](LandParams::ice_sheet_start_pack) of snow on their
+    /// land and the cover of a whole sheet, and no other cell does. The
+    /// temperature rule of [`with_land`](Self::with_land)
+    /// ([`ice_sheet_start_temperature`](LandParams::ice_sheet_start_temperature))
+    /// is not consulted. With
+    /// [`ice_sheet_years`](LandParams::ice_sheet_years) infinite there are no
+    /// sheets, and nothing is seeded.
+    ///
+    /// The mask acts on the start alone, before the first radiation, so the
+    /// first calls see the sheets' surface. A run continued from a restart
+    /// file takes the file's snow and cover instead, so the mask has no
+    /// effect there.
+    ///
+    /// # Panics
+    /// As [`with_land`](Self::with_land), and if `ice_start` doesn't have
+    /// one value per cell.
+    #[allow(clippy::too_many_arguments)] // `with_land`'s, and the mask.
+    pub fn with_land_and_ice(
+        model: &LayeredModel<'a>,
+        planet: &'a Planet,
+        params: PhysicsParams,
+        time: f64,
+        state: &LayeredState,
+        surface_temperature: Vec<f64>,
+        land_fraction: Vec<f64>,
+        ice_start: &[bool],
+    ) -> Self {
+        Self::build(
+            model,
+            planet,
+            params,
+            time,
+            state,
+            surface_temperature,
+            land_fraction,
+            Some(ice_start),
+        )
+    }
+
+    /// [`with_land`](Self::with_land), with the land ice seeded by the
+    /// temperature rule (`None`) or by a mask
+    /// ([`with_land_and_ice`](Self::with_land_and_ice)).
+    #[allow(clippy::too_many_arguments)] // `with_land`'s, and the mask.
+    fn build(
+        model: &LayeredModel<'a>,
+        planet: &'a Planet,
+        params: PhysicsParams,
+        time: f64,
+        state: &LayeredState,
+        surface_temperature: Vec<f64>,
+        land_fraction: Vec<f64>,
+        ice_start: Option<&[bool]>,
+    ) -> Self {
         assert!(state.is_moist(), "column physics needs a moist state");
         let n = state.ps.len();
         assert_eq!(surface_temperature.len(), n);
         assert_eq!(land_fraction.len(), n);
+        if let Some(mask) = ice_start {
+            assert_eq!(mask.len(), n, "one starting-ice flag per cell");
+        }
         assert!(
             land_fraction.iter().all(|f| (0.0..=1.0).contains(f)),
             "land fractions must be within 0–1"
@@ -1929,9 +2000,11 @@ impl<'a> ColumnPhysics<'a> {
         if physics.ice_sheet_age.is_finite() {
             let land = params.land;
             for i in 0..n {
-                if physics.land_fraction[i] > 0.0
-                    && physics.land_temperature[i] < land.ice_sheet_start_temperature
-                {
+                let starts_iced = match ice_start {
+                    None => physics.land_temperature[i] < land.ice_sheet_start_temperature,
+                    Some(mask) => mask[i],
+                };
+                if physics.land_fraction[i] > 0.0 && starts_iced {
                     physics.snow[i] = land.ice_sheet_start_pack;
                     physics.cover_age[i] = physics.ice_sheet_age;
                 }
@@ -5979,5 +6052,255 @@ mod screen_tests {
         }
         // Not the surface air's: the diagnostic ran.
         assert!((0..n).any(|c| a.temperature_2m[c][0] != a.surface[c].air));
+    }
+}
+
+#[cfg(test)]
+mod ice_start_tests {
+    //! A world saying where its land ice starts
+    //! ([`ColumnPhysics::with_land_and_ice`]), against the temperature rule
+    //! of [`ColumnPhysics::with_land`].
+
+    use fms_grid::{LloydOptions, MeshGeometry, SphereMesh};
+
+    use super::*;
+    use crate::williamson::{GRAVITY, RADIUS};
+    use crate::{HyperdiffusionOptions, LayeredSemiImplicit, LayeredSemiImplicitOptions};
+
+    /// The start's surface temperature (K): 300 at the equator, 230 at the
+    /// poles, so land beyond about 44° starts colder than the rule's 267.
+    fn start_at(p: DVec3) -> f64 {
+        300.0 - 70.0 * p.z * p.z
+    }
+
+    /// A continent within 45° of the prime meridian, with partly land cells
+    /// along its coasts.
+    fn land_at(p: DVec3) -> f64 {
+        let lon = fms_math::atan2(p.y, p.x).abs().to_degrees();
+        ((45.0 - lon) / 10.0 + 0.5).clamp(0.0, 1.0)
+    }
+
+    /// The model on `mesh` with Earth's rotation and no relief.
+    fn model<'a>(mesh: &'a SphereMesh, geometry: &'a MeshGeometry) -> LayeredModel<'a> {
+        let planet = Planet::earth();
+        LayeredModel::new(
+            Operators::new(mesh, geometry, RADIUS),
+            GRAVITY,
+            Gas::EARTH_AIR,
+            Levels::new(&CLIMATE_LEVELS),
+            mesh.vertices()
+                .iter()
+                .map(|p| 2.0 * planet.rotation_rate() * p.z)
+                .collect(),
+            vec![0.0; mesh.n_cells()],
+        )
+    }
+
+    /// The mesh of 162 cells and Earth, for `test`.
+    fn on_small_world(test: impl FnOnce(&SphereMesh, &MeshGeometry, &Planet)) {
+        let (mesh, _) = SphereMesh::centroidal(4, LloydOptions::default());
+        let geometry = MeshGeometry::new(&mesh);
+        test(&mesh, &geometry, &Planet::earth());
+    }
+
+    /// The physics from `centers`' start and land, seeded by the
+    /// temperature rule (`None`) or by `mask`.
+    fn physics<'a>(
+        model: &LayeredModel<'a>,
+        planet: &'a Planet,
+        params: PhysicsParams,
+        centers: &[DVec3],
+        mask: Option<&[bool]>,
+    ) -> ColumnPhysics<'a> {
+        let (state, _) = initial_state(model, planet, &params);
+        let params = params.with_step(1800.0, planet.solar_day());
+        let start: Vec<f64> = centers.iter().map(|&p| start_at(p)).collect();
+        let land: Vec<f64> = centers.iter().map(|&p| land_at(p)).collect();
+        match mask {
+            None => ColumnPhysics::with_land(model, planet, params, 0.0, &state, start, land),
+            Some(mask) => ColumnPhysics::with_land_and_ice(
+                model, planet, params, 0.0, &state, start, land, mask,
+            ),
+        }
+    }
+
+    /// Every published field, the snow and the cover's age, as bits.
+    fn start_bits(physics: &ColumnPhysics) -> Vec<(String, Vec<u64>)> {
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect();
+        let mut all: Vec<(String, Vec<u64>)> = physics
+            .cell_fields()
+            .into_iter()
+            .map(|f| (f.name.to_owned(), bits(&f.values)))
+            .collect();
+        all.push(("snow".into(), bits(&physics.snow)));
+        all.push(("cover_age".into(), bits(&physics.cover_age)));
+        all
+    }
+
+    /// The state's and the physics' published fields, as bits, after
+    /// `steps` steps of the model on `mesh` forced by `physics`.
+    fn after_steps(
+        mesh: &SphereMesh,
+        geometry: &MeshGeometry,
+        planet: &Planet,
+        physics: ColumnPhysics,
+        steps: u64,
+    ) -> (Vec<u64>, Vec<Vec<u64>>) {
+        let model = model(mesh, geometry);
+        let (state, _) = initial_state(&model, planet, &PhysicsParams::default());
+        let dt = 1800.0;
+        let diffusion = HyperdiffusionOptions::strongest_for_step(model.operators(), 4, dt);
+        let model = model
+            .with_hyperdiffusion(diffusion)
+            .with_dissipative_heating()
+            .with_forcing(Box::new(physics));
+        let mut si =
+            LayeredSemiImplicit::new(model, state, dt, LayeredSemiImplicitOptions::default(), 0.5);
+        for _ in 0..steps {
+            si.step();
+            si.check().expect("the moist climate blew up");
+        }
+        let s = si.state();
+        let state = std::iter::once(&s.ps)
+            .chain(&s.u)
+            .chain(&s.theta_ps)
+            .chain(&s.q_ps)
+            .flatten()
+            .map(|x| x.to_bits())
+            .collect();
+        let fields = si
+            .model()
+            .forcing()
+            .unwrap()
+            .cell_fields()
+            .into_iter()
+            .map(|f| f.values.iter().map(|x| x.to_bits()).collect())
+            .collect();
+        (state, fields)
+    }
+
+    #[test]
+    fn a_mask_of_the_rules_cells_is_the_rules_start_bit_for_bit() {
+        on_small_world(|mesh, geometry, planet| {
+            let model = &model(mesh, geometry);
+            let centers = mesh.cell_centers();
+            let params = PhysicsParams::default();
+            let threshold = params.land.ice_sheet_start_temperature;
+            let mask: Vec<bool> = centers
+                .iter()
+                .map(|&p| land_at(p) > 0.0 && start_at(p) < threshold)
+                .collect();
+            let seeded = mask.iter().filter(|&&m| m).count();
+            assert!(seeded > 0 && seeded < centers.len(), "{seeded} seeded");
+            let rule = physics(model, planet, params, centers, None);
+            let masked = physics(model, planet, params, centers, Some(&mask));
+            assert_eq!(
+                (0..centers.len())
+                    .filter(|&i| rule.snow[i] > 0.0)
+                    .collect::<Vec<_>>(),
+                (0..centers.len()).filter(|&i| mask[i]).collect::<Vec<_>>(),
+                "the rule seeds the mask's cells"
+            );
+            assert_eq!(start_bits(&masked), start_bits(&rule));
+            // And they run alike.
+            assert_eq!(
+                after_steps(mesh, geometry, planet, masked, 24),
+                after_steps(mesh, geometry, planet, rule, 24)
+            );
+        });
+    }
+
+    #[test]
+    fn the_mask_and_not_the_temperature_says_where_the_land_ice_starts() {
+        on_small_world(|mesh, geometry, planet| {
+            let model = &model(mesh, geometry);
+            let centers = mesh.cell_centers();
+            let params = PhysicsParams::default();
+            let land = params.land;
+            // Warm land under the mask; cold land outside it.
+            let mask: Vec<bool> = centers
+                .iter()
+                .map(|&p| start_at(p) > 290.0 && land_at(p) > 0.0)
+                .collect();
+            let p = physics(model, planet, params, centers, Some(&mask));
+            let fields = p.cell_fields();
+            let sheet = &fields
+                .iter()
+                .find(|f| f.name == "land.ice_sheet")
+                .unwrap()
+                .values;
+            let (mut warm, mut cold) = (0, 0);
+            for (i, &c) in centers.iter().enumerate() {
+                let all_land = land_at(c) == 1.0;
+                if mask[i] {
+                    assert!(start_at(c) > land.ice_sheet_start_temperature);
+                    assert_eq!(p.snow[i], land.ice_sheet_start_pack, "{i}");
+                    assert_eq!(p.cover_age[i], p.ice_sheet_age, "{i}");
+                    assert_eq!(sheet[i], land_at(c), "{i}");
+                    assert_eq!(
+                        p.tiled_surface(i).albedo[1],
+                        [land.ice_sheet_albedo; 2],
+                        "{i}"
+                    );
+                    if all_land {
+                        assert_eq!(sheet[i], 1.0, "{i}");
+                        warm += 1;
+                    }
+                } else if land_at(c) > 0.0 && start_at(c) < land.ice_sheet_start_temperature {
+                    assert_eq!(
+                        (p.snow[i], p.cover_age[i], sheet[i]),
+                        (0.0, 0.0, 0.0),
+                        "{i}"
+                    );
+                    assert_ne!(
+                        p.tiled_surface(i).albedo[1],
+                        [land.ice_sheet_albedo; 2],
+                        "{i}"
+                    );
+                    cold += 1;
+                }
+            }
+            assert!(warm > 0 && cold > 0, "{warm} warm, {cold} cold");
+        });
+    }
+
+    #[test]
+    fn a_masked_cell_without_land_is_untouched() {
+        on_small_world(|mesh, geometry, planet| {
+            let model = &model(mesh, geometry);
+            let centers = mesh.cell_centers();
+            let params = PhysicsParams::default();
+            let on_land: Vec<bool> = centers.iter().map(|&p| land_at(p) > 0.0).collect();
+            let sea = on_land.iter().filter(|&&l| !l).count();
+            assert!(sea > 0, "no sea");
+            let everywhere = vec![true; centers.len()];
+            let all = physics(model, planet, params, centers, Some(&everywhere));
+            let land_only = physics(model, planet, params, centers, Some(&on_land));
+            for i in (0..centers.len()).filter(|&i| !on_land[i]) {
+                assert_eq!((all.snow[i], all.cover_age[i]), (0.0, 0.0), "{i}");
+            }
+            assert_eq!(start_bits(&all), start_bits(&land_only));
+        });
+    }
+
+    #[test]
+    fn without_ice_sheets_a_mask_seeds_nothing() {
+        on_small_world(|mesh, geometry, planet| {
+            let model = &model(mesh, geometry);
+            let centers = mesh.cell_centers();
+            let params = PhysicsParams {
+                land: LandParams {
+                    ice_sheet_years: f64::INFINITY,
+                    ..LandParams::default()
+                },
+                ..PhysicsParams::default()
+            };
+            let everywhere = vec![true; centers.len()];
+            let masked = physics(model, planet, params, centers, Some(&everywhere));
+            assert!(masked.snow.iter().all(|&s| s == 0.0));
+            assert!(masked.cover_age.iter().all(|&a| a == 0.0));
+            let rule = physics(model, planet, params, centers, None);
+            assert_eq!(start_bits(&masked), start_bits(&rule));
+        });
     }
 }

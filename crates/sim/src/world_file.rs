@@ -9,9 +9,12 @@
 //!
 //! - the terrain: `heightmap` (a path, relative to the world file's
 //!   directory), `heightmap-range` (`MIN,MAX` in m, PNG only),
-//!   `continent` (`true` or `false`) and `north-pole` (`LAT,LON` in
-//!   degrees: the terrain's point turned to the world's north pole, for a
-//!   heightmap or the continent; [`NorthPole`]);
+//!   `bedrock` (a path, relative to the world file's directory: a raster
+//!   of the relief under the land ice, of the heightmap's kind, units and
+//!   frame, read with its `heightmap-range`; a heightmap terrain only;
+//!   [`WorldSettings::bedrock`]), `continent` (`true` or `false`) and
+//!   `north-pole` (`LAT,LON` in degrees: the terrain's point turned to the
+//!   world's north pole, for a heightmap or the continent; [`NorthPole`]);
 //! - the sea, one of: `sea-level` (m, in the terrain's heights, subtracted
 //!   from them) or `ocean-fraction` (0–1: the level is placed so that the sea
 //!   covers that share of the sphere; [`OCEAN_FRACTION_KEY`]);
@@ -27,7 +30,8 @@
 //! them, and [`describe_adjustment`] reports what it changed in the keys'
 //! units; a sea level that is not a finite number is an error, and so are
 //! `sea-level` and `ocean-fraction` together, and so is a `north-pole`
-//! that is not a finite latitude within −90..90 and a finite longitude.
+//! that is not a finite latitude within −90..90 and a finite longitude,
+//! and so is a `bedrock` without a `heightmap`.
 //! The printer writes each value as the shortest decimal that reads back to
 //! the same bits, so a printed world reads back exactly.
 
@@ -37,7 +41,9 @@ use std::path::{Path, PathBuf};
 use fms_planet::{Adjustment, Planet, PlanetParams};
 use fms_worldgen::{HeightmapError, Turn};
 
-use crate::{BLANK_OCEAN_ELEVATION, HeightmapImport, NorthPole, SeaLevel, World, WorldConfig};
+use crate::{
+    BLANK_OCEAN_ELEVATION, HeightmapImport, LandIce, NorthPole, SeaLevel, World, WorldConfig,
+};
 
 /// Where a world's terrain comes from.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,6 +83,13 @@ pub struct WorldSettings {
     pub sea_level: SeaLevel,
     /// The planet, as given (before [`Planet::new`]'s validation).
     pub planet: PlanetParams,
+    /// The relief under the world's land ice: a raster of the heightmap's
+    /// kind, in its units and frame (`bedrock = PATH`), or `None`. Only a
+    /// heightmap terrain has one. It says where the land ice starts on a
+    /// cold start ([`land_ice`](Self::land_ice)); the surface stays the
+    /// heightmap's. Without one the physics seeds its sheets by its
+    /// temperature rule.
+    pub bedrock: Option<PathBuf>,
 }
 
 /// The grids a world is built on and its base step. Not part of a world's
@@ -258,9 +271,10 @@ pub const OCEAN_FRACTION_KEY: PlanetKey = planet_key!(
 
 /// The terrain's keys, the turn's (`north-pole`), and the sea's two
 /// (`sea-level` and [`OCEAN_FRACTION_KEY`]'s), of which a world takes one.
-pub const TERRAIN_KEYS: [&str; 6] = [
+pub const TERRAIN_KEYS: [&str; 7] = [
     "heightmap",
     "heightmap-range",
+    "bedrock",
     "continent",
     "north-pole",
     "sea-level",
@@ -391,8 +405,8 @@ fn strip_comment(line: &str) -> &str {
     line
 }
 
-/// Read the world file at `path`; a relative heightmap in it is relative
-/// to the file's directory.
+/// Read the world file at `path`; a relative heightmap or bedrock in it is
+/// relative to the file's directory.
 pub fn read(path: &Path) -> Result<WorldSettings, WorldFileError> {
     let text =
         std::fs::read_to_string(path).map_err(|e| WorldFileError::Io(path.to_path_buf(), e))?;
@@ -401,8 +415,8 @@ pub fn read(path: &Path) -> Result<WorldSettings, WorldFileError> {
 }
 
 /// The world of a world file's `text`. `origin` names the file in errors
-/// (`origin:LINE: …`); a relative `heightmap` is joined to `base`, the
-/// file's directory.
+/// (`origin:LINE: …`); a relative `heightmap` or `bedrock` is joined to
+/// `base`, the file's directory.
 pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, WorldFileError> {
     let error = |line: usize, message: String| WorldFileError::Line {
         origin: origin.to_owned(),
@@ -413,6 +427,7 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
     let mut planet = PlanetParams::earth();
     let mut heightmap: Option<(PathBuf, usize)> = None;
     let mut png_range = None;
+    let mut bedrock: Option<(PathBuf, usize)> = None;
     let mut continent: Option<(bool, usize)> = None;
     let mut north_pole = NorthPole::default();
     let mut sea_level: Option<(f64, usize)> = None;
@@ -452,6 +467,7 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
         seen.push((name, line));
         match name {
             "heightmap" => heightmap = Some((base.join(value), line)),
+            "bedrock" => bedrock = Some((base.join(value), line)),
             "heightmap-range" => {
                 png_range = Some(
                     parse_range(value)
@@ -504,10 +520,22 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
         (None, Some((true, _))) => Terrain::Continent,
         (None, _) => Terrain::BlankOcean,
     };
+    if let Some((_, line)) = &bedrock
+        && let Some(terrain) = bedrock_refused(&terrain)
+    {
+        return Err(error(
+            *line,
+            format!(
+                "`bedrock` needs a heightmap terrain (`heightmap = FILE`): it is the relief \
+                 under the heightmap's land ice; this world's terrain is {terrain}"
+            ),
+        ));
+    }
     let mut settings = WorldSettings {
         terrain,
         north_pole,
         planet,
+        bedrock: bedrock.map(|(path, _)| path),
         ..WorldSettings::default()
     };
     match (sea_level, ocean_fraction) {
@@ -527,6 +555,16 @@ pub fn parse(text: &str, origin: &str, base: &Path) -> Result<WorldSettings, Wor
         (None, None) => {}
     }
     Ok(settings)
+}
+
+/// What a terrain that cannot have a bedrock is, in words, or `None` for a
+/// heightmap, which can.
+fn bedrock_refused(terrain: &Terrain) -> Option<&'static str> {
+    match terrain {
+        Terrain::Heightmap { .. } => None,
+        Terrain::Continent => Some("the idealized continent"),
+        Terrain::BlankOcean => Some("a blank ocean"),
+    }
 }
 
 /// A sea level (m) is any finite number.
@@ -654,14 +692,15 @@ impl WorldSettings {
                 north_pole: self.north_pole,
                 sea_level: self.sea_level,
                 planet: *planet.params(),
+                bedrock: self.bedrock.clone(),
             },
             adjustments,
         )
     }
 
-    /// The settings with a heightmap's path made absolute against the
-    /// working directory ([`std::path::absolute`]: not canonicalised, and the
-    /// file need not exist).
+    /// The settings with a heightmap's and a bedrock's paths made absolute
+    /// against the working directory ([`std::path::absolute`]: not
+    /// canonicalised, and the files need not exist).
     pub fn with_absolute_paths(&self) -> std::io::Result<WorldSettings> {
         let terrain = match &self.terrain {
             Terrain::Heightmap { path, png_range } => Terrain::Heightmap {
@@ -675,21 +714,26 @@ impl WorldSettings {
             north_pole: self.north_pole,
             sea_level: self.sea_level,
             planet: self.planet,
+            bedrock: self
+                .bedrock
+                .as_deref()
+                .map(std::path::absolute)
+                .transpose()?,
         })
     }
 
     /// The world file `fms-climate world` prints for these settings, and the
-    /// planet's adjustments: the validated values, a heightmap's path
-    /// absolute.
+    /// planet's adjustments: the validated values, a heightmap's and a
+    /// bedrock's paths absolute.
     pub fn resolved_text(&self) -> std::io::Result<(String, Vec<Adjustment>)> {
         let (settings, adjustments) = self.validated();
         Ok((settings.with_absolute_paths()?.to_text(), adjustments))
     }
 
     /// Replace the terrain with the command line's: `continent` (the
-    /// `--continent` flag) or a `heightmap` replaces it whole; a
-    /// `png_range` alone applies to the current heightmap, and is unused
-    /// without one.
+    /// `--continent` flag) or a `heightmap` replaces it whole, and drops
+    /// the settings' bedrock with it; a `png_range` alone applies to the
+    /// current heightmap (and its bedrock), and is unused without one.
     pub fn override_terrain(
         &mut self,
         heightmap: Option<PathBuf>,
@@ -698,8 +742,10 @@ impl WorldSettings {
     ) {
         if continent {
             self.terrain = Terrain::Continent;
+            self.bedrock = None;
         } else if let Some(path) = heightmap {
             self.terrain = Terrain::Heightmap { path, png_range };
+            self.bedrock = None;
         } else if let (Some(range), Terrain::Heightmap { png_range, .. }) =
             (png_range, &mut self.terrain)
         {
@@ -707,8 +753,42 @@ impl WorldSettings {
         }
     }
 
+    /// Replace the bedrock with the command line's (`--bedrock`), after
+    /// [`override_terrain`](Self::override_terrain); `None` leaves it. An
+    /// error, beginning with the key's name, if a bedrock is given and the
+    /// terrain is not a heightmap.
+    pub fn override_bedrock(&mut self, bedrock: Option<PathBuf>) -> Result<(), String> {
+        let Some(path) = bedrock else {
+            return Ok(());
+        };
+        if let Some(terrain) = bedrock_refused(&self.terrain) {
+            return Err(format!(
+                "bedrock needs a heightmap terrain (--heightmap, or a world file's \
+                 `heightmap`): it is the relief under the heightmap's land ice; this world's \
+                 terrain is {terrain}"
+            ));
+        }
+        self.bedrock = Some(path);
+        Ok(())
+    }
+
+    /// Where the world's land ice starts, from its bedrock, on `world` as
+    /// [`apply_terrain`](Self::apply_terrain) made it ([`World::land_ice`]),
+    /// with what reading the bedrock took; `None` without a bedrock, when
+    /// nothing is read.
+    pub fn land_ice(
+        &self,
+        world: &World,
+    ) -> Result<Option<(LandIce, HeightmapImport)>, HeightmapError> {
+        self.bedrock
+            .as_deref()
+            .map(|path| world.land_ice(path))
+            .transpose()
+    }
+
     /// The settings as a world file, which [`parse`] reads back to the same
-    /// settings: a header, the terrain's keys that are set, its
+    /// settings: a header, the terrain's keys that are set (`bedrock` only
+    /// when there is one), its
     /// `north-pole` (for a heightmap or the continent, also when it is
     /// `90,0`; a blank ocean's is unused, not printed, and so reads back as
     /// `90,0`), and the sea's one key (`sea-level`, also when it is 0, or
@@ -771,6 +851,13 @@ impl WorldSettings {
                     );
                 }
             }
+        }
+        if let Some(path) = &self.bedrock {
+            line(
+                &mut text,
+                &format!("bedrock = {}", path.display()),
+                "the relief under the land ice, as the heightmap",
+            );
         }
         if self.terrain != Terrain::BlankOcean {
             line(

@@ -5,7 +5,8 @@
 //! as the run given them as options; a sea level placed for an ocean
 //! fraction is reported, and is the same world as that level given; and a
 //! turned terrain is reported and changes the run, while a north pole of
-//! 90,0 changes nothing.
+//! 90,0 changes nothing; and a bedrock is printed, reported and starts the
+//! land ice where it says.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -303,4 +304,121 @@ fn a_turned_continent_is_reported_and_changes_the_run_and_90_0_changes_nothing()
             "{name} differs with --north-pole 90,0"
         );
     }
+}
+
+/// A 64×32 greyscale PNG, read with `--heightmap-range -50,77.5` (grey `g`
+/// is `g / 2 − 50` m): `grey` of each pixel's column and row.
+fn write_png(path: &Path, grey: impl Fn(u32, u32) -> u8) {
+    let (w, h) = (64u32, 32u32);
+    let bytes: Vec<u8> = (0..h)
+        .flat_map(|row| (0..w).map(move |col| (col, row)))
+        .map(|(col, row)| grey(col, row))
+        .collect();
+    let file = std::fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    enc.set_color(png::ColorType::Grayscale);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()
+        .unwrap()
+        .write_image_data(&bytes)
+        .unwrap();
+}
+
+#[test]
+fn a_bedrock_is_printed_reported_and_starts_the_land_ice() {
+    let dir = TempDir::new("bedrock");
+    // Land at 50 m between 45° S and 45° N, sea at -30 m beyond; the
+    // bedrock is the surface but 50 m lower over the tropical land between
+    // 22.5° S and 22.5° N, 90° W and 90° E, which starts too warm for the
+    // temperature rule.
+    let land = |row: u32| (8..24).contains(&row);
+    write_png(
+        &dir.join("surface.png"),
+        |_, row| if land(row) { 200 } else { 40 },
+    );
+    write_png(&dir.join("bedrock.png"), |col, row| {
+        if (12..20).contains(&row) && (16..48).contains(&col) {
+            100
+        } else if land(row) {
+            200
+        } else {
+            40
+        }
+    });
+    let (surface, bedrock) = (dir.join("surface.png"), dir.join("bedrock.png"));
+    let terrain = [
+        "--heightmap",
+        surface.to_str().unwrap(),
+        "--heightmap-range",
+        "-50,77.5",
+        "--year-days",
+        "20",
+    ];
+    let mut options = terrain.to_vec();
+    options.extend(["--bedrock", bedrock.to_str().unwrap()]);
+
+    // `world` prints it with the terrain; read back, the same text.
+    let text = world(&options);
+    let line = format!("\nbedrock = {} ", bedrock.display());
+    assert!(text.contains(&line), "no `{line}` in\n{text}");
+    let file = dir.join("ice.world");
+    std::fs::write(&file, &text).unwrap();
+    let path = file.to_str().unwrap();
+    assert_eq!(world(&["--world", path]), text);
+    // Without one, none is printed.
+    assert!(!world(&terrain).contains("\nbedrock = "));
+
+    let by_options = dir.join("options");
+    let by_file = dir.join("file");
+    let by_rule = dir.join("rule");
+    let stderr = |o: Output| String::from_utf8(o.stderr).unwrap();
+    let options_err = stderr(run(&by_options, &options));
+    let file_err = stderr(run(&by_file, &["--world", path]));
+    let rule_err = stderr(run(&by_rule, &terrain));
+    let read = |out: &Path, name: &str| {
+        std::fs::read(out.join("climate").join(name))
+            .unwrap_or_else(|e| panic!("{name} in {}: {e}", out.display()))
+    };
+    for name in [
+        "summary.txt",
+        "annual_cells.csv",
+        "global_means.csv",
+        "world.txt",
+    ] {
+        assert!(
+            read(&by_options, name) == read(&by_file, name),
+            "{name} differs between the options and the world file"
+        );
+    }
+    assert_eq!(read(&by_file, "world.txt"), text.as_bytes());
+    // The bedrock is reported after the heightmap, with the climate cells
+    // it ices; a world without one says nothing of it.
+    for err in [&options_err, &file_err] {
+        let at = err
+            .find("\nbedrock: ")
+            .unwrap_or_else(|| panic!("no bedrock line in\n{err}"));
+        assert!(at > err.find("\nheightmap: ").unwrap(), "{err}");
+        let report = err[at + 1..].lines().next().unwrap();
+        assert!(
+            report.starts_with(&format!("bedrock: {} read at 64×32 in ", bedrock.display())),
+            "{report}"
+        );
+        let (iced, of) = report
+            .split_once("; land ice on ")
+            .unwrap()
+            .1
+            .split_once(" of ")
+            .unwrap();
+        let iced: usize = iced.parse().unwrap();
+        let land_cells: usize = of
+            .strip_suffix(" land cells of the climate grid")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(iced > 0 && iced < land_cells, "{report}");
+    }
+    assert!(!rule_err.contains("\nbedrock: "), "{rule_err}");
+    // Its sheets start on warm land, where the rule starts none: another
+    // climate.
+    assert!(read(&by_options, "annual_cells.csv") != read(&by_rule, "annual_cells.csv"));
 }

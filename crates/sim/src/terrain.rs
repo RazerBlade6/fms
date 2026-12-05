@@ -16,6 +16,12 @@
 //! first ([`NorthPole`], [`fms_worldgen::Turn`]): the world's cells read the
 //! terrain at their points rotated into the terrain's frame. The sea level
 //! is applied after the turn, as for an unturned terrain.
+//!
+//! A heightmap terrain may have a bedrock: a second raster of the relief
+//! under the world's land ice, read and turned as the heightmap is. Where the
+//! land's surface stands above it, the land is ice; the climate grid's cells
+//! whose land is mostly ice start as ice sheets ([`World::land_ice`],
+//! [`LandIce`]). The surface stays the heightmap's.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -43,6 +49,14 @@ const PIXELS_PER_CELL_SPACING: f64 = 4.0;
 /// 0.87 m/s, near the 0.58 of forty, for 9% of the highest cell's height
 /// ([`smooth_height`]; `docs/climate/OBSERVATIONS.md` O-30).
 pub const SURFACE_SMOOTHING_PASSES: usize = 10;
+
+/// The least thickness (m) of land ice: a terrain cell is ice where its
+/// surface stands more than this above its bedrock ([`World::land_ice`]).
+pub const ICE_MIN_THICKNESS: f64 = 1.0;
+
+/// The least share of a climate cell's land that is ice for the cell to
+/// start as an ice sheet ([`World::land_ice`]).
+pub const ICE_MIN_SHARE: f64 = 0.5;
 
 /// How a world's sea level is set.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -215,6 +229,26 @@ pub struct HeightmapImport {
     pub read_seconds: f64,
     /// Resampling onto the terrain grid and recomputing derived fields (s).
     pub resample_seconds: f64,
+}
+
+/// Where a world's land ice is, from its bedrock ([`World::land_ice`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LandIce {
+    /// Whether each terrain cell is ice: land (as the land fraction counts
+    /// it, [`TerrainFields::sea`]) whose surface stands more than
+    /// [`ICE_MIN_THICKNESS`] above its bedrock.
+    pub terrain: Vec<bool>,
+    /// Whether each climate cell starts as an ice sheet: it has land, and at
+    /// least [`ICE_MIN_SHARE`] of its land's area is ice, by the terrain
+    /// cells' areas and the mapping the land fraction is made with.
+    pub climate: Vec<bool>,
+}
+
+impl LandIce {
+    /// The climate cells that start as ice sheets.
+    pub fn climate_cells(&self) -> usize {
+        self.climate.iter().filter(|&&ice| ice).count()
+    }
 }
 
 pub(crate) fn register(fields: &mut FieldRegistry) -> Result<TerrainFields, FieldError> {
@@ -469,6 +503,95 @@ impl World {
         Ok(lows)
     }
 
+    /// Where the land ice is, from `bedrock`: a raster of the relief under
+    /// the land ice, in the heightmap's units and frame (a GeoTIFF, or a
+    /// greyscale PNG read with the heightmap's `png_range`).
+    ///
+    /// The bedrock is read as the terrain's heightmap was, with its options
+    /// and the mean of its blocks of pixels, and resampled onto the terrain
+    /// grid with the terrain's turn ([`load_heightmap_turned`](Self::load_heightmap_turned));
+    /// the two rasters may differ in size. Then [`land_ice_on`](Self::land_ice_on).
+    /// Returns what was read, as for the heightmap. Changes nothing in the
+    /// world.
+    ///
+    /// An error if the file cannot be read, or if the terrain was not read
+    /// from a heightmap.
+    pub fn land_ice(&self, bedrock: &Path) -> Result<(LandIce, HeightmapImport), HeightmapError> {
+        let Some(source) = &self.heightmap else {
+            return Err(HeightmapError::Unsupported(
+                bedrock.to_path_buf(),
+                "a bedrock needs a terrain read from a heightmap".into(),
+            ));
+        };
+        let t = Instant::now();
+        let options = self.heightmap_options(source.png_range, Reduce::Mean);
+        let raster = fms_worldgen::load(bedrock, &options)?;
+        let read_seconds = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let heights = match &source.turn {
+            None => fms_worldgen::resample(&raster, &self.terrain.mesh),
+            Some(turn) => fms_worldgen::resample_turned(&raster, &self.terrain.mesh, turn),
+        };
+        let ice = self.land_ice_on(heights);
+        Ok((
+            ice,
+            HeightmapImport {
+                size: (raster.width(), raster.height()),
+                read_seconds,
+                resample_seconds: t.elapsed().as_secs_f64(),
+            },
+        ))
+    }
+
+    /// Where the land ice is over `bedrock`, one height per terrain cell
+    /// (m) in the terrain heights' datum: the world's sea level is
+    /// subtracted from it as from the heights, so the two are compared on
+    /// the same footing. A terrain cell is ice where it is land and its
+    /// elevation is more than [`ICE_MIN_THICKNESS`] above its bedrock's; a
+    /// bedrock above the surface is no ice. A climate cell starts as an ice
+    /// sheet where it has land and the ice's share of its land, each
+    /// terrain cell weighted as in the land fraction
+    /// ([`fms_grid::TwoLevelMap::restrict_mean`]), is at least
+    /// [`ICE_MIN_SHARE`].
+    ///
+    /// # Panics
+    /// If `bedrock` doesn't have one value per terrain cell.
+    pub fn land_ice_on(&self, mut bedrock: Vec<f64>) -> LandIce {
+        let f = self.core.terrain;
+        assert_eq!(
+            bedrock.len(),
+            self.terrain.mesh.n_cells(),
+            "one bedrock height per terrain cell"
+        );
+        let level = self.sea.level;
+        if level != 0.0 {
+            for b in &mut bedrock {
+                *b -= level;
+            }
+        }
+        let elevation = self.fields.read(f.elevation);
+        let sea = self.fields.read(f.sea);
+        let terrain: Vec<bool> = (0..bedrock.len())
+            .map(|c| sea[c] == 0.0 && elevation[c] - bedrock[c] > ICE_MIN_THICKNESS)
+            .collect();
+        let indicator = |on: &dyn Fn(usize) -> bool| -> Vec<f64> {
+            let fine: Vec<f64> = (0..terrain.len())
+                .map(|c| if on(c) { 1.0 } else { 0.0 })
+                .collect();
+            let mut coarse = vec![0.0; self.two_level.n_coarse()];
+            self.two_level.restrict_mean(&fine, &mut coarse);
+            coarse
+        };
+        let land = indicator(&|c| sea[c] == 0.0);
+        let iced = indicator(&|c| terrain[c]);
+        let climate = land
+            .iter()
+            .zip(&iced)
+            .map(|(&land, &iced)| land > 0.0 && iced >= ICE_MIN_SHARE * land)
+            .collect();
+        LandIce { terrain, climate }
+    }
+
     /// Make the terrain the default idealized [`Continent`].
     pub fn set_idealized_continent(&mut self) {
         self.set_idealized_continent_with_sea(SeaLevel::default());
@@ -650,6 +773,104 @@ mod tests {
             now,
             hash(&unturned.fields.read(unturned.core.terrain.land_fraction))
         );
+    }
+
+    #[test]
+    fn a_climate_cell_starts_iced_where_at_least_half_of_its_land_is_ice() {
+        // Land at 100 m north of the equator, sea at -4000 m south of it.
+        let mut w = world(32, 8, 6.371e6);
+        let heights: Vec<f64> = w
+            .terrain
+            .mesh
+            .cell_centers()
+            .iter()
+            .map(|p| if p.z > 0.0 { 100.0 } else { -4000.0 })
+            .collect();
+        w.set_elevation(heights.clone());
+        let t = w.core.terrain;
+        let sea = w.fields.read(t.sea).to_vec();
+        let land_fraction = w.fields.read(t.land_fraction).to_vec();
+        let areas = w.terrain.geometry.cell_areas.clone();
+        let children = |k: usize| w.two_level.children(k as u32).to_vec();
+        let land_children = |k: usize| -> Vec<u32> {
+            children(k)
+                .into_iter()
+                .filter(|&c| sea[c as usize] == 0.0)
+                .collect()
+        };
+        let area = |cells: &[u32]| cells.iter().map(|&c| areas[c as usize]).sum::<f64>();
+        // Land children of `k`, in order, until their share of its land
+        // reaches `at_least`, or as many as stay within `at_most`.
+        let pick = |k: usize, at_least: Option<f64>, at_most: f64| -> Vec<u32> {
+            let land = land_children(k);
+            let total = area(&land);
+            let mut picked = Vec::new();
+            for c in land {
+                if let Some(target) = at_least
+                    && area(&picked) / total >= target
+                {
+                    break;
+                }
+                if at_least.is_none() && (area(&picked) + areas[c as usize]) / total > at_most {
+                    break;
+                }
+                picked.push(c);
+            }
+            picked
+        };
+        let all_land: Vec<usize> = (0..land_fraction.len())
+            .filter(|&k| land_fraction[k] == 1.0)
+            .collect();
+        let coasts: Vec<usize> = (0..land_fraction.len())
+            .filter(|&k| (0.3..0.6).contains(&land_fraction[k]))
+            .collect();
+        assert!(all_land.len() >= 2 && coasts.len() >= 2);
+        // Two all-land cells, most and least of their land iced; a coast
+        // whose iced land is most of its land but under half the cell; and
+        // a coast whose iced land is under half its land, with ice "under"
+        // its sea that is not land and does not count.
+        let cases = [
+            (all_land[0], pick(all_land[0], Some(0.6), 1.0), true),
+            (all_land[1], pick(all_land[1], None, 0.4), false),
+            (coasts[0], pick(coasts[0], Some(0.6), 1.0), true),
+            (coasts[1], pick(coasts[1], None, 0.3), false),
+        ];
+        let mut bedrock = heights.clone();
+        for (k, iced, _) in &cases {
+            assert!(!iced.is_empty(), "{k}");
+            for &c in iced {
+                bedrock[c as usize] -= 50.0;
+            }
+        }
+        for c in children(coasts[1]) {
+            if sea[c as usize] == 1.0 {
+                bedrock[c as usize] -= 50.0;
+            }
+        }
+        let ice = w.land_ice_on(bedrock);
+        for (k, iced, expected) in &cases {
+            let share = area(iced) / area(&land_children(*k));
+            assert_eq!(share >= ICE_MIN_SHARE, *expected, "{k}: {share}");
+            assert!((share - ICE_MIN_SHARE).abs() > 0.05, "{k}: {share}");
+            assert_eq!(ice.climate[*k], *expected, "{k}: {share} of the land");
+        }
+        // The first coast's ice is under half of the whole cell; the
+        // second's, with its sea, over it.
+        assert!(area(&cases[2].1) < 0.5 * area(&children(coasts[0])));
+        let sea_and_ice: Vec<u32> = children(coasts[1])
+            .into_iter()
+            .filter(|&c| sea[c as usize] == 1.0)
+            .chain(cases[3].1.iter().copied())
+            .collect();
+        assert!(area(&sea_and_ice) > 0.5 * area(&children(coasts[1])));
+        // The terrain's ice is the lowered land; no other cell starts iced.
+        for (c, &iced) in ice.terrain.iter().enumerate() {
+            let lowered = cases
+                .iter()
+                .any(|(_, cells, _)| cells.contains(&(c as u32)));
+            assert_eq!(iced, lowered, "terrain cell {c}");
+        }
+        assert_eq!(ice.climate_cells(), 2);
     }
 
     #[test]
