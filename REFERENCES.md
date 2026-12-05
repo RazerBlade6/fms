@@ -254,7 +254,8 @@ These are currently only for the `fms-climate` module.
 - **NOAA National Centers for Environmental Information (2022).** ETOPO 2022
   15 Arc-Second Global Relief Model.
   [doi:10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74)
-  — Earth's heightmap for the benchmarks.
+  — Earth's heightmap for the benchmarks, and its bedrock relief, which says where the
+  land ice starts.
 - **Cortial, Y., Peytavie, A., Galin, É. & Guérin, É. (2019).** Procedural
   tectonic planets. _Comput. Graph. Forum_ 38(2), 1–11.
   [doi:10.1111/cgf.13614](https://doi.org/10.1111/cgf.13614)

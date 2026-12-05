@@ -90,6 +90,17 @@ Only insolation runs through the scheduler so far. The climate run steps
 - The sea level is applied after the turn; the two are independent.
 - Surface height is `max(elevation, 0)`. The atmosphere sees it after ten conservative
   diffusion passes (O-30).
+- A heightmap world may have a **bedrock**, a second raster of the relief under its land
+  ice (`World::land_ice`, `LandIce`). It says where the land ice starts; the surface stays
+  the heightmap's.
+  - It is read with the heightmap's reader, options and mean reduction, and resampled onto
+    the terrain grid with the terrain's turn. The two rasters may differ in size.
+  - The world's sea level is subtracted from it as from the heights.
+  - A terrain cell is ice where it is land and its surface stands more than 1 m
+    (`ICE_MIN_THICKNESS`) above its bedrock.
+  - A climate cell starts as an ice sheet where it has land and at least half
+    (`ICE_MIN_SHARE`) of its land's area is ice, by the mapping the land fraction uses.
+  - The result is a mask over the terrain cells and one over the climate cells.
 
 ## World files (`fms-sim`)
 
@@ -110,7 +121,11 @@ Only insolation runs through the scheduler so far. The climate run steps
   level leaves it at Earth's.
 - `north-pole` is a `LAT,LON` pair, not a planet key; the option replaces the file's key,
   and a replaced terrain keeps it.
-- A relative heightmap path is relative to the file; the printer writes it absolute.
+- `bedrock` is a path, a heightmap terrain's only. `--bedrock` replaces the file's key;
+  `--heightmap` or `--continent` drops it. It is an error with the continent or a blank
+  ocean.
+- A relative heightmap or bedrock path is relative to the file; the printer writes both
+  absolute, and the bedrock only when set.
 - Parse errors carry `FILE:LINE`.
 
 ## Dynamical core (`fms-atmos`)
@@ -336,8 +351,15 @@ cover, each with its own temperature, albedo, roughness and fluxes.
   reaching freezing stays there and its surplus melts the pack into the bucket.
   Evaporation takes snow first. The pack counts as a heat deficit, `−L_f × snow`.
 - **Ice sheets.** Land fully snow-covered for a whole year becomes a sheet (albedo
-  0.82, roughness 1 mm), and reverts when cover is lost. Land starting below 267 K
-  starts as a sheet under 1000 kg/m² (O-39).
+  0.82, roughness 1 mm), and reverts when cover is lost. A sheet starts under
+  1000 kg/m² of snow (O-39).
+  - Without a bedrock, land starting below 267 K starts as a sheet.
+  - With one, exactly the land cells of the world's ice mask start as sheets
+    (`ColumnPhysics::with_land_and_ice`), before the first radiation, moisture and
+    surface-flux calls. The start temperature is not consulted. With infinite
+    `ice_sheet_years` there are no sheets.
+  - A run continued from a restart takes the file's snow and cover, so the mask has no
+    effect there.
 - **Sub-grid hills.** Upslope wind rains out a share of its moisture (Smith 1979,
   `P = ε ρ q w`), with `ε` reaching 0.5 at 500 m of height spread and only above
   50% bottom-layer humidity. The spread also adds a drag (a simplified Lott &

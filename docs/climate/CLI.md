@@ -48,7 +48,8 @@ options.
 | `--steps-per-day N` | 48 | Base steps per solar day (a 30-minute step on Earth) |
 | `--world FILE` | none | A [world file](#world-files): the terrain and the planet |
 | `--heightmap FILE` | none | Global heightmap as the terrain; without one the world is a blank ocean |
-| `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white |
+| `--heightmap-range MIN,MAX` | none | PNG only: elevations (m) of black and white; applies to the bedrock too |
+| `--bedrock FILE` | none | The relief under the land ice, a raster of the heightmap's kind; where the land ice starts (`run` only) |
 | `--continent` | off | An idealized rectangular continent with a ridge near its west coast |
 | `--north-pole LAT,LON` | 90,0 | The terrain's point, in its own latitude and longitude, put at the north pole |
 | `--sea-level M` | 0 | Sea level in the terrain's heights (m, any finite number), subtracted from them |
@@ -87,6 +88,7 @@ brighter than the Sun at 1 AU stop with the blow-up check at the default step.
 |---|---|
 | `heightmap` | Path to a GeoTIFF or PNG |
 | `heightmap-range` | `MIN,MAX` in m, PNG only |
+| `bedrock` | Path to a GeoTIFF or PNG; needs a `heightmap` |
 | `continent` | `true` or `false` |
 | `north-pole` | `LAT,LON` in degrees; as the option |
 | `sea-level` | Metres; as the option |
@@ -98,7 +100,23 @@ brighter than the Sun at 1 AU stop with the blow-up check at the default step.
 
 - **Precedence:** Earth's defaults, then the file, then each option given.
 - **Terrain options:** `--heightmap` or `--continent` replaces the file's terrain whole.
-  `--heightmap-range` alone applies to the file's heightmap.
+  `--heightmap-range` alone applies to the file's heightmap and its bedrock.
+- **Bedrock:** `bedrock = PATH` names the relief under the land ice. Without it land that
+  starts below 267 K starts as an ice sheet.
+  - It is a raster of the heightmap's kind, units and frame. A PNG is read with
+    `--heightmap-range`. It may differ in size from the heightmap.
+  - A terrain cell is ice where it is land and its surface stands more than 1 m above its
+    bedrock. A climate cell starts as an ice sheet where it has land and at least half of
+    its land's area is ice. No other cell is seeded and the start temperature is not
+    consulted. The sheet may then melt or grow like any other.
+  - The surface stays the heightmap's.
+  - It needs a heightmap terrain. `--bedrock` replaces the file's key; `--heightmap` or
+    `--continent` drops it, unless `--bedrock` is given too.
+  - Every command takes it; only `run` reads it, and it acts on a cold start only. A run
+    continued with `--restart` takes the file's snow and cover. It is not part of the
+    restart fingerprint.
+  - `run` prints a `bedrock:` line on stderr: the file, the size it was read at, the
+    times, and the ice's climate cells of the land cells.
 - **Turn:** `north-pole = LAT,LON` names the terrain's own point, in its own latitude and
   longitude, that becomes the world's north pole. The default `90,0` is no turn.
   - The latitude is within −90 to 90; the longitude is any finite number.
@@ -118,13 +136,17 @@ brighter than the Sun at 1 AU stop with the blow-up check at the default step.
   sphere. `run` also writes it as the second line of `summary.txt`. A turned world prints
   a `terrain: turned, its 0N 0E at the north pole and its north pole at 0N 180E` line
   before it.
-- **Paths:** a relative `heightmap` in a file is relative to the file's directory.
-  `--heightmap` on the command line is relative to the working directory.
+- **Paths:** a relative `heightmap` or `bedrock` in a file is relative to the file's
+  directory. `--heightmap` and `--bedrock` on the command line are relative to the working
+  directory.
 - **Errors** name `FILE:LINE`: an unknown key, a key given twice, a line without `=`, a
   value that does not parse, a `north-pole` that is not `LAT,LON` in range, `heightmap`
-  with `continent = true`, and `sea-level` with `ocean-fraction`.
+  with `continent = true`, `bedrock` without a `heightmap`, and `sea-level` with
+  `ocean-fraction`. `--bedrock` without a heightmap terrain is an error that begins with
+  its name. A bedrock that cannot be read stops `run` with a `bedrock:` error.
 - **`fms-climate world`** takes the world options and prints the validated world as a world
-  file, with units and ranges in comments and a heightmap's path made absolute. It builds
+  file, with units and ranges in comments and a heightmap's and a bedrock's paths made
+  absolute. `bedrock` is printed only when set. It builds
   no grid. Its output is a valid `--world` file and reads back to the same planet exactly.
 - **`run`** writes the same text as `world.txt` in its output folder.
 - **`worlds/earth.world`** is Earth on ETOPO 2022 (fetch it with `scripts/fetch-etopo.sh`).
@@ -188,12 +210,21 @@ run and share of all system time.
 `--heightmap FILE` takes a GeoTIFF (`.tif`, `.tiff`) or a greyscale PNG (`.png`, 8- or
 16-bit, with `--heightmap-range`) covering the whole globe, north up, in metres above sea
 level (negative below). For Earth, `scripts/fetch-etopo.sh` downloads ETOPO 2022 (60
-arc-second, ice surface, about 470 MB) to `data/`, which is gitignored:
+arc-second) to `data/`, which is gitignored: the ice-surface relief and the bedrock relief,
+about 470 MB each:
 
 ```sh
 ./scripts/fetch-etopo.sh
 fms-climate dump -f terrain.elevation \
     --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif
+```
+
+Earth's land ice starts from the bedrock relief with `--bedrock`, or `bedrock = PATH` in a
+world file:
+
+```sh
+fms-climate run --heightmap data/ETOPO_2022_v1_60s_N90W180_surface.tif \
+    --bedrock data/ETOPO_2022_v1_60s_N90W180_bed.tif
 ```
 
 - GeoTIFFs must be in latitude/longitude; pixel-is-area and pixel-is-point files both
