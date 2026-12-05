@@ -151,8 +151,8 @@ default; fault 24 holds its figures._
     +8.1 °C.
 - **No local test of the climate tells Tibet from Greenland.** On bare ground in the first
   unseeded year, the warmest month's air at the median is +9.0 °C over Greenland's seeded
-  cells and +6.5 °C over Tibet's. A rule that kept the seed where the cold outlasts the
-  summer would clear Tibet only by clearing Greenland's lower flank too (O-123).
+  cells and +6.5 °C over Tibet's. A seed that asked for the cold to outlast the summer
+  would drop Greenland before Tibet (O-123).
 - **The monsoon (step 7.5, coupled):** India's wettest four months' rain is 6.6 mm/day
   with the rule and 6.5 with a bare plateau: no change is seen. The one-year test's India
   (6.9 with the seed, 8.3 without) is a single year and settles nothing.

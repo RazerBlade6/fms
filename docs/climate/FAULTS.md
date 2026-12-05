@@ -636,8 +636,9 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
     40.2% (O-124).
   - Scorecard: land map's error 4.06 against 3.78 K; rain map's correlation 0.600 against
     0.619; the globe north of 50° S −0.35 against −0.31 K.
+  - The Indus's flow at its mouth, model over observed: 2.02 against 1.40.
   - Sea prescribed: sheets 12 against 0; warmest month 7.0 against 0.8 K too cold; classes
-    like ERA5's 28 against 73%; land's error 2.73 against 2.84 K.
+    like ERA5's 28 against 73%; the land map's error 2.73 against 2.84 K.
 - **Costs of the mend:**
   - The plateau's rain is 2.78 mm/day coupled and 3.07 with the sea prescribed (ERA5
     2.05), from 1.86 and 1.75.
@@ -648,7 +649,6 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   - With the sea prescribed the land's temperature is 282.81 K against 282.55 K, nearer the
     edge of the kept target (282.41 ± 0.5). The other kept targets do not move; faults 21
     and 10 stay outside as before.
-  - The Indus's flow at its mouth, model over observed, is 1.40 against 2.02.
 - **With the resistance at 70 s/m (coupled):**
   - Alone it leaves 22 sheets on the plateau; its warmest month is 8.4 K too cold, its
     classes like ERA5's 26%.
