@@ -782,8 +782,8 @@ _Watching; step 8._
 
 ### O-122: Two refits of the closures reach the same targets by different constants
 
-_Open; measured at step 7.4 (2026-12-05). It bears on step 7's guard rail, the chain's
-refit of the closures after each adoption._
+_Open; measured at step 7.4 (2026-12-05), its long runs on 2026-12-06. It bears on step
+7's guard rail, the chain's refit of the closures after each adoption._
 
 - **What is seen.** With `land.surface_resistance` at 70 s/m, the eight closures were
   fitted twice from today's defaults, at 2,562 cells with the sea prescribed:
@@ -799,9 +799,24 @@ refit of the closures after each adoption._
 - **They differ in what they cost.** The net at the top is −0.75 and −1.07 W/m² (−0.49 on
   the defaults; −0.5 is the tolerance's edge). The forcing of doubled CO₂ is 3.80 and
   3.67 W/m²; the second is outside its tolerance.
+- **Their long runs (2026-12-06; 10,242 cells; the first fit, then the second):**
+  - Sea prescribed: the net at the top is −0.31 and −0.54 W/m² (the rule's edge is
+    −0.5); the land's temperature is 282.96 and 283.00 K, outside its tolerance both
+    ways as with the resistance alone (fault 8).
+  - Coupled: the globe is 0.60 and 0.73 K too warm, the tropical sea 1.09 and 0.89 K too
+    cold. The Arctic's least ice is 1.84 and 1.15 million km² (1.25 with the resistance
+    alone; observed 4.25).
+  - Coupled, the map correlations: the shortwave cloud effect's 0.524 and 0.553, the
+    rain's 0.581 and 0.602 (0.564 and 0.600 on the defaults).
+  - The classes agree with ERA5's on 47.4 and 46.7% of the land and the rivers' summed
+    flow is 664 and 630 thousand m³/s (670 observed): the same within the scatter
+    (O-124). The land's heat split is the same.
+  - The coupled warming for doubled CO₂ at 2,562 cells is 3.04 and 2.72 K.
+  - The turned Earth runs cleanly with both.
 - **Why it matters.** The targets do not say which constant should move; the fit's start
-  and its path do. A refit after an adoption is not one answer, and the long runs of step
-  7.4 measure the first fit only (fault 8).
+  and its path do. A refit after an adoption is not one answer: the second keeps the
+  cloud's and the rain's patterns and the tropical sea nearer the defaults', the first
+  keeps more of the Arctic's ice and the net at the top.
 - **The template's fit also moves the defaults with nothing changed.** On 2026-11-28 it
   lowered its cost from 15.9 to 8.2 from today's defaults and ended with the low cloud's
   albedo on its bound; that result was not taken.

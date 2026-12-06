@@ -283,8 +283,8 @@ mechanisms stay off by default until adopted.
     back what the resistance moved and nothing else. It takes
     `moisture.clouds.convective` from 0.047 to 0.245 and the other seven closures by 1 to
     4%. A second fit, aimed at the template's values, reaches the same targets by other
-    constants and is not measured in long runs (O-122). Each figure below: the
-    resistance alone, then refitted by the first.
+    constants; its long runs are in O-122. Each figure below: the resistance alone,
+    then refitted by the first.
     - **Sea prescribed, 2,562 cells (three members):** absorbed sunlight 243.0 to
       242.0 W/m² and the shortwave cloud effect −44.2 to −45.0, back inside their
       tolerances; the land's temperature 283.14 to 283.07 K, still out; the net at the
