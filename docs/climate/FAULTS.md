@@ -46,7 +46,7 @@ mechanisms stay off by default until adopted.
   coupled; high ground cold.
 - **8. Land gives too little sensible heat, too much latent.** Open; a resistance to
   evaporation is tested coupled (2026-12-04) and with the closures refitted (2026-12-05);
-  its adoption is decided in M3 step 7's tuning pass.
+  it is to be adopted with the chain's refit (the user's decision, 2026-12-06).
 - **9. Layer 4 is 2.5 K too warm.** Open, without a cause.
 - **10. The top layer's shape, and its mean at 10,242 cells.** The shape is a limit; the
   mean is 0.4 K outside its tolerance.
@@ -68,8 +68,8 @@ mechanisms stay off by default until adopted.
   America.** Open; the winter's pressure pattern is wrong, its root not traced. Terrain
   smoothing is a lever noted for M3 step 7.
 - **24. Tibet carries an ice sheet.** Seeded at the start. A world's own ice (its
-  bedrock relief) leaves the plateau bare: built at M3 step 7.5, off by default; its
-  adoption is decided with the resistance (fault 8).
+  bedrock relief) leaves the plateau bare: built at M3 step 7.5, off by default; to be
+  adopted with the resistance (fault 8).
 - **25. The surface air temperature is not a 2 m temperature.** Open; it is also what the
   surface's exchange feels. The maps read a diagnosed 2 m temperature (M3 step 9), which
   halves the ice sheets' excess and shows the warm lands 2 K too cold.
@@ -674,8 +674,9 @@ closed on 2026-11-28, ahead of the deadline, with the state each item gives.
   - The globe's surface temperature is the same: 290.25, 290.36 and 290.44 K.
 - **Priority:** after the resistance and the land's water (the user's decision,
   2026-12-04).
-- **State:** open; the mend is built and measured, not adopted. Its adoption is decided
-  together with the resistance (fault 8).
+- **State:** open; the mend is built and measured. It is to be adopted, before the
+  resistance (fault 8), and `worlds/earth.world` gains the key (the user's decisions of
+  2026-12-06); until then it is off.
 - **Entries:** O-39, O-113, O-123, O-124, O-125.
 
 ### 25. The surface air temperature is not a 2 m temperature

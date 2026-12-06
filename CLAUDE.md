@@ -208,16 +208,18 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
   - **Subjects, in this order** (the first three are mended one after another, the
     resistance and the land's water before Tibet: the user's decision of 2026-12-04):
     1. The land's evaporation resistance (`land.surface_resistance` at 70 s/m, FAO-56's
-       reference grass). It has been through its staged checks and stays off by
-       default. A trial refit with it, changing no default, comes first. Its adoption is
-       decided together with Tibet's seed rule, once that rule is measured.
+       reference grass). It has been through its staged checks and a trial refit. It is
+       to be adopted, after the bedrock's ice and with the chain's refit (the user's
+       decision of 2026-12-06). Until that is done it stays off by default.
     2. The land's water: its split of rain measured like for like; if the resistance is
        adopted, the closures refitted and a biome moisture index that reads evaporation
        (faults 8 and 3, O-104).
     3. Tibet's seed rule (fault 24). The mend is that a world gives its starting land
        ice by its bedrock relief (`bedrock`; Earth's from ETOPO's bedrock file): the
        user's decision of 2026-12-05. It is built off by default and measured (roadmap
-       7.5); its adoption is not yet decided.
+       7.5). The user's decisions of 2026-12-06: it is to be adopted, the first of the
+       two; `worlds/earth.world` gains the key; a world that gives no bedrock keeps
+       the temperature rule.
     4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
        CERES (fault 20). It is the first slice of the vegetation stretch item, taken
        into step 7; the rest of that item stays a stretch.
@@ -231,9 +233,11 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
   - **Thresholds:** none yet. After two overnight passes Claude brings measured
     candidates and the user fixes them; they are then written here.
   - **Guard rails:** after each adoption the chain (`scripts/earth_chain.py`) refits the
-    closures. M2.16's exit rule must then hold (the targets kept with the sea
-    prescribed, the coupled limits, doubled CO₂), `cargo t3` must pass and the turned
-    Earth must run cleanly. Faults already listed as outside that rule stay listed.
+    closures, aimed at the values the targets had before the adoption, as step 7.4's
+    first fit was (the user's decision of 2026-12-06; O-122). M2.16's exit rule must
+    then hold (the targets kept with the sea prescribed, the coupled limits, doubled
+    CO₂), `cargo t3` must pass and the turned Earth must run cleanly. Faults already
+    listed as outside that rule stay listed.
   - **Overnight passes:** what goes into each is settled with the user at its start.
     When its planned work is done Claude holds: nothing else starts before the user's
     review.

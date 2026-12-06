@@ -820,13 +820,13 @@ _Open; measured at step 7.4 (2026-12-05), its long runs on 2026-12-06. It bears 
 - **The template's fit also moves the defaults with nothing changed.** On 2026-11-28 it
   lowered its cost from 15.9 to 8.2 from today's defaults and ended with the low cloud's
   albedo on its bound; that result was not taken.
-- **When to revisit.** Before step 7's first adoption: which aims the guard rail's refit
-  uses, and which result is taken, is the user's decision.
+- **Decided by the user on 2026-12-06:** the guard rail's refit uses the first fit's
+  aims, the values the targets had before the adoption.
 
 ### O-123: Unseeded, the model glaciates Antarctica and only Greenland's upper half
 
-_Open; measured at step 7.5 (2026-12-06). Which rule worlds without a bedrock get is the
-user's decision at step 7.5's review. Fault 24, O-39._
+_Watching; measured at step 7.5 (2026-12-06). A world that gives no bedrock keeps the
+temperature rule (the user's decision, 2026-12-06). Fault 24, O-39._
 
 - **Earth with nothing seeded (coupled, `land.ice_sheet_start_temperature=0`):**
   - Antarctica: 249 of its 271 half-land cells are sheets at year 12.
@@ -846,7 +846,7 @@ user's decision at step 7.5's review. Fault 24, O-39._
   - All ended cleanly, mass and energy conserved as in the reference; the globe's surface
     temperature is the same (290.25, 290.36 and 290.44 K).
 
-### O-124: The class score's run-to-run scatter (Claude's reading, not confirmed)
+### O-124: The class score's run-to-run scatter
 
 _Open; seen at step 7.5 (2026-12-06). It bears on the thresholds of step 7's exit rule.
 O-93 gives the window's scatter; this is the run-to-run scatter._
