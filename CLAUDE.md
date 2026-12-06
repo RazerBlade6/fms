@@ -214,7 +214,10 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
     2. The land's water: its split of rain measured like for like; if the resistance is
        adopted, the closures refitted and a biome moisture index that reads evaporation
        (faults 8 and 3, O-104).
-    3. Tibet's seed rule (fault 24).
+    3. Tibet's seed rule (fault 24). The mend is that a world gives its starting land
+       ice by its bedrock relief (`bedrock`; Earth's from ETOPO's bedrock file): the
+       user's decision of 2026-12-05. It is built off by default and measured (roadmap
+       7.5); its adoption is not yet decided.
     4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
        CERES (fault 20). It is the first slice of the vegetation stretch item, taken
        into step 7; the rest of that item stays a stretch.
