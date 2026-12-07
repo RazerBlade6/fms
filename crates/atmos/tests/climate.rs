@@ -854,6 +854,43 @@ fn energy_and_water_close_with_a_masked_ice_sheet_on_warm_land() {
 }
 
 #[test]
+fn energy_and_water_close_as_land_dries_and_brightens() {
+    // The land's dry brightening at its anchored 0.193, on a planet whose
+    // short year lets the land's year's mean wetness follow its soil as it
+    // dries within the run, so the brightening acts.
+    let (planet, _) = Planet::new(PlanetParams {
+        year_days: 20.0,
+        ..PlanetParams::earth()
+    });
+    let params = PhysicsParams {
+        land: LandParams {
+            dry_brightening: 0.193,
+            ..LandParams::default()
+        },
+        ..PhysicsParams::default()
+    };
+    let run = budget_run(&planet, params, 90.0, continent_fraction);
+    eprintln!(
+        "energy residual {:+.5} W/m², water residual {:+.1e}, the land's least year's mean \
+         wetness {:.3}",
+        run.energy, run.water, run.least_wetness_year
+    );
+    assert!(
+        run.energy.abs() < ENERGY_LIMIT,
+        "energy residual {} W/m²",
+        run.energy
+    );
+    assert!(run.water.abs() < 1e-11, "water residual {}", run.water);
+    // Some land dried below the wetness at which it starts to brighten.
+    let threshold = LandParams::default().dry_wetness;
+    assert!(
+        run.least_wetness_year < threshold,
+        "the land's least year's mean wetness {}",
+        run.least_wetness_year
+    );
+}
+
+#[test]
 fn energy_and_water_close_with_ekman_transport() {
     // The wind alone moves the ocean, against a continent's coasts.
     let params = PhysicsParams {
@@ -1729,6 +1766,9 @@ struct BudgetRun {
     /// Steps, and how many of them ran the moist physics.
     steps: u64,
     moisture_steps: u64,
+    /// The least year's mean wetness of the land (`land.wetness_year`)
+    /// anywhere, after any step; infinite where it is not published.
+    least_wetness_year: f64,
 }
 
 fn budget_run(
@@ -1759,6 +1799,7 @@ fn budget_run_with_ice(
     let mut most_upwelling = 0.0f64;
     let mut most_gyre_heating = 0.0f64;
     let (mut steps, mut moisture_steps) = (0, 0);
+    let mut least_wetness_year = f64::INFINITY;
     let levels = Levels::new(&CLIMATE_LEVELS);
     run_on_with_ice(
         planet,
@@ -1822,6 +1863,9 @@ fn budget_run_with_ice(
             most_gyre_heating = field("ocean.gyre_heating")
                 .iter()
                 .fold(most_gyre_heating, |a, &q| a.max(q.abs()));
+            if let Some(w) = fields.iter().find(|f| f.name == "land.wetness_year") {
+                least_wetness_year = w.values.iter().fold(least_wetness_year, |a, &w| a.min(w));
+            }
             if row.3 > DAY {
                 let ice = field("ocean.ice_fraction")
                     .iter()
@@ -1861,6 +1905,7 @@ fn budget_run_with_ice(
         most_gyre_heating,
         steps,
         moisture_steps,
+        least_wetness_year,
     }
 }
 

@@ -44,6 +44,11 @@
 //!   ([`crate::surface_layer::screen_temperature`]), and per cell the tiles'
 //!   mean, blended as their fluxes are, and the land tile's. Nothing in the
 //!   physics reads them.
+//! - **Dry land's brightness** (off by default,
+//!   [`LandParams::dry_brightening`]): snow-free land is brighter the drier
+//!   its year's mean wetness, an exponential running mean over one year of
+//!   the planet of the wetness its evaporation uses, followed on every step
+//!   once the land's water is final.
 //! - **Snow**: what falls on land piles up, brightening the tile as it
 //!   covers it. A skin that would rise above freezing under snow stays at
 //!   freezing, and the surplus melts the snow into the bucket. Evaporation
@@ -139,6 +144,9 @@
 //!   the 2 m air temperatures held from the last surface fluxes, the tiles'
 //!   mean and the land's (K); a file without them loads with the surface
 //!   air's temperature, until the next surface-flux step;
+//! - with [`LandParams::dry_brightening`] on only, `physics.wetness_year`
+//!   (`n`): the land's year's mean wetness; a file without it loads it as
+//!   the loaded soil's wetness, and says so;
 //! - while a year is measured for an ocean jump,
 //!   `physics.year_start.{mixed,deep}` (`n` each), the ocean at its start.
 //!
@@ -224,6 +232,23 @@ pub struct LandParams {
     /// ([`vapour_conductance`]): it acts on the land tile's evaporation and
     /// its skin's balance, and not on dew. 0, the default, is none.
     pub surface_resistance: f64,
+    /// How much brighter snow-free land is at a year's mean wetness of 0
+    /// than at or above [`dry_wetness`](Self::dry_wetness) (0 or more):
+    /// snow-free land's albedo is
+    /// `albedo + dry_brightening · max(0, 1 − w̄ / dry_wetness)`, with `w̄`
+    /// the land's year's mean wetness, an exponential running mean of the
+    /// wetness its evaporation uses over one year of the planet. 0, the
+    /// default, is off: one albedo for all snow-free land, and no year's mean
+    /// kept. The anchored value is 0.193: CERES EBAF-Surface's clear-sky
+    /// surface albedo against the wetness of the model's own soil bucket run
+    /// on ERA5 (`scripts/anchor_land_albedo.py`,
+    /// `reference/earth/land_albedo_wetness.csv`).
+    pub dry_brightening: f64,
+    /// The year's mean wetness (above 0, at most 1 to matter) at and above
+    /// which snow-free land has [`albedo`](Self::albedo) under
+    /// [`dry_brightening`](Self::dry_brightening); 0.3 by default, from the
+    /// same anchor.
+    pub dry_wetness: f64,
     /// Albedo of land fully covered by snow, a mean over fresh and old snow
     /// and what vegetation shows through.
     pub snow_albedo: f64,
@@ -255,6 +280,8 @@ impl Default for LandParams {
             soil_water_capacity: 150.0,
             critical_wetness: 0.75,
             surface_resistance: 0.0,
+            dry_brightening: 0.0,
+            dry_wetness: 0.3,
             snow_albedo: 0.65,
             snow_covering: 10.0,
             ice_sheet_albedo: 0.82,
@@ -291,19 +318,63 @@ impl LandParams {
         self.surface_resistance * (1.0 - self.snow_cover(snow))
     }
 
-    /// The albedo of land under `snow` (kg m⁻²).
-    fn albedo_under(&self, snow: f64) -> f64 {
-        let cover = self.snow_cover(snow);
-        self.albedo + cover * (self.snow_albedo - self.albedo)
+    /// Whether snow-free land brightens as it dries
+    /// ([`dry_brightening`](Self::dry_brightening) not 0), and so whether
+    /// the land's year's mean wetness is kept.
+    pub fn dry_brightens(&self) -> bool {
+        self.dry_brightening != 0.0
     }
 
-    /// The albedo of land under `snow` (kg m⁻²), which an ice sheet overrides.
-    fn surface_albedo(&self, snow: f64, ice_sheet: bool) -> f64 {
+    /// The albedo of snow-free land whose year's mean wetness is `mean`
+    /// (0–1): [`albedo`](Self::albedo), brightened by
+    /// [`dry_brightening`](Self::dry_brightening) times
+    /// `max(0, 1 − mean / dry_wetness)`. Exactly `albedo` when there is no
+    /// brightening, whatever `mean`.
+    fn bare_albedo(&self, mean: f64) -> f64 {
+        if !self.dry_brightens() {
+            return self.albedo;
+        }
+        self.albedo + self.dry_brightening * (1.0 - mean / self.dry_wetness).max(0.0)
+    }
+
+    /// The albedo of land under `snow` (kg m⁻²) whose year's mean wetness is
+    /// `mean`: the snow covers the [bare albedo](Self::bare_albedo).
+    fn albedo_under(&self, snow: f64, mean: f64) -> f64 {
+        let cover = self.snow_cover(snow);
+        let bare = self.bare_albedo(mean);
+        bare + cover * (self.snow_albedo - bare)
+    }
+
+    /// The albedo of land under `snow` (kg m⁻²) whose year's mean wetness is
+    /// `mean`, which an ice sheet overrides.
+    fn surface_albedo(&self, snow: f64, mean: f64, ice_sheet: bool) -> f64 {
         if ice_sheet {
             self.ice_sheet_albedo
         } else {
-            self.albedo_under(snow)
+            self.albedo_under(snow, mean)
         }
+    }
+
+    /// Whether the dry brightening's parameters are ones the land can use:
+    /// [`dry_brightening`](Self::dry_brightening) finite and at least 0,
+    /// [`dry_wetness`](Self::dry_wetness) finite and above 0.
+    ///
+    /// # Errors
+    /// What is wrong, naming the parameter.
+    pub fn check(&self) -> Result<(), String> {
+        let brightening = self.dry_brightening;
+        if !(brightening.is_finite() && brightening >= 0.0) {
+            return Err(format!(
+                "land.dry_brightening must be finite and at least 0: {brightening}"
+            ));
+        }
+        let wetness = self.dry_wetness;
+        if !(wetness.is_finite() && wetness > 0.0) {
+            return Err(format!(
+                "land.dry_wetness must be finite and greater than 0: {wetness}"
+            ));
+        }
+        Ok(())
     }
 
     /// The momentum roughness length of the land (m).
@@ -331,6 +402,14 @@ impl LandParams {
         (water / self.critical_water()).min(1.0)
     }
 
+    /// The year's mean wetness `mean` after a step that left the land's
+    /// soil holding `water` (kg m⁻², with any snow), when the step closes
+    /// `factor` ([`year_mean_factor`]) of the gap to the
+    /// [wetness](Self::wetness) of the moment.
+    fn year_mean_wetness(&self, mean: f64, water: f64, factor: f64) -> f64 {
+        mean + factor * (self.wetness(water) - mean)
+    }
+
     /// Soil `water` (kg m⁻²) after gaining `gain` (kg m⁻²; a loss if
     /// negative): the new amount and what overflowed. Water can't run out:
     /// evaporation is proportional to soil water and snow below the critical
@@ -349,6 +428,14 @@ impl LandParams {
     fn step_conductance(&self, dt: f64) -> f64 {
         self.skin_conductance / (1.0 + self.skin_conductance * dt / self.heat_capacity())
     }
+}
+
+/// The share of its gap to the value of the moment that an exponential
+/// running mean with an e-folding time of `year` (s) closes over a step of
+/// `dt` (s): `1 − exp(−dt / year)`, exact for a value held through the step,
+/// so steps of any length agree.
+fn year_mean_factor(dt: f64, year: f64) -> f64 {
+    1.0 - fms_math::exp(-dt / year)
 }
 
 /// Sub-grid hills. [`Default`] is Earth-like.
@@ -1685,6 +1772,15 @@ pub struct ColumnPhysics<'a> {
     snow: Vec<f64>,
     /// How long each cell's land has been fully covered by snow (s).
     cover_age: Vec<f64>,
+    /// With [`LandParams::dry_brightening`] on, each cell's land's year's
+    /// mean wetness (0–1): an exponential running mean, over one year of the
+    /// planet, of the wetness its evaporation uses, followed on every step
+    /// after the land's water is final; it starts at the starting soil's.
+    /// It sets snow-free land's albedo ([`LandParams::bare_albedo`]), and is
+    /// published, saved and loaded, only with the brightening on. Where the
+    /// cell has no land it keeps its start. Unused, and left at its start,
+    /// while the brightening is off.
+    wetness_year: Vec<f64>,
     /// The runoff from each cell's land since the run's start, per unit area
     /// of the whole cell (kg m⁻²): every step's overflow of the soil times
     /// the land fraction. Published, saved and loaded; the physics never
@@ -1940,6 +2036,8 @@ impl<'a> ColumnPhysics<'a> {
             soil_water: vec![params.land.critical_water(); n],
             snow: vec![0.0; n],
             cover_age: vec![0.0; n],
+            // Set from the starting soil below, once the land ice is seeded.
+            wetness_year: vec![1.0; n],
             runoff_cells: vec![0.0; n],
             precipitation_cells: vec![0.0; n],
             snowfall_cells: vec![0.0; n],
@@ -2010,6 +2108,7 @@ impl<'a> ColumnPhysics<'a> {
                 }
             }
         }
+        physics.start_wetness_year();
         // Water that starts below freezing is ice from the start.
         physics.ocean.rearrange_ice();
         // The first year is measured from here when it ends in a jump.
@@ -2303,6 +2402,30 @@ impl<'a> ColumnPhysics<'a> {
         &self.snow
     }
 
+    /// Each cell's land's year's mean wetness (0–1), the exponential running
+    /// mean that sets snow-free land's albedo under
+    /// [`LandParams::dry_brightening`]; `None` while the brightening is off,
+    /// when none is kept. Meaningless where the cell has no land.
+    pub fn wetness_year(&self) -> Option<&[f64]> {
+        self.params
+            .land
+            .dry_brightens()
+            .then_some(&self.wetness_year[..])
+    }
+
+    /// The year's mean wetness started afresh: each cell's the wetness of
+    /// its soil and snow now.
+    fn start_wetness_year(&mut self) {
+        let land = &self.params.land;
+        for (mean, (&water, &snow)) in self
+            .wetness_year
+            .iter_mut()
+            .zip(self.soil_water.iter().zip(&self.snow))
+        {
+            *mean = land.wetness(water + snow);
+        }
+    }
+
     /// Whether cell `i`'s land is an ice sheet: snow has covered it through
     /// a whole year, so no seasonal snow counts.
     fn is_ice_sheet(&self, i: usize) -> bool {
@@ -2316,9 +2439,11 @@ impl<'a> ColumnPhysics<'a> {
             ice: self.ocean.ice_fraction(i),
             albedo: [
                 self.params.radiation.albedo,
-                [self.params
-                    .land
-                    .surface_albedo(self.snow[i], self.is_ice_sheet(i)); 2],
+                [self.params.land.surface_albedo(
+                    self.snow[i],
+                    self.wetness_year[i],
+                    self.is_ice_sheet(i),
+                ); 2],
                 self.ocean.ice_albedo(i, self.params.radiation.albedo),
             ],
             temperature: [
@@ -3312,6 +3437,27 @@ impl Forcing for ColumnPhysics<'_> {
                 );
             }
         }
+        // With the dry brightening, each cell's land's year's mean wetness
+        // follows the wetness its soil and snow are left with, the factor
+        // the same for every cell.
+        if land_params.dry_brightens() {
+            let factor = year_mean_factor(dt, self.planet.year_seconds());
+            let (soil_water, snow) = (&self.soil_water, &self.snow);
+            let follow = |(i, mean): (usize, &mut f64)| {
+                if land[i] > 0.0 {
+                    *mean = land_params.year_mean_wetness(*mean, soil_water[i] + snow[i], factor);
+                }
+            };
+            if splits(self.wetness_year.len()) {
+                self.wetness_year
+                    .par_iter_mut()
+                    .with_min_len(SPLIT_CHUNK)
+                    .enumerate()
+                    .for_each(follow);
+            } else {
+                self.wetness_year.iter_mut().enumerate().for_each(follow);
+            }
+        }
         let mut totals = [0.0; BUDGET_TERMS];
         for terms in &self.budget_terms {
             for (total, term) in totals.iter_mut().zip(terms) {
@@ -3438,6 +3584,7 @@ impl Forcing for ColumnPhysics<'_> {
             soil_water,
             snow,
             cover_age,
+            wetness_year,
             runoff_cells,
             precipitation_cells,
             snowfall_cells,
@@ -3541,6 +3688,9 @@ impl Forcing for ColumnPhysics<'_> {
         out.put(PRECIPITATION_CELLS, precipitation_cells);
         out.put(SNOWFALL_CELLS, snowfall_cells);
         out.put(EVAPORATION_CELLS, evaporation_cells);
+        if params.land.dry_brightens() {
+            out.put(WETNESS_YEAR, wetness_year);
+        }
         if *screen {
             for (k, name) in SCREEN.into_iter().enumerate() {
                 let values: Vec<f64> = temperature_2m.iter().map(|t| t[k]).collect();
@@ -3650,6 +3800,14 @@ impl Forcing for ColumnPhysics<'_> {
         let precipitation_cells = optional(PRECIPITATION_CELLS)?;
         let snowfall_cells = optional(SNOWFALL_CELLS)?;
         let evaporation_cells = optional(EVAPORATION_CELLS)?;
+        // With the dry brightening, the land's year's mean wetness: a file
+        // saved without it (with the brightening off, or older) starts it
+        // from the loaded soil's wetness.
+        let wetness_year = if self.params.land.dry_brightens() {
+            Some(optional(WETNESS_YEAR)?)
+        } else {
+            None
+        };
         // With the 2 m temperatures, theirs: a file saved without them gives
         // the surface air's temperature until the next surface-flux step.
         let screen = if self.screen {
@@ -3730,6 +3888,18 @@ impl Forcing for ColumnPhysics<'_> {
         self.year_start = year_start;
 
         let mut notes = Vec::new();
+        match wetness_year {
+            Some(Some(values)) => self.wetness_year.copy_from_slice(values),
+            Some(None) => {
+                self.start_wetness_year();
+                notes.push(
+                    "the file has no year's mean wetness of the land (it was saved without \
+                     land.dry_brightening): it starts from the loaded soil's wetness"
+                        .to_owned(),
+                );
+            }
+            None => {}
+        }
         let (radiation_interval, transport_interval) = (intervals[0], intervals[1]);
         let (run_radiation, run_transport) = (
             self.params.radiation_interval,
@@ -4371,6 +4541,16 @@ impl Forcing for ColumnPhysics<'_> {
             ),
         ];
         fields.extend(self.diagnostic_fields());
+        if let Some(wetness_year) = self.wetness_year() {
+            fields.push(field(
+                "land.wetness_year",
+                "Year's mean wetness of the land, the running mean over a year of the share of \
+                 its potential evaporation its soil supplies, which sets its dry brightening \
+                 (its start where the cell has no land)",
+                "1",
+                wetness_year.to_vec(),
+            ));
+        }
         if self.screen {
             fields.push(field(
                 "atm.temperature_2m",
@@ -4418,6 +4598,8 @@ const EVAPORATION_CELLS: &str = "physics.evaporation_cells";
 /// The 2 m air temperatures, the tiles' mean and the land's
 /// ([`ColumnPhysics::with_temperature_2m`]).
 const SCREEN: [&str; 2] = ["physics.temperature_2m", "physics.land_temperature_2m"];
+/// The land's year's mean wetness, with [`LandParams::dry_brightening`].
+const WETNESS_YEAR: &str = "physics.wetness_year";
 const SHORTWAVE: &str = "physics.shortwave_split";
 const YEAR_START: &str = "physics.year_start.";
 
@@ -5148,13 +5330,13 @@ mod tests {
     #[test]
     fn snow_brightens_the_land_as_it_covers_it() {
         let land = LandParams::default();
-        assert_eq!(land.albedo_under(0.0), land.albedo);
-        assert_eq!(land.albedo_under(land.snow_covering), land.snow_albedo);
+        assert_eq!(land.albedo_under(0.0, 1.0), land.albedo);
+        assert_eq!(land.albedo_under(land.snow_covering, 1.0), land.snow_albedo);
         assert_eq!(
-            land.albedo_under(5.0 * land.snow_covering),
+            land.albedo_under(5.0 * land.snow_covering, 1.0),
             land.snow_albedo
         );
-        let half = land.albedo_under(0.5 * land.snow_covering);
+        let half = land.albedo_under(0.5 * land.snow_covering, 1.0);
         assert!((half - 0.5 * (land.albedo + land.snow_albedo)).abs() < 1e-12);
     }
 
@@ -5273,11 +5455,226 @@ mod tests {
     fn only_an_ice_sheet_takes_the_ice_sheet_surface() {
         let land = LandParams::default();
         for snow in [0.0, 5.0, land.snow_covering, 500.0] {
-            assert_eq!(land.surface_albedo(snow, false), land.albedo_under(snow));
+            assert_eq!(
+                land.surface_albedo(snow, 1.0, false),
+                land.albedo_under(snow, 1.0)
+            );
         }
         assert_eq!(land.surface_roughness(false), land.roughness);
-        assert_eq!(land.surface_albedo(500.0, true), land.ice_sheet_albedo);
+        assert_eq!(land.surface_albedo(500.0, 1.0, true), land.ice_sheet_albedo);
         assert_eq!(land.surface_roughness(true), land.ice_sheet_roughness);
+    }
+
+    /// The default land with the anchored dry brightening, 0.193.
+    fn dry_brightened() -> LandParams {
+        LandParams {
+            dry_brightening: 0.193,
+            ..LandParams::default()
+        }
+    }
+
+    #[test]
+    fn dry_land_is_brighter_by_its_years_mean_wetness() {
+        let land = dry_brightened();
+        let (a, b, w) = (land.albedo, land.dry_brightening, land.dry_wetness);
+        assert_eq!(w, 0.3);
+        // Bone dry: the whole brightening; half the wetness: half of it;
+        // at the wetness and above: none.
+        assert_eq!(land.albedo_under(0.0, 0.0), a + b);
+        let half = land.albedo_under(0.0, 0.5 * w);
+        assert!((half - (a + 0.5 * b)).abs() < 1e-15, "{half}");
+        assert_eq!(land.albedo_under(0.0, w), a);
+        assert_eq!(land.albedo_under(0.0, 1.0), a);
+        // Linear in between.
+        for share in [0.1, 0.25, 0.75, 0.9] {
+            let albedo = land.albedo_under(0.0, share * w);
+            let known = a + b * (1.0 - share);
+            assert!((albedo - known).abs() < 1e-15, "{share}: {albedo}");
+        }
+        // As the surface: the same, below an ice sheet's.
+        assert_eq!(land.surface_albedo(0.0, 0.0, false), a + b);
+        assert_eq!(land.surface_albedo(0.0, 1.0, false), a);
+    }
+
+    #[test]
+    fn snow_covers_dry_and_wet_land_alike_and_an_ice_sheet_overrides() {
+        let land = dry_brightened();
+        let full = land.snow_covering;
+        for mean in [0.0, 0.15, 0.3, 1.0] {
+            // Full cover, and deeper snow: the snow's albedo, dry or wet.
+            for snow in [full, 5.0 * full] {
+                assert_eq!(land.albedo_under(snow, mean), land.snow_albedo, "{mean}");
+            }
+            // Half cover: halfway from the bare albedo to the snow's.
+            let bare = land.albedo_under(0.0, mean);
+            let half = land.albedo_under(0.5 * full, mean);
+            let known = 0.5 * (bare + land.snow_albedo);
+            assert!((half - known).abs() < 1e-15, "{mean}: {half}");
+            // An ice sheet: its own albedo, under any snow and wetness.
+            for snow in [0.0, full, 500.0] {
+                assert_eq!(land.surface_albedo(snow, mean, true), land.ice_sheet_albedo);
+            }
+        }
+        // Part-covered dry land is brighter than part-covered wet land.
+        assert!(land.albedo_under(0.5 * full, 0.0) > land.albedo_under(0.5 * full, 1.0));
+    }
+
+    #[test]
+    fn without_dry_brightening_the_albedo_is_todays_bit_for_bit() {
+        let land = LandParams::default();
+        assert_eq!(land.dry_brightening, 0.0);
+        assert!(!land.dry_brightens());
+        for snow in [0.0, 3.0, land.snow_covering, 500.0] {
+            // The expression before the year's mean wetness was an argument.
+            let cover = (snow / land.snow_covering).min(1.0);
+            let before = land.albedo + cover * (land.snow_albedo - land.albedo);
+            for mean in [-1.0, 0.0, 0.15, 0.3, 1.0, 2.0, f64::NAN] {
+                assert_eq!(land.albedo_under(snow, mean).to_bits(), before.to_bits());
+                assert_eq!(
+                    land.surface_albedo(snow, mean, false).to_bits(),
+                    before.to_bits()
+                );
+                assert_eq!(
+                    land.surface_albedo(snow, mean, true).to_bits(),
+                    land.ice_sheet_albedo.to_bits()
+                );
+            }
+        }
+        // The wetness at which land is darkest changes nothing either.
+        let other = LandParams {
+            dry_wetness: 0.7,
+            ..LandParams::default()
+        };
+        assert_eq!(
+            other.albedo_under(0.0, 0.0).to_bits(),
+            land.albedo.to_bits()
+        );
+    }
+
+    #[test]
+    fn the_land_refuses_a_dry_brightening_it_cannot_use() {
+        assert_eq!(LandParams::default().check(), Ok(()));
+        assert_eq!(dry_brightened().check(), Ok(()));
+        for (brightening, wetness) in [
+            (-0.1, 0.3),
+            (f64::INFINITY, 0.3),
+            (f64::NAN, 0.3),
+            (0.193, 0.0),
+            (0.193, -0.3),
+            (0.193, f64::INFINITY),
+            (0.193, f64::NAN),
+            (0.0, 0.0),
+        ] {
+            let land = LandParams {
+                dry_brightening: brightening,
+                dry_wetness: wetness,
+                ..LandParams::default()
+            };
+            assert!(land.check().is_err(), "{brightening}, {wetness}");
+        }
+    }
+
+    /// The year's mean wetness after `steps` steps of `dt` (s) on a planet
+    /// whose year is `year` (s), from `mean`, with the soil holding `water`
+    /// (kg m⁻²) throughout.
+    fn followed(land: &LandParams, mean: f64, water: f64, dt: f64, steps: u32, year: f64) -> f64 {
+        let factor = year_mean_factor(dt, year);
+        (0..steps).fold(mean, |m, _| land.year_mean_wetness(m, water, factor))
+    }
+
+    #[test]
+    fn the_years_mean_wetness_stays_put_under_a_constant_wetness() {
+        let land = dry_brightened();
+        let year = Planet::earth().year_seconds();
+        let critical = land.critical_water();
+        for (mean, water) in [(1.0, critical), (0.0, 0.0), (0.4, 0.4 * critical)] {
+            let after = followed(&land, mean, water, 1800.0, 10_000, year);
+            assert!((after - mean).abs() < 1e-15, "{mean}: {after}");
+        }
+        // The wetness of the moment as the evaporation reads it: snow counts
+        // as water, and water above the critical level as wet as it.
+        let factor = year_mean_factor(1800.0, year);
+        assert_eq!(land.year_mean_wetness(1.0, 2.0 * critical, factor), 1.0);
+        assert_eq!(
+            land.year_mean_wetness(0.5, 0.25 * critical + 0.25 * critical, factor),
+            0.5
+        );
+    }
+
+    #[test]
+    fn the_years_mean_wetness_closes_one_less_one_over_e_of_a_gap_in_a_year() {
+        let land = dry_brightened();
+        let year = Planet::earth().year_seconds();
+        // A step change: wet soil dried out, held dry for a year.
+        let dt = year / 17_532.0;
+        let after = followed(&land, 1.0, 0.0, dt, 17_532, year);
+        let known = fms_math::exp(-1.0);
+        assert!((after - known).abs() < 1e-11, "{after} against {known}");
+        // And dry soil wetted: the same share of the gap, from below.
+        let after = followed(&land, 0.0, land.critical_water(), dt, 17_532, year);
+        assert!((after - (1.0 - known)).abs() < 1e-11, "{after}");
+    }
+
+    #[test]
+    fn the_years_mean_wetness_is_the_same_whatever_the_step() {
+        let land = dry_brightened();
+        let year = Planet::earth().year_seconds();
+        let water = 0.2 * land.critical_water();
+        // A third of a year in steps of 20 minutes, of 30 and of a day.
+        let span = year / 3.0;
+        let means: Vec<f64> = [1200.0, 1800.0, 86_400.0]
+            .iter()
+            .map(|&dt| {
+                let steps = (span / dt).round() as u32;
+                followed(&land, 1.0, water, span / f64::from(steps), steps, year)
+            })
+            .collect();
+        let known = 0.2 + 0.8 * fms_math::exp(-1.0 / 3.0);
+        for m in &means {
+            assert!((m - known).abs() < 1e-11, "{means:?} against {known}");
+        }
+    }
+
+    #[test]
+    fn the_years_mean_wetness_follows_the_planets_year() {
+        let land = dry_brightened();
+        let year = Planet::earth().year_seconds();
+        let dt = 1800.0;
+        let steps = (year / dt).round() as u32;
+        // One year on Earth, and two years on a planet whose year is twice
+        // as long: the same mean.
+        let earth = followed(&land, 1.0, 0.0, dt, steps, year);
+        let long = followed(&land, 1.0, 0.0, dt, 2 * steps, 2.0 * year);
+        assert!((earth - long).abs() < 1e-11, "{earth} against {long}");
+        // While one year there has closed less of the gap.
+        let half = followed(&land, 1.0, 0.0, dt, steps, 2.0 * year);
+        assert!(half > earth, "{half} against {earth}");
+        let known = fms_math::exp(-f64::from(steps) * dt / (2.0 * year));
+        assert!((half - known).abs() < 1e-11, "{half} against {known}");
+    }
+
+    #[test]
+    fn the_years_mean_wetness_stays_within_0_and_1() {
+        let land = dry_brightened();
+        let critical = land.critical_water();
+        let year = Planet::earth().year_seconds();
+        // Wetness swinging between bone dry and flooded, over steps from
+        // minutes to many years.
+        for dt in [60.0, 1800.0, 86_400.0, year, 50.0 * year] {
+            let factor = year_mean_factor(dt, year);
+            assert!(factor > 0.0 && factor <= 1.0, "{dt}: {factor}");
+            let mut mean: f64 = 1.0;
+            for k in 0..5000 {
+                let water = match k % 7 {
+                    0..=2 => 0.0,
+                    3 => 0.3 * critical,
+                    4 => critical,
+                    _ => land.soil_water_capacity + 500.0,
+                };
+                mean = land.year_mean_wetness(mean, water, factor);
+                assert!((0.0..=1.0).contains(&mean), "{dt}, {k}: {mean}");
+            }
+        }
     }
 
     #[test]

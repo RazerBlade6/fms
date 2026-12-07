@@ -395,6 +395,8 @@ settable!(LandParams {
     soil_water_capacity,
     critical_wetness,
     surface_resistance,
+    dry_brightening,
+    dry_wetness,
     snow_albedo,
     snow_covering,
     ice_sheet_albedo,
@@ -634,7 +636,8 @@ pub struct Override {
 /// Apply `assignments` to `params` in order (later wins), and return one
 /// [`Override`] per name assigned, in the order each first appears. The
 /// result is then checked as a whole ([`RadiationParams::check`]: the water
-/// weights); values it refuses are an error, not corrected.
+/// weights; [`LandParams::check`]: the dry brightening); values they refuse
+/// are an error, not corrected.
 pub fn apply(
     params: &mut PhysicsParams,
     assignments: &[Assignment],
@@ -648,6 +651,7 @@ pub fn apply(
         }
     }
     params.radiation.check()?;
+    params.land.check()?;
     Ok(names
         .into_iter()
         .map(|name| Override {
@@ -839,6 +843,54 @@ mod tests {
         assert_eq!(format!("{back:?}"), format!("{p:?}"));
         set(&mut p, name, "0").unwrap();
         assert_eq!(p, PhysicsParams::default());
+    }
+
+    #[test]
+    fn the_lands_dry_brightening_sets_reads_back_and_refuses_bad_values() {
+        let names = list(&PhysicsParams::default());
+        for (name, default) in [("land.dry_brightening", "0.0"), ("land.dry_wetness", "0.3")] {
+            assert!(
+                names.iter().any(|(n, v)| n == name && v == default),
+                "{name} is not listed at {default}"
+            );
+        }
+        let mut p = PhysicsParams::default();
+        assert_eq!(p.land.dry_brightening, 0.0);
+        assert_eq!(p.land.dry_wetness, 0.3);
+        set(&mut p, "land.dry_brightening", "0.193").unwrap();
+        set(&mut p, "land.dry_wetness", "0.25").unwrap();
+        assert_eq!(p.land.dry_brightening, 0.193);
+        assert_eq!(p.land.dry_wetness, 0.25);
+        assert_eq!(get(&p, "land.dry_brightening").as_deref(), Some("0.193"));
+        assert_eq!(get(&p, "land.dry_wetness").as_deref(), Some("0.25"));
+        // The listing read back onto the defaults sets them again.
+        let text = list_text(&p);
+        let mut back = PhysicsParams::default();
+        apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
+        assert_eq!(format!("{back:?}"), format!("{p:?}"));
+        set(&mut p, "land.dry_brightening", "0").unwrap();
+        set(&mut p, "land.dry_wetness", "0.3").unwrap();
+        assert_eq!(p, PhysicsParams::default());
+        // NaN is refused by name; the rest by the land's check, as the
+        // water weights are by the radiation's.
+        assert!(set(&mut p, "land.dry_brightening", "NaN").is_err());
+        assert!(set(&mut p, "land.dry_wetness", "NaN").is_err());
+        for (name, bad) in [
+            ("land.dry_brightening", "-0.1"),
+            ("land.dry_brightening", "inf"),
+            ("land.dry_wetness", "0"),
+            ("land.dry_wetness", "-0.3"),
+            ("land.dry_wetness", "inf"),
+        ] {
+            let mut p = PhysicsParams::default();
+            let assignment = parse_assignment(&format!("{name}={bad}"), "--set").unwrap();
+            let e = apply(&mut p, &[assignment]).unwrap_err();
+            assert!(e.contains(name), "{name} = {bad}: {e}");
+        }
+        // The edges that are allowed.
+        let mut p = PhysicsParams::default();
+        let fine = parse_file("land.dry_brightening = 0\nland.dry_wetness = 1e-9\n", "f").unwrap();
+        apply(&mut p, &fine).unwrap();
     }
 
     #[test]
@@ -1038,14 +1090,14 @@ mod tests {
         assert_eq!(count("moisture.clouds."), 10);
         assert_eq!(count("moisture."), 10 + 10);
         assert_eq!(count("surface_layer."), 14);
-        assert_eq!(count("land."), 15);
+        assert_eq!(count("land."), 17);
         assert_eq!(count("orography."), 5);
         assert_eq!(count("ocean.ice."), 24);
         assert_eq!(count("ocean.ekman."), 2);
         assert_eq!(count("ocean.eddies."), 4);
         assert_eq!(count("ocean.gyres."), 4);
         assert_eq!(count("ocean."), 8 + 24 + 2 + 4 + 4);
-        assert_eq!(names.len(), 24 + 20 + 14 + 15 + 5 + 42 + 6);
+        assert_eq!(names.len(), 24 + 20 + 14 + 17 + 5 + 42 + 6);
         // Every name sets.
         let mut p = PhysicsParams::default();
         for (name, value) in list(&PhysicsParams::default()) {

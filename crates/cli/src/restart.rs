@@ -73,7 +73,7 @@ impl Settings<'_> {
     pub fn fingerprint(&self) -> u64 {
         let mut h = Fnv::new();
         h.text(self.planet);
-        h.text(self.physics);
+        h.part(physics_text(self.physics).as_bytes());
         h.values(self.sigma);
         h.values(&[self.dt]);
         h.text(&self.diffusion);
@@ -88,6 +88,25 @@ impl Settings<'_> {
         }
         h.0
     }
+}
+
+/// The physics' `Debug` text, as the fingerprint reads it: with the land's
+/// dry brightening off, without its two parameters
+/// (`land.dry_brightening`, `land.dry_wetness`), which then change nothing,
+/// so a run without it keeps the fingerprint it had before they were added
+/// and its restart files continue exactly.
+fn physics_text(physics: &PhysicsParams) -> String {
+    let text = format!("{physics:?}");
+    let land = &physics.land;
+    if land.dry_brightens() {
+        return text;
+    }
+    let added = format!(
+        "dry_brightening: {:?}, dry_wetness: {:?}, ",
+        land.dry_brightening, land.dry_wetness
+    );
+    debug_assert!(text.contains(&added), "{text}");
+    text.replacen(&added, "", 1)
 }
 
 /// Write the stepper's state, with the `settings` fingerprint and then the
@@ -291,5 +310,51 @@ mod tests {
         for other in &others {
             assert_ne!(other.fingerprint(), f);
         }
+    }
+
+    #[test]
+    fn the_dry_brightening_enters_the_fingerprint_only_when_on() {
+        let planet = PlanetParams::earth();
+        let physics = PhysicsParams::default();
+        let fingerprint = |physics: &PhysicsParams| {
+            Settings {
+                planet: &planet,
+                physics,
+                sigma: &[0.0, 0.5, 1.0],
+                dt: 1800.0,
+                diffusion: None,
+                terrain: [&[], &[], &[], &[]],
+                sea: None,
+            }
+            .fingerprint()
+        };
+        let with = |brightening: f64, wetness: f64| PhysicsParams {
+            land: fms_atmos::column_physics::LandParams {
+                dry_brightening: brightening,
+                dry_wetness: wetness,
+                ..physics.land
+            },
+            ..physics
+        };
+        // Off, the text hashed has neither parameter, whatever the wetness.
+        let text = physics_text(&physics);
+        assert!(
+            !text.contains("dry_brightening") && !text.contains("dry_wetness"),
+            "{text}"
+        );
+        assert!(
+            text.contains("surface_resistance: 0.0, snow_albedo: "),
+            "{text}"
+        );
+        let f = fingerprint(&physics);
+        assert_eq!(fingerprint(&with(0.0, 0.7)), f);
+        // On, it has both, and each is seen.
+        let on = fingerprint(&with(0.193, 0.3));
+        assert_ne!(on, f);
+        assert_ne!(fingerprint(&with(0.193, 0.25)), on);
+        assert_ne!(fingerprint(&with(0.1, 0.3)), on);
+        assert!(
+            physics_text(&with(0.193, 0.3)).contains("dry_brightening: 0.193, dry_wetness: 0.3")
+        );
     }
 }

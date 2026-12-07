@@ -666,6 +666,12 @@ const OCEAN_MAPS: [&str; 3] = [
     "ocean.gyre_heating",
 ];
 
+/// The physics' field of the land's year's mean wetness, published with
+/// `land.dry_brightening` on: a column of `annual_cells.csv`,
+/// `global_means.csv` and `monthly_cells.csv`, and a map under
+/// `--all-images`.
+const WETNESS_YEAR: &str = "land.wetness_year";
+
 /// The maps `run` writes by default, without `--all-images`: these
 /// final-year means, by field name. The terrain-grid climate's four maps
 /// (`climate.temperature`, `climate.precipitation`, `climate.koppen`,
@@ -971,6 +977,17 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
             ColorScale::Temperature,
         ));
     }
+    // With the land's dry brightening, the year's mean wetness that sets it
+    // (`ColumnPhysics::wetness_year`).
+    let dry_brightens = params.land.dry_brightens();
+    if dry_brightens {
+        maps.push((
+            WETNESS_YEAR,
+            "Year's mean wetness of the land (its start where a cell has no land)",
+            "1",
+            ColorScale::Moisture,
+        ));
+    }
     // Further global means for the summary.
     let mut extra = vec![
         "atm.convective_precipitation",
@@ -1218,7 +1235,14 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
                 .map_or("", |f| f.units)
         })
         .collect();
-    let cells_index: Vec<usize> = crate::climate_outputs::MONTHLY_CELLS
+    // The fields of `monthly_cells.csv`: with the dry brightening, the
+    // land's year's mean wetness too.
+    let cells_names: Vec<&str> = crate::climate_outputs::MONTHLY_CELLS
+        .iter()
+        .copied()
+        .chain(dry_brightens.then_some(WETNESS_YEAR))
+        .collect();
+    let cells_index: Vec<usize> = cells_names
         .iter()
         .map(|n| {
             fields_now
@@ -1558,11 +1582,7 @@ pub fn run(args: ClimateArgs) -> Result<(), String> {
         let file = std::fs::File::create(&path)
             .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
         let mut file = std::io::BufWriter::new(file);
-        let header = writeln!(
-            file,
-            "month,cell,{}",
-            crate::climate_outputs::MONTHLY_CELLS.join(",")
-        );
+        let header = writeln!(file, "month,cell,{}", cells_names.join(","));
         Some((file, header, path))
     } else {
         None
