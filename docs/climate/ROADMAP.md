@@ -7,7 +7,7 @@ things work is in [DESIGN.md](DESIGN.md), open issues (O-n) are in
 [FAULTS.md](FAULTS.md). Every step ends with an automated test or a visual check. A
 finished step is one or two lines.
 
-**Next:** M3 step 7.6.
+**Next:** M3 step 7.6.1.
 
 ## M1 — Foundations
 
@@ -91,8 +91,12 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
   - [x] 7.5 Tibet's ice: a world gives its starting land ice by its bedrock relief
     (`bedrock`), off by default; measured on Earth and the turned Earth, with it and with
     nothing seeded; brought for adoption together with the resistance
-  - [ ] 7.6 The land's water: if the resistance is adopted, the closures refitted and a
-    biome moisture index that reads evaporation
+  - [ ] 7.6 The two adoptions and the land's water
+    - [ ] 7.6.1 Earth's world file gives its land ice by its bedrock
+    - [ ] 7.6.2 The resistance on by default, the closures refitted
+    - [ ] 7.6.3 The reference run, the scorecard and the faults restated
+    - [ ] 7.6.4 A biome moisture index that reads evaporation, off by default, measured
+      and brought for adoption
   - [ ] 7.7 The dry belts: a land albedo that follows the year's mean wetness, off by
     default, measured and brought for adoption
   - [ ] 7.8 The northern winter and the rain's seasons diagnosed; terrain smoothing

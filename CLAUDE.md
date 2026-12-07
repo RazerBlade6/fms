@@ -230,14 +230,22 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
   - **Measure:** the classes' agreement with ERA5's and Peel et al.'s, the arid classes'
     share, the land's rain, its split of rain and heat, the rivers' flow, the land's
     temperature error, and the M2 scorecard's costs.
-  - **Thresholds:** none yet. After two overnight passes Claude brings measured
-    candidates and the user fixes them; they are then written here.
+  - **Thresholds:** none yet. Claude brought candidates on 2026-12-06; the user fixes
+    them after step 7.6's reference run (the user's decision of 2026-12-07), and they
+    are then written here.
   - **Guard rails:** after each adoption the chain (`scripts/earth_chain.py`) refits the
     closures, aimed at the values the targets had before the adoption, as step 7.4's
     first fit was (the user's decision of 2026-12-06; O-122). M2.16's exit rule must
     then hold (the targets kept with the sea prescribed, the coupled limits, doubled
     CO₂), `cargo t3` must pass and the turned Earth must run cleanly. Faults already
     listed as outside that rule stay listed.
+  - **Step 7.6's adoptions** (the user's decisions of 2026-12-07, by menu):
+    - They are made on the branch `m3-7-6-adopt` and merged into `dev` after the user
+      has seen the guard rail's result and the list of tests that move.
+    - One guard-rail round after both, tentatively. Whether the bedrock's ice gets a
+      round of its own is the user's call at the end of 7.6.1.
+    - If the land's temperature with the sea prescribed misses its tolerance after
+      them, it is listed as outside the rule until the dry belts' albedo (7.7) is in.
   - **Overnight passes:** what goes into each is settled with the user at its start.
     When its planned work is done Claude holds: nothing else starts before the user's
     review.
