@@ -219,7 +219,9 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
        user's decision of 2026-12-05. It is built off by default and measured (roadmap
        7.5). The user's decisions of 2026-12-06: it is to be adopted, the first of the
        two; `worlds/earth.world` gains the key; a world that gives no bedrock keeps
-       the temperature rule.
+       the temperature rule. Confirmed on 2026-12-07: the turned Earth's and the larger
+       planet's files gain no key, the chain passes `--bedrock`, and the benchmark
+       scripts stay on the heightmap alone.
     4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
        CERES (fault 20). It is the first slice of the vegetation stretch item, taken
        into step 7; the rest of that item stays a stretch.
@@ -242,8 +244,7 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
   - **Step 7.6's adoptions** (the user's decisions of 2026-12-07, by menu):
     - They are made on the branch `m3-7-6-adopt` and merged into `dev` after the user
       has seen the guard rail's result and the list of tests that move.
-    - One guard-rail round after both, tentatively. Whether the bedrock's ice gets a
-      round of its own is the user's call at the end of 7.6.1.
+    - One guard-rail round, after both. The bedrock's ice gets none of its own.
     - If the land's temperature with the sea prescribed misses its tolerance after
       them, it is listed as outside the rule until the dry belts' albedo (7.7) is in.
   - **Overnight passes:** what goes into each is settled with the user at its start.
