@@ -247,6 +247,10 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
     - One guard-rail round, after both. The bedrock's ice gets none of its own.
     - If the land's temperature with the sea prescribed misses its tolerance after
       them, it is listed as outside the rule until the dry belts' albedo (7.7) is in.
+      The clear-sky outgoing longwave's miss that came with it is listed beside it.
+    - The refit's constants become defaults only on the user's word, after the slow
+      tier's failing test of the 12-hour aquaplanet has been diagnosed. Claude changes
+      no test for it without the user's decision.
   - **Overnight passes:** what goes into each is settled with the user at its start.
     When its planned work is done Claude holds: nothing else starts before the user's
     review.
