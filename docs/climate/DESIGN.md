@@ -347,6 +347,23 @@ cover, each with its own temperature, albedo, roughness and fluxes.
     The ocean tile, the sea-ice tile, open water at land and the 2 m air temperature
     take none.
   - At 0 every result is bit for bit what it is without the mechanism.
+- **Dry brightening.** `land.dry_brightening` (0 or more, default 0 for none) and
+  `land.dry_wetness` (above 0, default 0.3) set the albedo of snow-free land to
+  `land.albedo + land.dry_brightening × max(0, 1 − w̄ / land.dry_wetness)`, with `w̄` the
+  land's year's mean wetness. `land.albedo` is the albedo of land at or above
+  `land.dry_wetness`.
+  - `w̄` is kept per cell with land: an exponential running mean, with an e-folding time of
+    one year of the planet, of the wetness the land's evaporation uses (soil water with any
+    snow, over the critical water, at most 1). A step of `Δt` closes `−expm1(−Δt / year)`
+    of the gap. It follows the land's water on every step once that is final, and starts as
+    the wetness of the starting soil and snow.
+  - Snow cover blends from this albedo to the snow's as before. An ice sheet's surface is
+    unchanged.
+  - At 0 every result is bit for bit what it is without the mechanism: no mean is kept,
+    saved or published, and the restart's settings fingerprint is unchanged.
+  - With it on, the restart carries `physics.wetness_year`; a file without it starts the
+    mean from the loaded soil's wetness and says so.
+  - The field `land.wetness_year` is published (a cell without land shows its start).
 - **Snow.** A pack per land tile, brightening land to 0.65 at 10 kg/m². A skin
   reaching freezing stays there and its surplus melts the pack into the bucket.
   Evaporation takes snow first. The pack counts as a heat deficit, `−L_f × snow`.
@@ -639,7 +656,8 @@ beside the target and renames it.
   water budgets, the solver totals, the time step, the step count), then its forcing's
   state. The column physics saves under `physics.` (its clock and counters, the radiation,
   physics and ocean-transport intervals, the surface pressure the moist physics last ran
-  at, budget totals, land temperatures, soil water, snow, each cell's runoff and its open
+  at, budget totals, land temperatures, soil water, snow, with the dry brightening each cell's year's mean wetness
+  (`physics.wetness_year`), each cell's runoff and its open
   water's evaporation since the run's start, each cell's precipitation, snowfall and
   evaporation since the run's start (`physics.precipitation_cells`,
   `physics.snowfall_cells`, `physics.evaporation_cells`), the last radiation call, surface

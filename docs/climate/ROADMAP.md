@@ -98,9 +98,9 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     - [ ] 7.6.4 A biome moisture index that reads evaporation, off by default, measured
       and brought for adoption
   - [ ] 7.7 The dry belts: a land albedo that follows the year's mean wetness
-    - [ ] 7.7.1 The albedo's contrast between dry and wet land anchored on CERES,
+    - [x] 7.7.1 The albedo's contrast between dry and wet land anchored on CERES,
       outside any run (`scripts/anchor_land_albedo.py`)
-    - [ ] 7.7.2 The mechanism on `dev`, off by default
+    - [x] 7.7.2 The mechanism on `dev`, off by default
     - [ ] 7.7.3 Measured with the sea prescribed and coupled, on Earth and the turned
       Earth; brought for adoption
   - [ ] 7.8 The northern winter and the rain's seasons diagnosed; terrain smoothing

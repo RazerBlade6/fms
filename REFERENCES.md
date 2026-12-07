@@ -338,6 +338,10 @@ These are currently only for the `fms-climate` module.
   — the biome rule's growing threshold and five moisture limits are values of its Table 1;
   the rule's measure of moisture and its arrangement of the biomes are the model's own
   ([OBSERVATIONS-2.md](docs/climate/OBSERVATIONS-2.md) O-104).
+- **Priestley, C. H. B. & Taylor, R. J. (1972).** On the assessment of surface heat flux
+  and evaporation using large-scale parameters. _Mon. Wea. Rev._ 100, 81–92.
+  [doi:10.1175/1520-0493(1972)100<0081:OTAOSH>2.3.CO;2](<https://doi.org/10.1175/1520-0493(1972)100%3C0081:OTAOSH%3E2.3.CO;2>)
+  — the potential evaporation of `scripts/anchor_land_albedo.py`, with its coefficient 1.26.
 
 ## Earth reference climatology
 
@@ -358,6 +362,15 @@ Kept in `reference/earth` (see its SOURCES.md) and compared against by
   — the EBAF method and its global means (Table 5). The data used are EBAF-TOA
   Edition 4.2.1, 2001–2020,
   [doi:10.5067/TERRA-AQUA-NOAA20/CERES/EBAF-TOA_L3B004.2.1](https://doi.org/10.5067/TERRA-AQUA-NOAA20/CERES/EBAF-TOA_L3B004.2.1).
+- **Kato, S., Rose, F. G., Rutan, D. A., Thorsen, T. J., Loeb, N. G., Doelling, D. R.,
+  Huang, X., Smith, W. L., Su, W. & Ham, S.-H. (2018).** Surface irradiances of Edition
+  4.0 Clouds and the Earth's Radiant Energy System (CERES) Energy Balanced and Filled
+  (EBAF) data product. _J. Climate_ 31, 4501–4527.
+  [doi:10.1175/JCLI-D-17-0523.1](https://doi.org/10.1175/JCLI-D-17-0523.1)
+  — the surface product's method. The data used are EBAF Edition 4.2.1 surface fluxes,
+  2001–2020,
+  [doi:10.5067/TERRA-AQUA-NOAA20/CERES/EBAF_L3B004.2.1](https://doi.org/10.5067/TERRA-AQUA-NOAA20/CERES/EBAF_L3B004.2.1).
+  They anchor the dry brightening (`scripts/anchor_land_albedo.py`).
 - **Kalnay, E., Kanamitsu, M., Kistler, R., et al. (1996).** The NCEP/NCAR
   40-year reanalysis project. _Bull. Amer. Meteor. Soc._ 77, 437–471.
   [doi:10.1175/1520-0477(1996)077<0437:TNYRP>2.0.CO;2](<https://doi.org/10.1175/1520-0477(1996)077%3C0437:TNYRP%3E2.0.CO;2>)

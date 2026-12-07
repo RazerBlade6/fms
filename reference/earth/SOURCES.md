@@ -21,6 +21,7 @@ Full citations are in [REFERENCES.md](../../REFERENCES.md).
 | `grids/*.npz` | Gridded monthly climatologies (calendar months) for the scorecard's maps and `scripts/build_model_columns.py`, only the fields those read: `era5` (1°: skin temperature, sea-level pressure), `ceres` (absorbed sunlight, outgoing and clear-sky outgoing longwave, shortwave and longwave cloud effects), `gpcp` (precipitation), `ncep_fluxes` (latent heat, downward and clear-sky downward longwave); each with its grid's `lat`, `lon` and `land` mask. Stored as 16-bit steps (`scripts/reference_grids.py` reads them): 0.01 K, 0.01 hPa, 0.02 W/m², 0.002 mm/day | ERA5, CERES, GPCP, NCEP R1 as above |
 | `prescribed_sea.npz` | The model's prescribed sea, from which `scripts/build_prescribed_sea.py` writes the `.bin` that `--prescribed-sea` reads: 12 slices of the model year on a 1° grid, sea temperature in steps of 0.01 K and ice cover in steps of 0.0001 | ERA5, 1991–2020 |
 | `rivers_dai_trenberth_2002.csv` | The world's 50 largest rivers by flow at the mouth, which `scripts/river_basins.py` compares a drainage network with: flow at the farthest-downstream station and its standard deviation, the flow a river transport model gives there, the flow at the mouth (km³/year); the drainage area at the mouth and at the station (1000 km²); the station's longitude and latitude (degrees east and north, the farthest-downstream station's), name and record length (years). Facts transcribed from the paper's table | Dai & Trenberth (2002), _J. Hydrometeorol._ 3, 660–687, Table 2 |
+| `land_albedo_wetness.csv` | Snow-free land's clear-sky surface albedo against the year's mean wetness of the model's own soil bucket, in bins of 0.05 of wetness: the share of the land's area and the albedo's mean and quartiles | CERES EBAF-Surface Ed4.2.1, 2001–2020 (Kato et al. 2018); ERA5, 1991–2020; `scripts/anchor_land_albedo.py` |
 
 ## Rebuilding
 
@@ -44,6 +45,13 @@ downloaded by hand into the same folder:
 - `CERES_EBAF-4.nc`: from NASA's CERES ordering page (Earthdata login), EBAF
   TOA Edition 4.2.1, monthly 1°, netCDF, with incoming solar, all-sky and
   clear-sky shortwave and longwave, and total cloud area.
+- `CERES_EBAF-surface.nc`: from the same page, EBAF Surface Edition 4.2.1, monthly 1°,
+  netCDF, January 2001 to December 2020, with the surface's clear-sky and all-sky
+  shortwave up and down and all-sky longwave up and down. Only
+  `land_albedo_wetness.csv` reads it:
+  `.venv/bin/python -I scripts/anchor_land_albedo.py --out reference/earth/land_albedo_wetness.csv`
+  (it also reads ERA5's cached climatology in `data/reference/cache`, which
+  `scripts/build_prescribed_sea.py` makes).
 
 Then run `.venv/bin/python -I scripts/build_prescribed_sea.py` (the model's
 prescribed sea: `prescribed_sea.npz`, and from it
