@@ -101,7 +101,7 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     - [x] 7.7.1 The albedo's contrast between dry and wet land anchored on CERES,
       outside any run (`scripts/anchor_land_albedo.py`)
     - [x] 7.7.2 The mechanism on `dev`, off by default
-    - [ ] 7.7.3 Measured with the sea prescribed and coupled, on Earth and the turned
+    - [x] 7.7.3 Measured with the sea prescribed and coupled, on Earth and the turned
       Earth; brought for adoption
   - [ ] 7.8 The northern winter and the rain's seasons diagnosed; terrain smoothing
     tested once its cost on the surface winds is measured

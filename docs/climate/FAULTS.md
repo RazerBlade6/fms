@@ -433,7 +433,7 @@ Not Earth: the reference aquaplanet with its day halved.
   rotation is intact: with the sea fixed its Hadley cells are 0.44 and 0.45 of the
   reference's.
 - **State:** a known fault.
-- **Entries:** O-53, O-82.
+- **Entries:** O-53, O-82, O-127.
 
 ### 19. Beyond 30° the surface absorbs too much sunlight, the tropical sea too little
 
@@ -465,6 +465,13 @@ Not Earth: the reference aquaplanet with its day halved.
   dries): the Sahara's rain falls 1.78 to 1.10 mm/day, so the lever is real. The soil's
   wetness of the moment is the wrong carrier: the forests stay bright, India loses its
   monsoon and the land map's error rises from 3.3 to 3.8 K. On an unmerged branch.
+- **Built, off by default (step 7.7):** `land.dry_brightening` with the year's mean
+  wetness as the carrier, anchored on CERES (0.207 brighter at a wetness of 0, none from
+  0.40). Measured with nothing refitted (O-126):
+  - The Sahara's rain falls from 1.11 to 0.41 mm/day (sea prescribed), and the arid
+    classes grow from 13 to 17% of the land (coupled).
+  - Snow-free land is then too bright (0.28 against CERES's 0.19), the coupled globe
+    cools 0.7 K and India's rain halves.
 - **In classes (the reference run, against Peel et al.'s map):** arid classes cover 11% of
   the land against 30%. Australia has them on 1.5% of its land against 78%, North America
   on 0.2% against 15%, South America on 0.9% against 15%, Asia on 8% against 24%, Africa
@@ -472,8 +479,8 @@ Not Earth: the reference aquaplanet with its day halved.
 - **Cause (reading, untested):** land's albedo follows its vegetation, a slow state. M3
   plans vegetation as an output; this says its albedo should feed back.
 - **State:** open. A subject of M3 step 7's tuning pass: a land albedo that follows the
-  year's mean wetness (the user's decision, 2026-12-04).
-- **Entries:** O-88, O-90, O-112.
+  year's mean wetness (the user's decision, 2026-12-04). Built and measured; not adopted.
+- **Entries:** O-88, O-90, O-112, O-126.
 
 ### 21. Downward longwave at the surface: all-sky over its aim, clear-sky under
 

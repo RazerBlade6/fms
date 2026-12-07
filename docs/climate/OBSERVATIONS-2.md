@@ -678,6 +678,38 @@ _Watching; steps 5 and 6._
 - Ice sheets, lakes and rivers do not follow the sea level: steps 5 and 6 route to
   whatever sea this gives.
 
+### O-127: Step 7.6's refit takes the 12-hour aquaplanet's second belt of westerlies away
+
+_Open; measured on 2026-12-07 and 2026-12-08. The refit's constants are not defaults.
+Whether they become so, and what the slow tier's test holds, are the user's decisions.
+Fault 18, O-82._
+
+- **The test.** `a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies`
+  (slow tier) runs the coupled aquaplanet with a 12-hour day at 2,562 cells. It wants a
+  second belt of surface westerlies in one hemisphere at least. It fails with the closures
+  step 7.6 refitted.
+- **Hemispheres with a second belt** (the defaults, then the refit):
+  - 2,562 cells, three members: 5 of 6 and 1 of 6.
+  - 10,242 cells, one run: 2 of 2 and 0 of 2.
+  - Together: 7 of 8 and 1 of 8 (Fisher's exact test, p ≈ 0.01).
+- **The test by members** at 2,562 cells: it holds in 3 of 3 on the defaults and in 1 of 3
+  with the refit.
+- **The second belt is the polar cap's wind** over the sea ice (fault 18), never a
+  mid-latitude belt.
+  - 10,242 cells, the defaults: 1.83 m/s at 83°S and 0.08 m/s at 88.6°N. With the refit
+    both caps are easterly.
+  - 2,562 cells: a cap's mean wind poleward of 70° lies between −3.6 and +3.4 m/s by
+    member. Its mean is +0.13 m/s on the defaults and −1.86 with the refit.
+- **The main belts stay.** At 10,242 cells they are at 40.8°S and 42.8°N on the defaults
+  and at 43.7°S and 43.1°N with the refit, at 6.6 to 7.1 m/s. The Hadley cells end at 19°
+  in both.
+- **No one closure carries it** (2,562 cells, three members): with the convective constant
+  alone refitted 2 of 6 hemispheres have the belt, with the other closures alone 3 of 6.
+- **Not run:** the same pair with the sea fixed, which separates the atmosphere from the
+  ice.
+- **Why it matters.** `cargo t3` must pass after an adoption (step 7's guard rail), and no
+  test is weakened.
+
 ## Vegetation
 
 ### O-104: The biome rule borrows its limits for another measure, and the model's tropics are too dry for forest
@@ -714,6 +746,50 @@ in [FMSMAP.md](../FMSMAP.md) (the user's decision, 2026-12-03)._
 - The biome list is a contract with `fms-editor` and `fms-civ`
   ([FMSMAP.md](../FMSMAP.md)). Changing it touches three modules.
 - Without feedback land keeps one albedo, and O-90 stands.
+
+### O-126: The dry brightening with nothing refitted: the deserts dry, the land is too bright
+
+_Open; measured at step 7.7 (2026-12-08). The mechanism is off by default and its adoption
+is the user's decision. Fault 20, O-90. [DESIGN.md](DESIGN.md) holds the mechanism and its
+anchor._
+
+- **What was run.** Step 7.6's model (`land.surface_resistance` at 70 s/m with its
+  refitted closures, the bedrock's ice) with `land.dry_brightening = 0.207` and
+  `land.dry_wetness = 0.4`, the anchor's values. `land.albedo` stays at its fitted 0.2404.
+  Each pair of figures: without the brightening, then with it.
+- **Sea prescribed (10,242 cells, year 6):**
+  - The Sahara's rain: 1.11 and 0.41 mm/day (ERA5 0.05). Arabia's: 1.19 and 0.81 (0.27).
+  - Arid classes: 16.4 and 18.7% of the land (Peel et al. 30%).
+  - Classes like ERA5's: 48.0 and 53.6%. Like Peel et al.'s: 40.8 and 46.1%.
+  - The land's temperature: 283.20 and 282.43 K (aim 282.41 ± 0.5).
+  - The net at the top: −0.32 and −1.18 W/m². The absorbed sunlight: 241.86 and
+    239.62 W/m². Both leave their tolerances.
+- **Coupled (10,242 cells, year 12):**
+  - The globe: 289.20 and 288.47 K. Every coupled limit of M2.16's exit rule holds; the
+    land's year is at −1.01 K of 1.5 and the tropical sea at −1.25 K of 1.5.
+  - Arid classes: 13.1 and 16.7% of the land.
+  - Classes like ERA5's: 48.8 and 48.9%. Like Peel et al.'s: 42.9 and 44.2%. Classes move
+    on 30% of the land, as much becoming wrong as right.
+  - The Sahara's rain: 0.88 and 0.35 mm/day. Its 2 m air is 3.9 K too cold (0.3 without).
+  - India's rain: 3.09 and 1.47 mm/day (ERA5 3.00). The Sahel's: 3.16 and 1.58 (0.95).
+  - The warming for doubled CO₂ at 2,562 cells: 2.74 and 3.12 K.
+- **The turned Earth** runs cleanly. Its globe: 290.27 and 289.07 K. Arid classes: 22.0
+  and 26.9% of its land. Two cells north of 60° join its 13 sheet cells.
+- **Open: the level.** Snow-free land's mean albedo is 0.241 and 0.281 (CERES 0.188).
+  `land.albedo` is a closure the chain fits, and it has not been refitted with the
+  brightening on.
+  - With `land.albedo` at the anchor's wet end (0.155) and nothing else moved, sea
+    prescribed: the mean albedo is 0.190, the land warms to 283.86 K, its rain rises from
+    2.41 to 2.70 mm/day and the Sahara's stays at 1.11.
+- **Open: the feedback.** Dry land brightens, cools the air above it and dries further.
+  - Ice-free land with a year's mean wetness under 0.1: 3.4 and 9.5% on Earth, 9.4 and
+    21.3% on the turned Earth.
+  - India's wetness falls to 0.22 and its albedo is 0.349 against CERES's 0.150. The
+    wetness of the moment as the carrier lost India's monsoon too (fault 20).
+- **Open: the default and the tests.** `land.dry_wetness` defaults to 0.3 and the anchor
+  gives 0.40. The mechanism's tests and its pinned hash run at 0.193 and 0.3.
+- **Claude's reading.** The lever works and is too strong on a level fitted without it. A
+  trial refit of the closures with it on comes before it is judged for adoption.
 
 ## Process
 
