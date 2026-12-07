@@ -57,7 +57,7 @@ the "Next" line of [docs/climate/ROADMAP.md](docs/climate/ROADMAP.md).
 - Work on `dev` only. `main` is the release branch and takes fast-forwards from `dev`.
   Never commit to it or force-push it.
 - Commit locally without asking, after each completed step. Stage files by path, never
-  `git add -A`.
+  `git add -A`. Commit messages are to be short, a maximum of 1 sentence.
 - Pushing needs the user's go-ahead each time. "Ship it" or "push to prod" means: commit,
   push `dev`, fast-forward `main`, push `main`.
 - CI runs on pushes to `dev`: fmt, clippy, docs and two determinism tests on three
