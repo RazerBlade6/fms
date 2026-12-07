@@ -271,3 +271,6 @@ Strike or confirm these:
 - The hold after an overnight pass's planned work, said by the user of the pass of
   2026-12-04, holds for every pass.
 - An overnight pass runs at full speed.
+- An overnight pass lasts eight hours and blocks on nothing: a choice that is the user's
+  is listed for the review, and the work goes on with what does not depend on it. The
+  user's words for the pass of 2026-12-07, read as holding for every pass.
