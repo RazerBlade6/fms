@@ -793,10 +793,11 @@ blow-up dump is written either way.
 - with `--climate-temperature surface-air` none of that is added: eight normals, the
   climate reads `atm.surface_air_temperature`, and a restart file carries neither 2 m
   array. Resuming a file across a change of the option is adapted with its warning;
-- with `land.dry_brightening` above 0, the land's year's mean wetness (`land.wetness_year`,
-  0 to 1, the start where a cell has no land) is published:
-  - `annual_cells.csv` and `global_means.csv` gain it as a column and a row, `monthly_cells.csv`
-    as a column, and `--all-images` also draws `land.wetness_year.png`;
+- with `land.dry_brightening` above 0, the land's year's mean wetness
+  (`land.wetness_year`, 0 to 1, the start where a cell has no land) is published:
+  - `annual_cells.csv` and `global_means.csv` gain it as a column and a row,
+    `monthly_cells.csv` as a column, and `--all-images` also draws
+    `land.wetness_year.png`;
   - a restart file saved with it carries `physics.wetness_year`;
 - `koppen.csv`: `class,code,name,group,land_share,area_km2`, the thirty Köppen–Geiger
   classes of the terrain grid's land by the normals; `biomes.csv`:

@@ -364,6 +364,11 @@ cover, each with its own temperature, albedo, roughness and fluxes.
   - With it on, the restart carries `physics.wetness_year`; a file without it starts the
     mean from the loaded soil's wetness and says so.
   - The field `land.wetness_year` is published (a cell without land shows its start).
+  - The anchored values are 0.207 and 0.40 (`scripts/anchor_land_albedo.py`,
+    `reference/earth/land_albedo_wetness.csv`): a ramp fitted to CERES's clear-sky surface
+    albedo of the snow-free months against the year's mean wetness of this bucket, run
+    outside the model on ERA5's rain and temperature with Priestley and Taylor's potential
+    evaporation.
 - **Snow.** A pack per land tile, brightening land to 0.65 at 10 kg/m². A skin
   reaching freezing stays there and its surplus melts the pack into the bucket.
   Evaporation takes snow first. The pack counts as a heat deficit, `−L_f × snow`.
@@ -656,8 +661,8 @@ beside the target and renames it.
   water budgets, the solver totals, the time step, the step count), then its forcing's
   state. The column physics saves under `physics.` (its clock and counters, the radiation,
   physics and ocean-transport intervals, the surface pressure the moist physics last ran
-  at, budget totals, land temperatures, soil water, snow, with the dry brightening each cell's year's mean wetness
-  (`physics.wetness_year`), each cell's runoff and its open
+  at, budget totals, land temperatures, soil water, snow, with the dry brightening each
+  cell's year's mean wetness (`physics.wetness_year`), each cell's runoff and its open
   water's evaporation since the run's start, each cell's precipitation, snowfall and
   evaporation since the run's start (`physics.precipitation_cells`,
   `physics.snowfall_cells`, `physics.evaporation_cells`), the last radiation call, surface
