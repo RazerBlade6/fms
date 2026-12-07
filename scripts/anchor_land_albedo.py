@@ -65,7 +65,8 @@ def ceres():
     warnings.filterwarnings("ignore", message=".*valid_m(in|ax) not used.*")
     d = netCDF4.Dataset(CERES)
     lat, lon = np.array(d["lat"][:]), np.array(d["lon"][:])
-    months = (np.arange(d["time"].shape[0]) + 2) % 12  # the record starts in March 2000
+    dates = netCDF4.num2date(d["time"][:], d["time"].units)
+    months = np.array([date.month - 1 for date in dates])  # each record's calendar month, January 0
 
     def clim(name):
         x = np.ma.filled(d[name][:], np.nan).astype(float)

@@ -239,15 +239,15 @@ pub struct LandParams {
     /// the land's year's mean wetness, an exponential running mean of the
     /// wetness its evaporation uses over one year of the planet. 0, the
     /// default, is off: one albedo for all snow-free land, and no year's mean
-    /// kept. The anchored value is 0.193: CERES EBAF-Surface's clear-sky
+    /// kept. The anchored value is 0.207: CERES EBAF-Surface's clear-sky
     /// surface albedo against the wetness of the model's own soil bucket run
     /// on ERA5 (`scripts/anchor_land_albedo.py`,
     /// `reference/earth/land_albedo_wetness.csv`).
     pub dry_brightening: f64,
     /// The year's mean wetness (above 0, at most 1 to matter) at and above
     /// which snow-free land has [`albedo`](Self::albedo) under
-    /// [`dry_brightening`](Self::dry_brightening); 0.3 by default, from the
-    /// same anchor.
+    /// [`dry_brightening`](Self::dry_brightening); 0.3 by default. The same
+    /// anchor gives 0.40.
     pub dry_wetness: f64,
     /// Albedo of land fully covered by snow, a mean over fresh and old snow
     /// and what vegetation shows through.
