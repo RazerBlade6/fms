@@ -561,6 +561,35 @@ fn a_land_surface_resistance_leaves_the_aquaplanet_bit_for_bit() {
 }
 
 #[test]
+fn a_dry_brightening_leaves_the_aquaplanet_bit_for_bit() {
+    // [`run`] with `land.dry_brightening` at its anchored 0.193: no land, no
+    // effect.
+    let params = PhysicsParams {
+        ocean: OceanParams::slab(10.0),
+        ..PhysicsParams::default()
+    };
+    let params = PhysicsParams {
+        land: LandParams {
+            dry_brightening: 0.193,
+            ..params.land
+        },
+        ..params
+    };
+    let mut hash = 0;
+    let levels = Levels::new(&CLIMATE_LEVELS);
+    run_over(
+        params,
+        8,
+        5.0,
+        levels,
+        |_| 0.0,
+        FLAT,
+        |si, _, _| hash = state_hash(si.state()),
+    );
+    assert_eq!(hash, AQUAPLANET_GOLDEN, "new hash: {hash:#018x}");
+}
+
+#[test]
 fn the_planets_energy_and_water_budgets_close_with_a_land_surface_resistance() {
     // [`the_planets_energy_and_water_budgets_close_with_land_tiles`] with
     // `land.surface_resistance` at 70 s/m, to the same tolerances.

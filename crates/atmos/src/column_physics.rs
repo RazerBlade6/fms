@@ -433,9 +433,10 @@ impl LandParams {
 /// The share of its gap to the value of the moment that an exponential
 /// running mean with an e-folding time of `year` (s) closes over a step of
 /// `dt` (s): `1 − exp(−dt / year)`, exact for a value held through the step,
-/// so steps of any length agree.
+/// so steps of any length agree. Taken as `−expm1(−dt / year)`, which keeps
+/// its digits when the step is a small part of the year.
 fn year_mean_factor(dt: f64, year: f64) -> f64 {
-    1.0 - fms_math::exp(-dt / year)
+    -fms_math::exp_m1(-dt / year)
 }
 
 /// Sub-grid hills. [`Default`] is Earth-like.

@@ -284,7 +284,7 @@ fn a_file_saved_without_the_years_mean_wetness_starts_it_from_its_soil() {
 fn the_years_mean_wetness_follows_the_lands_water_on_every_step() {
     let (mut si, _) = from_dried(BRIGHTENING);
     let year = earth().year_seconds();
-    let factor = 1.0 - fms_math::exp(-si.dt() / year);
+    let factor = -fms_math::exp_m1(-si.dt() / year);
     let land: Vec<f64> = mesh()
         .0
         .cell_centers()
