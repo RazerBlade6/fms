@@ -678,35 +678,42 @@ _Watching; steps 5 and 6._
 - Ice sheets, lakes and rivers do not follow the sea level: steps 5 and 6 route to
   whatever sea this gives.
 
-### O-127: Step 7.6's refit takes the 12-hour aquaplanet's second belt of westerlies away
+### O-127: The 12-hour aquaplanet's second belt of westerlies flips by the year, and the slow test reads one year
 
 _Open; measured on 2026-12-07 and 2026-12-08. The refit's constants are not defaults.
 Whether they become so, and what the slow tier's test holds, are the user's decisions.
 Fault 18, O-82._
 
 - **The test.** `a_shorter_day_narrows_the_hadley_cells_and_adds_a_belt_of_westerlies`
-  (slow tier) runs the coupled aquaplanet with a 12-hour day at 2,562 cells. It wants a
-  second belt of surface westerlies in one hemisphere at least. It fails with the closures
-  step 7.6 refitted.
-- **Hemispheres with a second belt** (the defaults, then the refit):
-  - 2,562 cells, three members: 5 of 6 and 1 of 6.
-  - 10,242 cells, one run: 2 of 2 and 0 of 2.
-  - Together: 7 of 8 and 1 of 8 (Fisher's exact test, p ≈ 0.01).
-- **The test by members** at 2,562 cells: it holds in 3 of 3 on the defaults and in 1 of 3
-  with the refit.
-- **The second belt is the polar cap's wind** over the sea ice (fault 18), never a
-  mid-latitude belt.
-  - 10,242 cells, the defaults: 1.83 m/s at 83°S and 0.08 m/s at 88.6°N. With the refit
-    both caps are easterly.
-  - 2,562 cells: a cap's mean wind poleward of 70° lies between −3.6 and +3.4 m/s by
-    member. Its mean is +0.13 m/s on the defaults and −1.86 with the refit.
-- **The main belts stay.** At 10,242 cells they are at 40.8°S and 42.8°N on the defaults
-  and at 43.7°S and 43.1°N with the refit, at 6.6 to 7.1 m/s. The Hadley cells end at 19°
-  in both.
-- **No one closure carries it** (2,562 cells, three members): with the convective constant
-  alone refitted 2 of 6 hemispheres have the belt, with the other closures alone 3 of 6.
-- **Not run:** the same pair with the sea fixed, which separates the atmosphere from the
-  ice.
+  (slow tier) runs the coupled aquaplanet with a 12-hour day at 2,562 cells for twelve
+  years. It wants a second belt of surface westerlies in one hemisphere at least, in the
+  last year. It fails with the closures step 7.6 refitted.
+- **What the second belt is.** A polar maximum of the lowest layer's wind, poleward of 66°
+  and up to 4.5 m/s, never a mid-latitude belt. The cap's mean wind poleward of 70°
+  changes sign in 3 of 10 pairs of years.
+- **It is the atmosphere's own.** With the sea fixed and no ice (two years, the fixed-sea
+  test's planet) the 12-hour planet has it and the 24-hour reference has not, with either
+  set of closures. Hemispheres with it (the defaults, then the refit):
+  - 2,562 cells, three members: 2 of 6 and 3 of 6.
+  - 10,242 cells, one run: 0 of 2 and 1 of 2.
+- **Coupled, the count flips from year to year** (the defaults, then the refit; years 8 to
+  12, in true time after the ocean's last jump):
+  - Hemisphere-years with two belts at 2,562 cells, three members: 14 of 30 and 9 of 30.
+  - At 10,242 cells, one run: 7 of 10 and 3 of 10.
+  - Years in which the test's assertion would hold at 2,562 cells: 10 of 15 and 9 of 15.
+  - The last year alone, both grids: 7 of 8 hemispheres and 1 of 8.
+- **No one closure carries the coupled difference** (2,562 cells, three members, years 8
+  to 12): with the convective constant alone refitted 10 of 30 hemisphere-years have the
+  belt, with the other closures alone 9 of 30.
+- **The main belts stay.** At 10,242 cells, coupled, they are at 40.8°S and 42.8°N on the
+  defaults and at 43.7°S and 43.1°N with the refit, at 6.6 to 7.1 m/s. The Hadley cells
+  end at 19° in both.
+- **Claude's reading.**
+  - The refit leaves the atmosphere's answer to a shorter day as it is.
+  - Coupled, it shows the belt less often. That comes in through the sea and its ice
+    (fault 18): the refit's planet is 0.1 to 0.3 K colder, with a little more ice.
+  - The test reads one year of a count that flips. On the defaults it would fail in a
+    third of the years.
 - **Why it matters.** `cargo t3` must pass after an adoption (step 7's guard rail), and no
   test is weakened.
 
