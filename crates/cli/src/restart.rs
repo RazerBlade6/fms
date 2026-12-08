@@ -349,12 +349,12 @@ mod tests {
         let f = fingerprint(&physics);
         assert_eq!(fingerprint(&with(0.0, 0.7)), f);
         // On, it has both, and each is seen.
-        let on = fingerprint(&with(0.193, 0.3));
+        let on = fingerprint(&with(0.207, 0.4));
         assert_ne!(on, f);
-        assert_ne!(fingerprint(&with(0.193, 0.25)), on);
-        assert_ne!(fingerprint(&with(0.1, 0.3)), on);
+        assert_ne!(fingerprint(&with(0.207, 0.25)), on);
+        assert_ne!(fingerprint(&with(0.1, 0.4)), on);
         assert!(
-            physics_text(&with(0.193, 0.3)).contains("dry_brightening: 0.193, dry_wetness: 0.3")
+            physics_text(&with(0.207, 0.4)).contains("dry_brightening: 0.207, dry_wetness: 0.4")
         );
     }
 }

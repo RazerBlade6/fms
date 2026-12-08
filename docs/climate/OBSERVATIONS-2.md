@@ -786,10 +786,9 @@ anchor._
     21.3% on the turned Earth.
   - India's wetness falls to 0.22 and its albedo is 0.349 against CERES's 0.150. The
     wetness of the moment as the carrier lost India's monsoon too (fault 20).
-- **Open: the default and the tests.** `land.dry_wetness` defaults to 0.3 and the anchor
-  gives 0.40. The mechanism's tests and its pinned hash run at 0.193 and 0.3.
-- **Claude's reading.** The lever works and is too strong on a level fitted without it. A
-  trial refit of the closures with it on comes before it is judged for adoption.
+- **Claude's reading.** The lever works and is too strong on a level fitted without it.
+- **Next (the user's decision, 2026-12-08):** a trial refit of the closures with it on,
+  before it is judged for adoption (roadmap 7.7.4).
 
 ## Process
 

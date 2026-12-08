@@ -848,7 +848,7 @@ mod tests {
     #[test]
     fn the_lands_dry_brightening_sets_reads_back_and_refuses_bad_values() {
         let names = list(&PhysicsParams::default());
-        for (name, default) in [("land.dry_brightening", "0.0"), ("land.dry_wetness", "0.3")] {
+        for (name, default) in [("land.dry_brightening", "0.0"), ("land.dry_wetness", "0.4")] {
             assert!(
                 names.iter().any(|(n, v)| n == name && v == default),
                 "{name} is not listed at {default}"
@@ -856,12 +856,12 @@ mod tests {
         }
         let mut p = PhysicsParams::default();
         assert_eq!(p.land.dry_brightening, 0.0);
-        assert_eq!(p.land.dry_wetness, 0.3);
-        set(&mut p, "land.dry_brightening", "0.193").unwrap();
+        assert_eq!(p.land.dry_wetness, 0.4);
+        set(&mut p, "land.dry_brightening", "0.207").unwrap();
         set(&mut p, "land.dry_wetness", "0.25").unwrap();
-        assert_eq!(p.land.dry_brightening, 0.193);
+        assert_eq!(p.land.dry_brightening, 0.207);
         assert_eq!(p.land.dry_wetness, 0.25);
-        assert_eq!(get(&p, "land.dry_brightening").as_deref(), Some("0.193"));
+        assert_eq!(get(&p, "land.dry_brightening").as_deref(), Some("0.207"));
         assert_eq!(get(&p, "land.dry_wetness").as_deref(), Some("0.25"));
         // The listing read back onto the defaults sets them again.
         let text = list_text(&p);
@@ -869,7 +869,7 @@ mod tests {
         apply(&mut back, &parse_file(&text, "list").unwrap()).unwrap();
         assert_eq!(format!("{back:?}"), format!("{p:?}"));
         set(&mut p, "land.dry_brightening", "0").unwrap();
-        set(&mut p, "land.dry_wetness", "0.3").unwrap();
+        set(&mut p, "land.dry_wetness", "0.4").unwrap();
         assert_eq!(p, PhysicsParams::default());
         // NaN is refused by name; the rest by the land's check, as the
         // water weights are by the radiation's.

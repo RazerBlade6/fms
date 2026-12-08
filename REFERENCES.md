@@ -196,6 +196,13 @@ These are currently only for the `fms-climate` module.
 
 ## Surface and boundary layer
 
+- **Allen, R. G., Pereira, L. S., Raes, D. & Smith, M. (1998).** Crop evapotranspiration:
+  Guidelines for computing crop water requirements. FAO Irrigation and Drainage Paper 56,
+  Food and Agriculture Organization of the United Nations, Rome. ISBN 92-5-104219-5; it
+  has no DOI.
+  — the reference grass's surface resistance of 70 s/m (`land.surface_resistance`), and
+  the air pressure, the psychrometric constant and the saturation curve's slope (its
+  eqs. 7, 8 and 13) of `scripts/anchor_land_albedo.py`.
 - **Geleyn, J.-F. (1988).** Interpolation of wind, temperature and humidity values from
   model levels to the height of measurement. _Tellus A_ 40(4), 347–351.
   [doi:10.3402/tellusa.v40i4.11805](https://doi.org/10.3402/tellusa.v40i4.11805)

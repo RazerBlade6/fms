@@ -38,7 +38,7 @@ use glam::DVec3;
 type Stepper = LayeredSemiImplicit<'static>;
 
 /// The anchored brightening (`scripts/anchor_land_albedo.py`).
-const BRIGHTENING: f64 = 0.193;
+const BRIGHTENING: f64 = 0.207;
 /// The step the run with the brightening off is saved at, its soil then
 /// emptied in the east.
 const START: u64 = 4;
@@ -227,10 +227,11 @@ fn state_hash(s: &LayeredState) -> u64 {
 
 /// The state after [`STEPS`] steps of [`from_dried`]`(BRIGHTENING)`.
 /// Pinned at M3 step 7.7.2 (2026-12-08), when the brightening came in off
-/// by default. If the test fails, first ask whether the change was meant to
+/// by default, and again that day at the anchor's 0.207 and 0.4 (the user's
+/// decision). If the test fails, first ask whether the change was meant to
 /// alter the land's albedo or this world's climate; only then paste in the
 /// new value.
-const DRY_BRIGHTENING_GOLDEN: u64 = 0x4a8a_7bef_bde8_376a;
+const DRY_BRIGHTENING_GOLDEN: u64 = 0xb518_a9ba_60bc_c5d5;
 
 #[test]
 fn a_file_saved_without_the_years_mean_wetness_starts_it_from_its_soil() {

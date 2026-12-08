@@ -103,6 +103,8 @@ M3 closes on 2026-12-27; what is unfinished then goes under Later.
     - [x] 7.7.2 The mechanism on `dev`, off by default
     - [x] 7.7.3 Measured with the sea prescribed and coupled, on Earth and the turned
       Earth; brought for adoption
+    - [ ] 7.7.4 A trial refit of the closures with the brightening on, and its coupled
+      check
   - [ ] 7.8 The northern winter and the rain's seasons diagnosed; terrain smoothing
     tested once its cost on the surface winds is measured
   - [ ] 7.9 Equatorial land's rain diagnosed

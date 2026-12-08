@@ -348,7 +348,7 @@ cover, each with its own temperature, albedo, roughness and fluxes.
     take none.
   - At 0 every result is bit for bit what it is without the mechanism.
 - **Dry brightening.** `land.dry_brightening` (0 or more, default 0 for none) and
-  `land.dry_wetness` (above 0, default 0.3) set the albedo of snow-free land to
+  `land.dry_wetness` (above 0, default 0.4) set the albedo of snow-free land to
   `land.albedo + land.dry_brightening × max(0, 1 − w̄ / land.dry_wetness)`, with `w̄` the
   land's year's mean wetness. `land.albedo` is the albedo of land at or above
   `land.dry_wetness`.

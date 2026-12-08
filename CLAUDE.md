@@ -224,7 +224,17 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
        scripts stay on the heightmap alone.
     4. The dry belts: a land albedo that follows the year's mean wetness, anchored on
        CERES (fault 20). It is the first slice of the vegetation stretch item, taken
-       into step 7; the rest of that item stays a stretch.
+       into step 7; the rest of that item stays a stretch. It is built off by default
+       and measured with nothing refitted (roadmap 7.7.1 to 7.7.3, O-126). The user's
+       decisions of 2026-12-08:
+       - Before any adoption the chain refits the closures with it on, still off by
+         default, and a coupled check follows (roadmap 7.7.4). That is held for the
+         overnight pass of 2026-12-08.
+       - `land.dry_wetness` defaults to the anchor's 0.4, and the mechanism's tests run
+         at 0.207 and 0.4.
+       - Confirmed: the carrier (a running mean of the wetness with an e-folding of one
+         year), one straight ramp, `land.albedo` kept as the chain's closure, and the
+         anchor's method.
     5. The northern winter and the rain's seasons (faults 23, 22 and 5): a time-boxed
        diagnosis first. Terrain smoothing is the lever noted; its cost on the surface
        winds is measured before it is tested.
@@ -251,6 +261,9 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
     - The refit's constants become defaults only on the user's word, after the slow
       tier's failing test of the 12-hour aquaplanet has been diagnosed. Claude changes
       no test for it without the user's decision.
+    - That diagnosis goes on with the same pair of runs, the defaults and the refit,
+      with the sea fixed; the test is decided after it (the user's decision of
+      2026-12-08; O-127).
   - **Overnight passes:** what goes into each is settled with the user at its start.
     When its planned work is done Claude holds: nothing else starts before the user's
     review.

@@ -562,7 +562,7 @@ fn a_land_surface_resistance_leaves_the_aquaplanet_bit_for_bit() {
 
 #[test]
 fn a_dry_brightening_leaves_the_aquaplanet_bit_for_bit() {
-    // [`run`] with `land.dry_brightening` at its anchored 0.193: no land, no
+    // [`run`] with `land.dry_brightening` at its anchored 0.207: no land, no
     // effect.
     let params = PhysicsParams {
         ocean: OceanParams::slab(10.0),
@@ -570,7 +570,7 @@ fn a_dry_brightening_leaves_the_aquaplanet_bit_for_bit() {
     };
     let params = PhysicsParams {
         land: LandParams {
-            dry_brightening: 0.193,
+            dry_brightening: 0.207,
             ..params.land
         },
         ..params
@@ -884,7 +884,7 @@ fn energy_and_water_close_with_a_masked_ice_sheet_on_warm_land() {
 
 #[test]
 fn energy_and_water_close_as_land_dries_and_brightens() {
-    // The land's dry brightening at its anchored 0.193, on a planet whose
+    // The land's dry brightening at its anchored 0.207, on a planet whose
     // short year lets the land's year's mean wetness follow its soil as it
     // dries within the run, so the brightening acts.
     let (planet, _) = Planet::new(PlanetParams {
@@ -893,7 +893,7 @@ fn energy_and_water_close_as_land_dries_and_brightens() {
     });
     let params = PhysicsParams {
         land: LandParams {
-            dry_brightening: 0.193,
+            dry_brightening: 0.207,
             ..LandParams::default()
         },
         ..PhysicsParams::default()

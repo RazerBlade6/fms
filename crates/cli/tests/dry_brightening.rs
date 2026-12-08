@@ -102,7 +102,7 @@ fn params_lists_the_dry_brightening_and_its_wetness() {
         listed.contains("\nland.dry_brightening = 0.0\n"),
         "{listed}"
     );
-    assert!(listed.contains("\nland.dry_wetness = 0.3\n"), "{listed}");
+    assert!(listed.contains("\nland.dry_wetness = 0.4\n"), "{listed}");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_run_with_the_dry_brightening_publishes_the_years_mean_wetness() {
     args.extend(SMALL);
     args.extend([
         "--set",
-        "land.dry_brightening=0.193",
+        "land.dry_brightening=0.207",
         "--monthly-cells",
         "--all-images",
         "--out-dir",

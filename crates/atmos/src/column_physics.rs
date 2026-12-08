@@ -246,8 +246,8 @@ pub struct LandParams {
     pub dry_brightening: f64,
     /// The year's mean wetness (above 0, at most 1 to matter) at and above
     /// which snow-free land has [`albedo`](Self::albedo) under
-    /// [`dry_brightening`](Self::dry_brightening); 0.3 by default. The same
-    /// anchor gives 0.40.
+    /// [`dry_brightening`](Self::dry_brightening); 0.4 by default, the same
+    /// anchor's value.
     pub dry_wetness: f64,
     /// Albedo of land fully covered by snow, a mean over fresh and old snow
     /// and what vegetation shows through.
@@ -281,7 +281,7 @@ impl Default for LandParams {
             critical_wetness: 0.75,
             surface_resistance: 0.0,
             dry_brightening: 0.0,
-            dry_wetness: 0.3,
+            dry_wetness: 0.4,
             snow_albedo: 0.65,
             snow_covering: 10.0,
             ice_sheet_albedo: 0.82,
@@ -5466,10 +5466,10 @@ mod tests {
         assert_eq!(land.surface_roughness(true), land.ice_sheet_roughness);
     }
 
-    /// The default land with the anchored dry brightening, 0.193.
+    /// The default land with the anchored dry brightening, 0.207.
     fn dry_brightened() -> LandParams {
         LandParams {
-            dry_brightening: 0.193,
+            dry_brightening: 0.207,
             ..LandParams::default()
         }
     }
@@ -5478,7 +5478,7 @@ mod tests {
     fn dry_land_is_brighter_by_its_years_mean_wetness() {
         let land = dry_brightened();
         let (a, b, w) = (land.albedo, land.dry_brightening, land.dry_wetness);
-        assert_eq!(w, 0.3);
+        assert_eq!(w, 0.4);
         // Bone dry: the whole brightening; half the wetness: half of it;
         // at the wetness and above: none.
         assert_eq!(land.albedo_under(0.0, 0.0), a + b);
@@ -5501,7 +5501,7 @@ mod tests {
     fn snow_covers_dry_and_wet_land_alike_and_an_ice_sheet_overrides() {
         let land = dry_brightened();
         let full = land.snow_covering;
-        for mean in [0.0, 0.15, 0.3, 1.0] {
+        for mean in [0.0, 0.2, 0.4, 1.0] {
             // Full cover, and deeper snow: the snow's albedo, dry or wet.
             for snow in [full, 5.0 * full] {
                 assert_eq!(land.albedo_under(snow, mean), land.snow_albedo, "{mean}");
@@ -5529,7 +5529,7 @@ mod tests {
             // The expression before the year's mean wetness was an argument.
             let cover = (snow / land.snow_covering).min(1.0);
             let before = land.albedo + cover * (land.snow_albedo - land.albedo);
-            for mean in [-1.0, 0.0, 0.15, 0.3, 1.0, 2.0, f64::NAN] {
+            for mean in [-1.0, 0.0, 0.2, 0.4, 1.0, 2.0, f64::NAN] {
                 assert_eq!(land.albedo_under(snow, mean).to_bits(), before.to_bits());
                 assert_eq!(
                     land.surface_albedo(snow, mean, false).to_bits(),
@@ -5557,13 +5557,13 @@ mod tests {
         assert_eq!(LandParams::default().check(), Ok(()));
         assert_eq!(dry_brightened().check(), Ok(()));
         for (brightening, wetness) in [
-            (-0.1, 0.3),
-            (f64::INFINITY, 0.3),
-            (f64::NAN, 0.3),
-            (0.193, 0.0),
-            (0.193, -0.3),
-            (0.193, f64::INFINITY),
-            (0.193, f64::NAN),
+            (-0.1, 0.4),
+            (f64::INFINITY, 0.4),
+            (f64::NAN, 0.4),
+            (0.207, 0.0),
+            (0.207, -0.3),
+            (0.207, f64::INFINITY),
+            (0.207, f64::NAN),
             (0.0, 0.0),
         ] {
             let land = LandParams {
