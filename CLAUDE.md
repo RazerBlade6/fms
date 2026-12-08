@@ -261,9 +261,13 @@ change (M3 step 7's tuning pass, the stretch items), the rules of M2.16 hold:
     - The refit's constants become defaults only on the user's word, after the slow
       tier's failing test of the 12-hour aquaplanet has been diagnosed. Claude changes
       no test for it without the user's decision.
-    - That diagnosis goes on with the same pair of runs, the defaults and the refit,
-      with the sea fixed; the test is decided after it (the user's decision of
-      2026-12-08; O-127).
+    - That diagnosis went on with the same pair of runs, the defaults and the refit,
+      with the sea fixed (the user's decision of 2026-12-08; O-127).
+    - The test's belt assertion counts over the run's last five years: at least one
+      hemisphere-year with two or more belts on the 12-hour planet (the user's decision
+      of 2026-12-08: "count over the last five years, run it and we'll decide"). It is
+      built on the branch `m3-7-6-belts` and run on the defaults and with the refit.
+      Claude's reading: it is merged into `dev` after the user has seen that run.
   - **Overnight passes:** what goes into each is settled with the user at its start.
     When its planned work is done Claude holds: nothing else starts before the user's
     review.
